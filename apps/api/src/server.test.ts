@@ -1,0 +1,135 @@
+import { EventEmitter } from 'node:events';
+
+import { describe, expect, it, vi } from 'vitest';
+
+import { buildApp } from './app';
+import { createLogger } from './platform/logging';
+import { installProcessHandlers, startServer, type ShutdownHook } from './server';
+
+const logger = createLogger({ log: { level: 'silent' } });
+
+function testConfig(shutdownTimeoutMs = 5_000) {
+  return { http: { host: '127.0.0.1', port: 0 }, shutdownTimeoutMs };
+}
+
+describe('startServer', () => {
+  it('listens, serves requests and shuts down cleanly', async () => {
+    const app = buildApp({ logger });
+    const server = await startServer({ app, config: testConfig(), logger });
+
+    const response = await fetch(`${server.address}/api/v1/health`);
+    expect(response.status).toBe(200);
+
+    await expect(server.shutdown('test')).resolves.toBe(0);
+    await expect(fetch(`${server.address}/api/v1/health`)).rejects.toThrow();
+  });
+
+  it('drains in-flight requests before closing', async () => {
+    const app = buildApp({ logger });
+    const entered = Promise.withResolvers<undefined>();
+    const gate = Promise.withResolvers<undefined>();
+    app.get('/slow', async () => {
+      entered.resolve(undefined);
+      await gate.promise;
+      return { done: true };
+    });
+    const server = await startServer({ app, config: testConfig(), logger });
+
+    const inFlight = fetch(`${server.address}/slow`);
+    await entered.promise;
+    const closing = server.shutdown('test');
+    gate.resolve(undefined);
+
+    const response = await inFlight;
+    expect(await response.json()).toEqual({ done: true });
+    await expect(closing).resolves.toBe(0);
+  });
+
+  it('runs shutdown hooks in reverse registration order', async () => {
+    const order: string[] = [];
+    const hook = (name: string): ShutdownHook => ({
+      name,
+      close: () => {
+        order.push(name);
+        return Promise.resolve();
+      },
+    });
+    const server = await startServer({
+      app: buildApp({ logger }),
+      config: testConfig(),
+      logger,
+      hooks: [hook('db'), hook('agent')],
+    });
+
+    await server.shutdown('test');
+
+    expect(order).toEqual(['agent', 'db']);
+  });
+
+  it('is idempotent when shutdown is requested twice', async () => {
+    const close = vi.fn(() => Promise.resolve());
+    const server = await startServer({
+      app: buildApp({ logger }),
+      config: testConfig(),
+      logger,
+      hooks: [{ name: 'db', close }],
+    });
+
+    const [first, second] = await Promise.all([server.shutdown('a'), server.shutdown('b')]);
+
+    expect([first, second]).toEqual([0, 0]);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('exits non-zero when a hook fails or shutdown times out', async () => {
+    const failing = await startServer({
+      app: buildApp({ logger }),
+      config: testConfig(),
+      logger,
+      hooks: [{ name: 'db', close: () => Promise.reject(new Error('boom')) }],
+    });
+    await expect(failing.shutdown('test')).resolves.toBe(1);
+
+    const hanging = await startServer({
+      app: buildApp({ logger }),
+      config: testConfig(50),
+      logger,
+      hooks: [{ name: 'agent', close: () => new Promise<void>(() => undefined) }],
+    });
+    await expect(hanging.shutdown('test')).resolves.toBe(1);
+  });
+});
+
+describe('installProcessHandlers', () => {
+  function fakeProcess() {
+    const emitter = new EventEmitter();
+    const exit = vi.fn<(code: number) => void>();
+    return { emitter, exit, proc: Object.assign(emitter, { exit }) };
+  }
+
+  it.each([['SIGTERM'], ['SIGINT']])('shuts down gracefully on %s', async (signal) => {
+    const { emitter, exit, proc } = fakeProcess();
+    const shutdown = vi.fn(() => Promise.resolve(0));
+    installProcessHandlers(proc, { shutdown }, logger);
+
+    emitter.emit(signal);
+
+    await vi.waitFor(() => {
+      expect(exit).toHaveBeenCalledWith(0);
+    });
+    expect(shutdown).toHaveBeenCalledWith(signal);
+  });
+
+  it('shuts down with exit code 1 on an unhandled rejection', async () => {
+    const { emitter, exit, proc } = fakeProcess();
+    const shutdown = vi.fn(() => Promise.resolve(0));
+    installProcessHandlers(proc, { shutdown }, logger);
+
+    emitter.emit('unhandledRejection', new Error('lost promise'));
+
+    await vi.waitFor(() => {
+      expect(exit).toHaveBeenCalledWith(1);
+    });
+    expect(shutdown).toHaveBeenCalledWith('unhandledRejection');
+  });
+});

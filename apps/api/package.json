@@ -1,0 +1,36 @@
+{
+  "name": "@caselens/api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CaseLens HTTP API (Fastify modular monolith).",
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false --env-file-if-exists=../../.env src/main.ts",
+    "build": "tsup",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "clean": "node -e \"const fs=process.getBuiltinModule('node:fs');for(const d of ['dist','.turbo','coverage'])fs.rmSync(d,{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@caselens/agent": "workspace:*",
+    "@caselens/catalog": "workspace:*",
+    "@caselens/contracts": "workspace:*",
+    "@caselens/db": "workspace:*",
+    "@caselens/fixtures": "workspace:*",
+    "fastify": "5.12.8",
+    "pino": "10.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@caselens/config": "workspace:*",
+    "@types/node": "26.6.11",
+    "eslint": "10.16.0",
+    "tsup": "9.0.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
