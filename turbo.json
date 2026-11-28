@@ -1,0 +1,81 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "ui": "stream",
+  "globalDependencies": [".node-version", "pnpm-workspace.yaml"],
+  "globalEnv": ["NODE_ENV"],
+  "tasks": {
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
+    "build": {
+      "dependsOn": ["^build", "transit"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"],
+      "env": ["CASELENS_API_ORIGIN"]
+    },
+    "typecheck": {
+      "dependsOn": ["transit"],
+      "outputs": ["next-env.d.ts", ".next/types/**", "*.tsbuildinfo"]
+    },
+    "lint": {
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.js"]
+    },
+    "test": {
+      "dependsOn": ["transit"]
+    },
+    "test:e2e": {
+      "cache": false,
+      "passThroughEnv": ["CI", "PLAYWRIGHT_BROWSERS_PATH", "CASELENS_API_ORIGIN"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "env": ["CASELENS_API_ORIGIN", "API_HOST", "API_PORT", "LOG_LEVEL", "SHUTDOWN_TIMEOUT_MS"]
+    },
+    "clean": {
+      "cache": false
+    },
+    "//#format:check": {
+      "inputs": [
+        "$TURBO_ROOT$/**",
+        "!**/node_modules/**",
+        "!**/.turbo/**",
+        "!**/.next/**",
+        "!**/dist/**"
+      ]
+    },
+    "//#check:boundaries": {
+      "inputs": [
+        "$TURBO_ROOT$/.dependency-cruiser.cjs",
+        "$TURBO_ROOT$/scripts/check-boundaries.mjs",
+        "$TURBO_ROOT$/packages/config/eslint/**",
+        "$TURBO_ROOT$/apps/**",
+        "$TURBO_ROOT$/packages/**",
+        "$TURBO_ROOT$/tests/**",
+        "!**/node_modules/**",
+        "!**/.turbo/**",
+        "!**/.next/**",
+        "!**/dist/**"
+      ]
+    },
+    "//#lint:root": {
+      "inputs": [
+        "$TURBO_ROOT$/eslint.config.js",
+        "$TURBO_ROOT$/prettier.config.js",
+        "$TURBO_ROOT$/.dependency-cruiser.cjs",
+        "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/packages/config/eslint/**"
+      ]
+    },
+    "//#typecheck:root": {
+      "inputs": [
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/*.js",
+        "$TURBO_ROOT$/.dependency-cruiser.cjs",
+        "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/packages/config/**",
+        "!**/node_modules/**"
+      ]
+    }
+  }
+}

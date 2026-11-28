@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+  - packages/*
+  - tests/*
+
+saveExact: true
+engineStrict: true
+permissions:
+  ai:
+    skills: false
+allowBuilds:
+  esbuild: true

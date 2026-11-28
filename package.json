@@ -1,0 +1,45 @@
+{
+  "name": "caselens",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CaseLens agentic case-resolution workspace (monorepo root)",
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=26.13.0 <27",
+    "pnpm": "12.23.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:web": "turbo run dev --filter=@caselens/web",
+    "dev:api": "turbo run dev --filter=@caselens/api",
+    "build": "turbo run build",
+    "lint": "turbo run lint lint:root",
+    "lint:root": "eslint eslint.config.js prettier.config.js vitest.config.ts .dependency-cruiser.cjs scripts",
+    "typecheck": "turbo run typecheck typecheck:root",
+    "typecheck:root": "tsc --noEmit -p tsconfig.json",
+    "test": "turbo run test",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "turbo run test:e2e --filter=@caselens/e2e",
+    "e2e:install-browsers": "pnpm --filter @caselens/e2e exec playwright install chromium",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "clean": "turbo run clean && node -e \"const fs=process.getBuiltinModule('node:fs');for(const d of ['.turbo','node_modules/.cache'])fs.rmSync(d,{recursive:true,force:true})\"",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:down": "docker compose down",
+    "db:logs": "docker compose logs -f postgres"
+  },
+  "devDependencies": {
+    "@caselens/config": "workspace:*",
+    "@types/node": "26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
+    "dependency-cruiser": "18.9.0",
+    "eslint": "10.16.0",
+    "prettier": "3.10.1",
+    "turbo": "2.11.13",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
