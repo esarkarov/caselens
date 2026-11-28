@@ -1,0 +1,33 @@
+{
+  "name": "@caselens/config",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared TypeScript, ESLint, Prettier and Vitest presets. No runtime code.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./tsconfig/*.json": "./tsconfig/*.json",
+    "./eslint": "./eslint/index.js",
+    "./prettier": "./prettier/index.js",
+    "./vitest": "./vitest/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "clean": "node -e \"const fs=process.getBuiltinModule('node:fs');for(const d of ['dist','.turbo','coverage'])fs.rmSync(d,{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@eslint/js": "10.0.1",
+    "@next/eslint-plugin-next": "16.4.6",
+    "eslint-config-prettier": "10.1.9",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "typescript-eslint": "8.74.0"
+  },
+  "devDependencies": {
+    "eslint": "10.16.0",
+    "vitest": "5.1.2",
+    "typescript": "6.0.3",
+    "@types/node": "26.6.11"
+  }
+}
