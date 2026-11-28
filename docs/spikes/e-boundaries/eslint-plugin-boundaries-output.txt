@@ -1,0 +1,18 @@
+  More info: https://www.jsboundaries.dev/docs/releases/migration-guides/v5-to-v6/#rule-element-types-renamed-to-dependencies
+apps\api\src\features\cases\reaches-into-runs.ts
+  1:28  error  There is no policy allowing dependencies from elements of type "api-feature" and captured values: feature="cases" to elements of type "api-feature" and captured values: feature="runs"  boundaries/entry-point
+apps\api\src\features\cases\uses-drizzle.ts
+  1:21  error  Dependencies with module source "drizzle-orm" to entities of module with origin "external" are not allowed in elements of type "api-feature". Denied by policy at index 1  boundaries/external
+apps\web\src\uses-db.ts
+  1:23  error  There is no policy allowing dependencies from elements of type "web" to elements of type "db"  boundaries/element-types
+packages\agent\src\uses-fastify.ts
+  1:21  error  Dependencies with module source "fastify" to entities of module with origin "external" are not allowed in elements of type "agent". Denied by policy at index 2  boundaries/external
+packages\catalog\src\relative-deep-import.ts
+  1:26  error  There is no policy allowing dependencies from elements of type "catalog" to elements of type "contracts"  boundaries/entry-point
+packages\catalog\src\uses-ai.ts
+  1:30  error  Dependencies with module source "ai" to entities of module with origin "external" are not allowed in elements of type "catalog". Denied by policy at index 0  boundaries/external
+packages\contracts\src\uses-catalog.ts
+  1:31  error  There is no policy allowing dependencies from elements of type "contracts" to elements of type "catalog"  boundaries/element-types
+tests\e2e\imports-source.ts
+  1:22  error  There is no policy allowing dependencies from elements of type "e2e" to elements of type "api-feature" and captured values: feature="runs"  boundaries/element-types
+✖ 8 problems (8 errors, 0 warnings)

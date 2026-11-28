@@ -1,0 +1,22 @@
+Boundary check failed with 21 violation(s):
+  x agent-no-db-or-http-framework  packages/agent/src/uses-fastify.ts -> node_modules/fastify/index.js
+  x ai-sdk-only-in-agent  packages/catalog/src/uses-ai.ts -> node_modules/ai/index.js
+  x api-feature-isolation  apps/api/src/features/cases/reaches-into-runs.ts -> apps/api/src/features/runs/repository.ts
+  x contracts-only-zod  packages/contracts/src/uses-catalog.ts -> packages/catalog/src/index.ts
+  x drizzle-only-in-db  apps/api/src/features/cases/uses-drizzle.ts -> node_modules/drizzle-orm/index.js
+  x no-circular  packages/catalog/src/cycle-a.ts -> packages/catalog/src/cycle-b.ts -> packages/catalog/src/cycle-a.ts
+  x no-relative-cross-package  packages/catalog/src/relative-deep-import.ts -> packages/contracts/src/internal.ts
+  x no-relative-cross-package  tests/e2e/imports-source.ts -> apps/api/src/features/runs/index.ts
+  x no-undeclared-dependency  apps/api/src/features/cases/uses-drizzle.ts -> node_modules/drizzle-orm/index.js
+  x no-undeclared-dependency  packages/agent/src/uses-fastify.ts -> node_modules/fastify/index.js
+  x no-undeclared-dependency  packages/catalog/src/uses-ai.ts -> node_modules/ai/index.js
+  x no-unresolvable  packages/catalog/src/named-deep-import.ts -> @caselens/contracts/src/internal
+  x public-entry-only  packages/catalog/src/relative-deep-import.ts -> packages/contracts/src/internal.ts
+  x tests-no-source-imports  tests/e2e/imports-source.ts -> apps/api/src/features/runs/index.ts
+  x web-catalog-type-only  apps/web/src/value-imports-catalog.ts -> packages/catalog/src/index.ts
+  x workspace-graph:apps/web  apps/web/src/uses-db.ts -> packages/db/src/index.ts
+  x workspace-graph:packages/contracts  packages/contracts/src/uses-catalog.ts -> packages/catalog/src/index.ts
+  x env-access  apps/web/src/reads-meta-env.ts:1:21  Environment variables may only be read in apps/api/src/platform/config (ADR 0002). Inject configuration instead.
+  x env-access  packages/agent/src/imports-env.ts:1:1  'node:process' import is restricted from being used. Environment variables may only be read in apps/api/src/platform/config (ADR 0002). Inject configuration instead.
+  x env-access  packages/contracts/src/reads-env.ts:1:23  Environment variables may only be read in apps/api/src/platform/config (ADR 0002). Inject configuration instead.
+  x env-access  packages/db/src/destructures-env.ts:1:9  Environment variables may only be read in apps/api/src/platform/config (ADR 0002). Inject configuration instead.

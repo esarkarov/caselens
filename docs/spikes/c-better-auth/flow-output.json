@@ -1,0 +1,31 @@
+{
+  "signUp": {
+    "status": 200,
+    "setCookieAttributes": [["Max-Age=604800", "Path=/", "HttpOnly", "SameSite=Lax"]]
+  },
+  "meBeforeOrg": 401,
+  "createOrg": {
+    "status": 200,
+    "id": "LPl4FomzU1bpw2bRlxXGRAiyBpmiKHzr"
+  },
+  "ownerPrincipal": {
+    "userId": "plMipNxCspJgmdhgRGJxoEs23C8CFsMY",
+    "organizationId": "LPl4FomzU1bpw2bRlxXGRAiyBpmiKHzr",
+    "role": "admin"
+  },
+  "addMember": {
+    "status": 200,
+    "role": "tier1"
+  },
+  "tier1Principal": {
+    "userId": "lLkyUFrAUAxWrU8lLHVQICINIFgYflDU",
+    "organizationId": "LPl4FomzU1bpw2bRlxXGRAiyBpmiKHzr",
+    "role": "tier1"
+  },
+  "multiRoleUpdate": {
+    "status": 200,
+    "storedRole": "tier1,manager"
+  },
+  "multiRolePrincipalStatus": 401,
+  "anonymous": 401
+}
