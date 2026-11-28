@@ -1,0 +1,12 @@
+{
+  "extends": "@caselens/config/tsconfig/nextjs.json",
+  "include": [
+    "next-env.d.ts",
+    "src",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    "*.config.ts",
+    "vitest.setup.ts"
+  ],
+  "exclude": ["node_modules"]
+}
