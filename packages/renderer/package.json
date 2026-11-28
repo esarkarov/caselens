@@ -1,0 +1,27 @@
+{
+  "name": "@caselens/renderer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Deterministic surface renderer: store, registry, catalog React components, event sequencer, SSE client.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "clean": "node -e \"const fs=process.getBuiltinModule('node:fs');for(const d of ['dist','.turbo','coverage'])fs.rmSync(d,{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@caselens/catalog": "workspace:*",
+    "@caselens/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@caselens/config": "workspace:*",
+    "eslint": "10.16.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
