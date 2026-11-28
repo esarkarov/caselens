@@ -1,0 +1,31 @@
+# ADR 0003 — Boundary-enforcement tool
+
+- Status: Accepted (Phase 1, 2026-11-29)
+
+## Context
+
+ADR 0002's rules must be enforced by tooling, not convention. Two candidates were evaluated on the same violation fixture in [Spike E](../spikes/e-boundaries.md): dependency-cruiser 18.9.0 and eslint-plugin-boundaries 7.4.5.
+
+## Decision
+
+Use **dependency-cruiser** for import-graph rules and the **ESLint core** rules `no-restricted-syntax` and `no-restricted-imports` for env access. Both run through one command, `pnpm check:boundaries` (`scripts/check-boundaries.mjs`); the env rule also runs in `pnpm lint`.
+
+| Criterion                                            | dependency-cruiser                               | eslint-plugin-boundaries                                        |
+| ---------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
+| Package-level graph                                  | Yes (path rules plus `$1` group references)      | Yes (element types)                                             |
+| Folder-level rules (feature isolation, public entry) | Yes                                              | Yes                                                             |
+| npm-package rules (`ai`, `drizzle-orm`, `fastify`)   | Yes (resolved paths)                             | Yes (`external`)                                                |
+| Cycles                                               | Yes (`circular`)                                 | No (needs eslint-plugin-import, which has no ESLint 10 support) |
+| Type-only imports (`web → catalog`)                  | Yes (`dependencyTypesNot: ['type-only']`)        | Not with the legacy rules; v7 unverified                        |
+| Unresolvable / undeclared deps                       | Yes (`couldNotResolve`, `npm-no-pkg`)            | No                                                              |
+| Env access                                           | No (not an import); covered by ESLint core rules | No; also needs ESLint core rules                                |
+| Fixture coverage                                     | 13/13 head-to-head (15/15 incl. spec 7.2 rules)  | 8/13                                                            |
+| Speed (fixture)                                      | ≈2.6s                                            | ≈3.8s                                                           |
+| ESLint 10 compatibility                              | n/a (standalone)                                 | Yes, but the tested rules are deprecated in v7                  |
+| Maintenance                                          | Active; v18.9.0, `engines` include Node 26       | Active; v7 recently migrated its API                            |
+
+## Consequences
+
+- Rules live in `.dependency-cruiser.cjs`. The allowed workspace graph is a single table (`ALLOWED_WORKSPACE_DEPS`).
+- The checker is tested by `tests/repo/src/boundaries.test.ts` against generated fixtures, so the real tree is never modified.
+- There are no in-editor squiggles for graph rules. CI and `pnpm check:boundaries` are the gate.

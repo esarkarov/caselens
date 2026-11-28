@@ -1,0 +1,28 @@
+# ADR 0001 — Monorepo and workspace layout
+
+- Status: Accepted (Phase 1, 2026-11-29)
+
+## Context
+
+CaseLens is a modular monolith: one Next.js app, one Fastify API and one PostgreSQL database. Shared contracts, the component catalog, the renderer, the agent and persistence must evolve together while their dependencies stay explicit and acyclic. The spec rules out microservices, brokers, queues, caches, GraphQL, tRPC and WebSockets.
+
+## Decision
+
+- **One repository with pnpm workspaces and Turborepo.** Workspace globs are `apps/*`, `packages/*` and `tests/*`.
+- **Apps:**
+  - `apps/web`: Next.js App Router.
+  - `apps/api`: Fastify, with vertical-slice features under `src/features/*` and cross-cutting code under `src/platform/*`.
+- **Packages:** `contracts`, `catalog`, `renderer`, `agent`, `db`, `fixtures`, `evals` and `config`. All are scoped `@caselens/*`, private and ESM.
+- **Tests:**
+  - `tests/e2e`: Playwright against running apps.
+  - `tests/repo`: repository-level checks, covering root script wiring and the boundary checker itself.
+- **Empty future slices** keep a `README.md` that states their purpose and planned files, not placeholder code. Maximum folder depth inside any `src/` is 3.
+- **Turborepo tasks:** `build`, `lint`, `typecheck`, `test`, `test:e2e`, `dev` and `clean`, plus root tasks `//#lint:root`, `//#typecheck:root`, `//#format:check` and `//#check:boundaries`. A `transit` task (`dependsOn: ["^transit"]`) makes changes in a dependency's source invalidate dependents' `lint`/`typecheck`/`test` caches without serialising them. This was verified: editing `contracts` re-ran every dependent's tests and left `repo-tests` cached.
+- **Root scripts call the same commands locally and in CI.** `pnpm install` is the install command; there's deliberately no `install` script, because that name is an npm lifecycle hook.
+
+## Consequences
+
+- A single lockfile and a single version for each dependency.
+- Package-local scripts make each package independently runnable (`pnpm --filter <name> <script>`).
+- `tests/repo` reads root files, so its `turbo.json` declares them as inputs (`$TURBO_ROOT$/...`).
+- Turbo hashes respect `.gitignore` only inside a git repository. Until the repo is initialised, generated files (for example `next-env.d.ts`) can cause one-off cache misses.
