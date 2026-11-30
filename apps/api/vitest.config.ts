@@ -1,4 +1,9 @@
 import { nodeTestConfig } from '@caselens/config/vitest';
-import { defineProject } from 'vitest/config';
+import { configDefaults, defineProject, mergeConfig } from 'vitest/config';
 
-export default defineProject(nodeTestConfig);
+export default mergeConfig(
+  nodeTestConfig,
+  defineProject({
+    test: { exclude: [...configDefaults.exclude, 'src/**/*.int.test.ts'] },
+  }),
+);
