@@ -1,14 +1,3 @@
 # Feature slice: datasets
 
-Read-only case data access behind DatasetPort / CaseDataPort.
-
-Not implemented in Phase 1 (target: Phase 2).
-
-Planned files (vertical slice):
-
-- `index.ts` — the slice's only public surface (its service); other slices import nothing else
-- `routes.ts` — Fastify routes under `/api/v1`
-- `service.ts` — use cases; depends on ports, not on other slices' internals
-- `repository.ts` — persistence through `@caselens/db`
-- `schema.ts` — request/response schemas derived from `@caselens/contracts`
-- `*.test.ts` — colocated tests
+`createDataset(orgId, { sessionId, runId?, toolName, columns, rows })` stores the dataset with its row count, a 5-row preview and every row (`dataset_rows`, PK `(dataset_id, idx)`). `GET /api/v1/sessions/:id/datasets/:dsId?cursor=&limit=` pages rows by `idx`. Ownership is checked through the session's organization and the visibility of its case.

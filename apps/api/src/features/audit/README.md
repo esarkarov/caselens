@@ -1,14 +1,3 @@
 # Feature slice: audit
 
-Append-only audit trail of proposals, approvals and executions.
-
-Not implemented in Phase 1 (target: Phase 5).
-
-Planned files (vertical slice):
-
-- `index.ts` — the slice's only public surface (its service); other slices import nothing else
-- `routes.ts` — Fastify routes under `/api/v1`
-- `service.ts` — use cases; depends on ports, not on other slices' internals
-- `repository.ts` — persistence through `@caselens/db`
-- `schema.ts` — request/response schemas derived from `@caselens/contracts`
-- `*.test.ts` — colocated tests
+`append(orgId, { actorUserId, type, subjectType, subjectId, sessionId?, requestId, details }, executor?)` inserts into `audit_log`. Pass a transaction as `executor` to audit atomically with the change. The application role can't `UPDATE`, `DELETE` or `TRUNCATE` the table. There's no read route or redaction yet (Phases 6–7).

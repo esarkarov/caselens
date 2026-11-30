@@ -1,14 +1,3 @@
 # Feature slice: events
 
-Ordered, persisted run events and the SSE stream (with Last-Event-ID resume).
-
-Not implemented in Phase 1 (target: Phase 3).
-
-Planned files (vertical slice):
-
-- `index.ts` — the slice's only public surface (its service); other slices import nothing else
-- `routes.ts` — Fastify routes under `/api/v1`
-- `service.ts` — use cases; depends on ports, not on other slices' internals
-- `repository.ts` — persistence through `@caselens/db`
-- `schema.ts` — request/response schemas derived from `@caselens/contracts`
-- `*.test.ts` — colocated tests
+`appendEvent(tx, { organizationId, sessionId, runId?, type, payload })` writes one event with a gap-free per-session `seq` inside the caller's transaction (via `sessions.reserveNextSeq`). `type` is a non-empty string and `payload` a JSON object until the Phase 3/5 event schemas exist. The SSE stream and `Last-Event-ID` resume arrive in Phase 5.

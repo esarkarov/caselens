@@ -1,14 +1,3 @@
 # Feature slice: sessions
 
-Investigation sessions: one human working one case.
-
-Not implemented in Phase 1 (target: Phase 2).
-
-Planned files (vertical slice):
-
-- `index.ts` — the slice's only public surface (its service); other slices import nothing else
-- `routes.ts` — Fastify routes under `/api/v1`
-- `service.ts` — use cases; depends on ports, not on other slices' internals
-- `repository.ts` — persistence through `@caselens/db`
-- `schema.ts` — request/response schemas derived from `@caselens/contracts`
-- `*.test.ts` — colocated tests
+Service only (no HTTP route until Phase 5): `getOrCreateSession(orgId, caseId, userId)` (one session per case), `getSessionForOrg(orgId, sessionId)`, and `reserveNextSeq(tx, orgId, sessionId)`. The last one locks the session row (`SELECT … FOR UPDATE`) and advances `last_seq` for the event writer.
