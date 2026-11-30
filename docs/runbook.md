@@ -1,4 +1,4 @@
-# CaseLens runbook (local development, Phase 1)
+# CaseLens runbook (local development, Phase 2)
 
 ## Prerequisites
 
@@ -13,28 +13,72 @@ cp .env.example .env    # dummy local values; .env is git-ignored
 ```
 
 - `docker compose` reads `POSTGRES_*` from `.env`.
-- The API `dev`/`start` scripts load `../../.env` via `node --env-file-if-exists`. Values are validated in `apps/api/src/platform/config`.
+- The API `dev`/`start`/`db:*`/`test:integration` scripts load `../../.env` via `--env-file-if-exists`. Values are validated in `apps/api/src/platform/config`, which is the only env reader.
+- Phase 2 variables (dummy defaults are in `.env.example` only; the code has none):
+
+| Variable             | Required by                           | Meaning                                                                                             |
+| -------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`       | API, `db:seed`, integration tests     | Restricted application role (`caselens_app`). `db:migrate` creates it from this URL's user/password |
+| `DATABASE_ADMIN_URL` | `db:migrate`, `db:reset`, integration | Owner role used for migrations and role bootstrap. Must name the same database                      |
+| `BETTER_AUTH_SECRET` | API, `db:seed`                        | Better Auth signing secret, at least 32 characters                                                  |
+| `APP_BASE_URL`       | API, `db:seed`                        | Public web origin: Better Auth base URL and the only trusted origin (CSRF origin check)             |
+| `SEED_PASSWORD`      | `db:seed`, `db:reset`                 | Password for every seeded synthetic user (at least 12 characters)                                   |
+
 - Next.js reads only `apps/web/.env*`. Set `CASELENS_API_ORIGIN` in your shell or in `apps/web/.env.local` if the API isn't at `http://127.0.0.1:4000`.
 
 ## Startup
 
 ```sh
 pnpm install                 # frozen in CI: pnpm install --frozen-lockfile
-pnpm db:up                   # optional in Phase 1 (nothing uses the DB yet); waits until healthy
+pnpm db:up                   # waits until healthy
+pnpm db:migrate              # migrations + app-role bootstrap (idempotent)
+pnpm db:seed                 # synthetic data (idempotent)
 pnpm dev                     # web :3000 + api :4000 (Turborepo)
 # or separately:
-pnpm dev:api                 # http://127.0.0.1:4000/api/v1/health
+pnpm dev:api                 # http://127.0.0.1:4000/api/v1/healthz
 pnpm dev:web                 # http://127.0.0.1:3000 (proxies /api/* to the API)
 ```
 
 Health checks:
 
 ```sh
-curl -i http://127.0.0.1:4000/api/v1/health   # direct
-curl -i http://127.0.0.1:3000/api/v1/health   # through the web origin
+curl -i http://127.0.0.1:4000/api/v1/healthz  # liveness, direct
+curl -i http://127.0.0.1:3000/api/v1/healthz  # liveness, through the web origin
+curl -i http://127.0.0.1:4000/api/v1/readyz   # readiness: runs `select 1` against PostgreSQL
 ```
 
-Both return `200 {"status":"ok"}` with an `x-request-id` header.
+`healthz` returns `200 {"status":"ok"}` without touching the database. `readyz` returns `200 {"status":"ready"}`, or `503` with `{"error":{"code":"service_unavailable",...}}` when the database is unreachable or slower than 2 s. Both send an `x-request-id` header. The Phase 1 `/api/v1/health` route no longer exists.
+
+## Database: migrations, roles and seed
+
+| Command           | What it does                                                                                                                                                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm db:migrate` | As `DATABASE_ADMIN_URL`: applies pending SQL from `packages/db/migrations`, then creates or updates the app role named in `DATABASE_URL` (password from the URL) and grants DML. `audit_log` gets `SELECT, INSERT` only. Safe to rerun.  |
+| `pnpm db:seed`    | As `DATABASE_URL`: creates the synthetic users through Better Auth (hashed passwords), two organizations with memberships, 6 cases each and an active policy version. Skips anything that already exists. Refuses `NODE_ENV=production`. |
+| `pnpm db:reset`   | **Destroys all local data**: drops the `public` and `drizzle` schemas, then migrates and seeds. Refuses `NODE_ENV=production`.                                                                                                           |
+
+- Generate a new migration after changing `packages/db/src/*-schema.ts`: `pnpm --filter @caselens/db db:generate`. Commit the SQL and `meta/` files. Migrations are roll-forward only; never edit an applied one.
+- The integration tests create and migrate a separate database, `caselens_test`, on the same server.
+- To inspect the app role: `docker compose exec postgres psql -U caselens -d caselens -c "\du caselens_app"`.
+
+## Signing in
+
+Seeded users (all with `SEED_PASSWORD`, default `caselens-dev-password`):
+
+| Organization (slug)                | Users                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Harbor Goods (`harbor-goods`)      | `tier1@harbor.example`, `tier2@harbor.example`, `manager@harbor.example`, `admin@harbor.example` |
+| Pine Street Supply (`pine-street`) | `admin@pine.example`, `tier1@pine.example`                                                       |
+
+```sh
+curl -i -c cl.cookies -H 'Origin: http://127.0.0.1:3000' -H 'Content-Type: application/json' \
+  -d '{"email":"manager@harbor.example","password":"caselens-dev-password"}' \
+  http://127.0.0.1:4000/api/v1/auth/sign-in/email
+curl -b cl.cookies http://127.0.0.1:4000/api/v1/me
+curl -b cl.cookies 'http://127.0.0.1:4000/api/v1/cases?limit=5'
+```
+
+The `Origin` header must equal `APP_BASE_URL`; anything else gets `403 INVALID_ORIGIN`. Public sign-up is disabled (404). `admin` users get `403 forbidden` on case routes by design (spec 3.5).
 
 ## Shutdown
 
@@ -58,7 +102,9 @@ The port is bound to `127.0.0.1:${POSTGRES_PORT:-5432}` only.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:boundaries && pnpm build
+pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:boundaries
+pnpm db:up && pnpm db:migrate && pnpm test:integration   # needs Docker
+pnpm build
 pnpm e2e:install-browsers    # once per machine
 pnpm test:e2e                # starts both dev servers (or reuses running ones locally)
 ```
@@ -68,13 +114,21 @@ pnpm test:e2e                # starts both dev servers (or reuses running ones l
 | Symptom                                                     | Cause / fix                                                                                                                                                                           |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `EADDRINUSE :4000` / `:3000`                                | Another process holds the port. Find it: `netstat -ano \| findstr :4000` (Windows) or `lsof -i :4000` (macOS/Linux). Stop it, or set `API_PORT` / `CASELENS_API_ORIGIN` consistently. |
-| `Bind for 127.0.0.1:5432 failed: port is already allocated` | Another Postgres is running. Set `POSTGRES_PORT=55432` in `.env` and rerun `pnpm db:up`.                                                                                              |
+| `Bind for 127.0.0.1:5432 failed: port is already allocated` | Another Postgres is running. Set `POSTGRES_PORT=55432` in `.env`, change the port in **both** `DATABASE_URL` and `DATABASE_ADMIN_URL`, then rerun `pnpm db:up`.                       |
 | `Invalid API configuration: ... API_PORT` on start          | A bad env value. The message names each invalid variable; fix `.env` or your shell.                                                                                                   |
 | `ERR_PNPM_UNSUPPORTED_ENGINE` / wrong pnpm version          | Use Node 26.13+ and let pnpm switch to 12.23.0 (`pnpm -v` inside the repo should print `12.23.0`).                                                                                    |
 | `ERR_PNPM_OUTDATED_LOCKFILE` with `--frozen-lockfile`       | `package.json` changed without updating the lockfile. Run `pnpm install` and commit `pnpm-lock.yaml`.                                                                                 |
 | `ERR_PNPM_IGNORED_BUILDS`                                   | A new dependency wants to run install scripts. Review it, then `pnpm approve <pkg>` (writes `allowBuilds` in `pnpm-workspace.yaml`).                                                  |
 | A fresh release is rejected (`minimumReleaseAge`)           | Intentional supply-chain gate. Pin the previous release or wait. Don't add exclusions casually.                                                                                       |
-| Docker errors (`cannot connect to the Docker daemon`)       | Start Docker Desktop or the daemon. Only `db:*` and the Postgres-backed spikes need it.                                                                                               |
+| Docker errors (`cannot connect to the Docker daemon`)       | Start Docker Desktop or the daemon. `db:*`, `test:integration` and `readyz` on a running API need it.                                                                                 |
+| `Invalid API configuration: ... DATABASE_URL` (or others)   | Phase 2 variables are required. Copy them from `.env.example` into `.env`.                                                                                                            |
+| `DATABASE_ADMIN_URL is required for this command`           | `db:migrate`, `db:reset` and `test:integration` need the owner URL in `.env`.                                                                                                         |
+| `password authentication failed for user "caselens_app"`    | The app role doesn't exist yet or has an old password. Run `pnpm db:migrate`, which creates or updates it from `DATABASE_URL`.                                                        |
+| `permission denied for table audit_log` (code `42501`)      | Expected for `UPDATE`/`DELETE`/`TRUNCATE` as the app role: the audit log is append-only. Run maintenance as the owner (`DATABASE_ADMIN_URL`).                                         |
+| `permission denied for table <new table>`                   | A migration added a table after the last role bootstrap. Rerun `pnpm db:migrate` to re-grant.                                                                                         |
+| `readyz` returns 503 but `healthz` is 200                   | PostgreSQL is down or unreachable from the API. Check `pnpm db:logs` and `DATABASE_URL` (host, port, `POSTGRES_PORT`).                                                                |
+| Sign-in returns `403 INVALID_ORIGIN`                        | The request's `Origin` doesn't match `APP_BASE_URL`. Browsers set it automatically; with curl pass `-H 'Origin: http://127.0.0.1:3000'`.                                              |
+| `/api/v1/me` returns 401 after a successful sign-in         | No active organization (the user has no membership or several), or the membership role isn't exactly one of `tier1`, `tier2`, `manager`, `admin`.                                     |
 | Playwright: `Executable doesn't exist`                      | Run `pnpm e2e:install-browsers`. On Linux CI use `pnpm e2e:install-browsers --with-deps`.                                                                                             |
 | `/api/*` through :3000 returns 500 or ECONNREFUSED          | The API isn't running, or `CASELENS_API_ORIGIN` points elsewhere. The rewrite list is computed when `next dev`/`next build` **starts**, so restart the web app after changing it.     |
 | Next warns "Blocked cross-origin request to /_next/hmr"     | You're using a host other than `localhost`/`127.0.0.1`. Add it to `allowedDevOrigins` in `apps/web/next.config.ts`.                                                                   |
@@ -84,4 +138,4 @@ pnpm test:e2e                # starts both dev servers (or reuses running ones l
 
 1. `pnpm clean` (removes `dist`, `.next`, `.turbo`, `coverage`).
 2. Delete every `node_modules` and run `pnpm install --frozen-lockfile`.
-3. Database reset (destroys local data): `docker compose down -v && pnpm db:up`.
+3. Database reset (destroys local data): `pnpm db:reset`. For a completely fresh server, roles included: `docker compose down -v && pnpm db:up && pnpm db:migrate && pnpm db:seed`.

@@ -1,0 +1,62 @@
+# ADR 0007 — Phase 2 backend: data layer, auth, event log
+
+- Status: Accepted (Phase 2, 2026-12-01). Implements [ADR 0005](0005-auth-integration.md).
+
+## Context
+
+Phase 2 adds persistence, authentication, tenant isolation and the event log (spec 3.5, 5.4, 7, 8, 9.1, 9.2, 10). There's no model or agent yet. Several choices below were fixed before implementation. They're recorded here so later phases don't reopen them by accident.
+
+## Decision
+
+### Data layer
+
+- **Driver:** `pg` (node-postgres) 8.23.1. Drizzle's PostgreSQL quick-start and Better Auth's Drizzle adapter both document it first, and Spike C ran on it. Only `packages/db` imports it (boundary rule `drizzle-only-in-db`).
+- **Tables:** the nine Phase 2 product tables from spec 8.2 (`organization_settings`, `cases`, `sessions`, `events`, `datasets`, `dataset_rows`, `policy_versions`, `policy_clauses`, `audit_log`), plus the seven Better Auth tables. `messages`, `runs`, `surfaces`, `tool_executions`, `actions` and `approvals` don't exist yet. `run_id` is nullable text with no FK until `runs` lands in Phase 4.
+- **Ids:** prefixed text ids generated in application code (`cas_`, `ses_`, `ds_`, `pol_`, `pcl_`, `aud_` + 32 hex characters, `newId()` in `@caselens/contracts`). Better Auth keeps its own ids for users and organizations.
+- **Organization scoping:** every product table has `organization_id` (not null, FK to `organization`, leading column of an index) and `created_at` (`timestamptz(3)`, millisecond precision so cursors round-trip through JavaScript `Date`). Child tables keep their own `organization_id`. A **composite FK** `(organization_id, parent_id) → parent(organization_id, id)` makes it impossible to store a child row in a different organization from its parent. That covers sessions → cases, events/datasets/audit → sessions, dataset_rows → datasets and clauses → versions. Every repository function takes `organizationId` first and applies it in every `WHERE`. Spec 8.2 also asks for `organization_id` as the first column of composite keys "where relevant". For `events` and `dataset_rows` we keep the explicit spec PKs `(session_id, seq)` and `(dataset_id, idx)` and add a separate `organization_id` index.
+- **Query API:** `apps/api` may not import `drizzle-orm`. `@caselens/db` therefore exports the typed client, the tables and a few operators (`and`, `eq`, `gt`, `asc`, `desc`, `sql`). Feature repositories in `apps/api` build queries with them. This keeps the ORM a single-package dependency, but repositories are written against Drizzle's query API. Swapping the ORM would mean rewriting them.
+- **Migrations:** `drizzle-kit generate` (no credentials needed) writes SQL into `packages/db/migrations`, which is committed and roll-forward only. They run through Drizzle's programmatic migrator, `runMigrations(adminUrl)`, never `drizzle-kit migrate/push`. `packages/db` reads no environment variables. URLs are passed in. So `drizzle.config.ts` needs no env exception, and the ADR 0002 note about one is obsolete.
+- **Database roles:** migrations run as the owner (`DATABASE_ADMIN_URL`). The API runs as a restricted role (`DATABASE_URL`). `pnpm db:migrate` runs `applyAppRole`, which is idempotent and runs in one transaction. It creates or updates the role from the user and password embedded in `DATABASE_URL` (`LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`), grants `CONNECT`, `USAGE` on `public` and `SELECT, INSERT, UPDATE, DELETE` on all tables, then `REVOKE UPDATE, DELETE, TRUNCATE ON audit_log`. No secret appears in committed SQL. It refuses an app role equal to the owner, an unsafe role name, a password under 12 characters, or a different database.
+
+### AuthPort and roles
+
+- Better Auth 1.7.29 (email + password, organization plugin) lives only in `apps/api/src/platform/auth` (boundary rule `better-auth-only-in-platform-auth`). It receives the Drizzle instance from `@caselens/db`. The adapter is imported from `better-auth/adapters/drizzle`, the documented path, so `@better-auth/drizzle-adapter` isn't a direct dependency.
+- Mounted at **`/api/v1/auth/*`**, the path verified in Spike C and ADR 0005. The Phase 2 brief said `/api/auth/*`. We kept the verified, versioned path.
+- `AuthPort { resolvePrincipal(request) → Principal | null; getOrganization(id) }`. A `preHandler` on every protected route resolves the principal or answers `401 unauthenticated`. It also attaches `organizationId` to the request and reply loggers. Authorization happens in the services.
+- **Role mapping:** the member role must be exactly one of `tier1`, `tier2`, `manager`, `admin`. Anything else, including comma-separated multi-roles, resolves to no principal. A unique index on `member (organization_id, user_id)` enforces one membership per organization. The only reviewed change to the generated Better Auth schema is that index plus dropping the generated `relations` (adapter joins are off). A session hook sets `activeOrganizationId` when the user has exactly one membership.
+- **Hardening of library defaults:** HTTP sign-up is disabled (`disabledPaths: ['/sign-up/email']`). Users are created server-side by the seed. Users can't create organizations (`allowUserToCreateOrganization: false`). None of the four roles holds Better Auth organization-management permissions, because member and role changes must go through our own audited endpoints (spec 9.1, Phase 6). The origin check is forced on with `advanced.disableOriginCheck: false`. Better Auth otherwise **skips it when `NODE_ENV=test`**, which the integration suite exposed.
+- **CSRF:** Phase 2 relies on Better Auth's origin check, which is verified: `403` for untrusted origins, even with a valid cookie. Phase 2 has no mutating `/api/v1` product routes. The CSRF token from spec 9.1 is deferred to Phase 7 and listed as a gap in the threat model.
+- Better Auth reads a few environment variables itself (for example `NODE_ENV`, `BETTER_AUTH_URL`). We pass every setting explicitly, but this library behaviour sits outside our env-access rule.
+
+### Event `seq` concurrency
+
+`appendEvent(tx, …)` runs inside the caller's transaction. The sessions service locks the session row with `SELECT last_seq … FOR UPDATE`, scoped by organization, and writes `last_seq + 1`. The events service then inserts `(session_id, seq)`. There's no Postgres sequence and no `MAX(seq)+1`. Concurrent writers queue on the row lock. A rollback undoes both the counter and the event, so no gap appears. The PK `(session_id, seq)` is a final guard against duplicates. The events feature never touches the `sessions` table directly; it calls `sessions.reserveNextSeq` (spec 7.4).
+
+### Health and case visibility
+
+- `GET /api/v1/health` was replaced by `GET /api/v1/healthz` (liveness) and `GET /api/v1/readyz` (readiness: `select 1` with a 2 s timeout; `503 service_unavailable` in the error envelope when it fails). Both are public. This is a breaking route change for anything that polled `/health`.
+- **Case visibility (assumption, needs PRD confirmation):** `tier1` sees cases assigned to them, `tier2` and `manager` see every case in their organization, and `admin` gets `403 forbidden` on case routes (spec 3.5 "No case actions"). A case outside a caller's visibility returns `404 not_found`, not 403, so ids don't leak existence. Dataset pages inherit the visibility of the session's case. `GET /policies*` is open to every authenticated role.
+- **Seeding** lives in `apps/api` (`src/scripts`), not in `packages/fixtures`. The 7.3 graph has no `fixtures → db` edge, while 7.2 lists fixtures as "used by … api (seeding)". We read that as api using fixture data. `packages/fixtures` stays pure data.
+
+## Phase 2 dependency notes
+
+| Package              | Version             | Where                   | Notes                                                                                |
+| -------------------- | ------------------- | ----------------------- | ------------------------------------------------------------------------------------ |
+| `better-auth`        | 1.7.29              | `apps/api`              | Latest on 2026-12-01 (published 2026-11-28); passed pnpm's `minimumReleaseAge` gate. |
+| `pg`                 | 8.23.1              | `packages/db`           | Latest.                                                                              |
+| `@types/pg`          | 8.23.1              | `packages/db` (dev)     | Latest.                                                                              |
+| `@types/node`        | 26.6.11             | `packages/db` (dev)     | Same pin as the rest of the repo; `packages/db` now uses `node:fs`/`node:url`.       |
+| `drizzle-orm`/`-kit` | 0.45.4 / 0.31.11    | `packages/db`           | Unchanged from Phase 1; within Better Auth's peer ranges.                            |
+| Schema generator     | `auth@1.7.29` (CLI) | run once via `pnpm dlx` | Not a dependency. `@better-auth/cli` is stale (Spike C).                             |
+
+Adjustments:
+
+- pnpm resolves `drizzle-orm` twice (one copy with Better Auth's `kysely` peer). Both are 0.45.4. Seed, sign-in and the integration suite work across them.
+- `tsup` bundles workspace packages, so `@caselens/db` brings CommonJS `pg` into the ESM bundle. A `createRequire` banner in `apps/api/tsup.config.ts` lets the bundled code load Node built-ins. The built `dist/main.js` was started and exercised.
+- Phase 1 follow-up: the dependency-cruiser `exclude` pattern `(^|/)dist/` also matched resolved npm paths (`node_modules/…/dist/index.mjs`). Imports of such packages (`ai`, `better-auth`) were silently dropped, so their isolation rules could never fire. It now matches only workspace build outputs, and the fixture npm modules use a `dist/` entry so the regression is tested.
+
+## Consequences
+
+- Tenant isolation rests on repository discipline (tested by the isolation suite), backed by the composite FKs. Row-level security remains a possible later hardening (spec 8.2).
+- The application role can't rewrite history in `audit_log`. A future retention purge (Phase 7) must run as the owner.
+- Integration tests need PostgreSQL (`pnpm test:integration`); `pnpm test` still runs without it.

@@ -4,7 +4,7 @@ Agentic case-resolution workspace for support teams. An AI agent investigates a 
 
 > **The agent proposes. A human approves. The server executes.**
 
-**Status: Phase 1 — foundation only.** This repository contains the monorepo, tooling, boundaries, CI and the results of the technical spikes. No product features exist yet: no auth, domain model, agent, catalog or renderer.
+**Status: Phase 2 — core backend and domain model.** On top of the Phase 1 foundation (monorepo, tooling, boundaries, CI, spikes), the API now has PostgreSQL persistence, Better Auth sign-in with four roles, tenant-isolated cases, policies, sessions, the event log, datasets, settings and the audit writer. There's no agent, catalog, renderer or product UI yet ([ADR 0007](docs/adr/0007-phase-2-backend.md)).
 
 ## Architecture
 
@@ -19,7 +19,7 @@ apps/web  ──► renderer ──► catalog ──► contracts ──► zod
    │  └─────────────────────► contracts
    └─ (type-only) ──► catalog
 apps/api  ──► agent ──► catalog, contracts      (only agent imports the AI SDK)
-          ──► db ──► contracts                  (only db imports Drizzle)
+          ──► db ──► contracts                  (only db imports Drizzle and pg)
           ──► fixtures ──► contracts
           ──► catalog, contracts
 evals     ──► agent, catalog, fixtures, contracts
@@ -36,19 +36,22 @@ Full rules: [ADR 0002](docs/adr/0002-package-boundaries.md). Tool choice: [ADR 0
 | Runtime / tooling | Node.js 26.13.1 LTS (`.node-version`), pnpm 12.23.0, Turborepo 2.11.13, TypeScript **6.0.3**                                                                                                                                                                                                        |
 | Web               | Next.js 16.4.6 (App Router, Turbopack), React 19.3.1, Tailwind CSS 4.3.5 (`@tailwindcss/postcss`), Radix UI (`radix-ui` 1.8.1, installed, unused), TanStack Query 5.108.4                                                                                                                           |
 | API               | Fastify 5.12.8, Pino 10.4.0, Zod 4.6.7, tsx 4.23.15 (dev), tsup 9.0.0 (build)                                                                                                                                                                                                                       |
-| Agent / data      | Vercel AI SDK `ai` **7.0.183**, Drizzle ORM 0.45.4 + drizzle-kit 0.31.11 (no schema yet), PostgreSQL 18 (`postgres:18-alpine`)                                                                                                                                                                      |
+| Agent / data      | Vercel AI SDK `ai` **7.0.183**, Drizzle ORM 0.45.4 + drizzle-kit 0.31.11, `pg` 8.23.1, Better Auth 1.7.29 (email + password, organization plugin), PostgreSQL 18 (`postgres:18-alpine`)                                                                                                             |
 | Quality           | Vitest 5.1.2 (+ coverage-v8), Testing Library (react 16.3.3, dom 10.4.2, jest-dom 8.0.0), jsdom 31.0.1, Playwright 1.65.1, @axe-core/playwright 4.14.1, ESLint 10.16.0 + typescript-eslint 8.74.0 + @next/eslint-plugin-next 16.4.6 + react-hooks 7.1.1, Prettier 3.10.1, dependency-cruiser 18.9.0 |
 
-Deviations from `latest` (TypeScript 6 not 7, `ai` 7.0.183, Postgres 18, no `eslint-config-next`) are explained in [ADR 0004](docs/adr/0004-runtime-and-versions.md) and [Spike A](docs/spikes/a-dependency-compatibility.md). Better Auth and OpenTelemetry are **not** installed yet (spike only / deferred).
+Deviations from `latest` (TypeScript 6 not 7, `ai` 7.0.183, Postgres 18, no `eslint-config-next`) are explained in [ADR 0004](docs/adr/0004-runtime-and-versions.md) and [Spike A](docs/spikes/a-dependency-compatibility.md). Phase 2 dependency notes are in [ADR 0007](docs/adr/0007-phase-2-backend.md). OpenTelemetry is **not** installed yet.
 
 ## Repository structure
 
 ```text
 apps/
   web/            Next.js: src/app (routes), src/features/* (README slices), src/shared/{ui,api-client,lib}
-  api/            Fastify: src/main.ts, src/app.ts, src/server.ts, src/platform/*, src/features/* (README slices)
+  api/            Fastify: src/main.ts, src/app.ts, src/server.ts, src/platform/*, src/features/*, src/scripts (db:*), src/testing
 packages/
-  contracts/ catalog/ renderer/ agent/ db/ fixtures/ evals/   shells exporting PACKAGE_NAME
+  contracts/      Zod schemas (ids, roles, errors, paging, cases, policy, datasets, settings)
+  db/             Drizzle schema, SQL migrations, client factory, migrator, app-role bootstrap
+  fixtures/       synthetic organizations, users, cases and policies
+  catalog/ renderer/ agent/ evals/   shells exporting PACKAGE_NAME
   config/         shared tsconfig / ESLint / Prettier / Vitest presets
 tests/
   e2e/            Playwright smoke + axe
@@ -65,16 +68,21 @@ Prerequisites: Node.js 26.13+ (< 27), pnpm (any version ≥ 9.7 switches itself 
 ```sh
 cp .env.example .env          # dummy local values, documented inline
 pnpm install
-pnpm db:up                    # optional in Phase 1
+pnpm db:up                    # PostgreSQL in Docker
+pnpm db:migrate               # migrations + restricted app role
+pnpm db:seed                  # two synthetic organizations, users, cases, policies
 pnpm dev                      # web http://127.0.0.1:3000, api http://127.0.0.1:4000
 ```
 
 Run the apps independently with `pnpm dev:api` and `pnpm dev:web`. Check that they're up:
 
 ```sh
-curl -i http://127.0.0.1:4000/api/v1/health   # direct
-curl -i http://127.0.0.1:3000/api/v1/health   # via the web origin
+curl -i http://127.0.0.1:4000/api/v1/healthz  # liveness, direct
+curl -i http://127.0.0.1:3000/api/v1/healthz  # liveness, via the web origin
+curl -i http://127.0.0.1:4000/api/v1/readyz   # readiness (checks the database; 503 when unreachable)
 ```
+
+Seeded users (password = `SEED_PASSWORD`, default `caselens-dev-password`): `tier1@harbor.example`, `tier2@harbor.example`, `manager@harbor.example`, `admin@harbor.example` (organization _Harbor Goods_), and `admin@pine.example`, `tier1@pine.example` (_Pine Street Supply_). Sign in with `POST /api/v1/auth/sign-in/email`. The [runbook](docs/runbook.md#signing-in) has a curl example.
 
 More detail, including shutdown, ports and troubleshooting: [docs/runbook.md](docs/runbook.md).
 
@@ -87,12 +95,15 @@ More detail, including shutdown, ports and troubleshooting: [docs/runbook.md](do
 | `pnpm lint`                                  | ESLint in every package plus root tooling files (`lint:root`)                                        |
 | `pnpm typecheck`                             | `tsc --noEmit` everywhere (web runs `next typegen` first) plus root tooling (`typecheck:root`)       |
 | `pnpm test` / `test:watch` / `test:coverage` | Vitest per package via Turborepo / all projects in watch mode / with v8 coverage (no thresholds yet) |
+| `pnpm test:integration`                      | API integration suites against PostgreSQL (`caselens_test`, created and migrated automatically)      |
 | `pnpm test:e2e`                              | Playwright smoke (starts both dev servers, or reuses running ones locally)                           |
 | `pnpm e2e:install-browsers`                  | Downloads Chromium for Playwright (add `--with-deps` on Linux CI)                                    |
 | `pnpm format` / `format:check`               | Prettier write / check                                                                               |
 | `pnpm check:boundaries`                      | Architecture rules (dependency-cruiser + env-access ESLint rule)                                     |
 | `pnpm clean`                                 | Removes build outputs and caches                                                                     |
 | `pnpm db:up` / `db:down` / `db:logs`         | Compose wrappers for PostgreSQL (data persists in the `caselens_postgres-data` volume)               |
+| `pnpm db:migrate`                            | Apply SQL migrations as the owner, then create/update the restricted app role from `DATABASE_URL`    |
+| `pnpm db:seed` / `db:reset`                  | Idempotent synthetic seed / drop schema, migrate and seed (both refuse `NODE_ENV=production`)        |
 
 `pnpm install` is the install command. There's intentionally no `install` script, because that name is an npm lifecycle hook.
 
@@ -101,17 +112,20 @@ More detail, including shutdown, ports and troubleshooting: [docs/runbook.md](do
 - **Unit / smoke (Vitest):**
   - Every package's public export and its workspace dependencies resolve.
   - The web placeholder page renders (React Testing Library), and `apiFetch` targets `/api/v1`.
-  - API: `buildApp` construction, health, request-id propagation, error envelope, config fail-fast, log redaction, and the startup/shutdown lifecycle including signals.
+  - API: `buildApp` construction, `healthz`/`readyz`, `/me`, request-id propagation, error envelope, config fail-fast, log redaction, and the startup/shutdown lifecycle including signals.
+  - Contracts, fixtures and `packages/db` (schema inventory, migrations present, app-role URL parsing).
   - Root script wiring (Turborepo dry run).
   - The boundary checker, run against generated violation fixtures.
-- **End-to-end (Playwright, Chromium):** the placeholder page, `/api/v1/health` through the web origin, and an axe accessibility scan.
+- **Integration (Vitest + PostgreSQL, `pnpm test:integration`):** five suites in `apps/api/src/testing`: tenant isolation across two organizations, the role × route authorization matrix, concurrent gap-free event `seq`, append-only `audit_log` for the app role, and auth/platform (cookies, `/me` per role, untrusted origin, dataset and case paging, `readyz` 503).
+- **End-to-end (Playwright, Chromium):** the placeholder page, `/api/v1/healthz` through the web origin, and an axe accessibility scan.
 
 ## Boundaries
 
 `pnpm check:boundaries` fails on, among other things:
 
 - an AI SDK import outside `packages/agent`
-- a Drizzle import outside `packages/db`
+- a Drizzle or `pg` import outside `packages/db`
+- a Better Auth import outside `apps/api/src/platform/auth` (including `packages/db`)
 - env access outside `apps/api/src/platform/config`
 - `web` importing `api`, `agent` or `db`
 - `agent` importing `db` or Fastify
@@ -130,8 +144,8 @@ The rules are in `.dependency-cruiser.cjs` and `packages/config/eslint/index.js`
 
 ## Documentation
 
-- ADRs: [0001 monorepo](docs/adr/0001-monorepo-layout.md), [0002 boundaries & package strategy](docs/adr/0002-package-boundaries.md), [0003 boundary tool](docs/adr/0003-boundary-enforcement.md), [0004 versions](docs/adr/0004-runtime-and-versions.md), [0005 auth](docs/adr/0005-auth-integration.md), [0006 SSE / same-origin](docs/adr/0006-sse-same-origin.md)
+- ADRs: [0001 monorepo](docs/adr/0001-monorepo-layout.md), [0002 boundaries & package strategy](docs/adr/0002-package-boundaries.md), [0003 boundary tool](docs/adr/0003-boundary-enforcement.md), [0004 versions](docs/adr/0004-runtime-and-versions.md), [0005 auth](docs/adr/0005-auth-integration.md), [0006 SSE / same-origin](docs/adr/0006-sse-same-origin.md), [0007 Phase 2 backend](docs/adr/0007-phase-2-backend.md)
 - Spikes: [docs/spikes/](docs/spikes/README.md)
 - [Threat model (outline, incomplete)](docs/threat-model.md)
 - [Runbook](docs/runbook.md)
-- Source spec: [`docs/CaseLens Product Requirements and Technical Architecture.pdf`](docs/CaseLens%20Product%20Requirements%20and%20Technical%20Architecture.pdf). Phase 1 health check: the brief asked for `GET /api/v1/health`, while spec 8.3 lists `GET /healthz` (liveness) and `GET /readyz` (readiness including the database). Reconcile in Phase 2, when readiness is added.
+- Source spec: [`docs/CaseLens Product Requirements and Technical Architecture.pdf`](docs/CaseLens%20Product%20Requirements%20and%20Technical%20Architecture.pdf).

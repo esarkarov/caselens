@@ -44,7 +44,7 @@ These tooling files, evaluated by build tools at startup, may also read env:
 - `apps/web/next.config.ts`: `CASELENS_API_ORIGIN` for the dev/build rewrite. No `NEXT_PUBLIC_*` variables are used.
 - `tests/e2e/playwright.config.ts`: `CI`.
 
-The list is explicit in `ENV_ACCESS_ALLOWED_FILES` (`packages/config/eslint/index.js`). Adding an entry requires a review note. When Drizzle migrations arrive in Phase 2, `packages/db/drizzle.config.ts` will need the same kind of entry (for `DATABASE_URL`), or a wrapper script that passes the URL explicitly.
+The list is explicit in `ENV_ACCESS_ALLOWED_FILES` (`packages/config/eslint/index.js`). Adding an entry requires a review note. Phase 2 needed no new entry: `drizzle-kit generate` works without credentials, and migrations run through `runMigrations(url)` with the URL passed in by `apps/api` ([ADR 0007](0007-phase-2-backend.md)).
 
 ### Internal-package strategy: TypeScript source exports
 

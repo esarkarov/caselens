@@ -1,6 +1,6 @@
 # ADR 0005 — Authentication integration (Better Auth behind AuthPort)
 
-- Status: Proposed. Findings from [Spike C](../spikes/c-better-auth.md); implementation in Phase 2.
+- Status: Accepted; implemented in Phase 2 ([ADR 0007](0007-phase-2-backend.md)). Findings from [Spike C](../spikes/c-better-auth.md).
 
 ## Context
 
@@ -11,10 +11,10 @@ We need cookie sessions under the same-origin `/api` prefix, organizations (tena
 - Mount Better Auth inside Fastify with one catch-all route at `/api/v1/auth/*` (`basePath: '/api/v1/auth'`). Requests are converted to a Web `Request` with `fromNodeHeaders`. `Set-Cookie` is copied via `getSetCookie()`.
 - Use the organization plugin with custom access-control roles `tier1`, `tier2`, `manager` and `admin`, plus `creatorRole: 'admin'`. **Exactly one product role per membership**, as required by spec 3.5 ("A person has exactly one role per organization in the MVP"). Any other stored value resolves to no principal. Note that `admin` has no case actions in 3.5, so role permissions are not hierarchical.
 - `AuthPort.resolvePrincipal(headers) → Principal | null`, where `Principal = { userId, organizationId, role }` is a Zod schema in `contracts`. The implementation is `getSession` + `getActiveMember`. Product authorization stays in our code, separate from validation.
-- `packages/db` owns the Better Auth Drizzle schema (generated with `npx auth@<version> generate`, migrated with drizzle-kit) and builds the adapter from its own db instance. `apps/api/src/platform/auth` receives it by injection and never imports Drizzle.
+- `packages/db` owns the Better Auth Drizzle schema (generated with `npx auth@<version> generate`, migrated with drizzle-kit). `apps/api/src/platform/auth` receives the Drizzle instance by injection and builds the adapter (`better-auth/adapters/drizzle`) itself, so `packages/db` never imports Better Auth and `apps/api` never imports Drizzle (ADR 0007).
 - Sessions use `HttpOnly; SameSite=Lax; Path=/` cookies, plus `Secure` and the `__Secure-` prefix over HTTPS. Better Auth's origin check (`trustedOrigins`) stays on.
 
 ## Consequences
 
-- Spec 9.1 requires CSRF protection by "origin check plus token". Better Auth supplies the origin check; the token mechanism for `/api/v1` mutations is still to be designed in Phase 2.
+- Spec 9.1 requires CSRF protection by "origin check plus token". Better Auth supplies the origin check; the token mechanism for `/api/v1` mutations is deferred to Phase 7 (ADR 0007). Phase 2 has no mutating product routes.
 - Fallback: keep `AuthPort` and swap the adapter (self-managed sessions plus OIDC) if Better Auth stops fitting.
