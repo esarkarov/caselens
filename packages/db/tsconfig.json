@@ -1,4 +1,4 @@
 {
-  "extends": "@caselens/config/tsconfig/base.json",
+  "extends": "@caselens/config/tsconfig/node.json",
   "include": ["src", "*.config.ts"]
 }
