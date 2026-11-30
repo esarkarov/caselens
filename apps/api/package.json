@@ -9,9 +9,13 @@
     "dev": "tsx watch --clear-screen=false --env-file-if-exists=../../.env src/main.ts",
     "build": "tsup",
     "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "db:migrate": "tsx --env-file-if-exists=../../.env src/scripts/db-migrate.ts",
+    "db:seed": "tsx --env-file-if-exists=../../.env src/scripts/db-seed.ts",
+    "db:reset": "tsx --env-file-if-exists=../../.env src/scripts/db-reset.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:integration": "node --env-file-if-exists=../../.env node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts",
     "clean": "node -e \"const fs=process.getBuiltinModule('node:fs');for(const d of ['dist','.turbo','coverage'])fs.rmSync(d,{recursive:true,force:true})\""
   },
   "dependencies": {
@@ -20,6 +24,7 @@
     "@caselens/contracts": "workspace:*",
     "@caselens/db": "workspace:*",
     "@caselens/fixtures": "workspace:*",
+    "better-auth": "1.7.29",
     "fastify": "5.12.8",
     "pino": "10.4.0",
     "zod": "4.6.7"
