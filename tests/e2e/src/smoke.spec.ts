@@ -10,8 +10,8 @@ test('placeholder page identifies CaseLens', async ({ page }) => {
   );
 });
 
-test('health endpoint is reachable through the web origin', async ({ request }) => {
-  const response = await request.get('/api/v1/health', {
+test('liveness endpoint is reachable through the web origin', async ({ request }) => {
+  const response = await request.get('/api/v1/healthz', {
     headers: { 'x-request-id': 'e2e-smoke' },
   });
 

@@ -1,10 +1,11 @@
 import { PACKAGE_NAME as AGENT_PACKAGE } from '@caselens/agent';
 import { PACKAGE_NAME as CATALOG_PACKAGE } from '@caselens/catalog';
 import { PACKAGE_NAME as CONTRACTS_PACKAGE } from '@caselens/contracts';
-import { PACKAGE_NAME as DB_PACKAGE } from '@caselens/db';
+import { PACKAGE_NAME as DB_PACKAGE, createDatabase } from '@caselens/db';
 import { PACKAGE_NAME as FIXTURES_PACKAGE } from '@caselens/fixtures';
 
 import { buildApp } from './app';
+import { createAuth } from './platform/auth';
 import { ConfigError, loadConfig } from './platform/config';
 import { createLogger } from './platform/logging';
 import { installProcessHandlers, startServer } from './server';
@@ -20,8 +21,23 @@ const LINKED_PACKAGES = [
 async function main(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger(config);
-  const app = buildApp({ logger });
-  const server = await startServer({ app, config, logger, hooks: [] });
+  const database = createDatabase(config.database.url, {
+    onPoolError: (err) => {
+      logger.error({ err }, 'idle database client failed');
+    },
+  });
+  const auth = createAuth({
+    db: database.db,
+    secret: config.auth.secret,
+    appBaseUrl: config.auth.appBaseUrl,
+  });
+  const app = buildApp({ logger, database, auth, appBaseUrl: config.auth.appBaseUrl });
+  const server = await startServer({
+    app,
+    config,
+    logger,
+    hooks: [{ name: 'database', close: () => database.close() }],
+  });
   installProcessHandlers(process, server, logger);
   logger.info({ address: server.address, packages: LINKED_PACKAGES }, 'api ready');
 }

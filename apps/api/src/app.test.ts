@@ -1,34 +1,84 @@
+import { ErrorEnvelope, MeResponse } from '@caselens/contracts';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from './app';
-import { createLogger } from './platform/logging';
+import { fakeAuthPort, unitTestDeps } from './testing/unit-deps';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 describe('buildApp', () => {
-  let app: FastifyInstance;
+  let app: FastifyInstance | undefined;
 
-  beforeEach(() => {
-    app = buildApp({ logger: createLogger({ log: { level: 'silent' } }) });
-  });
+  const start = (...args: Parameters<typeof unitTestDeps>) => {
+    app = buildApp(unitTestDeps(...args));
+    return app;
+  };
 
   afterEach(async () => {
-    await app.close();
+    await app?.close();
   });
 
-  it('serves the liveness endpoint', async () => {
-    const response = await app.inject({ method: 'GET', url: '/api/v1/health' });
+  it('serves the liveness endpoint without touching the database', async () => {
+    const response = await start().inject({ method: 'GET', url: '/api/v1/healthz' });
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ status: 'ok' });
     expect(response.headers['x-request-id']).toMatch(UUID);
   });
 
+  it('no longer serves the Phase 1 /health route', async () => {
+    const response = await start().inject({ method: 'GET', url: '/api/v1/health' });
+
+    expect(response.statusCode).toBe(404);
+  });
+
+  it('reports ready when the database check passes', async () => {
+    const response = await start({
+      database: { db: unitTestDeps().database.db, ping: () => Promise.resolve() },
+    }).inject({ method: 'GET', url: '/api/v1/readyz' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ status: 'ready' });
+  });
+
+  it('answers readyz with 503 and the envelope when the database is unreachable', async () => {
+    const response = await start().inject({ method: 'GET', url: '/api/v1/readyz' });
+
+    expect(response.statusCode).toBe(503);
+    expect(ErrorEnvelope.parse(response.json())).toEqual({
+      error: {
+        code: 'service_unavailable',
+        message: 'Database is not reachable',
+        requestId: response.headers['x-request-id'],
+      },
+    });
+  });
+
+  it('rejects protected routes without a principal', async () => {
+    const response = await start().inject({ method: 'GET', url: '/api/v1/me' });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json<ErrorEnvelope>().error.code).toBe('unauthenticated');
+  });
+
+  it('returns the principal and organization from /me', async () => {
+    const principal = { userId: 'u1', organizationId: 'o1', role: 'tier2' as const };
+    const response = await start({
+      auth: { port: fakeAuthPort(principal), handler: () => Promise.resolve(new Response()) },
+    }).inject({ method: 'GET', url: '/api/v1/me' });
+
+    expect(response.statusCode).toBe(200);
+    expect(MeResponse.parse(response.json())).toEqual({
+      principal,
+      organization: { id: 'o1', name: 'Test Org', slug: 'test-org' },
+    });
+  });
+
   it('propagates a safe inbound request id', async () => {
-    const response = await app.inject({
+    const response = await start().inject({
       method: 'GET',
-      url: '/api/v1/health',
+      url: '/api/v1/healthz',
       headers: { 'x-request-id': 'trace-42' },
     });
 
@@ -36,7 +86,7 @@ describe('buildApp', () => {
   });
 
   it('answers unknown routes with the error envelope', async () => {
-    const response = await app.inject({ method: 'GET', url: '/api/v1/nope' });
+    const response = await start().inject({ method: 'GET', url: '/api/v1/nope' });
 
     expect(response.statusCode).toBe(404);
     expect(response.json()).toEqual({
@@ -49,16 +99,17 @@ describe('buildApp', () => {
   });
 
   it('hides internal error details behind the envelope', async () => {
-    app.get('/boom', () => {
+    const instance = start();
+    instance.get('/boom', () => {
       throw new Error('database password leaked in message');
     });
 
-    const response = await app.inject({ method: 'GET', url: '/boom' });
+    const response = await instance.inject({ method: 'GET', url: '/boom' });
 
     expect(response.statusCode).toBe(500);
     expect(response.json()).toEqual({
       error: {
-        code: 'internal',
+        code: 'internal_error',
         message: 'Internal server error',
         requestId: response.headers['x-request-id'],
       },
@@ -66,7 +117,8 @@ describe('buildApp', () => {
   });
 
   it('reports schema validation failures as client errors', async () => {
-    app.post(
+    const instance = start();
+    instance.post(
       '/echo',
       {
         schema: {
@@ -80,7 +132,7 @@ describe('buildApp', () => {
       () => ({ ok: true }),
     );
 
-    const response = await app.inject({ method: 'POST', url: '/echo', payload: {} });
+    const response = await instance.inject({ method: 'POST', url: '/echo', payload: {} });
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({
@@ -94,9 +146,10 @@ describe('buildApp', () => {
   });
 
   it('reports malformed JSON as a bad request', async () => {
-    app.post('/echo', () => ({ ok: true }));
+    const instance = start();
+    instance.post('/echo', () => ({ ok: true }));
 
-    const response = await app.inject({
+    const response = await instance.inject({
       method: 'POST',
       url: '/echo',
       headers: { 'content-type': 'application/json' },
@@ -104,6 +157,6 @@ describe('buildApp', () => {
     });
 
     expect(response.statusCode).toBe(400);
-    expect(response.json<{ error: { code: string } }>().error.code).toBe('bad_request');
+    expect(response.json<ErrorEnvelope>().error.code).toBe('bad_request');
   });
 });

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from './app';
 import { createLogger } from './platform/logging';
 import { installProcessHandlers, startServer, type ShutdownHook } from './server';
+import { unitTestDeps } from './testing/unit-deps';
 
 const logger = createLogger({ log: { level: 'silent' } });
 
@@ -14,18 +15,18 @@ function testConfig(shutdownTimeoutMs = 5_000) {
 
 describe('startServer', () => {
   it('listens, serves requests and shuts down cleanly', async () => {
-    const app = buildApp({ logger });
+    const app = buildApp(unitTestDeps({ logger }));
     const server = await startServer({ app, config: testConfig(), logger });
 
-    const response = await fetch(`${server.address}/api/v1/health`);
+    const response = await fetch(`${server.address}/api/v1/healthz`);
     expect(response.status).toBe(200);
 
     await expect(server.shutdown('test')).resolves.toBe(0);
-    await expect(fetch(`${server.address}/api/v1/health`)).rejects.toThrow();
+    await expect(fetch(`${server.address}/api/v1/healthz`)).rejects.toThrow();
   });
 
   it('drains in-flight requests before closing', async () => {
-    const app = buildApp({ logger });
+    const app = buildApp(unitTestDeps({ logger }));
     const entered = Promise.withResolvers<undefined>();
     const gate = Promise.withResolvers<undefined>();
     app.get('/slow', async () => {
@@ -55,7 +56,7 @@ describe('startServer', () => {
       },
     });
     const server = await startServer({
-      app: buildApp({ logger }),
+      app: buildApp(unitTestDeps({ logger })),
       config: testConfig(),
       logger,
       hooks: [hook('db'), hook('agent')],
@@ -69,7 +70,7 @@ describe('startServer', () => {
   it('is idempotent when shutdown is requested twice', async () => {
     const close = vi.fn(() => Promise.resolve());
     const server = await startServer({
-      app: buildApp({ logger }),
+      app: buildApp(unitTestDeps({ logger })),
       config: testConfig(),
       logger,
       hooks: [{ name: 'db', close }],
@@ -83,7 +84,7 @@ describe('startServer', () => {
 
   it('exits non-zero when a hook fails or shutdown times out', async () => {
     const failing = await startServer({
-      app: buildApp({ logger }),
+      app: buildApp(unitTestDeps({ logger })),
       config: testConfig(),
       logger,
       hooks: [{ name: 'db', close: () => Promise.reject(new Error('boom')) }],
@@ -91,7 +92,7 @@ describe('startServer', () => {
     await expect(failing.shutdown('test')).resolves.toBe(1);
 
     const hanging = await startServer({
-      app: buildApp({ logger }),
+      app: buildApp(unitTestDeps({ logger })),
       config: testConfig(50),
       logger,
       hooks: [{ name: 'agent', close: () => new Promise<void>(() => undefined) }],

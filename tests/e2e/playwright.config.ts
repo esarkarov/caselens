@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 const isCI = Boolean(process.env.CI);
 const WEB_URL = 'http://127.0.0.1:3000';
-const API_HEALTH_URL = 'http://127.0.0.1:4000/api/v1/health';
+const API_HEALTH_URL = 'http://127.0.0.1:4000/api/v1/healthz';
 
 export default defineConfig({
   testDir: './src',

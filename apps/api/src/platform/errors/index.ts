@@ -1,37 +1,43 @@
+import type { ErrorCode, ErrorEnvelope, ErrorIssue } from '@caselens/contracts';
 import type { FastifyError, FastifyInstance } from 'fastify';
 
-export interface ErrorIssue {
-  path: string;
-  message: string;
+export class AppError extends Error {
+  override readonly name = 'AppError';
+
+  constructor(
+    readonly code: ErrorCode,
+    readonly statusCode: number,
+    message: string,
+    readonly issues?: ErrorIssue[],
+  ) {
+    super(message);
+  }
 }
 
-export interface ErrorEnvelope {
-  error: {
-    code: string;
-    message: string;
-    requestId: string;
-    issues?: ErrorIssue[];
-  };
-}
+export const unauthenticated = () =>
+  new AppError('unauthenticated', 401, 'Authentication required');
+export const forbidden = (message = 'Not allowed for your role') =>
+  new AppError('forbidden', 403, message);
+export const notFound = (what: string) => new AppError('not_found', 404, `${what} not found`);
+export const validationFailed = (message: string, issues: ErrorIssue[]) =>
+  new AppError('validation_failed', 400, message, issues);
+export const serviceUnavailable = (message: string) =>
+  new AppError('service_unavailable', 503, message);
 
-const CODES_BY_STATUS: Readonly<Partial<Record<number, string>>> = {
-  400: 'bad_request',
+const CODES_BY_STATUS: Readonly<Partial<Record<number, ErrorCode>>> = {
   401: 'unauthenticated',
   403: 'forbidden',
   404: 'not_found',
-  405: 'method_not_allowed',
-  413: 'payload_too_large',
-  415: 'unsupported_media_type',
-  429: 'rate_limited',
+  503: 'service_unavailable',
 };
 
-function statusOf(error: FastifyError): number {
+function statusOf(error: { statusCode?: number | undefined }): number {
   const status = error.statusCode;
   return status !== undefined && status >= 400 && status < 600 ? status : 500;
 }
 
 export function envelope(
-  code: string,
+  code: ErrorCode,
   message: string,
   requestId: string,
   issues?: ErrorIssue[],
@@ -40,14 +46,22 @@ export function envelope(
 }
 
 export function registerErrorHandling(app: FastifyInstance): void {
-  app.setErrorHandler<FastifyError>((error, request, reply) => {
+  app.setErrorHandler<FastifyError | AppError>((error, request, reply) => {
     const status = statusOf(error);
+    if (error instanceof AppError && status < 500) {
+      request.log.info({ code: error.code }, 'request rejected');
+      return reply
+        .status(status)
+        .send(envelope(error.code, error.message, request.id, error.issues));
+    }
     if (status >= 500) {
       request.log.error({ err: error }, 'request failed');
-      return reply.status(status).send(envelope('internal', 'Internal server error', request.id));
+      const code = error instanceof AppError ? error.code : 'internal_error';
+      const message = error instanceof AppError ? error.message : 'Internal server error';
+      return reply.status(status).send(envelope(code, message, request.id));
     }
     request.log.info({ err: error }, 'request rejected');
-    if (error.validation) {
+    if (!(error instanceof AppError) && error.validation) {
       const issues = error.validation.map((issue) => ({
         path: issue.instancePath,
         message: issue.message ?? 'invalid',
@@ -56,7 +70,7 @@ export function registerErrorHandling(app: FastifyInstance): void {
         .status(status)
         .send(envelope('validation_failed', error.message, request.id, issues));
     }
-    const code = CODES_BY_STATUS[status] ?? 'client_error';
+    const code = CODES_BY_STATUS[status] ?? 'bad_request';
     return reply.status(status).send(envelope(code, error.message, request.id));
   });
 

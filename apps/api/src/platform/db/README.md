@@ -1,5 +1,3 @@
 # platform/db
 
-Composition-root wiring for the database: creates the client exported by `@caselens/db` from `Config`, injects it into feature repositories, and registers its `close()` as a shutdown hook (see `ShutdownHook` in `src/server.ts`).
-
-Not implemented in Phase 1 (no schema, no client). Drizzle is never imported here; only `@caselens/db` may import it.
+No code. The database handle is built in the composition root (`src/main.ts`) with `createDatabase(config.database.url)` from `@caselens/db`. It's injected into `buildApp`, which creates the feature services, and its `close()` is registered as a shutdown hook. Drizzle and `pg` are never imported in `apps/api`; only `@caselens/db` may import them.

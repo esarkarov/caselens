@@ -25,10 +25,10 @@ describe('apiFetch', () => {
     const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(200, { status: 'ok' })));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(apiFetch('/health', parseHealth)).resolves.toEqual({ status: 'ok' });
+    await expect(apiFetch('/healthz', parseHealth)).resolves.toEqual({ status: 'ok' });
 
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('/api/v1/health');
+    expect(url).toBe('/api/v1/healthz');
     expect(init.credentials).toBe('same-origin');
     expect(new Headers(init.headers).get('accept')).toBe('application/json');
   });
