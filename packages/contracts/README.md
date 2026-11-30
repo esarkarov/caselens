@@ -4,5 +4,5 @@ Single source of truth for cross-boundary shapes. Every shared type is inferred 
 
 - **May import:** `zod` only.
 - **Public entry:** `src/index.ts` only (exported as `.`). Deep imports are rejected by `pnpm check:boundaries`.
-- **Phase 1 status:** shell only — exports a `PACKAGE_NAME` marker used by wiring smoke tests.
-- **Planned contents:** Zod schemas and inferred types, SSE event envelopes, commands, error codes, roles (`tier1`, `tier2`, `manager`, `admin`), limits (Phase 2).
+- **Phase 2 status:** prefixed ids (`newId`), `Role` and `Principal`, the error envelope and its codes, cursor paging, `OrganizationSettings` with defaults, and request/response schemas for health, `/me`, cases, policies and dataset pages.
+- **Planned contents:** surface, patch-op and event-payload schemas (Phases 3 and 5), commands.
