@@ -61,10 +61,19 @@ module.exports = {
     },
     {
       name: 'drizzle-only-in-db',
-      comment: 'Only packages/db may import drizzle-orm or drizzle-kit.',
+      comment:
+        'Only packages/db may import drizzle-orm, drizzle-kit or the PostgreSQL driver (pg).',
       severity: 'error',
       from: { pathNot: '^packages/db/' },
-      to: { path: npm('drizzle-orm|drizzle-kit') },
+      to: { path: npm('drizzle-orm|drizzle-kit|pg|@types/pg|postgres') },
+    },
+    {
+      name: 'better-auth-only-in-platform-auth',
+      comment:
+        'Only apps/api/src/platform/auth may import Better Auth (ADR 0007); never packages/db.',
+      severity: 'error',
+      from: { pathNot: '^apps/api/src/platform/auth/' },
+      to: { path: npm('better-auth|@better-auth/[^/]+') },
     },
     {
       name: 'contracts-only-zod',
@@ -163,7 +172,7 @@ module.exports = {
   options: {
     doNotFollow: { path: 'node_modules' },
     exclude: {
-      path: '(^|/)(dist|\\.next|coverage|\\.turbo|playwright-report|test-results)/',
+      path: '^(apps|packages|tests)/[^/]+/(dist|\\.next|coverage|\\.turbo|playwright-report|test-results)/',
     },
     tsPreCompilationDeps: true,
     moduleSystems: ['es6', 'cjs'],

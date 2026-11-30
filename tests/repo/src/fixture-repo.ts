@@ -25,16 +25,16 @@ const WORKSPACE: Readonly<Record<string, { dir: string; deps: readonly string[] 
   '@caselens/contracts': { dir: 'packages/contracts', deps: ['zod'] },
   '@caselens/catalog': { dir: 'packages/catalog', deps: ['@caselens/contracts', 'react'] },
   '@caselens/agent': { dir: 'packages/agent', deps: ['@caselens/contracts', 'ai'] },
-  '@caselens/db': { dir: 'packages/db', deps: ['@caselens/contracts', 'drizzle-orm'] },
+  '@caselens/db': { dir: 'packages/db', deps: ['@caselens/contracts', 'drizzle-orm', 'pg'] },
   '@caselens/web': { dir: 'apps/web', deps: ['@caselens/catalog', '@caselens/contracts'] },
   '@caselens/api': {
     dir: 'apps/api',
-    deps: ['@caselens/agent', '@caselens/db', 'fastify', 'react'],
+    deps: ['@caselens/agent', '@caselens/db', 'better-auth', 'fastify', 'react'],
   },
   '@caselens/e2e': { dir: 'tests/e2e', deps: [] },
 };
 
-const FAKE_NPM_MODULES = ['zod', 'ai', 'drizzle-orm', 'fastify', 'react'];
+const FAKE_NPM_MODULES = ['zod', 'ai', 'drizzle-orm', 'pg', 'better-auth', 'fastify', 'react'];
 
 export const CLEAN_FILES: Files = {
   'packages/contracts/src/index.ts':
@@ -44,7 +44,10 @@ export const CLEAN_FILES: Files = {
     "import { Marker } from '@caselens/contracts';\n\nexport const CatalogMarker = Marker;\n",
   'packages/agent/src/index.ts':
     "import { generateText } from 'ai';\nimport { Marker } from '@caselens/contracts';\n\nexport const run = [generateText, Marker];\n",
-  'packages/db/src/index.ts': "import { sql } from 'drizzle-orm';\n\nexport const query = sql;\n",
+  'packages/db/src/index.ts':
+    "import { sql } from 'drizzle-orm';\nimport pg from 'pg';\n\nexport const query = [sql, pg];\n",
+  'apps/api/src/platform/auth/index.ts':
+    "import { betterAuth } from 'better-auth';\n\nexport const auth = betterAuth;\n",
   'apps/web/src/page.tsx':
     "import type { CatalogMarker } from '@caselens/catalog';\nimport { Marker } from '@caselens/contracts';\n\nexport type Shape = typeof CatalogMarker;\nexport const page = Marker;\n",
   'apps/api/src/platform/config/index.ts': 'export const port = process.env.API_PORT;\n',
@@ -66,6 +69,21 @@ export const VIOLATIONS = [
     rule: 'drizzle-only-in-db',
     file: 'apps/api/src/features/cases/uses-drizzle.ts',
     source: "import { sql } from 'drizzle-orm';\n\nexport const x = sql;\n",
+  },
+  {
+    rule: 'drizzle-only-in-db',
+    file: 'apps/api/src/features/cases/uses-pg.ts',
+    source: "import pg from 'pg';\n\nexport const x = pg;\n",
+  },
+  {
+    rule: 'better-auth-only-in-platform-auth',
+    file: 'apps/api/src/features/cases/uses-better-auth.ts',
+    source: "import { betterAuth } from 'better-auth';\n\nexport const x = betterAuth;\n",
+  },
+  {
+    rule: 'better-auth-only-in-platform-auth',
+    file: 'packages/db/src/uses-better-auth.ts',
+    source: "import { betterAuth } from 'better-auth';\n\nexport const x = betterAuth;\n",
   },
   {
     rule: 'env-access',
@@ -208,9 +226,9 @@ export function createFixtureRepo(): FixtureRepo {
       [`node_modules/${name}/package.json`]: JSON.stringify({
         name,
         version: '1.0.0',
-        main: 'index.js',
+        main: 'dist/index.js',
       }),
-      [`node_modules/${name}/index.js`]: 'module.exports = {};\n',
+      [`node_modules/${name}/dist/index.js`]: 'module.exports = {};\n',
     });
   }
   write({ 'package.json': JSON.stringify({ name: 'fixture', private: true }) });
