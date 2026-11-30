@@ -51,6 +51,9 @@ describe('root package.json', () => {
     'db:up',
     'db:down',
     'db:logs',
+    'db:migrate',
+    'db:seed',
+    'db:reset',
   ])('defines the %s script', (script) => {
     expect(rootPackage.scripts?.[script]).toBeTruthy();
   });

@@ -21,6 +21,7 @@
     "test": "turbo run test",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:integration": "pnpm --filter @caselens/api test:integration",
     "test:e2e": "turbo run test:e2e --filter=@caselens/e2e",
     "e2e:install-browsers": "pnpm --filter @caselens/e2e exec playwright install chromium",
     "format": "prettier --write .",
@@ -29,7 +30,10 @@
     "clean": "turbo run clean && node -e \"const fs=process.getBuiltinModule('node:fs');for(const d of ['.turbo','node_modules/.cache'])fs.rmSync(d,{recursive:true,force:true})\"",
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",
-    "db:logs": "docker compose logs -f postgres"
+    "db:logs": "docker compose logs -f postgres",
+    "db:migrate": "pnpm --filter @caselens/api db:migrate",
+    "db:seed": "pnpm --filter @caselens/api db:seed",
+    "db:reset": "pnpm --filter @caselens/api db:reset"
   },
   "devDependencies": {
     "@caselens/config": "workspace:*",
