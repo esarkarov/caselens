@@ -65,6 +65,7 @@ export const IGNORES = [
   '**/test-results/**',
   '**/next-env.d.ts',
   'docs/spikes/**',
+  'reference/**',
 ];
 
 /**

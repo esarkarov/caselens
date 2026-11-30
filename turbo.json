@@ -41,7 +41,8 @@
         "!**/node_modules/**",
         "!**/.turbo/**",
         "!**/.next/**",
-        "!**/dist/**"
+        "!**/dist/**",
+        "!reference/**"
       ]
     },
     "//#check:boundaries": {
