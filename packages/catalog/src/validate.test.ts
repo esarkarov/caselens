@@ -107,6 +107,15 @@ describe('validateSurface', () => {
     ).toBe(false);
   });
 
+  it('accepts only the server-held row count as a Metric measure', () => {
+    const metric = (measure: unknown) =>
+      validate(singleComponentSurface('Metric', { ...SAMPLE_PROPS.Metric, measure })).ok;
+    expect(metric({ kind: 'count' })).toBe(true);
+    expect(metric({ kind: 'sum', field: 'amount' })).toBe(false);
+    expect(metric({ kind: 'max', field: 'amount', format: 'money' })).toBe(false);
+    expect(metric({ kind: 'count', format: 'number' })).toBe(false);
+  });
+
   it('caps the number of reported issues', () => {
     const elements: Record<string, { type: string; children?: string[] }> = {
       root: { type: 'Stack', children: [] },

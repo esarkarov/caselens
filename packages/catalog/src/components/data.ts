@@ -43,25 +43,16 @@ export const Timeline = defineComponent({
   events: { page: 'data' },
 });
 
-const Measure = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('count') }),
-  z.strictObject({
-    kind: z.enum(['sum', 'min', 'max']),
-    field: FieldKey,
-    format: z.enum(['number', 'money']).default('number'),
-  }),
-]);
-
 export const Metric = defineComponent({
   type: 'Metric',
   version: 1,
   group: 'data',
   description:
-    'One number computed in the browser from a server-held dataset: the row count, or the sum, min or max of a field. You never write the number yourself.',
+    'One number about a server-held dataset: its row count, taken from the dataset metadata on the server. You never write the number yourself.',
   props: z.strictObject({
     label: text(80),
     datasetId: DatasetId,
-    measure: Measure,
+    measure: z.strictObject({ kind: z.literal('count') }),
     hint: text(200).optional(),
   }),
   children: 'none',

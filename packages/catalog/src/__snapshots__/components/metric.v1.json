@@ -2,7 +2,7 @@
   "type": "Metric",
   "version": 1,
   "group": "data",
-  "description": "One number computed in the browser from a server-held dataset: the row count, or the sum, min or max of a field. You never write the number yourself.",
+  "description": "One number about a server-held dataset: its row count, taken from the dataset metadata on the server. You never write the number yourself.",
   "children": "none",
   "events": {},
   "props": {
@@ -19,51 +19,17 @@
         "pattern": "^ds_[0-9a-f]{32}$"
       },
       "measure": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "count"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "sum",
-                  "min",
-                  "max"
-                ]
-              },
-              "field": {
-                "type": "string",
-                "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
-              },
-              "format": {
-                "default": "number",
-                "type": "string",
-                "enum": [
-                  "number",
-                  "money"
-                ]
-              }
-            },
-            "required": [
-              "kind",
-              "field"
-            ],
-            "additionalProperties": false
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "count"
           }
-        ]
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
       },
       "hint": {
         "type": "string",
