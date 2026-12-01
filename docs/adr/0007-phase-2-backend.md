@@ -51,9 +51,15 @@ Phase 2 adds persistence, authentication, tenant isolation and the event log (sp
 
 Adjustments:
 
-- pnpm resolves `drizzle-orm` twice (one copy with Better Auth's `kysely` peer). Both are 0.45.4. Seed, sign-in and the integration suite work across them.
+- `drizzle-orm` is installed once. Better Auth's adapter brings drizzle-orm's optional `kysely` peer, and pnpm (`dedupePeerDependents`, on by default) resolves `packages/db` to the same peer variant, so the lockfile has a single `drizzle-orm@0.45.4(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)` entry. An earlier note here said there were two copies. That came from a stale directory in a local `node_modules/.pnpm`, not from the lockfile. Checked in Phase 3 with a clean-copy install.
 - `tsup` bundles workspace packages, so `@caselens/db` brings CommonJS `pg` into the ESM bundle. A `createRequire` banner in `apps/api/tsup.config.ts` lets the bundled code load Node built-ins. The built `dist/main.js` was started and exercised.
 - Phase 1 follow-up: the dependency-cruiser `exclude` pattern `(^|/)dist/` also matched resolved npm paths (`node_modules/…/dist/index.mjs`). Imports of such packages (`ai`, `better-auth`) were silently dropped, so their isolation rules could never fire. It now matches only workspace build outputs, and the fixture npm modules use a `dist/` entry so the regression is tested.
+
+### Money
+
+Amounts are integers in **minor units** plus an **ISO 4217 currency code**: `Money = { amountMinor, currency }` in `@caselens/contracts`. Floats and formatted strings are never used for amounts. `MinorAmount` is a non-negative safe integer. Policy limits (`refundApprovalLimitMinor`) are minor units in the organization's currency. The MVP has one currency per organization and doesn't store it on the policy yet.
+
+Limitation: the MVP accepts only `USD`, `EUR` and `GBP` (`CURRENCIES`), which all have 2 minor digits (`CURRENCY_MINOR_DIGITS`). Supporting currencies with 0 or 3 minor digits (JPY, KWD) needs a per-currency exponent table first.
 
 ## Consequences
 

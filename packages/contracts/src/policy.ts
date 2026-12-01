@@ -1,11 +1,10 @@
 import { z } from 'zod';
 
 import { PolicyClauseId, PolicyVersionId } from './ids';
+import { MinorAmount } from './money';
 
 export const PolicyStatus = z.enum(['draft', 'active', 'retired']);
 export type PolicyStatus = z.infer<typeof PolicyStatus>;
-
-export const MinorAmount = z.number().int().min(0);
 
 export const RoleLimits = z.object({
   tier1: MinorAmount,
