@@ -71,3 +71,34 @@ pnpm 12's default `minimumReleaseAge` gate (24 hours, ADR 0004) stays on. `pnpm 
 - PRD 5.4 and this ADR differ on purpose. Revisiting it means measuring LCP first and using the escape hatch, not moving fetching to the server wholesale.
 - Feature `queries.ts` files call `apiGet`/`apiSend` with contracts schemas. Response shapes are checked at runtime in the browser, and the Zod chunk this costs (about 32.5 KB gzip, audit F.2) is shared and cached across routes.
 - Phase 5 must add the `?after=` resume and the `204` stop to the API's event stream.
+
+## Amendment (2026-12-01): Axios as the HTTP transport
+
+**Decision (by the owner):** the web app's HTTP client is Axios 1.21.1. It is pinned exactly and listed in `apps/web` `dependencies` only. This supersedes "with no new dependency" under _Added now_, and any statement in this ADR or in the [frontend stack audit](../frontend-stack-audit.md) that native `fetch` is the client. Neither document evaluated Axios: it is not in this ADR's rejected list, so that list is unchanged.
+
+Only the transport inside `apiFetch` changed. `apiFetch`, `apiGet`, `apiSend`, `ApiError`, `ApiContractError`, `ResponseSchema` and `ApiSendMethod` keep their names and signatures, and `Providers` is unchanged.
+
+**Adapter: `fetch`, set explicitly.** In browsers and in jsdom, Axios's default order (`xhr`, `http`, `fetch`) picks `xhr`, and a test asserts this for jsdom. The fetch adapter keeps the request exactly as it was in Stage B: the same `Request` semantics, `credentials: 'same-origin'`, the caller's `AbortSignal`, and the browser's own `TypeError` on a network failure.
+
+**What the transport does.** It uses one Axios instance, private to the module, with the following settings:
+
+- `responseType: 'text'` with empty `transformRequest` and `transformResponse`, so the existing safe-JSON reader still decides what the body is.
+- `validateStatus` accepts every status, so `ApiError` stays the single mapping for non-2xx.
+- `Accept: application/json` unless the caller sets it, and the other `RequestInit` options are forwarded as `fetchOptions`.
+
+**What it does not do:**
+
+- No XSRF header from a cookie (`withXSRFToken: false`). CSRF is Phase 7.
+- No timeout (`timeout: 0`) and no retries. Axios has none, so TanStack Query's `retry` remains the only retry.
+- No interceptors.
+- No `User-Agent: axios/…` header.
+- No default `application/x-www-form-urlencoded` content type on a body-less `POST`.
+
+**Errors.** No Axios error leaves the module:
+
+- **Cancellation** rejects with `signal.reason`, the `AbortError` that `fetch` rejects with. TanStack Query settles a cancelled query before its `retry` callback could run, so `shouldRetry` is never consulted. A test proves this through `Providers`: one request, `fetchFailureCount` 0, no second call.
+- **A network failure** stays what it was: the `TypeError` that `fetch` rejected with. If the runtime reports only a cause, as undici does, the module throws a new `TypeError` that carries that cause. It is not an `ApiError`, and `Providers` retries it once, as before.
+
+**Bundle cost (measured).** The method is the one in audit F.2: a throwaway `next build` with the gzip-9 sizes of the `<script src>` files summed. `Providers` imports `ApiContractError` from the api-client module, so Axios lands in the root layout chunk and costs **+20.6 KB gzip (+56.5 KB raw) on every route**: the baseline route goes from 207.7 to 228.2 KB gzip. The same build shows that the Stage B baseline (207.7 KB) is about 30 KB above the audit's 177.8 KB, because the `Providers → api-client → ErrorEnvelope` import already put Zod in the layout.
+
+**Testing.** jsdom has no `fetch` or `Request`, and Node's `Request` rejects relative URLs. The api-client tests therefore import `jsdom-request.ts` first, which resolves relative URLs against `location` the way a browser does. When MSW arrives (see _Deferred_), move that import into `vitest.setup.ts`.
