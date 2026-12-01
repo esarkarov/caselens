@@ -26,3 +26,7 @@ CaseLens is a modular monolith: one Next.js app, one Fastify API and one Postgre
 - Package-local scripts make each package independently runnable (`pnpm --filter <name> <script>`).
 - `tests/repo` reads root files, so its `turbo.json` declares them as inputs (`$TURBO_ROOT$/...`).
 - Turbo hashes respect `.gitignore` only inside a git repository. Until the repo is initialised, generated files (for example `next-env.d.ts`) can cause one-off cache misses.
+
+## Amendment (2026-12-01): route groups and folder depth
+
+Next.js route groups `(…)` do not count toward the maximum folder depth of 3 inside `src/`, because they do not change the URL, so `apps/web/src/app/(app)/cases/[caseId]/` is depth 3 ([frontend architecture](../frontend-architecture.md); checked by `tests/repo/src/web-conventions.test.ts`).
