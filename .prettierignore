@@ -8,3 +8,4 @@ test-results/
 next-env.d.ts
 packages/db/migrations/meta/
 reference/
+packages/catalog/src/__snapshots__/
