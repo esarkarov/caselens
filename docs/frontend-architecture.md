@@ -1,0 +1,92 @@
+# Frontend architecture (`apps/web`)
+
+How code is laid out, named and imported in the web app. The stack itself is in [ADR 0009](adr/0009-frontend-stack.md); package boundaries are in [ADR 0002](adr/0002-package-boundaries.md). Where a rule is enforced by a tool, the last section names it.
+
+## Layout of `src/`
+
+```
+app/          routes only: layout.tsx, page.tsx, globals.css; dev/components/ (dev-only gallery)
+features/     one folder per product slice: auth, cases, workspace, approvals, audit, usage, settings
+shared/       api-client/ (apiFetch, apiGet, apiSend, errors), lib/ (Providers), ui/ (Radix primitives, later)
+```
+
+Imports flow one way: **`app` → `features` → `shared`**. `shared` never imports `app` or `features`, and a feature never imports `app`.
+
+Target tree for Phases 5–6. Each folder is created only when a screen needs it, never as a placeholder:
+
+```
+app/       (auth)/sign-in/  (app)/{cases,cases/[caseId],approvals,policies,audit,usage,settings}/  dev/components/
+           error.tsx, not-found.tsx, loading.tsx per segment (Phase 6)
+features/  <name>/components/  <name>/queries.ts  <name>/index.ts  <name>/use-<x>.ts  *.test.tsx
+shared/    api-client/  lib/  ui/  sse/ (Phase 5)
+```
+
+**Depth.** At most 3 folders inside `src/` ([ADR 0001](adr/0001-monorepo-layout.md)). **Route groups `(…)` do not count**, because they don't change the URL. So `app/(app)/cases/[caseId]/` has depth 3.
+
+**Features.** The web file set is `components/`, `queries.ts` and `index.ts`, plus `use-<x>.ts` for hooks that aren't queries. PRD 7.5.3 lists routes, service, repository and schema; that is the API's shape (`apps/api/src/features/*`), not the web's. A slice such as `/policies` is created together with its first screen.
+
+## Naming
+
+| Topic     | Rule                                                                                                                                                                                                                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Files     | kebab-case. Components are PascalCase exports from `.tsx` files. Hooks are exported as `useCaseFilters` from `use-case-filters.ts`. Tests sit next to the code as `*.test.ts(x)`. Dynamic segments are `[camelCase]`. `page.dev.tsx` is the dev-only page extension (`next.config.ts`).                      |
+| Types     | Contract shapes are always the contracts' inferred types (PascalCase, same name as the schema). Local props and unions use `type`; use `interface` only for object contracts that get implemented, like `ResponseSchema`. String-literal unions, never `enum`. No `xSchema` names and no feature `schemas/`. |
+| Queries   | One `queries.ts` per feature: query-key factory, query options, hooks and mutations. Typed path builders (such as `casePath`) sit beside it. No `api/`, `services/`, `repositories/` or `managers/` layers.                                                                                                  |
+| Constants | Query keys stay in `queries.ts`. Add a feature constant only when it is reused or meaningful, and `shared/constants` only once two consumers exist. Never copy a constant from contracts or catalog; derive its type instead (the gallery types its version as `typeof CATALOG_VERSION`).                    |
+| Shared    | No `shared/components`, `hooks`, `types` or `utils` until a second consumer exists. No empty placeholder folders.                                                                                                                                                                                            |
+
+A schema used only by a form needs a separate decision to add `zod` as a direct web dependency (ADR 0009, _Deferred_).
+
+## Imports
+
+**`@/` maps to `apps/web/src/`.** It is declared once, as `paths` in `apps/web/tsconfig.json` (`"@/*": ["./src/*"]`, without `baseUrl`, which TypeScript 6 deprecates). Next.js, `tsc`, Vitest (`resolve.tsconfigPaths`) and dependency-cruiser (`options.tsConfig`) all read that entry, so there is no plugin and no second copy.
+
+| Import                                                                                                         | Form                                                    |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Leaves the current feature or shared folder: app → features, features → shared, shared → another shared folder | `@/`, e.g. `@/features/cases`, `@/shared/lib/providers` |
+| Same folder, or one level up inside the same feature or shared folder                                          | relative: `./queries`, `../use-case-filters`            |
+| Two or more levels up                                                                                          | never (`../../` is a lint error)                        |
+| Another workspace package                                                                                      | by name: `@caselens/contracts`                          |
+
+- **A feature is imported only through its `index.ts`** (`@/features/cases`), from other features and from `app` alike.
+- **No other barrels.** Files in the root-layout chain import the specific file. `shared/lib/providers.tsx` imports `@/shared/api-client/contract-error`, not `@/shared/api-client`, so that Axios and Zod stay out of the layout that ships on every route (ADR 0009 amendment).
+- **Order of import groups:** node and external packages, then `@caselens/*`, then `@/`, then relative, then CSS. This is a written convention only, with no sorting tool.
+- The one `../../` in the tree, `gallery.test.tsx` importing `next.config.ts`, reaches outside `src/` where `@/` cannot go; it carries an explained `eslint-disable`.
+
+## Client and server components
+
+- Pages and layouts are Server Components that render client feature components.
+- `'use client'` goes on the smallest component that needs state, effects, browser APIs or client hooks. Today that is `Providers` and the gallery.
+- Server data is fetched in the browser with TanStack Query through `shared/api-client`; Server Components render layouts, navigation and static chrome only (ADR 0009).
+- **No route handlers and no `app/api/`.** `/api/*` is rewritten to the Fastify API (ADR 0006, ADR 0009).
+
+## Performance
+
+- No blanket `memo`, `useMemo` or `useCallback`. Use them where identity matters, as the gallery does for the renderer `host`.
+- `next/dynamic` only for measured heavy or route-specific code.
+- The root layout's size is measured with the method in [audit F.2](frontend-stack-audit.md#f2-measured-bundle-impact). On 2026-12-01 the baseline route was 177.5 KB gzip, unchanged by the move to `@/`.
+
+## Tests
+
+- Behaviour-oriented tests with Testing Library, colocated with the code. Shared setup lives in `apps/web/vitest.setup.ts`.
+- MSW and `user-event` arrive with the first feature `queries.ts` (ADR 0009, _Deferred_).
+- End-to-end tests stay in `tests/e2e`.
+
+## What enforces what
+
+| Rule                                                                                        | Enforced by                                                                            |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| A feature uses another feature only through its `index.ts`                                  | `web-feature-isolation` (`pnpm check:boundaries`)                                      |
+| Code outside `features/` reaches a feature only through its `index.ts`                      | `web-feature-public-entry`                                                             |
+| `shared` never imports `app` or `features`                                                  | `web-shared-no-app-or-features`                                                        |
+| A feature never imports `app`                                                               | `web-features-no-app`                                                                  |
+| No `route.*` anywhere in `app/`, nothing under `app/api/` (including files with no imports) | `web-no-route-handlers` and its `orphan` twin                                          |
+| The root layout never reaches Axios, Zod or `@caselens/contracts`                           | `web-layout-no-api-client`                                                             |
+| `@/` imports always resolve                                                                 | `no-unresolvable`; the checker fails if `apps/web/tsconfig.json` is missing or invalid |
+| No `../../` imports in `apps/web/src`                                                       | ESLint core `no-restricted-imports`, block `caselens/web-imports` (`pnpm lint`)        |
+| kebab-case names; at most 3 folders, route groups not counted                               | `tests/repo/src/web-conventions.test.ts` (`pnpm test`)                                 |
+| Gallery catalog version matches the catalog                                                 | `tsc` (`typeof CATALOG_VERSION`)                                                       |
+
+The dependency-cruiser rules are tested against a generated fixture in `tests/repo/src/boundaries.test.ts`, where every web violation is written with `@/`. Because dependency-cruiser resolves `@/*` for every cruised file, a package that borrowed the alias would land in `apps/web` and fail its workspace-graph rule; the fixture covers that case too.
+
+Not enforced by a tool: the order of import groups, the `'use client'` placement, and the naming of types and constants.

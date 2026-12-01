@@ -11,6 +11,8 @@ Next.js App Router application (React 19, Tailwind CSS 4, TanStack Query).
 | `src/shared/lib/providers.tsx` | Client `Providers` component (TanStack `QueryClientProvider`)                          |
 | `src/shared/ui`                | Future Radix-based primitives                                                          |
 
+Layout, naming and import rules: [docs/frontend-architecture.md](../../docs/frontend-architecture.md). Imports flow `app` → `features` → `shared`. `@/` maps to `src/` (`tsconfig.json` `paths`) and is used for every import that leaves the current feature or shared folder; `../../` is a lint error. A feature is imported only through its `index.ts`.
+
 Component model: Server Components for layouts, navigation and static chrome. Lists and other server data are fetched in the browser with TanStack Query through `shared/api-client`, whose transport is a private Axios instance on the `fetch` adapter ([ADR 0009](../../docs/adr/0009-frontend-stack.md), amendment). The surface store comes from `@caselens/renderer`.
 
 `/api/*` is rewritten to the Fastify API (`CASELENS_API_ORIGIN`, default `http://127.0.0.1:4000`). The rewrite list is computed when `next dev`/`next build` starts, so the variable must be set at build time. See [Spike D](../../docs/spikes/d-sse-same-origin.md).

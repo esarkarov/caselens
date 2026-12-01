@@ -134,7 +134,8 @@ More detail, including shutdown, ports and troubleshooting: [docs/runbook.md](do
 - `web` importing `api`, `agent` or `db`
 - `agent` importing `db` or Fastify
 - `renderer` importing `apps/*`, `db`, `agent`, Fastify or Next.js; `catalog` or `contracts` importing React
-- cross-feature imports other than through another feature's `index.ts`
+- cross-feature imports other than through another feature's `index.ts` (API and web)
+- in `apps/web`: `shared` importing `app` or `features`, a feature importing `app`, any route handler or `app/api/`, an `@/` import that doesn't resolve, and Axios, Zod or contracts reachable from the root layout
 - deep or relative cross-package imports
 - cycles
 - undeclared dependencies
@@ -145,11 +146,12 @@ The rules are in `.dependency-cruiser.cjs` and `packages/config/eslint/index.js`
 
 - **A package:** create `packages/<name>/` with `package.json` (`@caselens/<name>`, `private`, `type: module`, exact versions, `exports: { ".": "./src/index.ts" }`, scripts `typecheck lint test clean`), a `tsconfig.json` extending `@caselens/config/tsconfig/*.json`, a `vitest.config.ts` using `@caselens/config/vitest`, and `src/index.ts`. Add it to `ALLOWED_WORKSPACE_DEPS` in `.dependency-cruiser.cjs` (and to the ADR 0002 graph), then run `pnpm install`.
 - **An API feature:** fill `apps/api/src/features/<slice>/` with `index.ts` (public service), `routes.ts`, `service.ts`, `repository.ts`, `schema.ts` and colocated tests, and register its routes in `src/app.ts`. Other slices may import only its `index.ts`.
-- **A web feature:** add `apps/web/src/features/<slice>/` with kebab-case files and PascalCase component exports. Routes stay in `src/app/`.
+- **A web feature:** add `apps/web/src/features/<slice>/` with kebab-case files and PascalCase component exports. Routes stay in `src/app/` and import the feature as `@/features/<slice>`. See [frontend architecture](docs/frontend-architecture.md).
 
 ## Documentation
 
 - ADRs: [0001 monorepo](docs/adr/0001-monorepo-layout.md), [0002 boundaries & package strategy](docs/adr/0002-package-boundaries.md), [0003 boundary tool](docs/adr/0003-boundary-enforcement.md), [0004 versions](docs/adr/0004-runtime-and-versions.md), [0005 auth](docs/adr/0005-auth-integration.md), [0006 SSE / same-origin](docs/adr/0006-sse-same-origin.md), [0007 Phase 2 backend](docs/adr/0007-phase-2-backend.md), [0008 generative UI runtime and Gate A](docs/adr/0008-generative-ui-runtime.md), [0009 frontend stack](docs/adr/0009-frontend-stack.md)
+- [Frontend architecture](docs/frontend-architecture.md) (`apps/web` layout, naming, `@/` imports)
 - Spikes: [docs/spikes/](docs/spikes/README.md)
 - [Threat model (outline, incomplete)](docs/threat-model.md)
 - [Runbook](docs/runbook.md)
