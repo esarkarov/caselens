@@ -1,5 +1,31 @@
 export const PACKAGE_NAME = '@caselens/agent';
 
+export { estimateCostMicros, type ModelPrices } from './cost';
+export {
+  AGENT_PROVIDERS,
+  createLanguageModel,
+  type AgentLanguageModel,
+  type AgentProvider,
+  type ConfiguredModel,
+  type LanguageModelConfig,
+} from './model';
+export {
+  EXAMPLE_SURFACE,
+  UNTRUSTED_CLOSE,
+  UNTRUSTED_OPEN,
+  buildCaseMessage,
+  buildPhaseMessage,
+  buildSystemPrompt,
+  untrusted,
+} from './prompts';
+export { createSdkRunner, type SdkRunnerOptions } from './sdk-runner';
+export {
+  failingModel,
+  hangingModel,
+  scriptedModel,
+  type ScriptEntry,
+  type ScriptedStep,
+} from './scripted-model';
 export { FAKE_SCENARIOS, createFakeRunner } from './fake-runner';
 export type { FakeRunnerOptions, FakeScenario } from './fake-runner';
 export type {

@@ -8,4 +8,8 @@ Agent orchestration behind the `AgentRunner` port. The only package allowed to i
 - **Runner contract** (`runner.ts`): `AgentRunner.createSession(input)` returns a session whose `runPhase(request)` runs one phase. The orchestrator in `apps/api` decides when phases start and end, which tools each phase may use, and the remaining step and token limits. The runner reports tool events, text, token usage and a stop reason through `AgentHooks`; it never touches the database or the event log.
 - **Toolbox** (`tools.ts`): the five read tools and the two UI tools with strict Zod inputs, shared by every runner. Unknown keys such as `organizationId` or `caseId` are rejected before any port is called.
 - **Fake runner** (`fake-runner.ts`): deterministic, no network. Scenarios: `happy`, `repair`, `invalid`, `tool-failure`, `slow`, `stall`, `runaway`. It calls the same ports and toolbox the SDK runner will use.
-- **Status:** Phase 4A. The SDK-backed runner, prompts and provider factory arrive in Phase 4B.
+- **SDK runner** (`sdk-runner.ts`): `createSdkRunner({model, name})` runs each phase with `streamText` (`prepareStep` activeTools and toolChoice, `stopWhen` with `isStepCount` plus surface-accepted and output-budget conditions, `abortSignal`, `onStepEnd` for usage and text). Budget stops are returned as `step_limit` or `token_limit`, never swallowed.
+- **Provider** (`model.ts`): `createLanguageModel({provider, model, apiKey})` returns an explicit model instance (`@ai-sdk/anthropic`). `estimateCostMicros` computes cost only when prices are given.
+- **Prompts** (`prompts.ts`): system rules, catalog JSON Schemas from `describeForModel()`, and `untrusted()` blocks for customer and tool text.
+- **Test support:** `scriptedModel`, `hangingModel` and `failingModel` (AI SDK mock models) are exported so `apps/api` tests can drive the SDK runner without importing `ai`.
+- Design: [ADR 0010](../../docs/adr/0010-agent-integration.md).

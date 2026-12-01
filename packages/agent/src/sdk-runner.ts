@@ -1,0 +1,158 @@
+import { UI_TOOLS, type RunUsage, type ToolName } from '@caselens/contracts';
+import { ToolChoiceViolationError, isStepCount, jsonSchema, streamText, tool } from 'ai';
+import type { JSONSchema7, ModelMessage, StopCondition, ToolSet } from 'ai';
+import { z } from 'zod';
+
+import type { AgentLanguageModel } from './model';
+import { buildCaseMessage, buildPhaseMessage, buildSystemPrompt, wrapToolData } from './prompts';
+import {
+  AgentRunError,
+  type AgentRunner,
+  type AgentSession,
+  type AgentSessionInput,
+  type PhaseOutcome,
+  type PhaseRequest,
+} from './runner';
+import { TOOL_DEFINITIONS, createToolbox, modelView, type Toolbox } from './tools';
+
+export interface SdkRunnerOptions {
+  readonly model: AgentLanguageModel;
+  readonly name: string;
+  readonly maxRetries?: number;
+}
+
+const DEFAULT_RETRIES = 1;
+
+function abortReason(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason;
+  return reason instanceof Error ? reason : new Error('The run was aborted');
+}
+
+function toRunError(error: unknown): Error {
+  if (error instanceof AgentRunError) return error;
+  return new AgentRunError('provider_error', 'The model provider returned an error', {
+    cause: error,
+  });
+}
+
+const sumOutput = (steps: readonly { usage: { outputTokens: number | undefined } }[]): number =>
+  steps.reduce((total, step) => total + (step.usage.outputTokens ?? 0), 0);
+
+export function createSdkRunner(options: SdkRunnerOptions): AgentRunner {
+  return {
+    model: options.name,
+    createSession: (input) => new SdkSession(input, options),
+  };
+}
+
+class SdkSession implements AgentSession {
+  private readonly messages: ModelMessage[];
+  private readonly toolbox: Toolbox;
+
+  constructor(
+    private readonly input: AgentSessionInput,
+    private readonly options: SdkRunnerOptions,
+  ) {
+    this.messages = [
+      { role: 'user', content: buildCaseMessage(input.caseSummary, input.userMessage) },
+    ];
+    this.toolbox = createToolbox({ ports: input.ports, hooks: input.hooks, signal: input.signal });
+  }
+
+  async runPhase(request: PhaseRequest): Promise<PhaseOutcome> {
+    const { signal, hooks } = this.input;
+    signal.throwIfAborted();
+    this.messages.push({
+      role: 'user',
+      content: buildPhaseMessage(request.phase, {
+        priorDatasets: this.input.priorDatasets,
+        ...(request.repairIssues ? { repairIssues: request.repairIssues } : {}),
+      }),
+    });
+
+    const progress = { accepted: false };
+    const tools = this.buildTools(request, () => {
+      progress.accepted = true;
+    });
+    const surfaceAccepted: StopCondition<ToolSet> = () => progress.accepted;
+    const outputBudgetSpent: StopCondition<ToolSet> = ({ steps }) =>
+      sumOutput(steps) >= request.limits.maxOutputTokens;
+
+    const result = streamText({
+      model: this.options.model,
+      instructions: buildSystemPrompt(),
+      messages: [...this.messages],
+      tools,
+      ...(request.tools.length > 0
+        ? {
+            prepareStep: () => ({
+              activeTools: [...request.tools],
+              toolChoice: request.phase === 'composing' ? ('required' as const) : ('auto' as const),
+            }),
+          }
+        : {}),
+      stopWhen: [isStepCount(request.limits.maxSteps), surfaceAccepted, outputBudgetSpent],
+      maxOutputTokens: request.limits.maxOutputTokens,
+      abortSignal: signal,
+      maxRetries: this.options.maxRetries ?? DEFAULT_RETRIES,
+      onStepEnd: async (step) => {
+        const usage: RunUsage = {
+          inputTokens: step.usage.inputTokens ?? 0,
+          outputTokens: step.usage.outputTokens ?? 0,
+        };
+        await hooks.onStep(usage);
+        if (step.text.trim().length > 0) await hooks.onText(step.text);
+      },
+    });
+
+    try {
+      for await (const part of result.stream) {
+        if (part.type === 'error') throw part.error;
+      }
+      const steps = await result.steps;
+      signal.throwIfAborted();
+      this.messages.push(...(await result.responseMessages));
+
+      if (progress.accepted) return { stop: 'done' };
+      const last = steps.at(-1);
+      if (last?.finishReason === 'length') return { stop: 'token_limit' };
+      if (last?.finishReason === 'tool-calls') {
+        return {
+          stop: sumOutput(steps) >= request.limits.maxOutputTokens ? 'token_limit' : 'step_limit',
+        };
+      }
+      return { stop: 'done' };
+    } catch (error) {
+      if (signal.aborted) throw abortReason(signal);
+      if (ToolChoiceViolationError.isInstance(error)) return { stop: 'done' };
+      throw toRunError(error);
+    }
+  }
+
+  private buildTools(request: PhaseRequest, onSurfaceAccepted: () => void): ToolSet {
+    const entries = request.tools.map((name: ToolName) => {
+      const definition = TOOL_DEFINITIONS[name];
+      const inputSchema = jsonSchema(
+        z.toJSONSchema(definition.schema, { io: 'input', target: 'draft-7' }) as JSONSchema7,
+      );
+      const isUiTool = UI_TOOLS.some((candidate) => candidate === name);
+      return [
+        name,
+        tool({
+          description: definition.description,
+          inputSchema,
+          execute: async (args: unknown, { toolCallId }) => {
+            const output = await this.toolbox.execute(
+              { toolCallId, tool: name, args },
+              request.tools,
+            );
+            if (output.ok && isUiTool) onSurfaceAccepted();
+            const view = modelView(output);
+            return output.ok && !isUiTool ? wrapToolData(name, view) : view;
+          },
+        }),
+      ] as const;
+    });
+    return Object.fromEntries(entries);
+  }
+}
