@@ -59,8 +59,10 @@ tests/
   e2e/            Playwright smoke, component gallery (axe + keyboard)
   repo/           root-script wiring tests + boundary-checker tests
 scripts/check-boundaries.mjs   dependency-cruiser + env-access checker
-docs/adr/ docs/spikes/ docs/threat-model.md docs/runbook.md
-.github/workflows/ci.yml
+docs/adr/ docs/spikes/ docs/threat-model.md docs/runbook.md docs/ci-cd.md
+.github/workflows/ci.yml       verify → e2e → "CI result" (the required check)
+.github/workflows/audit.yml    weekly pnpm audit, warning only
+.github/dependabot.yml         weekly npm + GitHub Actions version updates
 ```
 
 ## Getting started
@@ -155,4 +157,5 @@ The rules are in `.dependency-cruiser.cjs` and `packages/config/eslint/index.js`
 - Spikes: [docs/spikes/](docs/spikes/README.md)
 - [Threat model (outline, incomplete)](docs/threat-model.md)
 - [Runbook](docs/runbook.md)
+- [CI and CD](docs/ci-cd.md) (workflows, Dependabot, manual GitHub settings, troubleshooting, Phase 8 deployment design)
 - Source spec: [`docs/CaseLens Product Requirements and Technical Architecture.pdf`](docs/CaseLens%20Product%20Requirements%20and%20Technical%20Architecture.pdf).
