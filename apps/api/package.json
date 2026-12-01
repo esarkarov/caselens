@@ -13,6 +13,7 @@
     "db:seed": "tsx --env-file-if-exists=../../.env src/scripts/db-seed.ts",
     "db:reset": "tsx --env-file-if-exists=../../.env src/scripts/db-reset.ts",
     "agent:run-fake": "tsx --env-file-if-exists=../../.env src/scripts/agent-run-fake.ts",
+    "agent:smoke": "tsx --env-file-if-exists=../../.env src/scripts/agent-smoke.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
