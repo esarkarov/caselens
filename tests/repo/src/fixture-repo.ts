@@ -22,7 +22,7 @@ function workspacePackage(name: string, dependencies: readonly string[]): string
 }
 
 const WORKSPACE: Readonly<Record<string, { dir: string; deps: readonly string[] }>> = {
-  '@caselens/contracts': { dir: 'packages/contracts', deps: ['zod'] },
+  '@caselens/contracts': { dir: 'packages/contracts', deps: ['zod', 'react'] },
   '@caselens/catalog': { dir: 'packages/catalog', deps: ['@caselens/contracts', 'react'] },
   '@caselens/agent': { dir: 'packages/agent', deps: ['@caselens/contracts', 'ai'] },
   '@caselens/db': { dir: 'packages/db', deps: ['@caselens/contracts', 'drizzle-orm', 'pg'] },
@@ -152,6 +152,11 @@ export const VIOLATIONS = [
     rule: 'contracts-only-zod',
     file: 'packages/contracts/src/uses-catalog.ts',
     source: null,
+  },
+  {
+    rule: 'contracts-only-zod',
+    file: 'packages/contracts/src/uses-react.ts',
+    source: "import { createElement } from 'react';\n\nexport const x = createElement;\n",
   },
   {
     rule: 'catalog-no-react',
