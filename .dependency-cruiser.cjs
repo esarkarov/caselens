@@ -97,6 +97,14 @@ module.exports = {
       to: { path: npm('react|react-dom|next') },
     },
     {
+      name: 'renderer-browser-only',
+      comment:
+        'packages/renderer is a framework-agnostic browser library: no HTTP server or Next.js imports (spec 7.2).',
+      severity: 'error',
+      from: { path: '^packages/renderer/' },
+      to: { path: npm('fastify|@fastify/[^/]+|next') },
+    },
+    {
       name: 'api-no-ui-frameworks',
       comment: 'apps/api must not contain UI components (spec 7.2).',
       severity: 'error',

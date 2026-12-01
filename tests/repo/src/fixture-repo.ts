@@ -24,6 +24,10 @@ function workspacePackage(name: string, dependencies: readonly string[]): string
 const WORKSPACE: Readonly<Record<string, { dir: string; deps: readonly string[] }>> = {
   '@caselens/contracts': { dir: 'packages/contracts', deps: ['zod', 'react'] },
   '@caselens/catalog': { dir: 'packages/catalog', deps: ['@caselens/contracts', 'react'] },
+  '@caselens/renderer': {
+    dir: 'packages/renderer',
+    deps: ['@caselens/catalog', '@caselens/contracts', 'react'],
+  },
   '@caselens/agent': { dir: 'packages/agent', deps: ['@caselens/contracts', 'ai'] },
   '@caselens/db': { dir: 'packages/db', deps: ['@caselens/contracts', 'drizzle-orm', 'pg'] },
   '@caselens/web': { dir: 'apps/web', deps: ['@caselens/catalog', '@caselens/contracts'] },
@@ -42,6 +46,8 @@ export const CLEAN_FILES: Files = {
   'packages/contracts/src/internal.ts': 'export const INTERNAL = 1;\n',
   'packages/catalog/src/index.ts':
     "import { Marker } from '@caselens/contracts';\n\nexport const CatalogMarker = Marker;\n",
+  'packages/renderer/src/index.ts':
+    "import { createElement } from 'react';\nimport { CatalogMarker } from '@caselens/catalog';\n\nexport const view = [createElement, CatalogMarker];\n",
   'packages/agent/src/index.ts':
     "import { generateText } from 'ai';\nimport { Marker } from '@caselens/contracts';\n\nexport const run = [generateText, Marker];\n",
   'packages/db/src/index.ts':
@@ -162,6 +168,26 @@ export const VIOLATIONS = [
     rule: 'catalog-no-react',
     file: 'packages/catalog/src/uses-react.ts',
     source: "import { createElement } from 'react';\n\nexport const x = createElement;\n",
+  },
+  {
+    rule: 'workspace-graph:packages/renderer',
+    file: 'packages/renderer/src/uses-db.ts',
+    source: "import { query } from '@caselens/db';\n\nexport const x = query;\n",
+  },
+  {
+    rule: 'workspace-graph:packages/renderer',
+    file: 'packages/renderer/src/uses-agent.ts',
+    source: "import { run } from '@caselens/agent';\n\nexport const x = run;\n",
+  },
+  {
+    rule: 'workspace-graph:packages/renderer',
+    file: 'packages/renderer/src/uses-web.ts',
+    source: "import { page } from '../../../apps/web/src/page';\n\nexport const x = page;\n",
+  },
+  {
+    rule: 'renderer-browser-only',
+    file: 'packages/renderer/src/uses-fastify.ts',
+    source: "import fastify from 'fastify';\n\nexport const x = fastify;\n",
   },
   {
     rule: 'api-no-ui-frameworks',
