@@ -1,5 +1,3 @@
-import './jsdom-request';
-
 import { HealthResponse } from '@caselens/contracts';
 import axios, { getAdapter, isAxiosError } from 'axios';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';

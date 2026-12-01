@@ -1,5 +1,3 @@
-import './jsdom-request';
-
 import { HealthResponse } from '@caselens/contracts';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { render, waitFor } from '@testing-library/react';
