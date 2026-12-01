@@ -1,14 +1,9 @@
 # Feature slice: surfaces
 
-Validated surface documents built from the closed component catalog.
+Validated surface documents built from the closed component catalog (spec 4.1, 9.2).
 
-Not implemented in Phase 1 (target: Phase 3).
+- `service.ts` — `publishSurface` and `patchSurface` validate with the catalog (envelope, graph, props, size limits), write the `surfaces` row and the `surface.snapshot` or `surface.patch` event in one transaction, and return structured issues instead of throwing. Stored documents are the parsed result, so unknown keys never persist. The browser's copy is never consulted; revisions are assigned by the server.
+- `repository.ts` — organization-scoped queries over `surfaces` (`organizationId` first, in every `WHERE`).
+- `index.ts` — the slice's only public surface.
 
-Planned files (vertical slice):
-
-- `index.ts` — the slice's only public surface (its service); other slices import nothing else
-- `routes.ts` — Fastify routes under `/api/v1`
-- `service.ts` — use cases; depends on ports, not on other slices' internals
-- `repository.ts` — persistence through `@caselens/db`
-- `schema.ts` — request/response schemas derived from `@caselens/contracts`
-- `*.test.ts` — colocated tests
+There are no HTTP routes yet (Phase 5).
