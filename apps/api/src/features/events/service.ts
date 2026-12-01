@@ -1,4 +1,9 @@
-import { JsonObject } from '@caselens/contracts';
+import {
+  EVENT_PAYLOADS,
+  JsonObject,
+  type ServerEventPayload,
+  type ServerEventType,
+} from '@caselens/contracts';
 import type { Transaction } from '@caselens/db';
 import { z } from 'zod';
 
@@ -15,12 +20,20 @@ const AppendEventInput = z.object({
 });
 export type AppendEventInput = z.input<typeof AppendEventInput>;
 
+export interface AppendServerEventInput<T extends ServerEventType> {
+  organizationId: string;
+  sessionId: string;
+  runId?: string;
+  type: T;
+  payload: ServerEventPayload<T>;
+}
+
 export function createEventsService({
   sessions,
 }: {
   sessions: Pick<SessionsService, 'reserveNextSeq'>;
 }) {
-  return {
+  const service = {
     async appendEvent(tx: Transaction, input: AppendEventInput): Promise<{ seq: number }> {
       const event = parseInput(AppendEventInput, input, 'body');
       const seq = await sessions.reserveNextSeq(tx, event.organizationId, event.sessionId);
@@ -33,7 +46,22 @@ export function createEventsService({
       });
       return { seq };
     },
+
+    appendServerEvent<T extends ServerEventType>(
+      tx: Transaction,
+      input: AppendServerEventInput<T>,
+    ): Promise<{ seq: number }> {
+      const payload = EVENT_PAYLOADS[input.type].parse(input.payload) as JsonObject;
+      return service.appendEvent(tx, {
+        organizationId: input.organizationId,
+        sessionId: input.sessionId,
+        ...(input.runId === undefined ? {} : { runId: input.runId }),
+        type: input.type,
+        payload,
+      });
+    },
   };
+  return service;
 }
 
 export type EventsService = ReturnType<typeof createEventsService>;

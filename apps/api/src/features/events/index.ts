@@ -1,1 +1,6 @@
-export { createEventsService, type AppendEventInput, type EventsService } from './service';
+export {
+  createEventsService,
+  type AppendEventInput,
+  type AppendServerEventInput,
+  type EventsService,
+} from './service';

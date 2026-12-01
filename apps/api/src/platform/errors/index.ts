@@ -19,6 +19,7 @@ export const unauthenticated = () =>
 export const forbidden = (message = 'Not allowed for your role') =>
   new AppError('forbidden', 403, message);
 export const notFound = (what: string) => new AppError('not_found', 404, `${what} not found`);
+export const conflict = (message: string) => new AppError('conflict', 409, message);
 export const validationFailed = (message: string, issues: ErrorIssue[]) =>
   new AppError('validation_failed', 400, message, issues);
 export const serviceUnavailable = (message: string) =>
@@ -28,6 +29,7 @@ const CODES_BY_STATUS: Readonly<Partial<Record<number, ErrorCode>>> = {
   401: 'unauthenticated',
   403: 'forbidden',
   404: 'not_found',
+  409: 'conflict',
   503: 'service_unavailable',
 };
 

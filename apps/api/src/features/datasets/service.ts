@@ -1,7 +1,10 @@
 import {
   DatasetColumn,
   JsonObject,
+  READ_PREVIEW_MAX_ROWS,
+  ReadToolName,
   newId,
+  type ReadToolResult,
   type DatasetRowsPage,
   type DatasetRowsQuery,
   type Principal,
@@ -14,8 +17,6 @@ import { decodeCursor, encodeCursor, parseInput } from '../../platform/http';
 import type { CasesService } from '../cases';
 import type { SessionsService } from '../sessions';
 import { createDatasetsRepository } from './repository';
-
-const DATASET_PREVIEW_ROWS = 5;
 
 const RowCursor = z.object({ idx: z.number().int().min(0) });
 
@@ -41,7 +42,7 @@ export function createDatasetsService(db: Database, { sessions, cases }: Dataset
       const dataset = parseInput(CreateDatasetInput, input, 'body');
       await sessions.getSessionForOrg(organizationId, dataset.sessionId);
       const id = newId('dataset');
-      const preview = dataset.rows.slice(0, DATASET_PREVIEW_ROWS);
+      const preview = dataset.rows.slice(0, READ_PREVIEW_MAX_ROWS);
       await repository.insert(
         organizationId,
         {
@@ -55,6 +56,29 @@ export function createDatasetsService(db: Database, { sessions, cases }: Dataset
         dataset.rows,
       );
       return { id, rowCount: dataset.rows.length, preview };
+    },
+
+    async listForRun(
+      organizationId: string,
+      sessionId: string,
+      runId: string,
+    ): Promise<{ tool: ReadToolName; result: ReadToolResult }[]> {
+      const rows = await repository.listByRun(organizationId, sessionId, runId);
+      return rows.flatMap((row) => {
+        const tool = ReadToolName.safeParse(row.toolName);
+        if (!tool.success) return [];
+        return [
+          {
+            tool: tool.data,
+            result: {
+              datasetId: row.id,
+              rowCount: row.rowCount,
+              columns: row.columns,
+              preview: row.preview,
+            },
+          },
+        ];
+      });
     },
 
     async getRowsPage(

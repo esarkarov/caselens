@@ -20,6 +20,17 @@ function toSummary(row: PolicyVersionRow): PolicyVersionSummary {
   };
 }
 
+const MAX_SEARCH_HITS = 5;
+const MIN_TOKEN_LENGTH = 3;
+
+function searchTokens(query: string): string[] {
+  const tokens = query
+    .toLowerCase()
+    .split(/[^a-z0-9-]+/)
+    .filter((token) => token.length >= MIN_TOKEN_LENGTH);
+  return [...new Set(tokens)];
+}
+
 export function createPolicyService(db: Database) {
   const repository = createPolicyRepository(db);
 
@@ -57,11 +68,43 @@ export function createPolicyService(db: Database) {
       return row ? withClauses(organizationId, row) : null;
     },
 
+    async searchClauses(
+      organizationId: string,
+      versionId: string,
+      query: string,
+    ): Promise<PolicyClauseHit[]> {
+      const tokens = searchTokens(query);
+      if (tokens.length === 0) return [];
+      const clauses = await repository.listClauses(organizationId, versionId);
+      return clauses
+        .map((clause) => {
+          const haystack =
+            `${clause.clauseKey} ${clause.title} ${clause.text} ${clause.appliesTo.join(' ')}`.toLowerCase();
+          return { clause, score: tokens.filter((token) => haystack.includes(token)).length };
+        })
+        .filter(({ score }) => score > 0)
+        .sort((a, b) => b.score - a.score || a.clause.clauseKey.localeCompare(b.clause.clauseKey))
+        .slice(0, MAX_SEARCH_HITS)
+        .map(({ clause }) => ({
+          clauseId: clause.id,
+          clauseKey: clause.clauseKey,
+          title: clause.title,
+          text: clause.text,
+        }));
+    },
+
     async getRefundLimitMinor(organizationId: string, role: Role): Promise<number> {
       const row = await repository.findActiveVersion(organizationId);
       return row ? row.limits.refundApprovalLimitMinor[role] : 0;
     },
   };
+}
+
+export interface PolicyClauseHit {
+  clauseId: string;
+  clauseKey: string;
+  title: string;
+  text: string;
 }
 
 export type PolicyService = ReturnType<typeof createPolicyService>;

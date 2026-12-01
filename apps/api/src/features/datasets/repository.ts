@@ -53,6 +53,20 @@ export function createDatasetsRepository(db: Database) {
       return row;
     },
 
+    listByRun(organizationId: string, sessionId: string, runId: string): Promise<DatasetRecord[]> {
+      return db
+        .select()
+        .from(datasets)
+        .where(
+          and(
+            eq(datasets.organizationId, organizationId),
+            eq(datasets.sessionId, sessionId),
+            eq(datasets.runId, runId),
+          ),
+        )
+        .orderBy(asc(datasets.createdAt), asc(datasets.id));
+    },
+
     pageRows(organizationId: string, datasetId: string, afterIdx: number, limit: number) {
       return db
         .select({ idx: datasetRows.idx, row: datasetRows.row })

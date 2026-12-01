@@ -18,6 +18,7 @@ describe('loadConfig', () => {
       database: { url: REQUIRED.DATABASE_URL, adminUrl: undefined },
       auth: { secret: REQUIRED.BETTER_AUTH_SECRET, appBaseUrl: 'http://127.0.0.1:3000' },
       seedPassword: undefined,
+      runs: { heartbeatIntervalMs: 5_000, staleAfterMs: 30_000, reaperIntervalMs: 15_000 },
     });
   });
 
@@ -42,6 +43,24 @@ describe('loadConfig', () => {
     expect(load).toThrow(ConfigError);
     expect(load).toThrow(/API_PORT/);
     expect(load).toThrow(/LOG_LEVEL/);
+  });
+
+  it('parses the run heartbeat settings and rejects a stale threshold below two heartbeats', () => {
+    const config = loadConfig({
+      ...REQUIRED,
+      RUN_HEARTBEAT_INTERVAL_MS: '1000',
+      RUN_STALE_AFTER_MS: '4000',
+      RUN_REAPER_INTERVAL_MS: '2000',
+    });
+    expect(config.runs).toEqual({
+      heartbeatIntervalMs: 1000,
+      staleAfterMs: 4000,
+      reaperIntervalMs: 2000,
+    });
+    const load = () =>
+      loadConfig({ ...REQUIRED, RUN_HEARTBEAT_INTERVAL_MS: '10000', RUN_STALE_AFTER_MS: '15000' });
+    expect(load).toThrow(ConfigError);
+    expect(load).toThrow(/RUN_STALE_AFTER_MS/);
   });
 
   it('requires the database URL, auth secret and app origin', () => {

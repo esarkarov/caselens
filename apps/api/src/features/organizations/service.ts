@@ -7,6 +7,10 @@ export function createOrganizationsService(db: Database) {
   const repository = createOrganizationsRepository(db);
 
   return {
+    async getSlug(organizationId: string): Promise<string | null> {
+      return (await repository.findSlug(organizationId)) ?? null;
+    },
+
     async getSettings(organizationId: string): Promise<OrganizationSettings> {
       const row = await repository.findSettings(organizationId);
       if (!row) return { ...DEFAULT_ORGANIZATION_SETTINGS };
