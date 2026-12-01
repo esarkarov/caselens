@@ -25,10 +25,17 @@ updates:
         update-types: [minor, patch]
         exclude-patterns: [ai, '@ai-sdk/*']
     ignore:
+      # Hold: typescript-eslint 8.74.0 peers `typescript >=4.8.4 <6.1.0` (ADR 0004).
+      # Revisit when a typescript-eslint release supports TypeScript 6.1 or later.
       - dependency-name: typescript
         versions: ['>=6.1.0']
+      # Hold majors: .node-version and `engines` pin the Node 26 line, and the Node typings
+      # must track the runtime major (ADR 0004). Minor and patch updates stay allowed.
       - dependency-name: '@types/node'
         update-types: [version-update:semver-major]
+      # Defence in depth: workspace packages use the `workspace:` protocol and are never on
+      # the registry. Dependabot's npm parser already skips `workspace:` requirements; this
+      # entry guards against a registry lookup (or a squatted scope) if one ever becomes a range.
       - dependency-name: '@caselens/*'
 
   - package-ecosystem: github-actions
@@ -47,3 +54,24 @@ updates:
     groups:
       github-actions:
         update-types: [minor, patch]
+
+  # Keeps the digest in docker-compose.yml current. It does not read `services.<id>.image`
+  # in .github/workflows/ci.yml: the repo test in tests/repo flags drift between the two.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: build
+      include: scope
+    ignore:
+      # Hold PostgreSQL at 18 until 19.1 exists (ADR 0004). Revisit then, and update the
+      # image in docker-compose.yml and ci.yml together.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
