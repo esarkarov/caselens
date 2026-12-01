@@ -62,8 +62,8 @@ tests/
 scripts/check-boundaries.mjs   dependency-cruiser + env-access checker
 docs/adr/ docs/spikes/ docs/threat-model.md docs/runbook.md docs/ci-cd.md
 .github/workflows/ci.yml       verify → e2e → "CI result" (the required check)
-.github/workflows/audit.yml    weekly pnpm audit, warning only
-.github/dependabot.yml         weekly npm + GitHub Actions version updates
+.github/workflows/audit.yml    pnpm audit: weekly, on lockfile changes and on pull requests
+.github/dependabot.yml         weekly npm, GitHub Actions and docker-compose version updates
 ```
 
 ## Getting started
