@@ -6,6 +6,7 @@ Single source of truth for cross-boundary shapes. Every shared type is inferred 
 - **Public entry:** `src/index.ts` only (exported as `.`). Deep imports are rejected by `pnpm check:boundaries`.
 - **Contents:** prefixed ids (`newId`), `Role` and `Principal`, the error envelope and its codes, cursor paging, `OrganizationSettings`, request/response schemas for health, `/me`, cases, policies and dataset pages, and `CaseSummary`.
 - **Generative UI (Phase 3):** `SCHEMA_VERSION`, `LIMITS`, `ElementId` (with `RESERVED_ELEMENT_IDS`), `JsonPointer`, `BoundedJsonValue`, `Condition`, `Element`, `Surface`, `SurfaceOp` (`upsert | remove | setState`), `SurfacePatch`, `ActionId`/`ActionRef` (ids only; no registry), `EventRoute` and the `Interaction` payload the renderer dispatches. The rules that use these schemas (graph checks, per-component props, the reducer) live in `@caselens/catalog`.
+- **Frozen at Gate A (v1):** the surface, patch and interaction schemas. Breaking changes need a new `schemaVersion` ([ADR 0008](../../docs/adr/0008-generative-ui-runtime.md)).
 - **Not yet:** SSE event payloads, commands and agent tool schemas (Phase 5).
 
 ## Money

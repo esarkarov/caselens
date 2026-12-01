@@ -1,8 +1,55 @@
 # @caselens/renderer
 
-Deterministic client-side rendering of validated surfaces. The model never emits React/HTML; this package maps validated catalog data to React components.
+Deterministic browser rendering of validated surfaces. The model never emits React or HTML. This package maps catalog data to React components ([ADR 0008](../../docs/adr/0008-generative-ui-runtime.md)).
 
-- **May import:** `@caselens/catalog`, `@caselens/contracts`, `react`.
-- **Public entry:** `src/index.ts` only (exported as `.`). Deep imports are rejected by `pnpm check:boundaries`.
-- **Phase 1 status:** shell only — exports a `PACKAGE_NAME` marker used by wiring smoke tests.
-- **Planned contents:** `useSyncExternalStore` surface store, component registry, renderer, catalog React components, event sequencer, SSE client (Phase 3).
+- **May import:** `@caselens/catalog`, `@caselens/contracts`, `react` (peer), `radix-ui` (Tabs only). It never fetches, has no app routes and no server code (`workspace-graph:packages/renderer`, `renderer-browser-only`).
+- **Public entry:** `src/index.ts` only.
+
+## Exports
+
+- `createSurfaceStore(initial?)` is a store that lives outside React:
+  - `get` and `subscribe`;
+  - `replace(surface)` and `apply(patch)` parse the envelope (`SurfaceValidationError`) and apply patches with the catalog reducer. `RevMismatchError` and `PatchError` reach the caller and are re-exported here;
+  - `setState(pointer, value)` writes local state without changing `rev`.
+- `SurfaceRenderer({ store, host, registry? })` renders the surface:
+  - a memoized node per element with its own subscription and error boundary;
+  - client-side props re-validation;
+  - `visibleWhen`;
+  - the depth limit;
+  - a skeleton for referenced-but-missing children;
+  - `Unsupported` for unknown `type@v`, bad props, render errors and excessive depth, reported through `host.onUnsupported`.
+- `RendererHost` is supplied by the app and must be stable (memoize it):
+  - `dispatch(interaction)` receives `data`, `agent` and `action` events only;
+  - `loadDatasetPage(datasetId, cursor, limit)`;
+  - `resolvePolicyClause(clauseId)`;
+  - `describeAction(action)` returns the server-written effect summary or `null`;
+  - `allowedLinkHosts`;
+  - `onUnsupported(report)`.
+- `catalogRegistry` (all 16 v1 components), `register` and `createRegistry` (keyed `type@version`).
+- `safeHref` and `formatMoney`.
+
+## Components
+
+Stack, Grid, Card, Tabs (Radix), Heading, Text, Badge, KeyValueList, PolicyCitation, DataTable, Timeline, Metric, Form, FilterBar, ApprovalCard and DraftEditor.
+
+- Data components load pages through the host and show their own loading, error and empty states. Sorting is local, and paging emits a `data` event.
+- Metric shows the dataset's server-side row count.
+- Form and FilterBar write to `surface.state` at `statePath` and emit `submit`/`apply`.
+- ApprovalCard and DraftEditor only emit events. ApprovalCard stays disabled without a server summary. DraftEditor sends only unedited text; edits go back to the agent as `revise`.
+
+Model text is only ever a React text child. Classes come from enumerated tokens. Tailwind sees these files through `@source` in `apps/web/src/app/globals.css`. Formatting uses `en-US` and `UTC`.
+
+## Tests
+
+Vitest + React Testing Library + jsdom (`pnpm --filter @caselens/renderer test`):
+
+- the store;
+- `safeHref` and money formatting;
+- fallbacks with siblings intact;
+- escaping (markup, `javascript:`, long, RTL and zero-width text);
+- event routing and the `Interaction` shape;
+- render counts per patch;
+- server rendering and hydration;
+- one focused test per component.
+
+Every component test runs `axe-core` for structural rules. jsdom can't evaluate contrast or layout, so `color-contrast` is disabled there and covered by the Playwright axe run on the gallery (`/dev/components`).

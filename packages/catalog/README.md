@@ -14,8 +14,12 @@ The closed, versioned catalog of the 16 surface components the agent may compose
 - `buildFallbackSurface(caseSummary, { surfaceId })` builds a fixed template surface (heading, notice, case facts) for when the agent's output can't be repaired. The template is validated on every call.
 - `eventRoute(def, event)` returns the route declared for an event, or `undefined` for undeclared ones.
 
-`Unsupported` is a renderer-internal fallback and is not in the model-facing list.
+`Unsupported` is not a catalog component. It is the fallback `@caselens/renderer` shows for unknown `type@v`, invalid props or render errors, so the model never sees it.
+
+`Metric` measures only `{ kind: 'count' }`, the dataset's server-side row count. A browser component sees one page and can't aggregate the whole set. `ApprovalCard` props are unchanged, but the renderer shows a server-written effect summary (`describeAction`) next to the model's rationale ([ADR 0008](../../docs/adr/0008-generative-ui-runtime.md)).
 
 ## Freezing
 
 `src/__snapshots__/` holds one JSON Schema snapshot per component plus the surface and patch envelopes. Changing any prop, event or description fails `pnpm test` until the snapshot is updated on purpose (`vitest -u`). Adding an optional prop keeps `v`; a breaking change needs `v + 1`. The snapshot files are generated, so Prettier ignores them.
+
+**Gate A (frozen v1):** these snapshots are the contract the agent is built against. Adding a component or prop needs an eval case that fails without it (spec 10.1), and old versions stay renderable for two catalog releases ([ADR 0008](../../docs/adr/0008-generative-ui-runtime.md)).

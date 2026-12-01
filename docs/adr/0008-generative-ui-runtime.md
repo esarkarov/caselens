@@ -1,0 +1,97 @@
+# ADR 0008 — Generative UI runtime and Gate A
+
+- Status: Accepted (Phase 3, 2026-12-01). Refines spec sections 4.1, 7.2, 9.2, 9.3 and 10.1.
+
+## Context
+
+Phase 3 turns the research prototype (`reference/genui-research/`) into three packages. The model is untrusted. It may only compose a closed, versioned catalog of components, and the browser must render any valid surface deterministically and survive any invalid one. Gate A freezes the contracts before the agent is built against them.
+
+## Decision
+
+### What lives where
+
+| Package               | Holds                                                                                                                                                                                  | Never holds                                            |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `@caselens/contracts` | `Surface`, `SurfaceOp`, `SurfacePatch`, `Interaction`, `ActionRef`, `EventRoute`, `LIMITS`, `Money`                                                                                    | rules that need the catalog, React                     |
+| `@caselens/catalog`   | the 16 component definitions (props, children policy, events, description), `validateSurface`, `validatePatch`, `checkGraph`, `applyPatch`, `buildFallbackSurface`, JSON Schema export | React (`catalog-no-react`)                             |
+| `@caselens/renderer`  | `createSurfaceStore`, the `type@version` registry, `SurfaceRenderer`, the 16 React components and the internal `Unsupported`/skeleton fallbacks, `safeHref`, money formatting          | fetching, app routes, server code, the action registry |
+
+The renderer does no networking. The host injects `dispatch`, `loadDatasetPage`, `resolvePolicyClause`, `describeAction`, `allowedLinkHosts` and `onUnsupported`. The boundary rules `workspace-graph:packages/renderer` and `renderer-browser-only` (no `fastify`, `@fastify/*` or `next`) are tested with fixtures.
+
+### Three validation layers, twice
+
+1. **Envelope:** strict Zod schemas (`Surface`, `SurfacePatch`) with bounded JSON, element-id rules and a nesting guard.
+2. **Graph:** root present, no cycles, no shared children, no orphans, depth ≤ 8, ≤ 300 elements, ≤ 50 children.
+3. **Props:** each element's props parse strictly against its `type@v` definition, so unknown props (`onClick`, `style`, `className`) are rejected.
+
+The server will run all three before storing (Phase 4). The browser runs the envelope check in `store.replace`/`store.apply`. The graph layer is enforced structurally: depth stops at `LIMITS.maxDepth` (which also bounds a cycle), and a missing child renders a skeleton. Props are re-parsed per node. A node that fails any check renders `Unsupported` and reports through `onUnsupported`, and its siblings still render. The browser does not reject a whole surface for one bad element, because the server has already validated it and a partial screen is more useful than none.
+
+### Rendering rules
+
+- The only place a model string becomes code is `registry.get(\`${type}@${v}\`)`.
+- One memoized node per element, each with its own `useSyncExternalStore` subscription. `applyPatch` shares untouched elements, so a patch re-renders only the changed nodes (render-count test). Visibility (`visibleWhen`) is subscribed to as a boolean, so unrelated state writes re-render nothing.
+- Each node has its own error boundary, which resets when the element changes.
+- The server snapshot is the client snapshot. The research renderer passed no `getServerSnapshot`, which rendered an empty page under Next.js. Server-render and hydration tests guard against it.
+- Events: a component calls `emit(event, payload)`. The renderer looks the route up in the catalog (`eventRoute`) and dispatches only `data | agent | action` routes, as a parsed `Interaction` with the current `rev` and a fresh `clientEventId`. `local` and undeclared events never leave the browser, and routes never come from props.
+- Form and FilterBar write submitted values with `store.setState`. This writes `surface.state` locally without changing `rev`, because `rev` belongs to the server. The server's later `setState` patch converges to the same value.
+- Text is rendered only as React text children. There is no `dangerouslySetInnerHTML`, no model-provided class or style, and Tailwind classes come from enumerated maps inside the components. `safeHref` allows relative paths and allowlisted `https` hosts only, and rejects control characters, whitespace, backslashes and credentials. A rejected link renders as text with "(link removed)".
+- Formatting is fixed to `en-US` and `UTC`, so server and client render the same strings.
+
+### Versioning
+
+- `schemaVersion` versions the envelope, `catalogVersion` (`2026.12`) the set of components, and `v` each element.
+- A breaking change to a component's props or events is a new `v` (`Text@2`). Adding an optional prop keeps `v`.
+- Old versions stay renderable for two catalog releases, so stored surfaces and event logs replay. The registry is keyed by `type@version` for this reason. The renderer does not reject a surface for its `catalogVersion`; the server does.
+
+### Limits
+
+From `LIMITS` in contracts: 300 elements, depth 8, 50 children, 4000-character strings, 100 ops per patch, 200-item arrays, 64-character keys, JSON nesting 16, 8 pointer segments.
+
+### Money
+
+Integer minor units plus an ISO 4217 code (`{ amountMinor, currency }`, [ADR 0007](0007-phase-2-backend.md#money)). The renderer formats them with `Intl.NumberFormat` from a decimal string built with integer arithmetic, so no float ever represents an amount. `CURRENCY_MINOR_DIGITS` is 2 for the three supported currencies.
+
+### The two 3A amendments
+
+1. **`Metric` measures only `{ kind: 'count' }`.** A browser component sees one page of a server-held, paged dataset, so it cannot correctly sum, min or max the whole set. The count comes from the dataset page's `rowCount`. `sum | min | max` and the `format` option were removed before the freeze. Server-computed aggregates can be added later as a new union member (an additive change). The snapshot `metric.v1.json` was regenerated on purpose.
+2. **`ApprovalCard` shows a server-written effect summary.** Props are unchanged. The host provides `describeAction(action) → Promise<string | null>`. The card shows the model's `rationale` under "Agent rationale" and the server summary separately. While the summary is loading, or when it is `null` or failed, approval stays disabled and the card says "Effect summary unavailable". This follows spec 9.2: the effect summary is written by the server. Phase 6 implements the real hook; the gallery uses a stub.
+
+### Port notes from the reference
+
+- The reference was typechecked with TypeScript 7. The port typechecks under the repo's 6.0.3 with `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`. No TS 7-only syntax was needed.
+- Kept from the reference: the store-outside-React shape, the `Map.get` registry, per-node memoized subscriptions, per-node boundaries, client re-validation, `safeHref`, and the escaping, unknown-component and undeclared-event tests.
+- Changed:
+  - the server snapshot is now always passed;
+  - `getElement` is used with own-property lookups;
+  - boundaries reset on element change;
+  - `Unsupported` reports through a callback;
+  - `emit` validates the `Interaction` against the contracts schema;
+  - `safeHref` rejects more encodings.
+- The sequencer (`events.ts`) and action authorization (`actions.ts`) were not ported. They belong to Phases 5 and 6.
+
+### Next.js and Tailwind
+
+- `surface-renderer.tsx` carries `'use client'`. Next 16 (Turbopack) transpiles the workspace source package without `transpilePackages` ([ADR 0002](0002-package-boundaries.md)).
+- Tailwind 4 only scans the app by default, so `apps/web/src/app/globals.css` adds `@source '../../../../packages/renderer/src'`. This was verified: the renderer-only classes are in the production CSS with the directive and missing without it.
+- The component gallery is `src/app/dev/components/page.dev.tsx`. `next.config.ts` exports a phase function and adds the `dev.tsx` page extension only for `PHASE_DEVELOPMENT_SERVER`. Production builds therefore don't contain the route (404, verified with `next build` + `next start`), and no env read is needed in route code.
+
+## Gate A: contracts v1 frozen
+
+As of this ADR, the following are frozen as v1:
+
+- the surface, patch and interaction contracts (`schemaVersion` 1);
+- the 16 component definitions of catalog `2026.12`.
+
+The JSON Schema snapshots in `packages/catalog/src/__snapshots__/` are the mechanism. Any change to a prop, event, child policy or description fails `pnpm test` until a snapshot is regenerated on purpose, and that diff is reviewed. Rules after the freeze:
+
+- A breaking change to a component means `v + 1`, with the old version kept renderable for two catalog releases.
+- A breaking envelope change means a new `schemaVersion`.
+- **Adding a component or prop requires an eval case that fails without it** (spec 10.1). The catalog stays at 16 until such a case exists.
+
+## Consequences
+
+- Phase 4 builds the agent's UI tools against frozen schemas and `describeForModel()`.
+- Phase 5 adds the sequencer and SSE client to the renderer package and calls `store.replace`/`store.apply`. `RevMismatchError` and `PatchError` are re-exported from `@caselens/renderer`, so the web app, which may import the catalog only for types, can handle them.
+- Phase 6 supplies the real `describeAction`, and `decideAction` stays on the server.
+- `loadDatasetPage` takes a third argument, `limit`, so each component's `pageSize` reaches the server.
+- jsdom can't check contrast or layout. The per-component axe runs disable `color-contrast` and only cover structure. The Playwright axe run on the gallery covers the rest.

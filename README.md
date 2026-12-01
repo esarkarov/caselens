@@ -4,7 +4,7 @@ Agentic case-resolution workspace for support teams. An AI agent investigates a 
 
 > **The agent proposes. A human approves. The server executes.**
 
-**Status: Phase 2 — core backend and domain model.** On top of the Phase 1 foundation (monorepo, tooling, boundaries, CI, spikes), the API now has PostgreSQL persistence, Better Auth sign-in with four roles, tenant-isolated cases, policies, sessions, the event log, datasets, settings and the audit writer. There's no agent, catalog, renderer or product UI yet ([ADR 0007](docs/adr/0007-phase-2-backend.md)).
+**Status: Phase 3 — generative UI runtime (Gate A: contracts v1 frozen).** On top of the Phase 2 backend (PostgreSQL, Better Auth with four roles, tenant-isolated cases, policies, sessions, event log, datasets, audit writer; [ADR 0007](docs/adr/0007-phase-2-backend.md)), the surface contracts, the 16-component catalog and the browser renderer are in place, with a development-only component gallery at `/dev/components` ([ADR 0008](docs/adr/0008-generative-ui-runtime.md)). There's no agent, SSE stream or product UI yet.
 
 ## Architecture
 
@@ -31,13 +31,13 @@ Full rules: [ADR 0002](docs/adr/0002-package-boundaries.md). Tool choice: [ADR 0
 
 ## Stack (exact versions)
 
-| Area              | Versions                                                                                                                                                                                                                                                                                            |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Runtime / tooling | Node.js 26.13.1 LTS (`.node-version`), pnpm 12.23.0, Turborepo 2.11.13, TypeScript **6.0.3**                                                                                                                                                                                                        |
-| Web               | Next.js 16.4.6 (App Router, Turbopack), React 19.3.1, Tailwind CSS 4.3.5 (`@tailwindcss/postcss`), Radix UI (`radix-ui` 1.8.1, installed, unused), TanStack Query 5.108.4                                                                                                                           |
-| API               | Fastify 5.12.8, Pino 10.4.0, Zod 4.6.7, tsx 4.23.15 (dev), tsup 9.0.0 (build)                                                                                                                                                                                                                       |
-| Agent / data      | Vercel AI SDK `ai` **7.0.183**, Drizzle ORM 0.45.4 + drizzle-kit 0.31.11, `pg` 8.23.1, Better Auth 1.7.29 (email + password, organization plugin), PostgreSQL 18 (`postgres:18-alpine`)                                                                                                             |
-| Quality           | Vitest 5.1.2 (+ coverage-v8), Testing Library (react 16.3.3, dom 10.4.2, jest-dom 8.0.0), jsdom 31.0.1, Playwright 1.65.1, @axe-core/playwright 4.14.1, ESLint 10.16.0 + typescript-eslint 8.74.0 + @next/eslint-plugin-next 16.4.6 + react-hooks 7.1.1, Prettier 3.10.1, dependency-cruiser 18.9.0 |
+| Area              | Versions                                                                                                                                                                                                                                                                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime / tooling | Node.js 26.13.1 LTS (`.node-version`), pnpm 12.23.0, Turborepo 2.11.13, TypeScript **6.0.3**                                                                                                                                                                                                                                             |
+| Web               | Next.js 16.4.6 (App Router, Turbopack), React 19.3.1, Tailwind CSS 4.3.5 (`@tailwindcss/postcss`), Radix UI (`radix-ui` 1.8.1, Tabs in `packages/renderer`), TanStack Query 5.108.4                                                                                                                                                      |
+| API               | Fastify 5.12.8, Pino 10.4.0, Zod 4.6.7, tsx 4.23.15 (dev), tsup 9.0.0 (build)                                                                                                                                                                                                                                                            |
+| Agent / data      | Vercel AI SDK `ai` **7.0.183**, Drizzle ORM 0.45.4 + drizzle-kit 0.31.11, `pg` 8.23.1, Better Auth 1.7.29 (email + password, organization plugin), PostgreSQL 18 (`postgres:18-alpine`)                                                                                                                                                  |
+| Quality           | Vitest 5.1.2 (+ coverage-v8), Testing Library (react 16.3.3, dom 10.4.2, jest-dom 8.0.0, user-event 14.6.13), axe-core 4.14.1, jsdom 31.0.1, Playwright 1.65.1, @axe-core/playwright 4.14.1, ESLint 10.16.0 + typescript-eslint 8.74.0 + @next/eslint-plugin-next 16.4.6 + react-hooks 7.1.1, Prettier 3.10.1, dependency-cruiser 18.9.0 |
 
 Deviations from `latest` (TypeScript 6 not 7, `ai` 7.0.183, Postgres 18, no `eslint-config-next`) are explained in [ADR 0004](docs/adr/0004-runtime-and-versions.md) and [Spike A](docs/spikes/a-dependency-compatibility.md). Phase 2 dependency notes are in [ADR 0007](docs/adr/0007-phase-2-backend.md). OpenTelemetry is **not** installed yet.
 
@@ -51,10 +51,12 @@ packages/
   contracts/      Zod schemas (ids, roles, errors, paging, cases, policy, datasets, settings)
   db/             Drizzle schema, SQL migrations, client factory, migrator, app-role bootstrap
   fixtures/       synthetic organizations, users, cases and policies
-  catalog/ renderer/ agent/ evals/   shells exporting PACKAGE_NAME
+  catalog/        the 16 component definitions, validateSurface, applyPatch, fallback surface, JSON Schema snapshots
+  renderer/       surface store, type@version registry, SurfaceRenderer, the 16 React components
+  agent/ evals/   shells exporting PACKAGE_NAME
   config/         shared tsconfig / ESLint / Prettier / Vitest presets
 tests/
-  e2e/            Playwright smoke + axe
+  e2e/            Playwright smoke, component gallery (axe + keyboard)
   repo/           root-script wiring tests + boundary-checker tests
 scripts/check-boundaries.mjs   dependency-cruiser + env-access checker
 docs/adr/ docs/spikes/ docs/threat-model.md docs/runbook.md
@@ -111,13 +113,15 @@ More detail, including shutdown, ports and troubleshooting: [docs/runbook.md](do
 
 - **Unit / smoke (Vitest):**
   - Every package's public export and its workspace dependencies resolve.
-  - The web placeholder page renders (React Testing Library), and `apiFetch` targets `/api/v1`.
+  - The web placeholder page renders (React Testing Library), and `apiFetch` targets `/api/v1`. The dev gallery renders every component from stubs without network calls, and its route is excluded from production builds.
+  - Catalog: validation layers, limits, reducer (including property tests), fallback surface, JSON Schema snapshots per component.
+  - Renderer: fallbacks with siblings intact, escaping, event routing, render counts per patch, server rendering and hydration, one test per component with `axe-core` structural checks.
   - API: `buildApp` construction, `healthz`/`readyz`, `/me`, request-id propagation, error envelope, config fail-fast, log redaction, and the startup/shutdown lifecycle including signals.
   - Contracts, fixtures and `packages/db` (schema inventory, migrations present, app-role URL parsing).
   - Root script wiring (Turborepo dry run).
   - The boundary checker, run against generated violation fixtures.
 - **Integration (Vitest + PostgreSQL, `pnpm test:integration`):** five suites in `apps/api/src/testing`: tenant isolation across two organizations, the role × route authorization matrix, concurrent gap-free event `seq`, append-only `audit_log` for the app role, and auth/platform (cookies, `/me` per role, untrusted origin, dataset and case paging, `readyz` 503).
-- **End-to-end (Playwright, Chromium):** the placeholder page, `/api/v1/healthz` through the web origin, and an axe accessibility scan.
+- **End-to-end (Playwright, Chromium):** the placeholder page, `/api/v1/healthz` through the web origin, an axe accessibility scan, and the component gallery (axe with no serious or critical violations, no API calls, keyboard-only approval and draft revision).
 
 ## Boundaries
 
@@ -129,6 +133,7 @@ More detail, including shutdown, ports and troubleshooting: [docs/runbook.md](do
 - env access outside `apps/api/src/platform/config`
 - `web` importing `api`, `agent` or `db`
 - `agent` importing `db` or Fastify
+- `renderer` importing `apps/*`, `db`, `agent`, Fastify or Next.js; `catalog` or `contracts` importing React
 - cross-feature imports other than through another feature's `index.ts`
 - deep or relative cross-package imports
 - cycles
@@ -144,7 +149,7 @@ The rules are in `.dependency-cruiser.cjs` and `packages/config/eslint/index.js`
 
 ## Documentation
 
-- ADRs: [0001 monorepo](docs/adr/0001-monorepo-layout.md), [0002 boundaries & package strategy](docs/adr/0002-package-boundaries.md), [0003 boundary tool](docs/adr/0003-boundary-enforcement.md), [0004 versions](docs/adr/0004-runtime-and-versions.md), [0005 auth](docs/adr/0005-auth-integration.md), [0006 SSE / same-origin](docs/adr/0006-sse-same-origin.md), [0007 Phase 2 backend](docs/adr/0007-phase-2-backend.md)
+- ADRs: [0001 monorepo](docs/adr/0001-monorepo-layout.md), [0002 boundaries & package strategy](docs/adr/0002-package-boundaries.md), [0003 boundary tool](docs/adr/0003-boundary-enforcement.md), [0004 versions](docs/adr/0004-runtime-and-versions.md), [0005 auth](docs/adr/0005-auth-integration.md), [0006 SSE / same-origin](docs/adr/0006-sse-same-origin.md), [0007 Phase 2 backend](docs/adr/0007-phase-2-backend.md), [0008 generative UI runtime and Gate A](docs/adr/0008-generative-ui-runtime.md)
 - Spikes: [docs/spikes/](docs/spikes/README.md)
 - [Threat model (outline, incomplete)](docs/threat-model.md)
 - [Runbook](docs/runbook.md)
