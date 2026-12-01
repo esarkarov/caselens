@@ -15,6 +15,7 @@
     "clean": "node -e \"const fs=process.getBuiltinModule('node:fs');for(const d of ['dist','.turbo','coverage'])fs.rmSync(d,{recursive:true,force:true})\""
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.111",
     "@caselens/catalog": "workspace:*",
     "@caselens/contracts": "workspace:*",
     "ai": "7.0.183",
