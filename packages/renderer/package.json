@@ -2,7 +2,7 @@
   "name": "@caselens/renderer",
   "version": "0.0.0",
   "private": true,
-  "description": "Deterministic surface renderer: store, registry, catalog React components, event sequencer, SSE client.",
+  "description": "Deterministic surface renderer: store, registry, SurfaceRenderer and the catalog React components.",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -16,11 +16,26 @@
   },
   "dependencies": {
     "@caselens/catalog": "workspace:*",
-    "@caselens/contracts": "workspace:*"
+    "@caselens/contracts": "workspace:*",
+    "radix-ui": "1.8.1"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@caselens/config": "workspace:*",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.1",
     "eslint": "10.16.0",
+    "jsdom": "31.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }
