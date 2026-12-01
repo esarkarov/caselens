@@ -7,11 +7,11 @@ Next.js App Router application (React 19, Tailwind CSS 4, TanStack Query).
 | `src/app/`                     | Routes and layouts only (`layout.tsx`, placeholder `page.tsx`)                         |
 | `src/app/dev/components/`      | Development-only component gallery (`page.dev.tsx`, stub loaders, interaction log)     |
 | `src/features/*`               | README-only feature slices (auth, cases, workspace, approvals, audit, usage, settings) |
-| `src/shared/api-client`        | `apiFetch(path, parse)` — typed fetch wrapper for same-origin `/api/v1`                |
+| `src/shared/api-client`        | `apiFetch`, `apiGet`, `apiSend`, `ApiError`, `ApiContractError` for `/api/v1`          |
 | `src/shared/lib/providers.tsx` | Client `Providers` component (TanStack `QueryClientProvider`)                          |
 | `src/shared/ui`                | Future Radix-based primitives                                                          |
 
-Component model: Server Components by default (shell, lists); Client Components only where interaction is needed (the workspace). A future `useSyncExternalStore` surface store comes from `@caselens/renderer`.
+Component model: Server Components for layouts, navigation and static chrome. Lists and other server data are fetched in the browser with TanStack Query through `shared/api-client` ([ADR 0009](../../docs/adr/0009-frontend-stack.md)). The surface store comes from `@caselens/renderer`.
 
 `/api/*` is rewritten to the Fastify API (`CASELENS_API_ORIGIN`, default `http://127.0.0.1:4000`). The rewrite list is computed when `next dev`/`next build` starts, so the variable must be set at build time. See [Spike D](../../docs/spikes/d-sse-same-origin.md).
 
