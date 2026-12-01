@@ -33,7 +33,8 @@
     "db:logs": "docker compose logs -f postgres",
     "db:migrate": "pnpm --filter @caselens/api db:migrate",
     "db:seed": "pnpm --filter @caselens/api db:seed",
-    "db:reset": "pnpm --filter @caselens/api db:reset"
+    "db:reset": "pnpm --filter @caselens/api db:reset",
+    "agent:run-fake": "pnpm --filter @caselens/api agent:run-fake"
   },
   "devDependencies": {
     "@caselens/config": "workspace:*",

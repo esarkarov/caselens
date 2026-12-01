@@ -1,0 +1,560 @@
+import {
+  AgentRunError,
+  type AgentHooks,
+  type AgentPorts,
+  type AgentRunner,
+  type AgentSession,
+  type PriorDataset,
+  type ToolDecision,
+} from '@caselens/agent';
+import { buildFallbackSurface } from '@caselens/catalog';
+import {
+  ACTIVE_RUN_STATUSES,
+  PHASE_TOOLS,
+  newId,
+  type AgentPhase,
+  type CaseSummary,
+  type RunBudgets,
+  type RunErrorCode,
+  type RunPhase,
+  type RunStatus,
+  type RunUsage,
+  type SurfaceIssue,
+  type SurfaceToolResult,
+} from '@caselens/contracts';
+import type { Database, Transaction } from '@caselens/db';
+import type { Logger } from 'pino';
+
+import type { AuditService } from '../audit';
+import type { CaseDataSource } from '../cases';
+import type { DatasetsService } from '../datasets';
+import type { EventsService } from '../events';
+import type { PolicyService } from '../policy';
+import type { SurfaceWriteContext, SurfacesService } from '../surfaces';
+import { ERROR_MESSAGES, FALLBACK_SURFACE_ID, PHASE_LABELS } from './messages';
+import { hashArgs, summarizeArgs } from './redact';
+import type { RunRow, createRunsRepository } from './repository';
+
+export interface RunEnv {
+  readonly db: Database;
+  readonly logger: Logger;
+  readonly runner: AgentRunner;
+  readonly repository: ReturnType<typeof createRunsRepository>;
+  readonly events: Pick<EventsService, 'appendServerEvent'>;
+  readonly surfaces: Pick<SurfacesService, 'publishSurface' | 'patchSurface' | 'getCurrent'>;
+  readonly datasets: Pick<DatasetsService, 'createDataset'>;
+  readonly policy: Pick<PolicyService, 'searchClauses'>;
+  readonly audit: Pick<AuditService, 'append'>;
+  readonly caseData: Pick<CaseDataSource, 'forCase'>;
+  readonly heartbeatIntervalMs: number;
+  now(): Date;
+}
+
+export interface RunContext {
+  readonly organizationId: string;
+  readonly sessionId: string;
+  readonly caseId: string;
+  readonly runId: string;
+  readonly userId: string;
+  readonly requestId: string;
+  readonly caseSummary: CaseSummary;
+  readonly userMessage: string;
+  readonly budgets: RunBudgets;
+  readonly policyVersionId: string | null;
+  readonly priorDatasets: readonly PriorDataset[];
+  readonly baseUsage: RunUsage;
+  readonly log: Logger;
+}
+
+export type RunStop =
+  | { readonly kind: 'cancelled' }
+  | { readonly kind: 'timeout' }
+  | { readonly kind: 'budget'; readonly detail: string }
+  | { readonly kind: 'surface_invalid' }
+  | { readonly kind: 'shutdown' }
+  | { readonly kind: 'lost' };
+
+export interface RunExecutor {
+  stop(reason: RunStop): void;
+  readonly done: Promise<RunRow | undefined>;
+}
+
+export class RunLostError extends Error {
+  override readonly name = 'RunLostError';
+
+  constructor() {
+    super('The run is no longer active');
+  }
+}
+
+const NO_SURFACE: SurfaceIssue = {
+  path: '',
+  code: 'no_surface',
+  message: 'No surface was accepted. Call publishSurface with the complete surface.',
+};
+
+export function startRunExecutor(
+  env: RunEnv,
+  ctx: RunContext,
+  options: { readonly enterGathering: boolean },
+): RunExecutor {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const { budgets, log } = ctx;
+  const scope = { organizationId: ctx.organizationId, sessionId: ctx.sessionId, runId: ctx.runId };
+
+  const state = {
+    stop: undefined as RunStop | undefined,
+    failure: undefined as unknown,
+    steps: 0,
+    toolCalls: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    repairsUsed: 0,
+    surfaceOk: false,
+    closed: false,
+    agentPhase: 'gathering' as AgentPhase,
+    finalText: '',
+  };
+  const pending = new Map<
+    string,
+    { argsHash: string; argsSummary: ReturnType<typeof summarizeArgs> }
+  >();
+  let chain: Promise<unknown> = Promise.resolve();
+
+  const stopRun = (reason: RunStop) => {
+    if (state.stop) return;
+    state.stop = reason;
+    controller.abort(new Error(`run stopped: ${reason.kind}`));
+  };
+
+  const write = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = chain.then(async () => {
+      if (state.closed) throw new Error('The run is closed');
+      try {
+        return await work();
+      } catch (error) {
+        if (error instanceof RunLostError) stopRun({ kind: 'lost' });
+        throw error;
+      }
+    });
+    chain = next.catch(() => undefined);
+    return next;
+  };
+
+  const usage = (): RunUsage => ({
+    inputTokens: ctx.baseUsage.inputTokens + state.inputTokens,
+    outputTokens: ctx.baseUsage.outputTokens + state.outputTokens,
+  });
+
+  const phaseTx = async (to: RunPhase, label: string) => {
+    await env.db.transaction(async (tx) => {
+      const row = await env.repository.transition(tx, ctx.organizationId, ctx.runId, {
+        from: ACTIVE_RUN_STATUSES,
+        to,
+        phase: to,
+        now: env.now(),
+        ...usage(),
+      });
+      if (!row) throw new RunLostError();
+      await env.events.appendServerEvent(tx, {
+        ...scope,
+        type: 'run.phase',
+        payload: { runId: ctx.runId, phase: to, label },
+      });
+    });
+  };
+  const moveTo = (to: RunPhase, label: string) => write(() => phaseTx(to, label));
+
+  const isStopped = () => state.stop !== undefined;
+
+  const remaining = () => ({
+    maxSteps: budgets.maxSteps - state.steps,
+    maxOutputTokens: budgets.maxOutputTokens - state.outputTokens,
+  });
+
+  const hooks: AgentHooks = {
+    async onToolStarted(event) {
+      pending.set(event.toolCallId, {
+        argsHash: hashArgs(event.args),
+        argsSummary: summarizeArgs(event.args),
+      });
+      let decision: ToolDecision = { allowed: true };
+      if (state.stop) {
+        decision = { allowed: false, code: 'tool_not_allowed', message: 'The run is stopping' };
+      } else if (!PHASE_TOOLS[state.agentPhase].includes(event.tool)) {
+        decision = {
+          allowed: false,
+          code: 'tool_not_allowed',
+          message: `${event.tool} is not available while ${state.agentPhase}`,
+        };
+      } else {
+        state.toolCalls += 1;
+        if (state.toolCalls > budgets.maxToolCalls) {
+          stopRun({ kind: 'budget', detail: 'tool calls' });
+          decision = {
+            allowed: false,
+            code: 'tool_not_allowed',
+            message: 'The tool-call budget is spent',
+          };
+        }
+      }
+      await write(() =>
+        env.db.transaction((tx) =>
+          env.events.appendServerEvent(tx, {
+            ...scope,
+            type: 'tool.started',
+            payload: { runId: ctx.runId, toolCallId: event.toolCallId, tool: event.tool },
+          }),
+        ),
+      );
+      return decision;
+    },
+
+    async onToolFinished(event) {
+      const recorded = pending.get(event.toolCallId);
+      pending.delete(event.toolCallId);
+      if (event.cause !== undefined) {
+        log.warn({ err: event.cause, tool: event.tool }, 'tool execution failed');
+      }
+      await write(() =>
+        env.db.transaction(async (tx) => {
+          await env.repository.insertToolExecution(tx, ctx.organizationId, {
+            id: newId('toolExecution'),
+            runId: ctx.runId,
+            toolCallId: event.toolCallId,
+            toolName: event.tool,
+            argsHash: recorded?.argsHash ?? hashArgs(undefined),
+            argsSummary: recorded?.argsSummary ?? {},
+            status: event.ok ? 'ok' : 'error',
+            datasetId: event.datasetId ?? null,
+            errorCode: event.errorCode ?? null,
+            durationMs: event.durationMs,
+          });
+          await env.events.appendServerEvent(tx, {
+            ...scope,
+            type: 'tool.finished',
+            payload: {
+              runId: ctx.runId,
+              toolCallId: event.toolCallId,
+              tool: event.tool,
+              ok: event.ok,
+              ...(event.datasetId === undefined ? {} : { datasetId: event.datasetId }),
+              ...(event.rowCount === undefined ? {} : { rowCount: event.rowCount }),
+              summary: event.summary.slice(0, 500),
+            },
+          });
+        }),
+      );
+    },
+
+    async onText(text) {
+      if (text.trim().length === 0) return;
+      state.finalText = text;
+      await write(() =>
+        env.db.transaction((tx) =>
+          env.events.appendServerEvent(tx, {
+            ...scope,
+            type: 'text.delta',
+            payload: { runId: ctx.runId, text },
+          }),
+        ),
+      );
+    },
+
+    onStep(step) {
+      state.steps += 1;
+      state.inputTokens += step.inputTokens;
+      state.outputTokens += step.outputTokens;
+      if (state.steps > budgets.maxSteps) stopRun({ kind: 'budget', detail: 'steps' });
+      else if (state.outputTokens > budgets.maxOutputTokens) {
+        stopRun({ kind: 'budget', detail: 'output tokens' });
+      }
+      return Promise.resolve();
+    },
+  };
+
+  const surfaceCall = (apply: (context: SurfaceWriteContext) => Promise<SurfaceToolResult>) =>
+    write(async (): Promise<SurfaceToolResult> => {
+      signal.throwIfAborted();
+      await phaseTx('validating', PHASE_LABELS.validating);
+      const result = await apply(scope);
+      if (result.ok) {
+        state.surfaceOk = true;
+        return result;
+      }
+      state.repairsUsed += 1;
+      log.warn(
+        {
+          issueCodes: result.issues.map((issue) => issue.code),
+          attempt: state.repairsUsed,
+          repairAttempts: budgets.repairAttempts,
+        },
+        'surface validation failed',
+      );
+      if (state.repairsUsed > budgets.repairAttempts) {
+        stopRun({ kind: 'surface_invalid' });
+        return result;
+      }
+      await phaseTx('composing', PHASE_LABELS.repairing);
+      return result;
+    });
+
+  const ports: AgentPorts = {
+    caseData: env.caseData.forCase(ctx.organizationId, ctx.caseId),
+    datasets: {
+      async store(input) {
+        const created = await env.datasets.createDataset(ctx.organizationId, {
+          sessionId: ctx.sessionId,
+          runId: ctx.runId,
+          toolName: input.toolName,
+          columns: [...input.columns],
+          rows: [...input.rows],
+        });
+        return {
+          datasetId: created.id,
+          rowCount: created.rowCount,
+          columns: [...input.columns],
+          preview: created.preview,
+        };
+      },
+    },
+    policy: {
+      getActiveVersion: () =>
+        Promise.resolve(ctx.policyVersionId === null ? null : { id: ctx.policyVersionId }),
+      searchPolicy: (query) =>
+        ctx.policyVersionId === null
+          ? Promise.resolve([])
+          : env.policy.searchClauses(ctx.organizationId, ctx.policyVersionId, query),
+    },
+    surface: {
+      async getCurrent() {
+        const current = await env.surfaces.getCurrent(ctx.organizationId, ctx.sessionId);
+        return current === null ? null : { surfaceId: current.surfaceId, rev: current.rev };
+      },
+      publish: (surface) => surfaceCall((context) => env.surfaces.publishSurface(context, surface)),
+      patch: (patch) => surfaceCall((context) => env.surfaces.patchSurface(context, patch)),
+    },
+  };
+
+  const runAgentPhase = async (
+    session: AgentSession,
+    phase: AgentPhase,
+    repairIssues?: readonly SurfaceIssue[],
+  ): Promise<boolean> => {
+    const limits = remaining();
+    if (limits.maxSteps <= 0) stopRun({ kind: 'budget', detail: 'steps' });
+    else if (limits.maxOutputTokens <= 0) stopRun({ kind: 'budget', detail: 'output tokens' });
+    if (isStopped()) return false;
+    const outcome = await session.runPhase({
+      phase,
+      tools: PHASE_TOOLS[phase],
+      limits,
+      ...(repairIssues ? { repairIssues } : {}),
+    });
+    if (isStopped()) return false;
+    if (outcome.stop !== 'done') {
+      stopRun({ kind: 'budget', detail: outcome.stop });
+      return false;
+    }
+    return true;
+  };
+
+  const runPhases = async () => {
+    const session = env.runner.createSession({
+      caseSummary: ctx.caseSummary,
+      userMessage: ctx.userMessage,
+      priorDatasets: ctx.priorDatasets,
+      ports,
+      hooks,
+      signal,
+    });
+
+    if (options.enterGathering) await moveTo('gathering', PHASE_LABELS.gathering);
+    if (!(await runAgentPhase(session, 'gathering'))) return;
+
+    state.agentPhase = 'analyzing';
+    await moveTo('analyzing', PHASE_LABELS.analyzing);
+    if (!(await runAgentPhase(session, 'analyzing'))) return;
+
+    state.agentPhase = 'composing';
+    await moveTo('composing', PHASE_LABELS.composing);
+    let issues: readonly SurfaceIssue[] | undefined;
+    for (;;) {
+      if (!(await runAgentPhase(session, 'composing', issues))) return;
+      if (state.surfaceOk) return;
+      issues = [NO_SURFACE];
+      state.repairsUsed += 1;
+      log.warn({ issueCodes: ['no_surface'], attempt: state.repairsUsed }, 'no surface published');
+      if (state.repairsUsed > budgets.repairAttempts) {
+        stopRun({ kind: 'surface_invalid' });
+        return;
+      }
+      await moveTo('composing', PHASE_LABELS.repairing);
+    }
+  };
+
+  interface Ending {
+    to: RunStatus;
+    errorCode?: RunErrorCode;
+    fallback?: boolean;
+    message?: boolean;
+  }
+
+  const finish = (ending: Ending) =>
+    write(() =>
+      env.db.transaction(async (tx: Transaction) => {
+        if (ending.fallback) {
+          const fallback = await env.surfaces.publishSurface(
+            scope,
+            buildFallbackSurface(ctx.caseSummary, { surfaceId: FALLBACK_SURFACE_ID }),
+            tx,
+          );
+          if (!fallback.ok) throw new Error('The fallback surface was rejected');
+        }
+        const finished = ending.to !== 'interrupted';
+        const row = await env.repository.transition(tx, ctx.organizationId, ctx.runId, {
+          from: ACTIVE_RUN_STATUSES,
+          to: ending.to,
+          now: env.now(),
+          errorCode: ending.errorCode ?? null,
+          finished,
+          ...usage(),
+        });
+        if (!row) throw new RunLostError();
+
+        if (ending.message && state.finalText.length > 0) {
+          await env.repository.insertMessage(tx, ctx.organizationId, {
+            id: newId('message'),
+            sessionId: ctx.sessionId,
+            runId: ctx.runId,
+            authorUserId: null,
+            role: 'agent',
+            content: state.finalText,
+            clientMsgId: null,
+          });
+        }
+        if (ending.to === 'awaiting_user') {
+          await env.events.appendServerEvent(tx, {
+            ...scope,
+            type: 'run.finished',
+            payload: { runId: ctx.runId, status: 'awaiting_user' },
+          });
+        } else if (ending.to === 'cancelled') {
+          await env.events.appendServerEvent(tx, {
+            ...scope,
+            type: 'run.cancelled',
+            payload: { runId: ctx.runId },
+          });
+        } else if (ending.errorCode !== undefined) {
+          await env.events.appendServerEvent(tx, {
+            ...scope,
+            type: 'run.error',
+            payload: {
+              runId: ctx.runId,
+              code: ending.errorCode,
+              message: ERROR_MESSAGES[ending.errorCode],
+            },
+          });
+        }
+        await env.audit.append(
+          ctx.organizationId,
+          {
+            actorUserId: ctx.userId,
+            type: 'run.ended',
+            subjectType: 'run',
+            subjectId: ctx.runId,
+            sessionId: ctx.sessionId,
+            requestId: ctx.requestId,
+            details: {
+              status: ending.to,
+              errorCode: ending.errorCode ?? null,
+              steps: state.steps,
+              toolCalls: state.toolCalls,
+              inputTokens: usage().inputTokens,
+              outputTokens: usage().outputTokens,
+            },
+          },
+          tx,
+        );
+      }),
+    );
+
+  const failureCode = (error: unknown): RunErrorCode =>
+    error instanceof AgentRunError ? error.code : 'internal_error';
+
+  const chooseEnding = (): Ending | undefined => {
+    const { stop } = state;
+    switch (stop?.kind) {
+      case 'lost':
+        return undefined;
+      case 'cancelled':
+        return { to: 'cancelled' };
+      case 'shutdown':
+        return { to: 'interrupted', errorCode: 'interrupted' };
+      case 'timeout':
+        return { to: 'failed', errorCode: 'timeout' };
+      case 'budget':
+        return { to: 'failed', errorCode: 'budget_exceeded' };
+      case 'surface_invalid':
+        return { to: 'failed', errorCode: 'surface_invalid', fallback: true };
+      case undefined:
+        break;
+    }
+    if (state.failure instanceof RunLostError) return undefined;
+    if (state.failure !== undefined) {
+      const code = failureCode(state.failure);
+      if (code === 'internal_error') log.error({ err: state.failure }, 'run failed unexpectedly');
+      return { to: 'failed', errorCode: code };
+    }
+    if (state.surfaceOk) return { to: 'awaiting_user', message: true };
+    return { to: 'failed', errorCode: 'internal_error' };
+  };
+
+  const timeout = setTimeout(() => {
+    stopRun({ kind: 'timeout' });
+  }, budgets.timeoutMs);
+  const heartbeat = setInterval(() => {
+    env.repository
+      .touchHeartbeat(env.db, ctx.organizationId, ctx.runId, env.now())
+      .then((alive) => {
+        if (!alive) stopRun({ kind: 'lost' });
+      })
+      .catch((err: unknown) => {
+        log.warn({ err }, 'heartbeat failed');
+      });
+  }, env.heartbeatIntervalMs);
+
+  const drive = async (): Promise<RunRow | undefined> => {
+    try {
+      await runPhases();
+    } catch (error) {
+      state.failure = error;
+    } finally {
+      clearTimeout(timeout);
+      clearInterval(heartbeat);
+    }
+
+    const ending = chooseEnding();
+    if (ending) {
+      try {
+        await finish(ending);
+      } catch (error) {
+        if (error instanceof RunLostError) {
+          log.warn('run was taken over before it could finish');
+        } else if (ending.fallback) {
+          log.error({ err: error }, 'fallback surface could not be published');
+          await finish({ to: 'failed', errorCode: 'surface_invalid' }).catch((err: unknown) => {
+            log.error({ err }, 'run could not be finalized');
+          });
+        } else {
+          log.error({ err: error }, 'run could not be finalized');
+        }
+      }
+    }
+    state.closed = true;
+    return env.repository.find(env.db, ctx.organizationId, ctx.runId);
+  };
+
+  return { stop: stopRun, done: drive() };
+}

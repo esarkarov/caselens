@@ -1,10 +1,11 @@
-import { PACKAGE_NAME as AGENT_PACKAGE } from '@caselens/agent';
+import { PACKAGE_NAME as AGENT_PACKAGE, createFakeRunner } from '@caselens/agent';
 import { PACKAGE_NAME as CATALOG_PACKAGE } from '@caselens/catalog';
 import { PACKAGE_NAME as CONTRACTS_PACKAGE } from '@caselens/contracts';
 import { PACKAGE_NAME as DB_PACKAGE, createDatabase } from '@caselens/db';
 import { PACKAGE_NAME as FIXTURES_PACKAGE } from '@caselens/fixtures';
 
 import { buildApp } from './app';
+import { createAgentRuntime } from './runtime';
 import { createAuth } from './platform/auth';
 import { ConfigError, loadConfig } from './platform/config';
 import { createLogger } from './platform/logging';
@@ -32,12 +33,23 @@ async function main(): Promise<void> {
     appBaseUrl: config.auth.appBaseUrl,
   });
   const app = buildApp({ logger, database, auth, appBaseUrl: config.auth.appBaseUrl });
+  const { runs } = createAgentRuntime({
+    db: database.db,
+    logger,
+    runner: createFakeRunner(),
+    heartbeatIntervalMs: config.runs.heartbeatIntervalMs,
+    staleAfterMs: config.runs.staleAfterMs,
+  });
   const server = await startServer({
     app,
     config,
     logger,
-    hooks: [{ name: 'database', close: () => database.close() }],
+    hooks: [
+      { name: 'database', close: () => database.close() },
+      { name: 'runs', close: () => runs.shutdown(Math.floor(config.shutdownTimeoutMs * 0.6)) },
+    ],
   });
+  runs.startReaper(config.runs.reaperIntervalMs);
   installProcessHandlers(process, server, logger);
   logger.info({ address: server.address, packages: LINKED_PACKAGES }, 'api ready');
 }

@@ -1,0 +1,230 @@
+import {
+  ACTIVE_RUN_STATUSES,
+  type JsonObject,
+  type MessageRole,
+  type RunBudgets,
+  type RunErrorCode,
+  type RunPhase,
+  type RunStatus,
+} from '@caselens/contracts';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  lt,
+  messages,
+  runs,
+  toolExecutions,
+  type Executor,
+} from '@caselens/db';
+
+export type RunRow = typeof runs.$inferSelect;
+export type MessageRow = typeof messages.$inferSelect;
+
+export interface RunInsert {
+  id: string;
+  sessionId: string;
+  startedBy: string;
+  model: string;
+  policyVersionId: string | null;
+  budgets: RunBudgets;
+  now: Date;
+}
+
+export interface RunTransition {
+  from: readonly RunStatus[];
+  to: RunStatus;
+  now: Date;
+  phase?: RunPhase;
+  inputTokens?: number;
+  outputTokens?: number;
+  errorCode?: RunErrorCode | null;
+  finished?: boolean;
+}
+
+export function createRunsRepository() {
+  const scoped = (organizationId: string, runId: string) =>
+    and(eq(runs.organizationId, organizationId), eq(runs.id, runId));
+
+  return {
+    async insertRun(executor: Executor, organizationId: string, run: RunInsert): Promise<void> {
+      const { now, ...values } = run;
+      await executor.insert(runs).values({
+        ...values,
+        organizationId,
+        status: 'queued',
+        heartbeatAt: now,
+        startedAt: now,
+      });
+    },
+
+    async find(
+      executor: Executor,
+      organizationId: string,
+      runId: string,
+    ): Promise<RunRow | undefined> {
+      const [row] = await executor.select().from(runs).where(scoped(organizationId, runId));
+      return row;
+    },
+
+    async transition(
+      executor: Executor,
+      organizationId: string,
+      runId: string,
+      change: RunTransition,
+    ): Promise<RunRow | undefined> {
+      const [row] = await executor
+        .update(runs)
+        .set({
+          status: change.to,
+          heartbeatAt: change.now,
+          ...(change.phase === undefined ? {} : { phase: change.phase }),
+          ...(change.inputTokens === undefined ? {} : { inputTokens: change.inputTokens }),
+          ...(change.outputTokens === undefined ? {} : { outputTokens: change.outputTokens }),
+          ...(change.errorCode === undefined ? {} : { errorCode: change.errorCode }),
+          ...(change.finished === true ? { finishedAt: change.now } : {}),
+          ...(change.finished === false ? { finishedAt: null } : {}),
+        })
+        .where(and(scoped(organizationId, runId), inArray(runs.status, [...change.from])))
+        .returning();
+      return row;
+    },
+
+    async touchHeartbeat(
+      executor: Executor,
+      organizationId: string,
+      runId: string,
+      now: Date,
+    ): Promise<boolean> {
+      const updated = await executor
+        .update(runs)
+        .set({ heartbeatAt: now })
+        .where(and(scoped(organizationId, runId), inArray(runs.status, [...ACTIVE_RUN_STATUSES])))
+        .returning({ id: runs.id });
+      return updated.length > 0;
+    },
+
+    findStale(executor: Executor, cutoff: Date, limit: number): Promise<RunRow[]> {
+      return executor
+        .select()
+        .from(runs)
+        .where(and(inArray(runs.status, [...ACTIVE_RUN_STATUSES]), lt(runs.heartbeatAt, cutoff)))
+        .orderBy(asc(runs.heartbeatAt))
+        .limit(limit);
+    },
+
+    async markInterruptedIfStale(
+      executor: Executor,
+      run: Pick<RunRow, 'id' | 'organizationId'>,
+      cutoff: Date,
+    ): Promise<RunRow | undefined> {
+      const [row] = await executor
+        .update(runs)
+        .set({ status: 'interrupted', errorCode: 'interrupted' })
+        .where(
+          and(
+            scoped(run.organizationId, run.id),
+            inArray(runs.status, [...ACTIVE_RUN_STATUSES]),
+            lt(runs.heartbeatAt, cutoff),
+          ),
+        )
+        .returning();
+      return row;
+    },
+
+    async insertMessage(
+      executor: Executor,
+      organizationId: string,
+      message: {
+        id: string;
+        sessionId: string;
+        runId: string | null;
+        authorUserId: string | null;
+        role: MessageRole;
+        content: string;
+        clientMsgId: string | null;
+      },
+    ): Promise<void> {
+      await executor.insert(messages).values({ ...message, organizationId });
+    },
+
+    async setMessageRun(
+      executor: Executor,
+      organizationId: string,
+      messageId: string,
+      runId: string,
+    ): Promise<void> {
+      await executor
+        .update(messages)
+        .set({ runId })
+        .where(and(eq(messages.organizationId, organizationId), eq(messages.id, messageId)));
+    },
+
+    async findMessageByClientId(
+      executor: Executor,
+      organizationId: string,
+      sessionId: string,
+      clientMsgId: string,
+    ): Promise<MessageRow | undefined> {
+      const [row] = await executor
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.organizationId, organizationId),
+            eq(messages.sessionId, sessionId),
+            eq(messages.clientMsgId, clientMsgId),
+          ),
+        );
+      return row;
+    },
+
+    async findUserMessageForRun(
+      executor: Executor,
+      organizationId: string,
+      runId: string,
+    ): Promise<MessageRow | undefined> {
+      const [row] = await executor
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.organizationId, organizationId),
+            eq(messages.runId, runId),
+            eq(messages.role, 'user'),
+          ),
+        )
+        .limit(1);
+      return row;
+    },
+
+    async insertToolExecution(
+      executor: Executor,
+      organizationId: string,
+      execution: {
+        id: string;
+        runId: string;
+        toolCallId: string;
+        toolName: string;
+        argsHash: string;
+        argsSummary: JsonObject;
+        status: 'ok' | 'error';
+        datasetId: string | null;
+        errorCode: string | null;
+        durationMs: number;
+      },
+    ): Promise<void> {
+      await executor.insert(toolExecutions).values({ ...execution, organizationId });
+    },
+  };
+}
+
+export function isUniqueViolation(error: unknown, constraint: string): boolean {
+  for (let current = error, depth = 0; depth < 5 && current instanceof Error; depth += 1) {
+    const { code, constraint: name } = current as { code?: unknown; constraint?: unknown };
+    if (code === '23505' && name === constraint) return true;
+    current = current.cause;
+  }
+  return false;
+}
