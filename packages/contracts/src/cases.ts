@@ -41,3 +41,14 @@ export type ListCasesResponse = z.infer<typeof ListCasesResponse>;
 
 export const CaseParams = z.object({ caseId: CaseId });
 export type CaseParams = z.infer<typeof CaseParams>;
+
+export const CaseSummary = Case.pick({
+  id: true,
+  externalRef: true,
+  type: true,
+  status: true,
+  subject: true,
+  customerRef: true,
+  orderRef: true,
+});
+export type CaseSummary = z.infer<typeof CaseSummary>;
