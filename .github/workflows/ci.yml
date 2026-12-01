@@ -4,13 +4,14 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   verify:
@@ -33,19 +34,36 @@ jobs:
           --health-retries 10
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up pnpm (version from package.json "packageManager")
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Set up Node.js (version from .node-version)
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
           cache: pnpm
 
+      - name: Keep the pnpm release-age gate at its default (ADR 0004, ADR 0009)
+        run: |
+          if grep -nE '^[[:space:]]*minimumReleaseAge(Exclude)?[[:space:]]*:' pnpm-workspace.yaml; then
+            echo "::error file=pnpm-workspace.yaml::minimumReleaseAge or minimumReleaseAgeExclude is set. Pin an older release instead (ADR 0009)."
+            exit 1
+          fi
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Install left the working tree unchanged
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
+            echo "::error::pnpm install changed tracked or unignored files (lockfile or manifests out of sync)."
+            exit 1
+          fi
 
       - name: Format check
         run: pnpm format:check
@@ -74,6 +92,31 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: All steps left the working tree unchanged
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
+            echo "::error::A CI step changed tracked or unignored files. Commit generated files or ignore them."
+            exit 1
+          fi
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### Verify"
+            echo ""
+            echo "| Tool | Version |"
+            echo "| --- | --- |"
+            echo "| Node.js | $(node --version) |"
+            echo "| pnpm | $(pnpm --version) |"
+            echo "| Turborepo | $(pnpm exec turbo --version 2>/dev/null || echo 'not installed') |"
+            echo "| TypeScript | $(pnpm exec tsc --version 2>/dev/null || echo 'not installed') |"
+            echo "| PostgreSQL service | postgres:18-alpine |"
+            echo ""
+            echo "Job status: **${{ job.status }}**. Failed step: see the log above."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   e2e:
     name: E2E smoke (Chromium)
     needs: verify
@@ -81,13 +124,15 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up pnpm (version from package.json "packageManager")
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Set up Node.js (version from .node-version)
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -104,10 +149,53 @@ jobs:
       - name: Run end-to-end smoke tests
         run: pnpm test:e2e
 
-      - name: Upload Playwright report
+      - name: Upload Playwright report, traces and screenshots
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
-          path: tests/e2e/playwright-report
+          path: |
+            tests/e2e/playwright-report
+            tests/e2e/test-results
+          if-no-files-found: ignore
           retention-days: 7
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### E2E smoke (Chromium)"
+            echo ""
+            echo "Playwright $(pnpm --filter @caselens/e2e exec playwright --version 2>/dev/null || echo 'not installed'). Job status: **${{ job.status }}**."
+            if [ "${{ job.status }}" = "failure" ]; then
+              echo ""
+              echo "Download the \`playwright-report\` artifact (kept 7 days) from this run's summary page."
+              echo "Open \`playwright-report/index.html\`, or a trace with \`pnpm --filter @caselens/e2e exec playwright show-trace test-results/<test>/trace.zip\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ci-result:
+    name: CI result
+    needs: [verify, e2e]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every job to succeed
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+        run: |
+          {
+            echo "### CI result"
+            echo ""
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "| Verify | $VERIFY_RESULT |"
+            echo "| E2E smoke (Chromium) | $E2E_RESULT |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$VERIFY_RESULT" != "success" ] || [ "$E2E_RESULT" != "success" ]; then
+            echo "::error::verify=$VERIFY_RESULT e2e=$E2E_RESULT; both must be success."
+            exit 1
+          fi
