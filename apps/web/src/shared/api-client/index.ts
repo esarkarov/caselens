@@ -1,4 +1,10 @@
 import { ErrorEnvelope, type ErrorCode, type ErrorIssue } from '@caselens/contracts';
+import axios, {
+  AxiosHeaders,
+  isAxiosError,
+  type AxiosRequestConfig,
+  type AxiosResponse,
+} from 'axios';
 
 export const API_BASE_PATH = '/api/v1';
 
@@ -39,9 +45,20 @@ export class ApiContractError extends Error {
   }
 }
 
-async function readBody(response: Response): Promise<unknown> {
-  const text = await response.text();
-  const isJson = response.headers.get('content-type')?.includes('application/json') ?? false;
+const transport = axios.create({
+  adapter: 'fetch',
+  responseType: 'text',
+  transformRequest: [],
+  transformResponse: [],
+  validateStatus: () => true,
+  withXSRFToken: false,
+  timeout: 0,
+});
+
+function readBody(response: AxiosResponse<string>): unknown {
+  const text = response.data;
+  const contentType = response.headers['content-type'];
+  const isJson = typeof contentType === 'string' && contentType.includes('application/json');
   if (!isJson || text === '') {
     return text;
   }
@@ -52,28 +69,64 @@ async function readBody(response: Response): Promise<unknown> {
   }
 }
 
+function requestHeaders(init: HeadersInit | undefined): AxiosHeaders {
+  const source = new Headers(init);
+  if (!source.has('accept')) {
+    source.set('accept', 'application/json');
+  }
+  const headers = new AxiosHeaders(Object.fromEntries(source.entries()));
+  for (const name of ['content-type', 'user-agent']) {
+    if (!source.has(name)) {
+      headers.set(name, false);
+    }
+  }
+  return headers;
+}
+
+function toFetchFailure(error: unknown, signal: AbortSignal | null | undefined): unknown {
+  if (signal?.aborted === true) {
+    return signal.reason;
+  }
+  if (!isAxiosError(error)) {
+    return error;
+  }
+  return error.cause instanceof TypeError
+    ? error.cause
+    : new TypeError('Failed to fetch', { cause: error.cause });
+}
+
 export async function apiFetch<T>(
   path: ApiPath,
   parse: ResponseParser<T>,
   init: RequestInit = {},
 ): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (!headers.has('accept')) {
-    headers.set('accept', 'application/json');
+  const { method = 'GET', headers, body, signal, ...fetchOptions } = init;
+  const config: AxiosRequestConfig = {
+    url: `${API_BASE_PATH}${path}`,
+    method,
+    headers: requestHeaders(headers),
+    fetchOptions,
+  };
+  if (body !== undefined && body !== null) {
+    config.data = body;
+  }
+  if (signal !== undefined && signal !== null) {
+    config.signal = signal;
   }
 
-  const response = await fetch(`${API_BASE_PATH}${path}`, {
-    ...init,
-    headers,
-    credentials: 'same-origin',
-  });
-
-  const body = await readBody(response);
-
-  if (!response.ok) {
-    throw new ApiError(response.status, body);
+  let response: AxiosResponse<string>;
+  try {
+    response = await transport.request<string>(config);
+  } catch (error) {
+    throw toFetchFailure(error, signal);
   }
-  return parse(body);
+
+  const responseBody = readBody(response);
+
+  if (response.status < 200 || response.status > 299) {
+    throw new ApiError(response.status, responseBody);
+  }
+  return parse(responseBody);
 }
 
 function contractParser<T>(path: ApiPath, schema: ResponseSchema<T>): ResponseParser<T> {

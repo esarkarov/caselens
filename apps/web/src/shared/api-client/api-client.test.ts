@@ -1,13 +1,57 @@
+import './jsdom-request';
+
 import { HealthResponse } from '@caselens/contracts';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import axios, { getAdapter, isAxiosError } from 'axios';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import { ApiContractError, ApiError, apiFetch, apiGet, apiSend } from './index';
+
+type FetchMock = Mock<(input: Request, init?: RequestInit) => Promise<Response>>;
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json' },
   });
+}
+
+function stubFetch(response: Response): FetchMock {
+  const fetchMock: FetchMock = vi.fn(() => Promise.resolve(response));
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function stubFetchRejection(error: Error): FetchMock {
+  const fetchMock: FetchMock = vi.fn(() => Promise.reject(error));
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function stubFetchUntilAborted(): FetchMock {
+  const fetchMock: FetchMock = vi.fn(
+    (request) =>
+      new Promise<Response>((_resolve, reject) => {
+        request.signal.addEventListener('abort', () => {
+          reject(request.signal.reason as Error);
+        });
+      }),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function requestOf(fetchMock: FetchMock): Request {
+  const call = fetchMock.mock.calls[0];
+  if (call === undefined) {
+    throw new Error('fetch was not called');
+  }
+  return call[0];
+}
+
+function pathOf(request: Request): string {
+  const url = new URL(request.url);
+  expect(url.origin).toBe(globalThis.location.origin);
+  return url.pathname;
 }
 
 const parseHealth = (body: unknown) => {
@@ -17,69 +61,154 @@ const parseHealth = (body: unknown) => {
   throw new Error('unexpected body');
 };
 
-describe('apiFetch', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('transport', () => {
+  it('uses the fetch adapter, although axios would pick xhr in jsdom by default', async () => {
+    expect(getAdapter(axios.defaults.adapter).name).toBe('xhr');
+    const open = vi.spyOn(XMLHttpRequest.prototype, 'open');
+    const fetchMock = stubFetch(jsonResponse(200, { status: 'ok' }));
+
+    await apiFetch('/healthz', parseHealth);
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
   });
 
+  it('adds no XSRF, user-agent or content-type header of its own', async () => {
+    document.cookie = 'XSRF-TOKEN=from-cookie';
+    const fetchMock = stubFetch(jsonResponse(200, { status: 'ok' }));
+
+    await apiFetch('/healthz', parseHealth, { method: 'POST' });
+
+    const headers = requestOf(fetchMock).headers;
+    expect(headers.has('x-xsrf-token')).toBe(false);
+    expect(headers.has('user-agent')).toBe(false);
+    expect(headers.has('content-type')).toBe(false);
+    expect([...headers.keys()]).toEqual(['accept']);
+    document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+  });
+});
+
+describe('apiFetch', () => {
   it('calls the same-origin /api/v1 path and parses the body', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(200, { status: 'ok' })));
-    vi.stubGlobal('fetch', fetchMock);
+    const fetchMock = stubFetch(jsonResponse(200, { status: 'ok' }));
 
     await expect(apiFetch('/healthz', parseHealth)).resolves.toEqual({ status: 'ok' });
 
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('/api/v1/healthz');
-    expect(init.credentials).toBe('same-origin');
-    expect(new Headers(init.headers).get('accept')).toBe('application/json');
+    const request = requestOf(fetchMock);
+    expect(pathOf(request)).toBe('/api/v1/healthz');
+    expect(request.credentials).toBe('same-origin');
+    expect(request.headers.get('accept')).toBe('application/json');
+  });
+
+  it('keeps same-origin credentials and forwards other request options', async () => {
+    const fetchMock = stubFetch(jsonResponse(200, { status: 'ok' }));
+
+    await apiFetch('/healthz', parseHealth, {
+      credentials: 'include',
+      cache: 'no-store',
+      headers: { accept: 'text/plain' },
+    });
+
+    const request = requestOf(fetchMock);
+    expect(request.credentials).toBe('same-origin');
+    expect(request.cache).toBe('no-store');
+    expect(request.headers.get('accept')).toBe('text/plain');
   });
 
   it('throws ApiError carrying status and body on non-2xx responses', async () => {
     const envelope = { error: { code: 'not_found', message: 'missing', requestId: 'r1' } };
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() => Promise.resolve(jsonResponse(404, envelope))),
-    );
+    stubFetch(jsonResponse(404, envelope));
 
     const failure = apiFetch('/missing', parseHealth);
 
     await expect(failure).rejects.toBeInstanceOf(ApiError);
     await expect(failure).rejects.toMatchObject({ status: 404, body: envelope });
   });
-});
 
-function stubFetch(response: Response) {
-  const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
-    Promise.resolve(response),
-  );
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
-}
+  it('builds an ApiError with an empty body for a 4xx or 5xx without content', async () => {
+    stubFetch(new Response('', { status: 401, headers: { 'content-type': 'application/json' } }));
+    await expect(apiFetch('/me', parseHealth)).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 401,
+      code: null,
+      issues: [],
+      body: '',
+    });
 
-function requestOf(fetchMock: ReturnType<typeof stubFetch>): [string, RequestInit] {
-  const call = fetchMock.mock.calls[0];
-  if (call === undefined) {
-    throw new Error('fetch was not called');
-  }
-  return call;
-}
-
-describe('apiGet', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
+    stubFetch(new Response(null, { status: 503 }));
+    await expect(apiFetch('/healthz', parseHealth)).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 503,
+      code: null,
+      body: '',
+    });
   });
 
+  it('rejects with the abort reason when the signal aborts, as fetch does', async () => {
+    const fetchMock = stubFetchUntilAborted();
+    const controller = new AbortController();
+
+    const failure = apiFetch('/healthz', parseHealth, { signal: controller.signal });
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+    controller.abort();
+
+    const error = await failure.catch((e: unknown) => e);
+    expect(error).toBe(controller.signal.reason);
+    expect(error).toMatchObject({ name: 'AbortError' });
+    expect(error).not.toBeInstanceOf(ApiError);
+    expect(isAxiosError(error)).toBe(false);
+  });
+
+  it('does not call fetch when the signal is already aborted', async () => {
+    const fetchMock = stubFetch(jsonResponse(200, { status: 'ok' }));
+    const reason = new DOMException('stale', 'AbortError');
+
+    await expect(
+      apiFetch('/healthz', parseHealth, { signal: AbortSignal.abort(reason) }),
+    ).rejects.toBe(reason);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rethrows the TypeError fetch rejects with on a network failure', async () => {
+    const networkError = new TypeError('Failed to fetch');
+    stubFetchRejection(networkError);
+
+    await expect(apiFetch('/healthz', parseHealth)).rejects.toBe(networkError);
+  });
+
+  it('keeps a network failure a TypeError when fetch reports it through a cause', async () => {
+    const socketError = Object.assign(new Error('connect ECONNREFUSED'), {
+      code: 'ECONNREFUSED',
+    });
+    stubFetchRejection(new TypeError('fetch failed', { cause: socketError }));
+
+    const error = await apiFetch('/healthz', parseHealth).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(isAxiosError(error)).toBe(false);
+    expect((error as TypeError).cause).toBe(socketError);
+  });
+});
+
+describe('apiGet', () => {
   it('parses a successful response with the given schema', async () => {
     const fetchMock = stubFetch(jsonResponse(200, { status: 'ok' }));
 
     await expect(apiGet('/healthz', HealthResponse)).resolves.toEqual({ status: 'ok' });
 
-    const [url, init] = requestOf(fetchMock);
-    expect(url).toBe('/api/v1/healthz');
-    expect(init.method).toBe('GET');
-    expect(init.credentials).toBe('same-origin');
-    expect(init.body).toBeUndefined();
-    expect(new Headers(init.headers).has('content-type')).toBe(false);
+    const request = requestOf(fetchMock);
+    expect(pathOf(request)).toBe('/api/v1/healthz');
+    expect(request.method).toBe('GET');
+    expect(request.credentials).toBe('same-origin');
+    expect(request.body).toBeNull();
+    expect(request.headers.has('content-type')).toBe(false);
   });
 
   it('reads code and issues from an error envelope', async () => {
@@ -174,10 +303,6 @@ describe('apiGet', () => {
 });
 
 describe('apiSend', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   it('sends a JSON body with the idempotency key', async () => {
     const fetchMock = stubFetch(jsonResponse(200, { status: 'ok' }));
 
@@ -185,15 +310,14 @@ describe('apiSend', () => {
       apiSend('POST', '/auth/sign-out', { reason: 'test' }, HealthResponse, 'idem_123'),
     ).resolves.toEqual({ status: 'ok' });
 
-    const [url, init] = requestOf(fetchMock);
-    const headers = new Headers(init.headers);
-    expect(url).toBe('/api/v1/auth/sign-out');
-    expect(init.method).toBe('POST');
-    expect(init.credentials).toBe('same-origin');
-    expect(init.body).toBe('{"reason":"test"}');
-    expect(headers.get('content-type')).toBe('application/json');
-    expect(headers.get('idempotency-key')).toBe('idem_123');
-    expect(headers.get('accept')).toBe('application/json');
+    const request = requestOf(fetchMock);
+    expect(pathOf(request)).toBe('/api/v1/auth/sign-out');
+    expect(request.method).toBe('POST');
+    expect(request.credentials).toBe('same-origin');
+    await expect(request.text()).resolves.toBe('{"reason":"test"}');
+    expect(request.headers.get('content-type')).toBe('application/json');
+    expect(request.headers.get('idempotency-key')).toBe('idem_123');
+    expect(request.headers.get('accept')).toBe('application/json');
   });
 
   it('omits the body and content type when there is no body', async () => {
@@ -201,10 +325,9 @@ describe('apiSend', () => {
 
     await apiSend('POST', '/auth/sign-out', undefined, HealthResponse);
 
-    const [, init] = requestOf(fetchMock);
-    const headers = new Headers(init.headers);
-    expect(init.body).toBeUndefined();
-    expect(headers.has('content-type')).toBe(false);
-    expect(headers.has('idempotency-key')).toBe(false);
+    const request = requestOf(fetchMock);
+    expect(request.body).toBeNull();
+    expect(request.headers.has('content-type')).toBe(false);
+    expect(request.headers.has('idempotency-key')).toBe(false);
   });
 });
