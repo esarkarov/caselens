@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import nextPlugin from '@next/eslint-plugin-next';
+import queryPlugin from '@tanstack/eslint-plugin-query';
 import prettierConfig from 'eslint-config-prettier/flat';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
@@ -140,6 +141,11 @@ export function createRepoConfig({ rootDir }) {
         '@next/next/no-html-link-for-pages': 'off',
       },
     },
+    ...queryPlugin.configs['flat/recommended'].map((config) => ({
+      ...config,
+      name: 'caselens/tanstack-query',
+      files: ['apps/web/**/*.{ts,tsx}'],
+    })),
     {
       name: 'caselens/scripts',
       files: ['scripts/**', 'docs/**'],
