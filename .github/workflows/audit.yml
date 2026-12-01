@@ -6,6 +6,16 @@ on:
   push:
     branches: [main]
     paths: [pnpm-lock.yaml]
+  # Pre-merge check, mainly for Dependabot pull requests. GitHub's dependency review cannot
+  # read this repository's two-document lockfile (docs/ci-cd.md, F1). The plain `pull_request`
+  # event, never the privileged variant: the run gets a read-only token and has no secrets
+  # to read. Not a required check.
+  pull_request:
+    paths:
+      - pnpm-lock.yaml
+      - package.json
+      - '**/package.json'
+      - pnpm-workspace.yaml
   workflow_dispatch:
 
 permissions:
@@ -17,11 +27,12 @@ concurrency:
 
 jobs:
   audit:
-    name: pnpm audit (warning only)
+    name: pnpm audit
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      AUDIT_FAIL_LEVEL: none
+      # Advisories at or above this level fail the job (low, moderate, high or critical).
+      AUDIT_FAIL_LEVEL: high
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,49 +47,15 @@ jobs:
         with:
           node-version-file: .node-version
 
-      - name: Audit the lockfile and summarise advisories
-        run: |
-          set +e
-          pnpm audit --json > "$RUNNER_TEMP/audit.json"
-          echo "pnpm audit exit code: $?"
-          set -e
-          node - "$RUNNER_TEMP/audit.json" "$GITHUB_STEP_SUMMARY" <<'JS'
-          const fs = require('node:fs');
-          const [file, summary] = process.argv.slice(2);
-          const out = ['### Dependency audit (warning only)', ''];
-          let report;
-          try {
-            report = JSON.parse(fs.readFileSync(file, 'utf8'));
-          } catch {
-            out.push('pnpm audit produced no JSON (registry error?). See the step log.');
-            console.log('::warning::pnpm audit produced no JSON; see the step log.');
-          }
-          if (report) {
-            const advisories = Object.values(report.advisories ?? {});
-            const counts = report.metadata?.vulnerabilities ?? {};
-            out.push(
-              `Dependencies: ${report.metadata?.totalDependencies ?? '?'}. ` +
-                ['critical', 'high', 'moderate', 'low', 'info']
-                  .map((level) => `${level}: ${counts[level] ?? 0}`)
-                  .join(', '),
-              '',
-            );
-            if (advisories.length === 0) out.push('No known advisories.');
-            else {
-              out.push('| Severity | Package | Vulnerable | Patched | Advisory | Example path |');
-              out.push('| --- | --- | --- | --- | --- | --- |');
-              for (const a of advisories) {
-                const path = a.findings?.[0]?.paths?.[0] ?? '';
-                out.push(
-                  `| ${a.severity} | ${a.module_name} | \`${a.vulnerable_versions}\` | \`${a.patched_versions}\` | [${a.title}](${a.url}) | \`${path}\` |`,
-                );
-                console.log(`::warning::${a.severity}: ${a.module_name} ${a.vulnerable_versions} (${a.url})`);
-              }
-            }
-          }
-          fs.appendFileSync(summary, out.join('\n') + '\n');
-          JS
-
-      - name: Fail on advisories at or above AUDIT_FAIL_LEVEL (off while it is "none")
-        if: env.AUDIT_FAIL_LEVEL != 'none'
-        run: pnpm audit --audit-level="$AUDIT_FAIL_LEVEL"
+      # Advisory titles, URLs and paths come from the registry and are untrusted. They never
+      # reach a ${{ }} expression, a shell command or a workflow command: the script validates
+      # them and writes the summary itself (scripts/audit-report.mjs, docs/ci-cd.md).
+      - name: Audit the lockfile and write the job summary
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: >-
+          node scripts/audit-report.mjs
+          --level "$AUDIT_FAIL_LEVEL"
+          --event "$EVENT_NAME"
+          --summary-file "$GITHUB_STEP_SUMMARY"
+          -- pnpm audit --json
