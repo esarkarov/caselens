@@ -1,4 +1,4 @@
-# CaseLens runbook (local development, Phase 2)
+# CaseLens runbook (local development, Phase 4)
 
 ## Prerequisites
 
@@ -79,6 +79,29 @@ curl -b cl.cookies 'http://127.0.0.1:4000/api/v1/cases?limit=5'
 ```
 
 The `Origin` header must equal `APP_BASE_URL`; anything else gets `403 INVALID_ORIGIN`. Public sign-up is disabled (404). `admin` users get `403 forbidden` on case routes by design (spec 3.5).
+
+## Agent runs
+
+There are no run routes yet (Phase 5). Drive a run from the command line against the seeded dev database (`pnpm db:migrate && pnpm db:seed` first):
+
+```sh
+pnpm agent:run-fake HG-1001            # happy path; prints the ordered events and the run record
+pnpm agent:run-fake HG-1002 repair     # first surface invalid, repaired
+pnpm agent:run-fake HG-1002 invalid    # repairs fail: fallback surface, run failed (surface_invalid)
+pnpm agent:smoke [HG-1001]             # one case against a real provider; skipped without a key
+```
+
+Scenarios: `happy`, `repair`, `invalid`, `tool-failure`, `slow`, `stall`, `runaway`. `stall` waits for the wall-clock budget (120 s by default).
+
+| Variable                                              | Meaning                                                                                                                                         |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENT_RUNNER`                                        | `fake` (default) or `sdk`. The API wires the runner from this value at start.                                                                   |
+| `AGENT_PROVIDER`, `AGENT_MODEL`, `AGENT_API_KEY`      | Needed for `sdk` (and `agent:smoke`). The key is never logged or stored. Keep it in `.env` or the shell only.                                   |
+| `AGENT_PRICE_INPUT_MICROS_PER_MTOK`, `..._OUTPUT_...` | Optional, both or neither. Set them to record `cost_micros`; otherwise it stays null (tokens are always recorded).                              |
+| `RUN_HEARTBEAT_INTERVAL_MS`, `RUN_STALE_AFTER_MS`     | A running run refreshes its heartbeat; the reaper marks a run interrupted when it is older than the stale threshold (at least 2x the interval). |
+| `RUN_REAPER_INTERVAL_MS`                              | How often the reaper looks for stale runs. It also runs once at API start.                                                                      |
+
+**Interrupted runs.** After an API crash the reaper marks the run `interrupted` (event `run.error {interrupted}`) once its heartbeat is stale; a graceful shutdown does it at once. A run holds the session's single active slot until it ends or is interrupted. `retryRun` resumes an interrupted run from `gathering` and keeps the datasets already stored. Until Phase 5 adds routes, run it from a script or test; to inspect, query `runs` where `status = 'interrupted'`. The API must be started after `pnpm db:migrate` (the reaper reads `runs`).
 
 ## Shutdown
 

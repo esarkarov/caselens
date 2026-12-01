@@ -1,0 +1,56 @@
+# ADR 0010 — Agent integration and tool execution
+
+- Status: Accepted (Phase 4, 2026-12-02). Implements spec sections 3.6, 4, 5.2–5.4, 9.2–9.4 and 10 (Phase 4). Builds on [ADR 0007](0007-phase-2-backend.md) and [ADR 0008](0008-generative-ui-runtime.md).
+
+## Context
+
+Phase 4 puts a model behind the frozen surface contracts. The model is untrusted: it reads data only through tools, it builds a screen only through the validated catalog, and it can't execute anything. The work was done in two steps: the machinery first, verified against a deterministic fake runner, then the SDK-backed runner on top.
+
+## Decision
+
+### Package and ports
+
+- `packages/agent` defines four ports (`CaseDataPort`, `DatasetPort`, `PolicyPort`, `SurfacePort`) and never imports the database, Fastify or the environment. `apps/api` implements them and **binds every call to server context** (organization, session, run, case) before the runner sees them. Tool arguments never carry those ids: tool inputs are strict Zod objects, so `organizationId` or `caseId` in a call is rejected before any port runs.
+- One **toolbox** (`tools.ts`) implements the five read tools (`getCase`, `getOrder`, `getShipmentEvents`, `getCustomerHistory`, `searchPolicy`; each stores a dataset and returns `{datasetId, rowCount, columns, preview}` with at most 5 preview rows) and the two UI tools (`publishSurface`, `patchSurface`; failures return up to 20 structured issues). The fake and the SDK runner share it, so they exercise the same ports. There is no tool that executes an action.
+
+### `AgentRunner` contract
+
+`createSession(input)` returns a session whose `runPhase({phase, tools, limits, repairIssues?})` runs one phase. It is **phase-level on purpose**: Spike B sketched a single `run()` stream, but the orchestrator, not the model, decides when phases start and end, which tools each phase may use, and how many steps and tokens remain. The runner reports through `AgentHooks` (`onToolStarted` can veto, `onToolFinished`, `onText`, `onStep`) and returns a stop reason (`done | step_limit | token_limit`). It never touches the database or the event log. Cancellation is an `AbortSignal`.
+
+### Phase machine, budgets, repair loop
+
+`queued → gathering → analyzing → composing → validating → awaiting_user`, with `validating → composing` while repairs remain, `validating → failed` when they are spent, `* → cancelled`, and a lost heartbeat → `interrupted`. Tool sets per phase (`PHASE_TOOLS`): gathering reads only, analyzing none, composing the UI tools. The orchestrator refuses an out-of-phase tool even if a runner allows it (tested with a runner that tries).
+
+Budgets come from `organization_settings` (steps, tool calls, output tokens, wall clock, repair attempts) and are recorded in `runs.budgets`. A runner may stop itself and say so, or the orchestrator stops it; either way the run ends `failed` with `budget_exceeded` (`timeout` for the clock). An invalid publish returns its issues to the model and counts against `repair_attempts`. When they are spent the orchestrator publishes `buildFallbackSurface` through the surfaces service in the same transaction as `run.error {surface_invalid}`. Every failed validation is logged with its issue codes. A model that answers in text when a tool call is required ends the composing phase without a surface and is repaired the same way.
+
+### Events, heartbeat, recovery
+
+Payloads are `packages/contracts` schemas (`ServerEvent` is `{type, payload}`): `run.started`, `run.phase`, `text.delta` (one per completed assistant text segment, not token-level), `tool.started`, `tool.finished`, `surface.snapshot`, `surface.patch`, `run.finished`, `run.error`, `run.cancelled`. Every state change writes its event in the same transaction as the row change; `tool_executions` store a SHA-256 of the arguments and a redacted summary (key names, types and lengths, never values); run start and end write audit rows (spec 9.4). A running run refreshes `heartbeat_at` on an interval; a reaper (at API start and on an interval) marks stale runs `interrupted`. `retryRun` moves `interrupted → gathering` and passes the stored datasets back to the runner so tools aren't repeated. Graceful shutdown marks active runs `interrupted` immediately. `awaiting_user` is the normal end of a Phase 4 run and frees the session's active slot; `completed` is reserved for case close-out (Phase 6).
+
+### No run routes yet
+
+`startRun`, `cancelRun`, `retryRun` and `reapStaleRuns` are services exercised by tests and `pnpm agent:run-fake`. The HTTP routes, snapshot and SSE belong to Phase 5; actions and approvals to Phase 6.
+
+### Demo data is in memory
+
+Customers, orders, shipment events and history are fixtures in `packages/fixtures`, looked up by organization slug and the case's order and customer references. The spec mentions a separate demo schema; this is a deliberate MVP simplification. The upgrade path is a real `CaseDataPort` adapter (database schema or connector) behind the same interface.
+
+### Provider and model
+
+`packages/agent` exports `createLanguageModel({provider, model, apiKey})`, which returns an **explicit provider model instance**, never a string id (a string would resolve through the AI Gateway, Spike B). One provider package is installed: **`@ai-sdk/anthropic` 4.0.111**. It is the provider the pinned `ai` 7.0.183 documents first and it matches `ai`'s own `@ai-sdk/provider` 4.0.39 and `@ai-sdk/provider-utils` 5.0.85, so the lockfile has one copy of each. 4.0.112 was newer, but resolved a second `provider-utils`. To switch provider, add the package, add an entry to `FACTORIES` in `model.ts` and to `AGENT_PROVIDERS`, and extend the `AGENT_PROVIDER` enum in `platform/config`. The default is `AGENT_RUNNER=fake`, so CI and a fresh clone need no key. The key is read only by `platform/config`, redacted in logs, and never stored. Run cost is `cost_micros`, computed only when both `AGENT_PRICE_*` variables are set (micro-units per million tokens); tokens are always recorded.
+
+### Prompts
+
+Plain TypeScript in `packages/agent/src/prompts.ts`. The system prompt (about 23,000 characters) holds the rules, the catalog from `catalog.describeForModel()`, the surface and patch JSON Schemas and one valid example (tested to validate). Untrusted text (the customer-written subject and every tool result) is placed inside `<untrusted_data>` blocks with `&`, `<` and `>` escaped, so data can't close its block, and the system prompt says it is data. The prompt tells the model not to use `ApprovalCard`, `DraftEditor` or `Form` because no approval flow exists before Phase 6.
+
+### Verified AI SDK API (`ai` 7.0.183)
+
+Checked against the installed types and reference docs, not memory. In use: `streamText` with `instructions` (not `system`), `messages`, `tools`, `prepareStep` returning `activeTools` and `toolChoice`, `stopWhen: [isStepCount(n), customCondition…]`, `maxOutputTokens`, `abortSignal`, `maxRetries`, `onStepEnd` (not `onStepFinish`; carries `usage` and `text`), the `stream` iterable (not `fullStream`) and `responseMessages`; `tool({description, inputSchema, execute})` with `jsonSchema(...)` so the toolbox, not the SDK, validates input and records every call; `ToolChoiceViolationError`; `MockLanguageModelV4`, `simulateReadableStream` from `ai/test`. The scripted mock model is exported from `@caselens/agent` as test support because only that package may import `ai`. Step budgets use `isStepCount`; the output-token budget uses a custom stop condition.
+
+## Consequences
+
+- Tenant and server-binding rules are enforced by construction (bound ports, strict inputs) and by tests, including mutation checks.
+- A real model's first-attempt validity, latency and cost are **unmeasured**: no key was available in this phase. `pnpm agent:smoke` measures them when `AGENT_MODEL` and `AGENT_API_KEY` are set.
+- A hung provider call is bounded by the wall-clock budget and by cancel, not by a per-call timeout.
+- Parallel tool calls in one model step run concurrently; their events are serialised per run, so `seq` stays gap-free but the order of calls inside one step isn't fixed.
+- Daily run caps, the spend ceiling, the kill switch, rate limits and OpenTelemetry stay in Phase 7.

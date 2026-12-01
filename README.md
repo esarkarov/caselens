@@ -4,7 +4,7 @@ Agentic case-resolution workspace for support teams. An AI agent investigates a 
 
 > **The agent proposes. A human approves. The server executes.**
 
-**Status: Phase 3 — generative UI runtime (Gate A: contracts v1 frozen).** On top of the Phase 2 backend (PostgreSQL, Better Auth with four roles, tenant-isolated cases, policies, sessions, event log, datasets, audit writer; [ADR 0007](docs/adr/0007-phase-2-backend.md)), the surface contracts, the 16-component catalog and the browser renderer are in place, with a development-only component gallery at `/dev/components` ([ADR 0008](docs/adr/0008-generative-ui-runtime.md)). There's no agent, SSE stream or product UI yet.
+**Status: Phase 4 — agent integration and tool execution.** On top of the Phase 2 backend (PostgreSQL, Better Auth with four roles, tenant-isolated cases, policies, sessions, event log, datasets, audit writer; [ADR 0007](docs/adr/0007-phase-2-backend.md)), the surface contracts, the 16-component catalog and the browser renderer are in place, with a development-only component gallery at `/dev/components` ([ADR 0008](docs/adr/0008-generative-ui-runtime.md)). Phase 4 adds the agent: ports and tools, a deterministic fake runner and an AI SDK runner (Anthropic provider), the run orchestrator (phase machine, budgets, repair loop with a fallback surface, cancel, retry, stale-run recovery) and the surfaces service ([ADR 0010](docs/adr/0010-agent-integration.md)). Runs are driven by services, tests and `pnpm agent:run-fake`; there are no run routes, SSE stream or product UI yet.
 
 ## Architecture
 
@@ -36,7 +36,7 @@ Full rules: [ADR 0002](docs/adr/0002-package-boundaries.md). Tool choice: [ADR 0
 | Runtime / tooling | Node.js 26.13.1 LTS (`.node-version`), pnpm 12.23.0, Turborepo 2.11.13, TypeScript **6.0.3**                                                                                                                                                                                                                                             |
 | Web               | Next.js 16.4.6 (App Router, Turbopack), React 19.3.1, Tailwind CSS 4.3.5 (`@tailwindcss/postcss`), Radix UI (`radix-ui` 1.8.1, Tabs in `packages/renderer`), TanStack Query 5.108.4                                                                                                                                                      |
 | API               | Fastify 5.12.8, Pino 10.4.0, Zod 4.6.7, tsx 4.23.15 (dev), tsup 9.0.0 (build)                                                                                                                                                                                                                                                            |
-| Agent / data      | Vercel AI SDK `ai` **7.0.183**, Drizzle ORM 0.45.4 + drizzle-kit 0.31.11, `pg` 8.23.1, Better Auth 1.7.29 (email + password, organization plugin), PostgreSQL 18 (`postgres:18-alpine`)                                                                                                                                                  |
+| Agent / data      | Vercel AI SDK `ai` **7.0.183** + `@ai-sdk/anthropic` **4.0.111**, Drizzle ORM 0.45.4 + drizzle-kit 0.31.11, `pg` 8.23.1, Better Auth 1.7.29 (email + password, organization plugin), PostgreSQL 18 (`postgres:18-alpine`)                                                                                                                |
 | Quality           | Vitest 5.1.2 (+ coverage-v8), Testing Library (react 16.3.3, dom 10.4.2, jest-dom 8.0.0, user-event 14.6.13), axe-core 4.14.1, jsdom 31.0.1, Playwright 1.65.1, @axe-core/playwright 4.14.1, ESLint 10.16.0 + typescript-eslint 8.74.0 + @next/eslint-plugin-next 16.4.6 + react-hooks 7.1.1, Prettier 3.10.1, dependency-cruiser 18.9.0 |
 
 Deviations from `latest` (TypeScript 6 not 7, `ai` 7.0.183, Postgres 18, no `eslint-config-next`) are explained in [ADR 0004](docs/adr/0004-runtime-and-versions.md) and [Spike A](docs/spikes/a-dependency-compatibility.md). Phase 2 dependency notes are in [ADR 0007](docs/adr/0007-phase-2-backend.md). OpenTelemetry is **not** installed yet.
@@ -53,7 +53,8 @@ packages/
   fixtures/       synthetic organizations, users, cases and policies
   catalog/        the 16 component definitions, validateSurface, applyPatch, fallback surface, JSON Schema snapshots
   renderer/       surface store, type@version registry, SurfaceRenderer, the 16 React components
-  agent/ evals/   shells exporting PACKAGE_NAME
+  agent/          AgentRunner, ports, toolbox, fake and AI SDK runners, prompts (the only AI SDK importer)
+  evals/          shell exporting PACKAGE_NAME
   config/         shared tsconfig / ESLint / Prettier / Vitest presets
 tests/
   e2e/            Playwright smoke, component gallery (axe + keyboard)
@@ -152,7 +153,7 @@ The rules are in `.dependency-cruiser.cjs` and `packages/config/eslint/index.js`
 
 ## Documentation
 
-- ADRs: [0001 monorepo](docs/adr/0001-monorepo-layout.md), [0002 boundaries & package strategy](docs/adr/0002-package-boundaries.md), [0003 boundary tool](docs/adr/0003-boundary-enforcement.md), [0004 versions](docs/adr/0004-runtime-and-versions.md), [0005 auth](docs/adr/0005-auth-integration.md), [0006 SSE / same-origin](docs/adr/0006-sse-same-origin.md), [0007 Phase 2 backend](docs/adr/0007-phase-2-backend.md), [0008 generative UI runtime and Gate A](docs/adr/0008-generative-ui-runtime.md), [0009 frontend stack](docs/adr/0009-frontend-stack.md)
+- ADRs: [0001 monorepo](docs/adr/0001-monorepo-layout.md), [0002 boundaries & package strategy](docs/adr/0002-package-boundaries.md), [0003 boundary tool](docs/adr/0003-boundary-enforcement.md), [0004 versions](docs/adr/0004-runtime-and-versions.md), [0005 auth](docs/adr/0005-auth-integration.md), [0006 SSE / same-origin](docs/adr/0006-sse-same-origin.md), [0007 Phase 2 backend](docs/adr/0007-phase-2-backend.md), [0008 generative UI runtime and Gate A](docs/adr/0008-generative-ui-runtime.md), [0009 frontend stack](docs/adr/0009-frontend-stack.md), [0010 agent integration](docs/adr/0010-agent-integration.md)
 - [Frontend architecture](docs/frontend-architecture.md) (`apps/web` layout, naming, `@/` imports)
 - Spikes: [docs/spikes/](docs/spikes/README.md)
 - [Threat model (outline, incomplete)](docs/threat-model.md)
