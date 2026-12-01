@@ -2,6 +2,8 @@ import type { CaseStatus, CaseType, PolicyLimits, Role } from '@caselens/contrac
 
 export const PACKAGE_NAME = '@caselens/fixtures';
 
+export * from './business';
+
 export interface FixtureUser {
   readonly key: string;
   readonly email: string;
