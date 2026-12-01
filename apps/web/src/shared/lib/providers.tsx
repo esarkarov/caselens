@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 
-import { ApiContractError } from '../api-client/contract-error';
+import { ApiContractError } from '@/shared/api-client/contract-error';
 
 const MAX_RETRIES = 1;
 

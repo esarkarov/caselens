@@ -1,3 +1,6 @@
+import { rmSync } from 'node:fs';
+import path from 'node:path';
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -53,4 +56,37 @@ describe('check:boundaries on a fixture monorepo', () => {
       expect(reported, violated.output).toBe(true);
     },
   );
+});
+
+describe('check:boundaries never drops @/ imports', () => {
+  let withoutPaths: CheckResult;
+  let withoutTsconfig: CheckResult;
+
+  beforeAll(async () => {
+    const repo = createFixtureRepo();
+    try {
+      repo.write({ 'apps/web/tsconfig.json': JSON.stringify({ compilerOptions: {} }) });
+      withoutPaths = await runChecker(repo.root);
+      rmSync(path.join(repo.root, 'apps/web/tsconfig.json'));
+      withoutTsconfig = await runChecker(repo.root);
+    } finally {
+      repo.dispose();
+    }
+  });
+
+  it('reports every alias import as unresolvable when tsconfig has no paths', () => {
+    expect(withoutPaths.exitCode).toBe(1);
+    for (const file of [
+      'apps/web/src/app/layout.tsx',
+      'apps/web/src/shared/lib/providers.tsx',
+      'apps/web/src/features/approvals/index.ts',
+    ]) {
+      expect(withoutPaths.output, file).toContain(`no-unresolvable  ${file} -> @/`);
+    }
+  });
+
+  it('fails when the web tsconfig is missing', () => {
+    expect(withoutTsconfig.exitCode).not.toBe(0);
+    expect(withoutTsconfig.output).not.toContain('Boundary check passed');
+  });
 });

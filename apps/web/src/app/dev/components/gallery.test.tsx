@@ -6,6 +6,7 @@ import {
 } from 'next/constants';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+// eslint-disable-next-line no-restricted-imports -- next.config.ts sits outside src/, where @/ cannot reach.
 import { pageExtensionsFor } from '../../../../next.config';
 import { GALLERY_SURFACE } from './fixture';
 import { ComponentGallery } from './gallery';

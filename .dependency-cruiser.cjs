@@ -31,6 +31,19 @@ const ALLOWED_WORKSPACE_DEPS = {
 /** @param {string} names alternation of npm package names */
 const npm = (names) => `((^|/)node_modules/|^)(${names})(/|$)`;
 
+/** Web source root; `@/*` in apps/web/tsconfig.json maps here. */
+const WEB = '^apps/web/src/';
+
+/** Route handlers: any route.* file under app/, and anything under app/api/ (ADR 0009). */
+const WEB_ROUTE_HANDLERS = [
+  `${WEB}app/route\\.[cm]?[jt]sx?$`,
+  `${WEB}app/.*/route\\.[cm]?[jt]sx?$`,
+  `${WEB}app/api/`,
+];
+
+const WEB_NO_ROUTE_HANDLERS_COMMENT =
+  'The web app has no route handlers and no app/api/: /api is rewritten to Fastify (ADR 0009).';
+
 const workspaceGraphRules = Object.entries(ALLOWED_WORKSPACE_DEPS).map(([from, allowed]) => ({
   name: `workspace-graph:${from}`,
   comment: `${from} may only depend on: ${allowed.join(', ') || 'nothing in the workspace'}`,
@@ -137,6 +150,51 @@ module.exports = {
       },
     },
     {
+      name: 'web-feature-isolation',
+      comment: "A web feature may use another feature only through that feature's index.ts.",
+      severity: 'error',
+      from: { path: `${WEB}features/([^/]+)/` },
+      to: {
+        path: `${WEB}features/[^/]+/`,
+        pathNot: [`${WEB}features/$1/`, `${WEB}features/[^/]+/index\\.ts$`],
+      },
+    },
+    {
+      name: 'web-feature-public-entry',
+      comment: "Code outside features/ reaches a web feature only through that feature's index.ts.",
+      severity: 'error',
+      from: { path: WEB, pathNot: `${WEB}features/` },
+      to: { path: `${WEB}features/[^/]+/`, pathNot: `${WEB}features/[^/]+/index\\.ts$` },
+    },
+    {
+      name: 'web-shared-no-app-or-features',
+      comment: 'Web imports flow app -> features -> shared; shared never imports app or features.',
+      severity: 'error',
+      from: { path: `${WEB}shared/` },
+      to: { path: `${WEB}(app|features)/` },
+    },
+    {
+      name: 'web-features-no-app',
+      comment: 'Web imports flow app -> features -> shared; a feature never imports app.',
+      severity: 'error',
+      from: { path: `${WEB}features/` },
+      to: { path: `${WEB}app/` },
+    },
+    {
+      name: 'web-no-route-handlers',
+      comment: WEB_NO_ROUTE_HANDLERS_COMMENT,
+      severity: 'error',
+      from: { path: WEB_ROUTE_HANDLERS },
+      to: {},
+    },
+    {
+      name: 'web-no-route-handlers',
+      comment: `${WEB_NO_ROUTE_HANDLERS_COMMENT} This twin catches a handler that imports nothing.`,
+      severity: 'error',
+      from: { path: WEB_ROUTE_HANDLERS, orphan: true },
+      to: {},
+    },
+    {
       name: 'public-entry-only',
       comment: 'Cross-package imports must land on the public entry (src/index.ts).',
       severity: 'error',
@@ -172,7 +230,8 @@ module.exports = {
     },
     {
       name: 'no-unresolvable',
-      comment: 'Unresolvable imports usually mean a deep import blocked by an exports map.',
+      comment:
+        'Unresolvable imports usually mean a deep import blocked by an exports map, or an @/ alias that does not resolve.',
       severity: 'error',
       from: {},
       to: { couldNotResolve: true },
@@ -191,6 +250,9 @@ module.exports = {
       path: '^(apps|packages|tests)/[^/]+/(dist|\\.next|coverage|\\.turbo|playwright-report|test-results)/',
     },
     tsPreCompilationDeps: true,
+    // Resolves the web app's `@/*` alias (tsconfig `paths`). Relative to the cruise root.
+    // An alias that fails to resolve is reported by `no-unresolvable`, never dropped.
+    tsConfig: { fileName: 'apps/web/tsconfig.json' },
     moduleSystems: ['es6', 'cjs'],
     enhancedResolveOptions: {
       exportsFields: ['exports'],

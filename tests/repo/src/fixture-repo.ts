@@ -41,6 +41,9 @@ const WORKSPACE: Readonly<Record<string, { dir: string; deps: readonly string[] 
   '@caselens/e2e': { dir: 'tests/e2e', deps: [] },
 };
 
+/** Mirrors apps/web/tsconfig.json: `paths` without `baseUrl` (deprecated in TypeScript 6). */
+export const WEB_TSCONFIG = JSON.stringify({ compilerOptions: { paths: { '@/*': ['./src/*'] } } });
+
 const FAKE_NPM_MODULES = [
   'zod',
   'axios',
@@ -68,10 +71,20 @@ export const CLEAN_FILES: Files = {
     "import { betterAuth } from 'better-auth';\n\nexport const auth = betterAuth;\n",
   'apps/web/src/page.tsx':
     "import type { CatalogMarker } from '@caselens/catalog';\nimport { Marker } from '@caselens/contracts';\n\nexport type Shape = typeof CatalogMarker;\nexport const page = Marker;\n",
+  'apps/web/tsconfig.json': WEB_TSCONFIG,
   'apps/web/src/app/layout.tsx':
-    "import { Providers } from '../shared/lib/providers';\n\nexport const layout = Providers;\n",
+    "import { Providers } from '@/shared/lib/providers';\n\nexport const layout = Providers;\n",
+  'apps/web/src/app/(app)/cases/page.tsx':
+    "import { CaseList } from '@/features/cases';\n\nexport const page = CaseList;\n",
   'apps/web/src/shared/lib/providers.tsx':
-    "import { ApiContractError } from '../api-client/contract-error';\n\nexport const Providers = ApiContractError;\n",
+    "import { ApiContractError } from '@/shared/api-client/contract-error';\n\nexport const Providers = ApiContractError;\n",
+  'apps/web/src/shared/ui/button.tsx': 'export const Button = 1;\n',
+  'apps/web/src/features/cases/index.ts':
+    "import { casesQuery } from './queries';\n\nexport const CaseList = casesQuery;\n",
+  'apps/web/src/features/cases/queries.ts':
+    "import { client } from '@/shared/api-client';\n\nexport const casesQuery = client;\n",
+  'apps/web/src/features/approvals/index.ts':
+    "import { CaseList } from '@/features/cases';\nimport { Button } from '@/shared/ui/button';\n\nexport const approvals = [CaseList, Button];\n",
   'apps/web/src/shared/api-client/contract-error.ts':
     'export class ApiContractError extends Error {}\n',
   'apps/web/src/shared/api-client/index.ts':
@@ -236,11 +249,77 @@ export const VIOLATIONS = [
     file: 'apps/web/src/app/layout.tsx',
     source: null,
   },
+  {
+    rule: 'workspace-graph:packages/catalog',
+    file: 'packages/catalog/src/uses-web-ui.ts',
+    source:
+      "import { Button } from '../../../apps/web/src/shared/ui/button';\n\nexport const x = Button;\n",
+  },
+  {
+    // The `@/*` alias is resolved for every cruised file, so a package that borrows it
+    // still lands in apps/web and is caught by the workspace graph.
+    rule: 'workspace-graph:packages/catalog',
+    file: 'packages/catalog/src/aliases-web-ui.ts',
+    source: "import { Button } from '@/shared/ui/button';\n\nexport const x = Button;\n",
+  },
+  {
+    rule: 'web-feature-isolation',
+    file: 'apps/web/src/features/approvals/reaches-into-cases.ts',
+    source:
+      "import { casesQuery } from '@/features/cases/queries';\n\nexport const x = casesQuery;\n",
+  },
+  {
+    rule: 'web-feature-public-entry',
+    file: 'apps/web/src/app/(app)/cases/reaches-into-feature.tsx',
+    source:
+      "import { casesQuery } from '@/features/cases/queries';\n\nexport const x = casesQuery;\n",
+  },
+  {
+    rule: 'web-shared-no-app-or-features',
+    file: 'apps/web/src/shared/lib/uses-feature.ts',
+    source: "import { CaseList } from '@/features/cases';\n\nexport const x = CaseList;\n",
+  },
+  {
+    rule: 'web-shared-no-app-or-features',
+    file: 'apps/web/src/shared/lib/uses-app.ts',
+    source: "import { page } from '@/app/(app)/cases/page';\n\nexport const x = page;\n",
+  },
+  {
+    rule: 'web-features-no-app',
+    file: 'apps/web/src/features/cases/uses-app.ts',
+    source: "import { page } from '@/app/(app)/cases/page';\n\nexport const x = page;\n",
+  },
+  {
+    rule: 'web-no-route-handlers',
+    file: 'apps/web/src/app/api/cases/route.ts',
+    source: "import { client } from '@/shared/api-client';\n\nexport const GET = client;\n",
+  },
+  {
+    rule: 'web-no-route-handlers',
+    file: 'apps/web/src/app/(app)/cases/route.ts',
+    source: "import { CaseList } from '@/features/cases';\n\nexport const GET = CaseList;\n",
+  },
+  {
+    rule: 'web-no-route-handlers',
+    file: 'apps/web/src/app/route.ts',
+    source: 'export const GET = (): Response => new Response();\n',
+  },
+  {
+    rule: 'web-no-route-handlers',
+    file: 'apps/web/src/app/api/health.ts',
+    source: 'export const GET = (): Response => new Response();\n',
+  },
+  {
+    rule: 'no-unresolvable',
+    file: 'apps/web/src/shared/lib/missing-alias.ts',
+    source: "import { gone } from '@/shared/does-not-exist';\n\nexport const x = gone;\n",
+  },
 ] as const satisfies readonly { rule: string; file: string; source: string | null }[];
 
 const VIOLATION_SUPPORT_FILES: Files = {
+  // The layout guard must follow `@/` imports: Providers now reaches Axios through the alias.
   'apps/web/src/shared/lib/providers.tsx':
-    "import { ApiContractError } from '../api-client';\n\nexport const Providers = ApiContractError;\n",
+    "import { ApiContractError } from '@/shared/api-client';\n\nexport const Providers = ApiContractError;\n",
   'packages/catalog/src/cycle-b.ts':
     "import { a } from './cycle-a';\n\nexport const b = (): unknown => a;\n",
 };

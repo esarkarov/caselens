@@ -19,6 +19,14 @@ export const ENV_ACCESS_ALLOWED_FILES = [
   'tests/e2e/playwright.config.ts',
 ];
 
+const ENV_RESTRICTED_IMPORT_PATHS = [
+  { name: 'process', message: ENV_MESSAGE },
+  { name: 'node:process', message: ENV_MESSAGE },
+];
+
+const WEB_DEEP_RELATIVE_MESSAGE =
+  'Use the @/ alias for imports that leave the current folder (docs/frontend-architecture.md). Relative imports stay within ./ or one level up.';
+
 /** @type {import("eslint").Linter.RulesRecord} */
 export const envAccessRules = {
   'no-restricted-syntax': [
@@ -45,15 +53,7 @@ export const envAccessRules = {
       message: ENV_MESSAGE,
     },
   ],
-  'no-restricted-imports': [
-    'error',
-    {
-      paths: [
-        { name: 'process', message: ENV_MESSAGE },
-        { name: 'node:process', message: ENV_MESSAGE },
-      ],
-    },
-  ],
+  'no-restricted-imports': ['error', { paths: ENV_RESTRICTED_IMPORT_PATHS }],
 };
 
 export const IGNORES = [
@@ -128,6 +128,21 @@ export function createRepoConfig({ rootDir }) {
       files: ['apps/web/**/*.{ts,tsx}', 'packages/renderer/**/*.{ts,tsx}'],
       ...reactHooks.configs.flat.recommended,
       languageOptions: { globals: globals.browser },
+    },
+    {
+      // Flat config replaces rule options rather than merging them, so this block repeats
+      // the env-access paths. No ENV_ACCESS_ALLOWED_FILES entry lives under apps/web/src.
+      name: 'caselens/web-imports',
+      files: ['apps/web/src/**/*.{ts,tsx}'],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            paths: ENV_RESTRICTED_IMPORT_PATHS,
+            patterns: [{ group: ['../../*'], message: WEB_DEEP_RELATIVE_MESSAGE }],
+          },
+        ],
+      },
     },
     {
       name: 'caselens/next',

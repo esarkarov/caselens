@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
-import { Providers } from '../shared/lib/providers';
+import { Providers } from '@/shared/lib/providers';
 
 import './globals.css';
 
