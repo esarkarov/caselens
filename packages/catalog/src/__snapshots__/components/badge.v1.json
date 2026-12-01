@@ -1,0 +1,34 @@
+{
+  "type": "Badge",
+  "version": 1,
+  "group": "content",
+  "description": "A short status label. The label must carry the meaning; tone only reinforces it.",
+  "children": "none",
+  "events": {},
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      },
+      "tone": {
+        "default": "neutral",
+        "type": "string",
+        "enum": [
+          "neutral",
+          "info",
+          "success",
+          "warning",
+          "danger"
+        ]
+      }
+    },
+    "required": [
+      "label"
+    ],
+    "additionalProperties": false
+  }
+}

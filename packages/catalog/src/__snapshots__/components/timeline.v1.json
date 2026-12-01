@@ -1,0 +1,58 @@
+{
+  "type": "Timeline",
+  "version": 1,
+  "group": "data",
+  "description": "A chronological list of events from a server-held dataset, for example shipment scans. Name the row fields for time, title and optional detail.",
+  "children": "none",
+  "events": {
+    "page": "data"
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "datasetId": {
+        "type": "string",
+        "pattern": "^ds_[0-9a-f]{32}$"
+      },
+      "caption": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      },
+      "timeField": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+      },
+      "titleField": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+      },
+      "detailField": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+      },
+      "order": {
+        "default": "asc",
+        "type": "string",
+        "enum": [
+          "asc",
+          "desc"
+        ]
+      },
+      "pageSize": {
+        "default": 20,
+        "type": "integer",
+        "minimum": 5,
+        "maximum": 50
+      }
+    },
+    "required": [
+      "datasetId",
+      "caption",
+      "timeField",
+      "titleField"
+    ],
+    "additionalProperties": false
+  }
+}

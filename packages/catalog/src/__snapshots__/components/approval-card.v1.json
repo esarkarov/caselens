@@ -1,0 +1,100 @@
+{
+  "type": "ApprovalCard",
+  "version": 1,
+  "group": "action",
+  "description": "Proposes exactly one catalogued action for a person to approve or reject. The effect summary shown to the user is written by the server, not by you. Approving never runs anything in the browser.",
+  "children": "none",
+  "events": {
+    "approve": "action",
+    "reject": "agent"
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      },
+      "rationale": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 600
+      },
+      "action": {
+        "type": "object",
+        "properties": {
+          "actionId": {
+            "type": "string",
+            "enum": [
+              "issueRefund",
+              "sendReply",
+              "escalateCase",
+              "addNote"
+            ]
+          },
+          "args": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/__schema0"
+            }
+          }
+        },
+        "required": [
+          "actionId",
+          "args"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "title",
+      "rationale",
+      "action"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "__schema0": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 4000
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/__schema0"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

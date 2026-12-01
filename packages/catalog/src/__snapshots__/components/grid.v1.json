@@ -1,0 +1,31 @@
+{
+  "type": "Grid",
+  "version": 1,
+  "group": "layout",
+  "description": "Places its children in equal-width columns, for example two options side by side. Collapses to one column on narrow screens.",
+  "children": "any",
+  "events": {},
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "columns": {
+        "default": 2,
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4
+      },
+      "gap": {
+        "default": "md",
+        "type": "string",
+        "enum": [
+          "none",
+          "sm",
+          "md",
+          "lg"
+        ]
+      }
+    },
+    "additionalProperties": false
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "type": "Stack",
+  "version": 1,
+  "group": "layout",
+  "description": "Lays out its children in a column (default) or a row.",
+  "children": "any",
+  "events": {},
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "direction": {
+        "default": "column",
+        "type": "string",
+        "enum": [
+          "column",
+          "row"
+        ]
+      },
+      "gap": {
+        "default": "md",
+        "type": "string",
+        "enum": [
+          "none",
+          "sm",
+          "md",
+          "lg"
+        ]
+      },
+      "align": {
+        "default": "stretch",
+        "type": "string",
+        "enum": [
+          "stretch",
+          "start",
+          "center",
+          "end"
+        ]
+      },
+      "wrap": {
+        "default": false,
+        "type": "boolean"
+      }
+    },
+    "additionalProperties": false
+  }
+}

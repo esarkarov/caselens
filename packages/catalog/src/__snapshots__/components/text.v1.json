@@ -1,0 +1,42 @@
+{
+  "type": "Text",
+  "version": 1,
+  "group": "content",
+  "description": "A paragraph of plain text. Never HTML or markdown.",
+  "children": "none",
+  "events": {},
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "tone": {
+        "default": "default",
+        "type": "string",
+        "enum": [
+          "default",
+          "muted",
+          "success",
+          "warning",
+          "danger"
+        ]
+      },
+      "size": {
+        "default": "md",
+        "type": "string",
+        "enum": [
+          "sm",
+          "md"
+        ]
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "additionalProperties": false
+  }
+}

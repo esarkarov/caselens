@@ -1,0 +1,29 @@
+{
+  "type": "Heading",
+  "version": 1,
+  "group": "content",
+  "description": "A section heading. Plain text. Level 2 is the top level inside a surface.",
+  "children": "none",
+  "events": {},
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "level": {
+        "default": 2,
+        "type": "integer",
+        "minimum": 2,
+        "maximum": 4
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "additionalProperties": false
+  }
+}

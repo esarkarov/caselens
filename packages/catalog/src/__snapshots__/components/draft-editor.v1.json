@@ -1,0 +1,67 @@
+{
+  "type": "DraftEditor",
+  "version": 1,
+  "group": "action",
+  "description": "A reply or note draft. The text shown is action.args.body, so what the user sends is what they read. Edits go back to you as a revision; sending goes to the server for approval.",
+  "children": "none",
+  "events": {
+    "send": "action",
+    "revise": "agent"
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      },
+      "channel": {
+        "default": "email",
+        "type": "string",
+        "enum": [
+          "email",
+          "chat",
+          "note"
+        ]
+      },
+      "action": {
+        "type": "object",
+        "properties": {
+          "actionId": {
+            "type": "string",
+            "enum": [
+              "sendReply",
+              "addNote"
+            ]
+          },
+          "args": {
+            "type": "object",
+            "properties": {
+              "body": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              }
+            },
+            "required": [
+              "body"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "actionId",
+          "args"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "title",
+      "action"
+    ],
+    "additionalProperties": false
+  }
+}

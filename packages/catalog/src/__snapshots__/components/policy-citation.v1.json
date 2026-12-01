@@ -1,0 +1,27 @@
+{
+  "type": "PolicyCitation",
+  "version": 1,
+  "group": "content",
+  "description": "Cites one policy clause by id. The clause title and text are loaded from the server, never written by you. Optionally say how it applies.",
+  "children": "none",
+  "events": {},
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "clauseId": {
+        "type": "string",
+        "pattern": "^pcl_[0-9a-f]{32}$"
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      }
+    },
+    "required": [
+      "clauseId"
+    ],
+    "additionalProperties": false
+  }
+}

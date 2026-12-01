@@ -1,0 +1,79 @@
+{
+  "type": "DataTable",
+  "version": 1,
+  "group": "data",
+  "description": "A table over a server-held dataset. Rows are loaded page by page; you only choose columns. Sorting stays in the browser.",
+  "children": "none",
+  "events": {
+    "sort": "local",
+    "page": "data",
+    "rowSelect": "agent"
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "datasetId": {
+        "type": "string",
+        "pattern": "^ds_[0-9a-f]{32}$"
+      },
+      "caption": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      },
+      "columns": {
+        "minItems": 1,
+        "maxItems": 12,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "kind": {
+              "default": "text",
+              "type": "string",
+              "enum": [
+                "text",
+                "number",
+                "money",
+                "date",
+                "datetime",
+                "badge"
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "pageSize": {
+        "default": 10,
+        "type": "integer",
+        "minimum": 5,
+        "maximum": 50
+      },
+      "selectable": {
+        "default": false,
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "datasetId",
+      "caption",
+      "columns"
+    ],
+    "additionalProperties": false
+  }
+}
