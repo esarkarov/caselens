@@ -1,0 +1,84 @@
+name: Dependency audit
+
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC
+  push:
+    branches: [main]
+    paths: [pnpm-lock.yaml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: pnpm audit (warning only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      AUDIT_FAIL_LEVEL: none
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm (version from package.json "packageManager")
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js (version from .node-version)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Audit the lockfile and summarise advisories
+        run: |
+          set +e
+          pnpm audit --json > "$RUNNER_TEMP/audit.json"
+          echo "pnpm audit exit code: $?"
+          set -e
+          node - "$RUNNER_TEMP/audit.json" "$GITHUB_STEP_SUMMARY" <<'JS'
+          const fs = require('node:fs');
+          const [file, summary] = process.argv.slice(2);
+          const out = ['### Dependency audit (warning only)', ''];
+          let report;
+          try {
+            report = JSON.parse(fs.readFileSync(file, 'utf8'));
+          } catch {
+            out.push('pnpm audit produced no JSON (registry error?). See the step log.');
+            console.log('::warning::pnpm audit produced no JSON; see the step log.');
+          }
+          if (report) {
+            const advisories = Object.values(report.advisories ?? {});
+            const counts = report.metadata?.vulnerabilities ?? {};
+            out.push(
+              `Dependencies: ${report.metadata?.totalDependencies ?? '?'}. ` +
+                ['critical', 'high', 'moderate', 'low', 'info']
+                  .map((level) => `${level}: ${counts[level] ?? 0}`)
+                  .join(', '),
+              '',
+            );
+            if (advisories.length === 0) out.push('No known advisories.');
+            else {
+              out.push('| Severity | Package | Vulnerable | Patched | Advisory | Example path |');
+              out.push('| --- | --- | --- | --- | --- | --- |');
+              for (const a of advisories) {
+                const path = a.findings?.[0]?.paths?.[0] ?? '';
+                out.push(
+                  `| ${a.severity} | ${a.module_name} | \`${a.vulnerable_versions}\` | \`${a.patched_versions}\` | [${a.title}](${a.url}) | \`${path}\` |`,
+                );
+                console.log(`::warning::${a.severity}: ${a.module_name} ${a.vulnerable_versions} (${a.url})`);
+              }
+            }
+          }
+          fs.appendFileSync(summary, out.join('\n') + '\n');
+          JS
+
+      - name: Fail on advisories at or above AUDIT_FAIL_LEVEL (off while it is "none")
+        if: env.AUDIT_FAIL_LEVEL != 'none'
+        run: pnpm audit --audit-level="$AUDIT_FAIL_LEVEL"
