@@ -39,6 +39,7 @@ export interface RunTransition {
   phase?: RunPhase;
   inputTokens?: number;
   outputTokens?: number;
+  costMicros?: number | null;
   errorCode?: RunErrorCode | null;
   finished?: boolean;
 }
@@ -82,6 +83,7 @@ export function createRunsRepository() {
           ...(change.phase === undefined ? {} : { phase: change.phase }),
           ...(change.inputTokens === undefined ? {} : { inputTokens: change.inputTokens }),
           ...(change.outputTokens === undefined ? {} : { outputTokens: change.outputTokens }),
+          ...(change.costMicros === undefined ? {} : { costMicros: change.costMicros }),
           ...(change.errorCode === undefined ? {} : { errorCode: change.errorCode }),
           ...(change.finished === true ? { finishedAt: change.now } : {}),
           ...(change.finished === false ? { finishedAt: null } : {}),

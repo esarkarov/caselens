@@ -1,7 +1,16 @@
-import type { AgentRunner } from '@caselens/agent';
+import {
+  createFakeRunner,
+  createLanguageModel,
+  createSdkRunner,
+  estimateCostMicros,
+  type AgentRunner,
+} from '@caselens/agent';
+import type { RunUsage } from '@caselens/contracts';
 import type { Database } from '@caselens/db';
 import { BUSINESS_DATA, type FixtureBusinessData } from '@caselens/fixtures';
 import type { Logger } from 'pino';
+
+import type { Config } from './platform/config';
 
 import { createAuditService } from './features/audit';
 import { createCaseDataSource, createCasesService } from './features/cases';
@@ -19,6 +28,7 @@ export interface AgentRuntimeOptions {
   readonly runner: AgentRunner;
   readonly heartbeatIntervalMs: number;
   readonly staleAfterMs: number;
+  readonly estimateCost?: (usage: RunUsage) => number | null;
   readonly businessData?: Readonly<Record<string, FixtureBusinessData>>;
   readonly now?: () => Date;
 }
@@ -51,6 +61,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
     caseData,
     heartbeatIntervalMs: options.heartbeatIntervalMs,
     staleAfterMs: options.staleAfterMs,
+    ...(options.estimateCost ? { estimateCost: options.estimateCost } : {}),
     ...(options.now ? { now: options.now } : {}),
   });
   return {
@@ -68,3 +79,20 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
 }
 
 export type AgentRuntime = ReturnType<typeof createAgentRuntime>;
+
+export function createRunner(agent: Config['agent']): AgentRunner {
+  if (agent.runner === 'fake') return createFakeRunner();
+  if (agent.model === undefined || agent.apiKey === undefined) {
+    throw new Error('AGENT_RUNNER=sdk requires AGENT_MODEL and AGENT_API_KEY');
+  }
+  const { model, name } = createLanguageModel({
+    provider: agent.provider,
+    model: agent.model,
+    apiKey: agent.apiKey,
+  });
+  return createSdkRunner({ model, name });
+}
+
+export function createCostEstimator(agent: Config['agent']) {
+  return (usage: RunUsage) => estimateCostMicros(usage, agent.prices);
+}

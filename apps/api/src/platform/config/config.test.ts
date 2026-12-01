@@ -18,6 +18,13 @@ describe('loadConfig', () => {
       database: { url: REQUIRED.DATABASE_URL, adminUrl: undefined },
       auth: { secret: REQUIRED.BETTER_AUTH_SECRET, appBaseUrl: 'http://127.0.0.1:3000' },
       seedPassword: undefined,
+      agent: {
+        runner: 'fake',
+        provider: 'anthropic',
+        model: undefined,
+        apiKey: undefined,
+        prices: undefined,
+      },
       runs: { heartbeatIntervalMs: 5_000, staleAfterMs: 30_000, reaperIntervalMs: 15_000 },
     });
   });
@@ -61,6 +68,55 @@ describe('loadConfig', () => {
       loadConfig({ ...REQUIRED, RUN_HEARTBEAT_INTERVAL_MS: '10000', RUN_STALE_AFTER_MS: '15000' });
     expect(load).toThrow(ConfigError);
     expect(load).toThrow(/RUN_STALE_AFTER_MS/);
+  });
+
+  describe('agent settings', () => {
+    it('defaults to the fake runner and needs no key', () => {
+      expect(loadConfig(REQUIRED).agent.runner).toBe('fake');
+      expect(loadConfig({ ...REQUIRED, AGENT_MODEL: '', AGENT_API_KEY: '' }).agent).toMatchObject({
+        model: undefined,
+        apiKey: undefined,
+      });
+    });
+
+    it('requires a model and a key for the sdk runner and names what is missing', () => {
+      const load = () => loadConfig({ ...REQUIRED, AGENT_RUNNER: 'sdk', AGENT_MODEL: 'm' });
+      expect(load).toThrow(ConfigError);
+      expect(load).toThrow(/AGENT_MODEL and AGENT_API_KEY/);
+      expect(
+        loadConfig({ ...REQUIRED, AGENT_RUNNER: 'sdk', AGENT_MODEL: 'm', AGENT_API_KEY: 'k' })
+          .agent,
+      ).toMatchObject({ runner: 'sdk', provider: 'anthropic', model: 'm', apiKey: 'k' });
+    });
+
+    it('accepts prices only as a pair and rejects unknown runners and providers', () => {
+      expect(() =>
+        loadConfig({ ...REQUIRED, AGENT_PRICE_INPUT_MICROS_PER_MTOK: '3000000' }),
+      ).toThrow(/both AGENT_PRICE/);
+      expect(
+        loadConfig({
+          ...REQUIRED,
+          AGENT_PRICE_INPUT_MICROS_PER_MTOK: '3000000',
+          AGENT_PRICE_OUTPUT_MICROS_PER_MTOK: '15000000',
+        }).agent.prices,
+      ).toEqual({
+        inputMicrosPerMillionTokens: 3_000_000,
+        outputMicrosPerMillionTokens: 15_000_000,
+      });
+      expect(() => loadConfig({ ...REQUIRED, AGENT_RUNNER: 'live' })).toThrow(ConfigError);
+      expect(() => loadConfig({ ...REQUIRED, AGENT_PROVIDER: 'other' })).toThrow(ConfigError);
+    });
+
+    it('does not echo the key in a validation error', () => {
+      let message = '';
+      try {
+        loadConfig({ ...REQUIRED, AGENT_API_KEY: 'sk-secret-value', AGENT_RUNNER: 'nope' });
+      } catch (error) {
+        message = error instanceof Error ? error.message : '';
+      }
+      expect(message).toMatch(/AGENT_RUNNER/);
+      expect(message).not.toContain('sk-secret-value');
+    });
   });
 
   it('requires the database URL, auth secret and app origin', () => {

@@ -1,11 +1,11 @@
-import { PACKAGE_NAME as AGENT_PACKAGE, createFakeRunner } from '@caselens/agent';
+import { PACKAGE_NAME as AGENT_PACKAGE } from '@caselens/agent';
 import { PACKAGE_NAME as CATALOG_PACKAGE } from '@caselens/catalog';
 import { PACKAGE_NAME as CONTRACTS_PACKAGE } from '@caselens/contracts';
 import { PACKAGE_NAME as DB_PACKAGE, createDatabase } from '@caselens/db';
 import { PACKAGE_NAME as FIXTURES_PACKAGE } from '@caselens/fixtures';
 
 import { buildApp } from './app';
-import { createAgentRuntime } from './runtime';
+import { createAgentRuntime, createCostEstimator, createRunner } from './runtime';
 import { createAuth } from './platform/auth';
 import { ConfigError, loadConfig } from './platform/config';
 import { createLogger } from './platform/logging';
@@ -36,7 +36,8 @@ async function main(): Promise<void> {
   const { runs } = createAgentRuntime({
     db: database.db,
     logger,
-    runner: createFakeRunner(),
+    runner: createRunner(config.agent),
+    estimateCost: createCostEstimator(config.agent),
     heartbeatIntervalMs: config.runs.heartbeatIntervalMs,
     staleAfterMs: config.runs.staleAfterMs,
   });

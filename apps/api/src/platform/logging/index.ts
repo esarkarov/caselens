@@ -16,6 +16,8 @@ export const REDACTED_PATHS = [
   'res.headers["set-cookie"]',
   'headers.authorization',
   'headers.cookie',
+  'agent.apiKey',
+  'config.agent.apiKey',
 ];
 
 export function createLogger(config: Pick<Config, 'log'>, destination?: DestinationStream): Logger {

@@ -4,6 +4,9 @@ const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'
 
 const PostgresUrl = z.url({ protocol: /^postgres(ql)?$/ });
 
+const blankAsUnset = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema);
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_HOST: z.string().min(1).default('127.0.0.1'),
@@ -18,28 +21,61 @@ const EnvSchema = z.object({
   RUN_HEARTBEAT_INTERVAL_MS: z.coerce.number().int().min(100).default(5_000),
   RUN_STALE_AFTER_MS: z.coerce.number().int().min(1_000).default(30_000),
   RUN_REAPER_INTERVAL_MS: z.coerce.number().int().min(1_000).default(15_000),
+  AGENT_RUNNER: z.enum(['fake', 'sdk']).default('fake'),
+  AGENT_PROVIDER: z.enum(['anthropic']).default('anthropic'),
+  AGENT_MODEL: blankAsUnset(z.string().min(1).optional()),
+  AGENT_API_KEY: blankAsUnset(z.string().min(1).optional()),
+  AGENT_PRICE_INPUT_MICROS_PER_MTOK: blankAsUnset(z.coerce.number().int().min(0).optional()),
+  AGENT_PRICE_OUTPUT_MICROS_PER_MTOK: blankAsUnset(z.coerce.number().int().min(0).optional()),
 });
 
 const ConfigSchema = EnvSchema.refine(
-  (env) => env.RUN_STALE_AFTER_MS >= 2 * env.RUN_HEARTBEAT_INTERVAL_MS,
-  {
+  (env) =>
+    env.AGENT_RUNNER === 'fake' ||
+    (env.AGENT_MODEL !== undefined && env.AGENT_API_KEY !== undefined),
+  { path: ['AGENT_RUNNER'], error: 'AGENT_RUNNER=sdk requires AGENT_MODEL and AGENT_API_KEY' },
+)
+  .refine(
+    (env) =>
+      (env.AGENT_PRICE_INPUT_MICROS_PER_MTOK === undefined) ===
+      (env.AGENT_PRICE_OUTPUT_MICROS_PER_MTOK === undefined),
+    {
+      path: ['AGENT_PRICE_INPUT_MICROS_PER_MTOK'],
+      error: 'Set both AGENT_PRICE_* variables or neither',
+    },
+  )
+  .refine((env) => env.RUN_STALE_AFTER_MS >= 2 * env.RUN_HEARTBEAT_INTERVAL_MS, {
     path: ['RUN_STALE_AFTER_MS'],
     error: 'RUN_STALE_AFTER_MS must be at least twice RUN_HEARTBEAT_INTERVAL_MS',
-  },
-).transform((env) => ({
-  nodeEnv: env.NODE_ENV,
-  http: { host: env.API_HOST, port: env.API_PORT },
-  log: { level: env.LOG_LEVEL },
-  shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
-  database: { url: env.DATABASE_URL, adminUrl: env.DATABASE_ADMIN_URL },
-  auth: { secret: env.BETTER_AUTH_SECRET, appBaseUrl: env.APP_BASE_URL },
-  seedPassword: env.SEED_PASSWORD,
-  runs: {
-    heartbeatIntervalMs: env.RUN_HEARTBEAT_INTERVAL_MS,
-    staleAfterMs: env.RUN_STALE_AFTER_MS,
-    reaperIntervalMs: env.RUN_REAPER_INTERVAL_MS,
-  },
-}));
+  })
+  .transform((env) => ({
+    nodeEnv: env.NODE_ENV,
+    http: { host: env.API_HOST, port: env.API_PORT },
+    log: { level: env.LOG_LEVEL },
+    shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
+    database: { url: env.DATABASE_URL, adminUrl: env.DATABASE_ADMIN_URL },
+    auth: { secret: env.BETTER_AUTH_SECRET, appBaseUrl: env.APP_BASE_URL },
+    seedPassword: env.SEED_PASSWORD,
+    agent: {
+      runner: env.AGENT_RUNNER,
+      provider: env.AGENT_PROVIDER,
+      model: env.AGENT_MODEL,
+      apiKey: env.AGENT_API_KEY,
+      prices:
+        env.AGENT_PRICE_INPUT_MICROS_PER_MTOK === undefined ||
+        env.AGENT_PRICE_OUTPUT_MICROS_PER_MTOK === undefined
+          ? undefined
+          : {
+              inputMicrosPerMillionTokens: env.AGENT_PRICE_INPUT_MICROS_PER_MTOK,
+              outputMicrosPerMillionTokens: env.AGENT_PRICE_OUTPUT_MICROS_PER_MTOK,
+            },
+    },
+    runs: {
+      heartbeatIntervalMs: env.RUN_HEARTBEAT_INTERVAL_MS,
+      staleAfterMs: env.RUN_STALE_AFTER_MS,
+      reaperIntervalMs: env.RUN_REAPER_INTERVAL_MS,
+    },
+  }));
 
 export type Config = z.infer<typeof ConfigSchema>;
 

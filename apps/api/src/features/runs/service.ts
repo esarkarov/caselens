@@ -8,6 +8,7 @@ import {
   type RunErrorCode,
   type RunPhase,
   type RunStatus,
+  type RunUsage,
 } from '@caselens/contracts';
 import type { Database } from '@caselens/db';
 import type { Logger } from 'pino';
@@ -81,6 +82,7 @@ export interface RunsDeps {
   readonly caseData: Pick<CaseDataSource, 'forCase'>;
   readonly heartbeatIntervalMs: number;
   readonly staleAfterMs: number;
+  readonly estimateCost?: (usage: RunUsage) => number | null;
   readonly now?: () => Date;
 }
 
@@ -120,6 +122,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     audit: deps.audit,
     caseData: deps.caseData,
     heartbeatIntervalMs: deps.heartbeatIntervalMs,
+    ...(deps.estimateCost ? { estimateCost: deps.estimateCost } : {}),
     now,
   };
 

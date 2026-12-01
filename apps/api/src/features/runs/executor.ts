@@ -47,6 +47,7 @@ export interface RunEnv {
   readonly audit: Pick<AuditService, 'append'>;
   readonly caseData: Pick<CaseDataSource, 'forCase'>;
   readonly heartbeatIntervalMs: number;
+  readonly estimateCost?: (usage: RunUsage) => number | null;
   now(): Date;
 }
 
@@ -147,6 +148,12 @@ export function startRunExecutor(
     outputTokens: ctx.baseUsage.outputTokens + state.outputTokens,
   });
 
+  const usageFields = () => {
+    const total = usage();
+    const cost = env.estimateCost?.(total);
+    return { ...total, ...(cost === undefined ? {} : { costMicros: cost }) };
+  };
+
   const phaseTx = async (to: RunPhase, label: string) => {
     await env.db.transaction(async (tx) => {
       const row = await env.repository.transition(tx, ctx.organizationId, ctx.runId, {
@@ -154,7 +161,7 @@ export function startRunExecutor(
         to,
         phase: to,
         now: env.now(),
-        ...usage(),
+        ...usageFields(),
       });
       if (!row) throw new RunLostError();
       await env.events.appendServerEvent(tx, {
@@ -419,7 +426,7 @@ export function startRunExecutor(
           now: env.now(),
           errorCode: ending.errorCode ?? null,
           finished,
-          ...usage(),
+          ...usageFields(),
         });
         if (!row) throw new RunLostError();
 
@@ -505,6 +512,13 @@ export function startRunExecutor(
     if (state.failure !== undefined) {
       const code = failureCode(state.failure);
       if (code === 'internal_error') log.error({ err: state.failure }, 'run failed unexpectedly');
+      else {
+        const { cause } = state.failure as { cause?: unknown };
+        log.warn(
+          { code, causeName: cause instanceof Error ? cause.name : undefined },
+          'agent run failed',
+        );
+      }
       return { to: 'failed', errorCode: code };
     }
     if (state.surfaceOk) return { to: 'awaiting_user', message: true };
