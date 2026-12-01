@@ -119,6 +119,14 @@ module.exports = {
       to: { path: '^packages/catalog/', dependencyTypesNot: ['type-only'] },
     },
     {
+      name: 'web-layout-no-api-client',
+      comment:
+        'The root layout ships on every route, so nothing it imports may reach Axios or the contracts schemas (Zod).',
+      severity: 'error',
+      from: { path: '^apps/web/src/app/layout\\.tsx$' },
+      to: { path: ['^packages/contracts/', npm('axios|zod')], reachable: true },
+    },
+    {
       name: 'api-feature-isolation',
       comment: "An API feature may use another feature only through that feature's index.ts.",
       severity: 'error',

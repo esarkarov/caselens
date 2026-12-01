@@ -6,9 +6,11 @@ import axios, {
   type AxiosResponse,
 } from 'axios';
 
-export const API_BASE_PATH = '/api/v1';
+import { ApiContractError, type ApiPath } from './contract-error';
 
-export type ApiPath = `/${string}`;
+export { ApiContractError, type ApiPath } from './contract-error';
+
+export const API_BASE_PATH = '/api/v1';
 
 export type ResponseParser<T> = (body: unknown) => T;
 
@@ -31,17 +33,6 @@ export class ApiError extends Error {
     const envelope = ErrorEnvelope.safeParse(body);
     this.code = envelope.success ? envelope.data.error.code : null;
     this.issues = envelope.success ? (envelope.data.error.issues ?? []) : [];
-  }
-}
-
-export class ApiContractError extends Error {
-  override readonly name = 'ApiContractError';
-
-  constructor(
-    readonly path: ApiPath,
-    cause: unknown,
-  ) {
-    super(`Response from ${path} does not match its contract`, { cause });
   }
 }
 

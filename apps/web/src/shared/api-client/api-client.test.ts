@@ -4,6 +4,7 @@ import { HealthResponse } from '@caselens/contracts';
 import axios, { getAdapter, isAxiosError } from 'axios';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
+import { ApiContractError as LeanApiContractError } from './contract-error';
 import { ApiContractError, ApiError, apiFetch, apiGet, apiSend } from './index';
 
 type FetchMock = Mock<(input: Request, init?: RequestInit) => Promise<Response>>;
@@ -299,6 +300,15 @@ describe('apiGet', () => {
     expect(error).not.toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ path: '/healthz' });
     expect((error as ApiContractError).cause).toBeDefined();
+  });
+
+  it('throws the same ApiContractError class that the lean module exports', async () => {
+    stubFetch(jsonResponse(200, { status: 'degraded' }));
+
+    const error = await apiGet('/healthz', HealthResponse).catch((e: unknown) => e);
+
+    expect(ApiContractError).toBe(LeanApiContractError);
+    expect(error).toBeInstanceOf(LeanApiContractError);
   });
 });
 

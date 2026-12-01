@@ -30,7 +30,10 @@ const WORKSPACE: Readonly<Record<string, { dir: string; deps: readonly string[] 
   },
   '@caselens/agent': { dir: 'packages/agent', deps: ['@caselens/contracts', 'ai'] },
   '@caselens/db': { dir: 'packages/db', deps: ['@caselens/contracts', 'drizzle-orm', 'pg'] },
-  '@caselens/web': { dir: 'apps/web', deps: ['@caselens/catalog', '@caselens/contracts'] },
+  '@caselens/web': {
+    dir: 'apps/web',
+    deps: ['@caselens/catalog', '@caselens/contracts', 'axios'],
+  },
   '@caselens/api': {
     dir: 'apps/api',
     deps: ['@caselens/agent', '@caselens/db', 'better-auth', 'fastify', 'react'],
@@ -38,7 +41,16 @@ const WORKSPACE: Readonly<Record<string, { dir: string; deps: readonly string[] 
   '@caselens/e2e': { dir: 'tests/e2e', deps: [] },
 };
 
-const FAKE_NPM_MODULES = ['zod', 'ai', 'drizzle-orm', 'pg', 'better-auth', 'fastify', 'react'];
+const FAKE_NPM_MODULES = [
+  'zod',
+  'axios',
+  'ai',
+  'drizzle-orm',
+  'pg',
+  'better-auth',
+  'fastify',
+  'react',
+];
 
 export const CLEAN_FILES: Files = {
   'packages/contracts/src/index.ts':
@@ -56,6 +68,14 @@ export const CLEAN_FILES: Files = {
     "import { betterAuth } from 'better-auth';\n\nexport const auth = betterAuth;\n",
   'apps/web/src/page.tsx':
     "import type { CatalogMarker } from '@caselens/catalog';\nimport { Marker } from '@caselens/contracts';\n\nexport type Shape = typeof CatalogMarker;\nexport const page = Marker;\n",
+  'apps/web/src/app/layout.tsx':
+    "import { Providers } from '../shared/lib/providers';\n\nexport const layout = Providers;\n",
+  'apps/web/src/shared/lib/providers.tsx':
+    "import { ApiContractError } from '../api-client/contract-error';\n\nexport const Providers = ApiContractError;\n",
+  'apps/web/src/shared/api-client/contract-error.ts':
+    'export class ApiContractError extends Error {}\n',
+  'apps/web/src/shared/api-client/index.ts':
+    "import axios from 'axios';\nimport { Marker } from '@caselens/contracts';\n\nexport { ApiContractError } from './contract-error';\nexport const client = [axios, Marker];\n",
   'apps/api/src/platform/config/index.ts': 'export const port = process.env.API_PORT;\n',
   'apps/api/src/features/runs/index.ts':
     "import { repository } from './repository';\n\nexport const runs = repository;\n",
@@ -211,9 +231,16 @@ export const VIOLATIONS = [
     file: 'packages/catalog/src/uses-ai.ts',
     source: null,
   },
+  {
+    rule: 'web-layout-no-api-client',
+    file: 'apps/web/src/app/layout.tsx',
+    source: null,
+  },
 ] as const satisfies readonly { rule: string; file: string; source: string | null }[];
 
 const VIOLATION_SUPPORT_FILES: Files = {
+  'apps/web/src/shared/lib/providers.tsx':
+    "import { ApiContractError } from '../api-client';\n\nexport const Providers = ApiContractError;\n",
   'packages/catalog/src/cycle-b.ts':
     "import { a } from './cycle-a';\n\nexport const b = (): unknown => a;\n",
 };
