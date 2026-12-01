@@ -1,6 +1,6 @@
 export const PACKAGE_NAME = '@caselens/db';
 
-export { and, asc, desc, eq, gt, sql, type SQL } from 'drizzle-orm';
+export { and, asc, desc, eq, gt, inArray, lt, sql, type SQL } from 'drizzle-orm';
 
 export {
   applyAppRole,

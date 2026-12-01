@@ -20,9 +20,12 @@ async function withClient<T>(url: string, run: (client: pg.Client) => Promise<T>
   }
 }
 
-export async function runMigrations(adminUrl: string): Promise<void> {
+export async function runMigrations(
+  adminUrl: string,
+  migrationsFolder: string = MIGRATIONS_FOLDER,
+): Promise<void> {
   await withClient(adminUrl, async (client) => {
-    await migrate(drizzle({ client }), { migrationsFolder: MIGRATIONS_FOLDER });
+    await migrate(drizzle({ client }), { migrationsFolder });
   });
 }
 

@@ -3,11 +3,18 @@ import type {
   CaseType,
   DatasetColumn,
   JsonObject,
+  MessageRole,
   PolicyLimits,
   PolicyStatus,
+  RunBudgets,
+  RunErrorCode,
+  RunPhase,
+  RunStatus,
+  Surface,
 } from '@caselens/contracts';
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   foreignKey,
   index,
   integer,
@@ -112,6 +119,11 @@ export const events = pgTable(
       columns: [t.organizationId, t.sessionId],
       foreignColumns: [sessions.organizationId, sessions.id],
     }),
+    foreignKey({
+      name: 'events_run_fk',
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [runs.organizationId, runs.id],
+    }),
     index('events_organization_idx').on(t.organizationId),
   ],
 );
@@ -134,6 +146,11 @@ export const datasets = pgTable(
       name: 'datasets_session_fk',
       columns: [t.organizationId, t.sessionId],
       foreignColumns: [sessions.organizationId, sessions.id],
+    }),
+    foreignKey({
+      name: 'datasets_run_fk',
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [runs.organizationId, runs.id],
     }),
     unique('datasets_organization_id_uq').on(t.organizationId, t.id),
     index('datasets_organization_session_idx').on(t.organizationId, t.sessionId),
@@ -228,6 +245,132 @@ export const auditLog = pgTable(
   ],
 );
 
+export const runs = pgTable(
+  'runs',
+  {
+    id: text('id').primaryKey(),
+    organizationId: organizationId(),
+    sessionId: text('session_id').notNull(),
+    startedBy: text('started_by')
+      .notNull()
+      .references(() => user.id),
+    status: text('status').$type<RunStatus>().notNull(),
+    phase: text('phase').$type<RunPhase>(),
+    heartbeatAt: timestamp('heartbeat_at', { withTimezone: true, precision: 3 })
+      .defaultNow()
+      .notNull(),
+    model: text('model').notNull(),
+    policyVersionId: text('policy_version_id'),
+    budgets: jsonb('budgets').$type<RunBudgets>().notNull(),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    costMicros: bigint('cost_micros', { mode: 'number' }),
+    errorCode: text('error_code').$type<RunErrorCode>(),
+    startedAt: timestamp('started_at', { withTimezone: true, precision: 3 }).defaultNow().notNull(),
+    finishedAt: timestamp('finished_at', { withTimezone: true, precision: 3 }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'runs_session_fk',
+      columns: [t.organizationId, t.sessionId],
+      foreignColumns: [sessions.organizationId, sessions.id],
+    }),
+    foreignKey({
+      name: 'runs_policy_version_fk',
+      columns: [t.organizationId, t.policyVersionId],
+      foreignColumns: [policyVersions.organizationId, policyVersions.id],
+    }),
+    unique('runs_organization_id_uq').on(t.organizationId, t.id),
+    index('runs_status_heartbeat_idx').on(t.status, t.heartbeatAt),
+    index('runs_organization_session_idx').on(t.organizationId, t.sessionId),
+    uniqueIndex('runs_one_active_per_session_uq')
+      .on(t.sessionId)
+      .where(sql`${t.status} in ('queued', 'gathering', 'analyzing', 'composing', 'validating')`),
+  ],
+);
+
+export const messages = pgTable(
+  'messages',
+  {
+    id: text('id').primaryKey(),
+    organizationId: organizationId(),
+    sessionId: text('session_id').notNull(),
+    runId: text('run_id'),
+    authorUserId: text('author_user_id').references(() => user.id),
+    role: text('role').$type<MessageRole>().notNull(),
+    content: text('content').notNull(),
+    clientMsgId: text('client_msg_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'messages_session_fk',
+      columns: [t.organizationId, t.sessionId],
+      foreignColumns: [sessions.organizationId, sessions.id],
+    }),
+    foreignKey({
+      name: 'messages_run_fk',
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [runs.organizationId, runs.id],
+    }),
+    unique('messages_session_client_msg_uq').on(t.sessionId, t.clientMsgId),
+    index('messages_organization_session_idx').on(t.organizationId, t.sessionId, t.createdAt),
+  ],
+);
+
+export const surfaces = pgTable(
+  'surfaces',
+  {
+    sessionId: text('session_id').primaryKey(),
+    organizationId: organizationId(),
+    rev: integer('rev').notNull(),
+    catalogVersion: text('catalog_version').notNull(),
+    document: jsonb('document').$type<Surface>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'surfaces_session_fk',
+      columns: [t.organizationId, t.sessionId],
+      foreignColumns: [sessions.organizationId, sessions.id],
+    }),
+    index('surfaces_organization_idx').on(t.organizationId),
+  ],
+);
+
+export const toolExecutions = pgTable(
+  'tool_executions',
+  {
+    id: text('id').primaryKey(),
+    organizationId: organizationId(),
+    runId: text('run_id').notNull(),
+    toolCallId: text('tool_call_id').notNull(),
+    toolName: text('tool_name').notNull(),
+    argsHash: text('args_hash').notNull(),
+    argsSummary: jsonb('args_summary').$type<JsonObject>().notNull(),
+    status: text('status').$type<'ok' | 'error'>().notNull(),
+    datasetId: text('dataset_id'),
+    errorCode: text('error_code'),
+    durationMs: integer('duration_ms').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'tool_executions_run_fk',
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [runs.organizationId, runs.id],
+    }),
+    foreignKey({
+      name: 'tool_executions_dataset_fk',
+      columns: [t.organizationId, t.datasetId],
+      foreignColumns: [datasets.organizationId, datasets.id],
+    }),
+    index('tool_executions_organization_run_idx').on(t.organizationId, t.runId),
+  ],
+);
+
 export const productSchema = {
   organizationSettings,
   cases,
@@ -238,6 +381,10 @@ export const productSchema = {
   policyVersions,
   policyClauses,
   auditLog,
+  runs,
+  messages,
+  surfaces,
+  toolExecutions,
 };
 
 export const AUDIT_LOG_TABLE = 'audit_log';

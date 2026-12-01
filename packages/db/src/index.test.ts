@@ -11,7 +11,7 @@ describe('@caselens/db public entry', () => {
     expect(PACKAGE_NAME).toBe('@caselens/db');
   });
 
-  it('defines only the Phase 2 product tables plus the Better Auth tables', () => {
+  it('defines only the Phase 2 and Phase 4 product tables plus the Better Auth tables', () => {
     expect(Object.keys(schema).sort()).toEqual(
       [
         'account',
@@ -22,12 +22,16 @@ describe('@caselens/db public entry', () => {
         'events',
         'invitation',
         'member',
+        'messages',
         'organization',
         'organizationSettings',
         'policyClauses',
         'policyVersions',
+        'runs',
         'session',
         'sessions',
+        'surfaces',
+        'toolExecutions',
         'user',
         'verification',
       ].sort(),
