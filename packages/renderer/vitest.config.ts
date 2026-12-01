@@ -1,4 +1,11 @@
-import { nodeTestConfig } from '@caselens/config/vitest';
-import { defineProject } from 'vitest/config';
+import { jsdomTestConfig } from '@caselens/config/vitest';
+import { defineProject, mergeConfig } from 'vitest/config';
 
-export default defineProject(nodeTestConfig);
+export default mergeConfig(
+  jsdomTestConfig,
+  defineProject({
+    test: {
+      setupFiles: ['./vitest.setup.ts'],
+    },
+  }),
+);

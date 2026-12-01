@@ -1,4 +1,4 @@
 {
   "extends": "@caselens/config/tsconfig/react-library.json",
-  "include": ["src", "*.config.ts"]
+  "include": ["src", "*.config.ts", "vitest.setup.ts"]
 }

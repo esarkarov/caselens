@@ -1,0 +1,126 @@
+import { screen, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import {
+  DATASET_ID,
+  EMPTY_DATASET_ID,
+  FAILING_DATASET_ID,
+  expectNoSeriousA11yViolations,
+  renderSurface,
+  single,
+} from '../test-utils';
+
+const table = (datasetId: string, extra: Record<string, unknown> = {}) =>
+  single('DataTable', {
+    datasetId,
+    caption: 'Order items',
+    pageSize: 5,
+    columns: [
+      { key: 'sku', label: 'SKU' },
+      { key: 'price', label: 'Price', kind: 'money' },
+      { key: 'status', label: 'Status', kind: 'badge' },
+    ],
+    ...extra,
+  });
+
+describe('data components', () => {
+  it('DataTable loads pages, sorts locally and pages through a data event', async () => {
+    const user = userEvent.setup();
+    const { container, host } = renderSurface(table(DATASET_ID, { selectable: true }));
+    expect(container.querySelector('tbody')).toHaveAttribute('aria-busy', 'true');
+    expect(await screen.findByText('SKU-100')).toBeInTheDocument();
+    expect(screen.getByText('$10.00')).toBeInTheDocument();
+    expect(screen.getByText('Rows 1–5 of 12')).toBeInTheDocument();
+    expect(host.datasetCalls).toEqual([[DATASET_ID, null, 5]]);
+
+    await user.click(screen.getByRole('button', { name: /SKU/ }));
+    expect(screen.getByRole('columnheader', { name: /SKU/ })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    );
+    const firstRow = screen.getAllByRole('row')[1];
+    expect(firstRow && within(firstRow).getByText('SKU-96')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'Select row 1' }));
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('SKU-95')).toBeInTheDocument();
+    expect(host.datasetCalls.at(-1)).toEqual([DATASET_ID, '5', 5]);
+    expect(
+      host.dispatched.map((interaction) => [
+        interaction.event,
+        interaction.route,
+        interaction.payload,
+      ]),
+    ).toEqual([
+      ['rowSelect', 'agent', { idx: 0 }],
+      ['page', 'data', { cursor: '5' }],
+    ]);
+    await expectNoSeriousA11yViolations(container);
+  });
+
+  it('DataTable shows empty and error rows', async () => {
+    const empty = renderSurface(table(EMPTY_DATASET_ID));
+    expect(await screen.findByText('No rows to show.')).toBeInTheDocument();
+    empty.unmount();
+    renderSurface(table(FAILING_DATASET_ID));
+    expect(await screen.findByText('The rows could not be loaded.')).toBeInTheDocument();
+  });
+
+  it('Timeline lists events in order, loads more and shows empty and error states', async () => {
+    const user = userEvent.setup();
+    const props = {
+      datasetId: DATASET_ID,
+      caption: 'Shipment scans',
+      timeField: 'at',
+      titleField: 'status',
+      detailField: 'sku',
+      order: 'desc',
+      pageSize: 5,
+    };
+    const { container, host, unmount } = renderSurface(single('Timeline', props));
+    expect(screen.getByText('Loading events…')).toBeInTheDocument();
+    const items = await screen.findAllByRole('listitem');
+    expect(items).toHaveLength(5);
+    expect(items[0]).toHaveTextContent('SKU-96');
+    expect(items[0]?.querySelector('time')).toHaveAttribute('datetime', '2026-11-14T09:00:00Z');
+    await user.click(screen.getByRole('button', { name: 'Show more events' }));
+    expect(await screen.findByText('SKU-91')).toBeInTheDocument();
+    expect(host.dispatched.map((interaction) => [interaction.event, interaction.route])).toEqual([
+      ['page', 'data'],
+    ]);
+    await expectNoSeriousA11yViolations(container);
+    unmount();
+
+    const empty = renderSurface(single('Timeline', { ...props, datasetId: EMPTY_DATASET_ID }));
+    expect(await screen.findByText('No events to show.')).toBeInTheDocument();
+    empty.unmount();
+    renderSurface(single('Timeline', { ...props, datasetId: FAILING_DATASET_ID }));
+    expect(await screen.findByText('The events could not be loaded.')).toBeInTheDocument();
+  });
+
+  it('Metric shows the server row count and never aggregates in the browser', async () => {
+    const { container, host } = renderSurface(
+      single('Metric', {
+        label: 'Prior orders',
+        datasetId: DATASET_ID,
+        measure: { kind: 'count' },
+        hint: 'Last 12 months',
+      }),
+    );
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(await screen.findByText('12')).toBeInTheDocument();
+    expect(host.datasetCalls).toEqual([[DATASET_ID, null, 1]]);
+    await expectNoSeriousA11yViolations(container);
+
+    const sum = renderSurface(
+      single('Metric', {
+        label: 'Total',
+        datasetId: DATASET_ID,
+        measure: { kind: 'sum', field: 'price' },
+      }),
+    );
+    expect(sum.container.querySelector('[data-fallback="invalid_props"]')).not.toBeNull();
+    expect(sum.host.datasetCalls).toEqual([]);
+  });
+});
