@@ -27,6 +27,12 @@ Budgets come from `organization_settings` (steps, tool calls, output tokens, wal
 
 Payloads are `packages/contracts` schemas (`ServerEvent` is `{type, payload}`): `run.started`, `run.phase`, `text.delta` (one per completed assistant text segment, not token-level), `tool.started`, `tool.finished`, `surface.snapshot`, `surface.patch`, `run.finished`, `run.error`, `run.cancelled`. Every state change writes its event in the same transaction as the row change; `tool_executions` store a SHA-256 of the arguments and a redacted summary (key names, types and lengths, never values); run start and end write audit rows (spec 9.4). A running run refreshes `heartbeat_at` on an interval; a reaper (at API start and on an interval) marks stale runs `interrupted`. `retryRun` moves `interrupted → gathering` and passes the stored datasets back to the runner so tools aren't repeated. Graceful shutdown marks active runs `interrupted` immediately. `awaiting_user` is the normal end of a Phase 4 run and frees the session's active slot; `completed` is reserved for case close-out (Phase 6).
 
+### Fallback scope and additions beyond the spec
+
+The fallback surface is published **only** when a run ends with `surface_invalid`. Any other failure (provider error, budget, timeout, cancel) leaves the session's current surface untouched, so a run that fails before ever publishing leaves no surface at all and the client keeps its empty state.
+
+Schema additions the spec does not list, all in migration 0001: `messages.run_id` (links a user message to the run it started), `tool_executions.tool_call_id` and `tool_executions.args_summary` (the SDK's call id, and the redacted argument shape), and audit rows for run start, run end and retry (spec 9.4 requires audit for run start and end; retry is an addition).
+
 ### No run routes yet
 
 `startRun`, `cancelRun`, `retryRun` and `reapStaleRuns` are services exercised by tests and `pnpm agent:run-fake`. The HTTP routes, snapshot and SSE belong to Phase 5; actions and approvals to Phase 6.
