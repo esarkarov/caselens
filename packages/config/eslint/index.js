@@ -66,7 +66,6 @@ export const IGNORES = [
   '**/test-results/**',
   '**/next-env.d.ts',
   'docs/spikes/**',
-  'reference/**',
 ];
 
 /**
@@ -88,7 +87,6 @@ export function createEnvAccessConfig() {
 }
 
 /**
- * Repository ESLint flat config.
  * @param {{ rootDir: string }} options absolute path of the repository root
  * @returns {import("eslint").Linter.Config[]}
  */
