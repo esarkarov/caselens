@@ -5,6 +5,7 @@ export const ErrorCode = z.enum([
   'unauthenticated',
   'forbidden',
   'not_found',
+  'conflict',
   'validation_failed',
   'internal_error',
   'service_unavailable',

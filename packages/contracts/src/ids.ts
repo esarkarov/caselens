@@ -7,6 +7,9 @@ export const ID_PREFIXES = {
   policyVersion: 'pol',
   policyClause: 'pcl',
   audit: 'aud',
+  run: 'run',
+  message: 'msg',
+  toolExecution: 'tex',
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;
@@ -27,6 +30,9 @@ export const DatasetId = prefixedId('dataset');
 export const PolicyVersionId = prefixedId('policyVersion');
 export const PolicyClauseId = prefixedId('policyClause');
 export const AuditId = prefixedId('audit');
+export const RunId = prefixedId('run');
+export const MessageId = prefixedId('message');
+export const ToolExecutionId = prefixedId('toolExecution');
 
 export const UserId = z.string().min(1).max(128);
 export const OrganizationId = z.string().min(1).max(128);
