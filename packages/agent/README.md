@@ -2,7 +2,10 @@
 
 Agent orchestration behind the `AgentRunner` port. The only package allowed to import the AI SDK (`ai`, `@ai-sdk/*`). Case data reaches it only through ports injected by `apps/api`.
 
-- **May import:** `@caselens/catalog`, `@caselens/contracts`, `ai`, `@ai-sdk/*`, `zod`. Never `@caselens/db` or `fastify`.
+- **May import:** `@caselens/catalog`, `@caselens/contracts`, `ai`, `@ai-sdk/*`, `zod`. Never `@caselens/db`, `fastify`, `pg` or `drizzle-orm`, and it never reads environment variables.
 - **Public entry:** `src/index.ts` only (exported as `.`). Deep imports are rejected by `pnpm check:boundaries`.
-- **Phase 1 status:** shell only — exports a `PACKAGE_NAME` marker used by wiring smoke tests.
-- **Planned contents:** AgentRunner, prompts, phases, read-only tools, repair loop, deterministic fake runner (Phase 4). See docs/spikes/b-ai-sdk.md.
+- **Ports** (`ports.ts`): `CaseDataPort`, `DatasetPort`, `PolicyPort`, `SurfacePort`. The host binds them to the run's organization, session, run and case before the runner sees them, so tool arguments never carry those ids.
+- **Runner contract** (`runner.ts`): `AgentRunner.createSession(input)` returns a session whose `runPhase(request)` runs one phase. The orchestrator in `apps/api` decides when phases start and end, which tools each phase may use, and the remaining step and token limits. The runner reports tool events, text, token usage and a stop reason through `AgentHooks`; it never touches the database or the event log.
+- **Toolbox** (`tools.ts`): the five read tools and the two UI tools with strict Zod inputs, shared by every runner. Unknown keys such as `organizationId` or `caseId` are rejected before any port is called.
+- **Fake runner** (`fake-runner.ts`): deterministic, no network. Scenarios: `happy`, `repair`, `invalid`, `tool-failure`, `slow`, `stall`, `runaway`. It calls the same ports and toolbox the SDK runner will use.
+- **Status:** Phase 4A. The SDK-backed runner, prompts and provider factory arrive in Phase 4B.
