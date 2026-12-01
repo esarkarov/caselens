@@ -1,12 +1,8 @@
-import type {
-  ActionRef,
-  CatalogVersion,
-  DatasetRow,
-  DatasetRowsPage,
-  PolicyClause,
-} from '@caselens/contracts';
+import type { CATALOG_VERSION as CURRENT_CATALOG_VERSION } from '@caselens/catalog';
+import type { ActionRef, DatasetRow, DatasetRowsPage, PolicyClause } from '@caselens/contracts';
 
-const CATALOG_VERSION: CatalogVersion = '2026.12';
+// Typed as the catalog's literal, so tsc fails if the gallery drifts from the catalog.
+const CATALOG_VERSION: typeof CURRENT_CATALOG_VERSION = '2026.12';
 
 export const ITEMS_DATASET = `ds_${'1'.repeat(32)}`;
 export const SCANS_DATASET = `ds_${'2'.repeat(32)}`;
