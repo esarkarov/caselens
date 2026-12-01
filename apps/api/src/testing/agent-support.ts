@@ -1,7 +1,13 @@
 import { Writable } from 'node:stream';
 
 import type { AgentRunner } from '@caselens/agent';
-import { newId, type OrganizationSettings, type Principal, type Role } from '@caselens/contracts';
+import {
+  newId,
+  type OrganizationSettings,
+  type Principal,
+  type Role,
+  type RunUsage,
+} from '@caselens/contracts';
 import {
   asc,
   auditLog,
@@ -40,6 +46,7 @@ export interface RuntimeOptions {
   heartbeatIntervalMs?: number;
   staleAfterMs?: number;
   now?: () => Date;
+  estimateCost?: (usage: RunUsage) => number | null;
   businessData?: Readonly<Record<string, FixtureBusinessData>>;
 }
 
@@ -142,6 +149,7 @@ export async function createAgentBed(): Promise<AgentBed> {
         businessData: options.businessData ?? {
           [slug]: BUSINESS_DATA['harbor-goods'] as FixtureBusinessData,
         },
+        ...(options.estimateCost ? { estimateCost: options.estimateCost } : {}),
         ...(options.now ? { now: options.now } : {}),
       });
     },
@@ -155,7 +163,7 @@ export async function createAgentBed(): Promise<AgentBed> {
     },
 
     async newCase(base, forTenant = tenant) {
-      const fixture = FIXTURE_ORG.cases.find((c) => c.externalRef === base);
+      const fixture = ORGANIZATIONS.flatMap((org) => org.cases).find((c) => c.externalRef === base);
       if (!fixture) throw new Error(`No fixture case ${base}`);
       counter += 1;
       const caseId = newId('case');

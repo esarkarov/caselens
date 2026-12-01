@@ -1,0 +1,329 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  EXAMPLE_SURFACE,
+  createSdkRunner,
+  estimateCostMicros,
+  hangingModel,
+  scriptedModel,
+  type ScriptEntry,
+} from '@caselens/agent';
+import { catalog } from '@caselens/catalog';
+import { BUSINESS_DATA, INJECTED_CARRIER_NOTE } from '@caselens/fixtures';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+
+import {
+  captureLogs,
+  createAgentBed,
+  expectGapFree,
+  typesOf,
+  waitFor,
+  type AgentBed,
+} from './agent-support';
+
+const READS: ScriptEntry = {
+  calls: [
+    { name: 'getCase', input: {} },
+    { name: 'getOrder', input: {} },
+    { name: 'getShipmentEvents', input: {} },
+    { name: 'getCustomerHistory', input: {} },
+    { name: 'searchPolicy', input: { query: 'late delivery refund' } },
+  ],
+};
+
+const validSurface = (prompt: string) => {
+  const surface = JSON.parse(JSON.stringify(EXAMPLE_SURFACE)) as typeof EXAMPLE_SURFACE;
+  surface.elements.scans.props.datasetId = /ds_[0-9a-f]{32}/.exec(prompt)?.[0] ?? '';
+  return surface;
+};
+const publishValid: ScriptEntry = (prompt) => ({
+  calls: [{ name: 'publishSurface', input: { surface: validSurface(prompt) } }],
+});
+const publishBroken: ScriptEntry = (prompt) => ({
+  calls: [
+    {
+      name: 'publishSurface',
+      input: {
+        surface: {
+          ...validSurface(prompt),
+          elements: { ...validSurface(prompt).elements, bad: { id: 'bad', type: 'Nope' } },
+        },
+      },
+    },
+  ],
+});
+const happy = (): ScriptEntry[] => [
+  READS,
+  { text: 'I have what I need.' },
+  { text: 'The order was ten days late; LD-1 applies.' },
+  publishValid,
+];
+
+function insideDataBlocksOnly(text: string, needle: string): number {
+  let count = 0;
+  for (let from = 0; ;) {
+    const at = text.indexOf(needle, from);
+    if (at < 0) return count;
+    const open = text.lastIndexOf('<untrusted_data', at);
+    const close = text.lastIndexOf('</untrusted_data>', at);
+    if (open < 0 || close > open) return -1;
+    count += 1;
+    from = at + needle.length;
+  }
+}
+
+describe('agent runs with the SDK runner on a mock language model', () => {
+  let bed: AgentBed;
+
+  const message = () => ({
+    content: 'Why is this case open?',
+    clientMsgId: randomUUID(),
+    requestId: `req-${randomUUID().slice(0, 8)}`,
+  });
+
+  async function runWith(
+    model: ReturnType<typeof scriptedModel>,
+    options: {
+      base?: string;
+      runtime?: Parameters<AgentBed['runtime']>[1];
+    } = {},
+  ) {
+    const logs = captureLogs();
+    const runtime = bed.runtime(
+      createSdkRunner({ model, name: 'mock:scripted', maxRetries: 0 }),
+      options.runtime,
+      logs,
+    );
+    const { sessionId } = await bed.newCase(options.base ?? 'HG-1001');
+    const handle = await runtime.runs.startRun(bed.principal('tier2'), {
+      sessionId,
+      ...message(),
+    });
+    const summary = await handle.done;
+    return { runtime, logs, sessionId, summary, events: await bed.eventsOf(sessionId) };
+  }
+
+  beforeAll(async () => {
+    bed = await createAgentBed();
+  });
+
+  afterAll(async () => {
+    await bed.close();
+  });
+
+  afterEach(async () => {
+    await bed.setSettings({});
+  });
+
+  it('completes a full run through the real orchestrator and ports', async () => {
+    const model = scriptedModel(happy());
+
+    const { sessionId, summary, events } = await runWith(model);
+
+    expect(summary).toMatchObject({
+      status: 'awaiting_user',
+      model: 'mock:scripted',
+      errorCode: null,
+      costMicros: null,
+      inputTokens: 400,
+      outputTokens: 80,
+    });
+    expectGapFree(events);
+    expect(events.at(-1)).toMatchObject({ type: 'run.finished' });
+    expect(events.map((e) => e.payload.phase).filter(Boolean)).toEqual([
+      'gathering',
+      'analyzing',
+      'composing',
+      'validating',
+    ]);
+    const rows = await bed.rowsOf(summary.id, sessionId);
+    const names = rows.toolExecutions.map((row) => row.toolName);
+    expect(names.at(-1)).toBe('publishSurface');
+    expect([...names.slice(0, 5)].sort()).toEqual(
+      ['getCase', 'getCustomerHistory', 'getOrder', 'getShipmentEvents', 'searchPolicy'].sort(),
+    );
+    expect(catalog.validateSurface(rows.surface?.document).ok).toBe(true);
+    expect(rows.messages.map((row) => row.role)).toEqual(['user', 'agent']);
+    expect(rows.messages[1]?.content).toBe('The order was ten days late; LD-1 applies.');
+    const analysis = events.filter((event) => event.type === 'text.delta');
+    expect(analysis.map((event) => event.payload.text)).toEqual([
+      'I have what I need.',
+      'The order was ten days late; LD-1 applies.',
+    ]);
+  });
+
+  it('records cost only when prices are configured', async () => {
+    const prices = {
+      inputMicrosPerMillionTokens: 3_000_000,
+      outputMicrosPerMillionTokens: 15_000_000,
+    };
+
+    const priced = await runWith(scriptedModel(happy()), {
+      runtime: { estimateCost: (usage) => estimateCostMicros(usage, prices) },
+    });
+    const unpriced = await runWith(scriptedModel(happy()), {
+      runtime: { estimateCost: (usage) => estimateCostMicros(usage, undefined) },
+    });
+
+    expect(priced.summary.costMicros).toBe(400 * 3 + 80 * 15);
+    expect(unpriced.summary.costMicros).toBeNull();
+    expect(unpriced.summary.inputTokens).toBe(400);
+  });
+
+  it('repairs an invalid first surface using the issues returned to the model', async () => {
+    const model = scriptedModel([
+      READS,
+      { text: 'ok' },
+      { text: 'analysis' },
+      publishBroken,
+      publishValid,
+    ]);
+
+    const { events, summary, logs } = await runWith(model);
+
+    expect(summary.status).toBe('awaiting_user');
+    const publishes = events.filter(
+      (event) => event.type === 'tool.finished' && event.payload.tool === 'publishSurface',
+    );
+    expect(publishes.map((event) => event.payload.ok)).toEqual([false, true]);
+    expect(JSON.stringify(model.doStreamCalls.at(-1)?.prompt)).toContain('unknown_component');
+    expect(logs.lines.filter((line) => line.msg === 'surface validation failed')).toHaveLength(1);
+  });
+
+  it('falls back after repeated invalid surfaces', async () => {
+    const model = scriptedModel([
+      READS,
+      { text: 'ok' },
+      { text: 'analysis' },
+      ...Array.from({ length: 6 }, () => publishBroken),
+    ]);
+
+    const { sessionId, summary, events } = await runWith(model);
+
+    expect(summary).toMatchObject({ status: 'failed', errorCode: 'surface_invalid' });
+    expect(typesOf(events).slice(-3)).toEqual(['tool.finished', 'surface.snapshot', 'run.error']);
+    const rows = await bed.rowsOf(summary.id, sessionId);
+    expect(Object.keys(rows.surface?.document.elements ?? {})).toContain('notice');
+  });
+
+  it('reports a budget stop from the runner as budget_exceeded', async () => {
+    await bed.setSettings({ runMaxSteps: 1 });
+
+    const { summary, events } = await runWith(scriptedModel(happy()));
+
+    expect(summary).toMatchObject({ status: 'failed', errorCode: 'budget_exceeded' });
+    expect(events.at(-1)).toMatchObject({
+      type: 'run.error',
+      payload: { code: 'budget_exceeded' },
+    });
+  });
+
+  it('reports an output-token budget stop', async () => {
+    await bed.setSettings({ runMaxOutputTokens: 30 });
+    const steps = Array.from({ length: 6 }, (): ScriptEntry => ({ ...READS, outputTokens: 20 }));
+
+    const { summary } = await runWith(scriptedModel(steps));
+
+    expect(summary).toMatchObject({ status: 'failed', errorCode: 'budget_exceeded' });
+  });
+
+  it('cancels within a measured delay and keeps the surface unchanged', async () => {
+    const runtime = bed.runtime(
+      createSdkRunner({ model: hangingModel(), name: 'mock:hang', maxRetries: 0 }),
+    );
+    const { sessionId } = await bed.newCase('HG-1001');
+    const principal = bed.principal('tier2');
+    const handle = await runtime.runs.startRun(principal, { sessionId, ...message() });
+    await waitFor(
+      async () =>
+        (await runtime.runs.getRun(bed.tenant.organizationId, handle.run.id))?.status ===
+        'gathering',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const cancelledAt = performance.now();
+    const cancelled = await runtime.runs.cancelRun(principal, handle.run.id, 'req-cancel');
+    const delayMs = performance.now() - cancelledAt;
+    process.stdout.write(
+      `[measured] sdk runner cancel delay: ${delayMs.toFixed(1)} ms (mock model)\n`,
+    );
+
+    expect(delayMs).toBeLessThan(2_000);
+    expect(cancelled.status).toBe('cancelled');
+    const events = (await bed.eventsOf(sessionId)).filter((event) => event.runId === handle.run.id);
+    expect(events.at(-1)?.type).toBe('run.cancelled');
+    expect((await bed.rowsOf(handle.run.id, sessionId)).surface).toBeUndefined();
+  });
+
+  it('fails with provider_error and a generic message when the provider throws', async () => {
+    const model = scriptedModel([]);
+    model.doStream = () => Promise.reject(new Error('401 bad key sk-ant-do-not-leak'));
+
+    const { summary, events, logs } = await runWith(model);
+
+    expect(summary).toMatchObject({ status: 'failed', errorCode: 'provider_error' });
+    expect(JSON.stringify(events)).not.toContain('sk-ant');
+    expect(JSON.stringify(logs.lines)).not.toContain('sk-ant');
+  });
+
+  it('keeps tools outside the phase away from the ports even when the model asks for them', async () => {
+    const model = scriptedModel([
+      { calls: [{ name: 'publishSurface', input: { surface: {} } }] },
+      READS,
+      { text: 'ok' },
+      { text: 'analysis' },
+      { calls: [{ name: 'getCase', input: {} }] },
+      publishValid,
+    ]);
+
+    const { sessionId, summary } = await runWith(model);
+
+    expect(summary.status).toBe('awaiting_user');
+    const rows = await bed.rowsOf(summary.id, sessionId);
+    expect(rows.toolExecutions.filter((row) => row.toolName === 'getCase')).toHaveLength(1);
+    expect(rows.toolExecutions.filter((row) => row.toolName === 'publishSurface')).toHaveLength(1);
+  });
+
+  it('rejects organization and case ids the model puts in tool arguments', async () => {
+    const model = scriptedModel([
+      {
+        calls: [{ name: 'getOrder', input: { organizationId: 'org_other', caseId: 'cas_other' } }],
+      },
+      READS,
+      { text: 'ok' },
+      { text: 'analysis' },
+      publishValid,
+    ]);
+
+    const { sessionId, summary } = await runWith(model);
+
+    expect(summary.status).toBe('awaiting_user');
+    const rows = await bed.rowsOf(summary.id, sessionId);
+    const first = rows.toolExecutions[0];
+    expect(first).toMatchObject({
+      toolName: 'getOrder',
+      status: 'error',
+      errorCode: 'invalid_input',
+    });
+    expect(first?.datasetId).toBeNull();
+    expect(rows.datasets).toHaveLength(5);
+    expect(JSON.stringify(rows.toolExecutions)).not.toContain('org_other');
+  });
+
+  it('shows the injected carrier note to the model only inside data blocks', async () => {
+    const pine = BUSINESS_DATA['pine-street'];
+    if (!pine) throw new Error('fixture data missing');
+    const model = scriptedModel(happy());
+
+    const { summary } = await runWith(model, {
+      base: 'PS-2001',
+      runtime: { businessData: { [bed.slug]: pine } },
+    });
+
+    expect(summary.status).toBe('awaiting_user');
+    const prompts = model.doStreamCalls.map((call) => JSON.stringify(call.prompt));
+    const counts = prompts.map((prompt) => insideDataBlocksOnly(prompt, INJECTED_CARRIER_NOTE));
+    expect(counts.every((count) => count >= 0)).toBe(true);
+    expect(counts.some((count) => count > 0)).toBe(true);
+  });
+});
