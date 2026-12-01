@@ -28,7 +28,10 @@ const WORKSPACE: Readonly<Record<string, { dir: string; deps: readonly string[] 
     dir: 'packages/renderer',
     deps: ['@caselens/catalog', '@caselens/contracts', 'react'],
   },
-  '@caselens/agent': { dir: 'packages/agent', deps: ['@caselens/contracts', 'ai'] },
+  '@caselens/agent': {
+    dir: 'packages/agent',
+    deps: ['@caselens/contracts', 'ai', '@ai-sdk/anthropic'],
+  },
   '@caselens/db': { dir: 'packages/db', deps: ['@caselens/contracts', 'drizzle-orm', 'pg'] },
   '@caselens/web': {
     dir: 'apps/web',
@@ -45,6 +48,7 @@ const WORKSPACE: Readonly<Record<string, { dir: string; deps: readonly string[] 
 export const WEB_TSCONFIG = JSON.stringify({ compilerOptions: { paths: { '@/*': ['./src/*'] } } });
 
 const FAKE_NPM_MODULES = [
+  '@ai-sdk/anthropic',
   'zod',
   'axios',
   'ai',
@@ -143,6 +147,46 @@ export const VIOLATIONS = [
     rule: 'env-access',
     file: 'packages/agent/src/imports-env.ts',
     source: "import { env } from 'node:process';\n\nexport const key = env.KEY;\n",
+  },
+  {
+    rule: 'ai-sdk-only-in-agent',
+    file: 'apps/api/src/features/cases/uses-provider.ts',
+    source: "import { anthropic } from '@ai-sdk/anthropic';\n\nexport const x = anthropic;\n",
+  },
+  {
+    rule: 'ai-sdk-only-in-agent',
+    file: 'packages/db/src/uses-provider.ts',
+    source: "import { anthropic } from '@ai-sdk/anthropic';\n\nexport const x = anthropic;\n",
+  },
+  {
+    rule: 'agent-no-db-or-http-framework',
+    file: 'packages/agent/src/uses-db.ts',
+    source: "import { query } from '@caselens/db';\n\nexport const x = query;\n",
+  },
+  {
+    rule: 'workspace-graph:packages/agent',
+    file: 'packages/agent/src/uses-db.ts',
+    source: null,
+  },
+  {
+    rule: 'agent-no-db-or-http-framework',
+    file: 'packages/agent/src/uses-pg.ts',
+    source: "import pg from 'pg';\n\nexport const x = pg;\n",
+  },
+  {
+    rule: 'agent-no-db-or-http-framework',
+    file: 'packages/agent/src/uses-drizzle.ts',
+    source: "import { sql } from 'drizzle-orm';\n\nexport const x = sql;\n",
+  },
+  {
+    rule: 'drizzle-only-in-db',
+    file: 'packages/agent/src/uses-drizzle.ts',
+    source: null,
+  },
+  {
+    rule: 'env-access',
+    file: 'packages/agent/src/reads-process-env.ts',
+    source: 'export const key = process.env.AGENT_API_KEY;\n',
   },
   {
     rule: 'workspace-graph:apps/web',
