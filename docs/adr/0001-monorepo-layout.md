@@ -30,3 +30,7 @@ CaseLens is a modular monolith: one Next.js app, one Fastify API and one Postgre
 ## Amendment (2026-12-01): route groups and folder depth
 
 Next.js route groups `(…)` do not count toward the maximum folder depth of 3 inside `src/`, because they do not change the URL, so `apps/web/src/app/(app)/cases/[caseId]/` is depth 3 ([frontend architecture](../frontend-architecture.md); checked by `tests/repo/src/web-conventions.test.ts`).
+
+## Amendment (2026-12-02): README-only folders
+
+The folders under `src/` that hold only a `README.md` today stay until their code arrives: `apps/api/src/features/{actions,usage}`, `apps/api/src/platform/{db,tracing}`, `apps/web/src/features/{approvals,audit,settings,usage}` and `apps/web/src/shared/ui`. Don't create new ones. A new folder appears with its first real file, as the [frontend architecture](../frontend-architecture.md) guide says. This replaces "Empty future slices keep a `README.md`" for folders that don't exist yet.
