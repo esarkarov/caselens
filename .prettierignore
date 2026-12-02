@@ -6,5 +6,6 @@ coverage/
 playwright-report/
 test-results/
 next-env.d.ts
-packages/db/migrations/meta/
-packages/catalog/src/__snapshots__/
+packages/db/migrations/
+**/__snapshots__/
+*.snap
