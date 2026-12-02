@@ -1,6 +1,6 @@
 export const PACKAGE_NAME = '@caselens/db';
 
-export { and, asc, desc, eq, gt, inArray, lt, sql, type SQL } from 'drizzle-orm';
+export { and, asc, desc, eq, gt, inArray, isNotNull, lt, sql, type SQL } from 'drizzle-orm';
 
 export {
   applyAppRole,
@@ -12,6 +12,12 @@ export {
   type AppRoleCredentials,
 } from './admin';
 export * from './auth-schema';
+export {
+  listenOnChannel,
+  notifyChannel,
+  type ChannelListener,
+  type ChannelListenerOptions,
+} from './channels';
 export {
   createDatabase,
   schema,
