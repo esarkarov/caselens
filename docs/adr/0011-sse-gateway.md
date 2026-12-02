@@ -1,6 +1,6 @@
 # ADR 0011 — SSE gateway and run routes
 
-- Status: Accepted (Phase 5, 2026-12-02). Implements spec sections 5.2, 5.3 and 8.3–8.4 for runs. Builds on [ADR 0006](0006-sse-same-origin.md), [ADR 0008](0008-generative-ui-runtime.md) and [ADR 0010](0010-agent-integration.md). The browser side (sequencer, `EventSource`, pages) is Phase 5B and is added to this ADR when it is built.
+- Status: Accepted (Phase 5, 2026-12-02). Implements spec sections 5.2, 5.3 and 8.3–8.4 for runs. Builds on [ADR 0006](0006-sse-same-origin.md), [ADR 0008](0008-generative-ui-runtime.md) and [ADR 0010](0010-agent-integration.md). The browser side (sequencer, `EventSource`, pages) is Phase 5B and has its own record, ADR 0012. Amended 2026-12-02: executor fencing.
 
 ## Context
 
@@ -79,6 +79,16 @@ An open stream keeps `app.close()` pending (measured), and the old `runs` hook r
 
 Two simultaneous `startRun` calls on one session deadlocked in every trial (`40P01`, 12 of 12), because the message insert took a key-share lock on the session before the event writer asked for the exclusive one. **Every transaction that writes session state now locks the session row first** (`sessions.lockSession`), the same lock `reserveNextSeq` takes: start, retry, cancel, the reaper, the executor's phase and finish writes, and surface publish and patch. Each pairing has a test that forces the interleaving.
 
+## Executor fencing
+
+Added 2026-12-02. Until then only the phase, finishing and heartbeat writes were guarded, and only by status: a probe with a heartbeat that never fired showed an executor appending tool events after the reaper had marked its run `interrupted`, and, after a retry, driving the retried run to `awaiting_user`.
+
+- `runs.attempt` (migration `0002`, `integer not null default 1`) counts the attempts of a run. A retry increments it in the transaction that revives the run.
+- **Every executor write** (phase changes, tool events and `tool_executions`, text, datasets, surface publish and patch, finishing) goes through one function: in the writing transaction it takes the session lock, then requires the run to be active **and** at the executor's attempt. The reaper, retry and cancel take the same lock, so a write that passes commits while the run is still held. The heartbeat is a single `UPDATE` with the same condition.
+- A write that fails the check is dropped, logged once (`late write dropped: this executor no longer holds the run`), and the executor aborts without writing anything further.
+- The reaper also aborts the executor in its own process as soon as it has marked the run, and unregisters it. A superseded executor that returns late cannot unregister its successor, and `cancelRun` uses a local executor only if it holds the run's current attempt.
+- The `validating` phase change and the surface write now share one transaction, so there is no gap between the check and the surface.
+
 ## Origin check
 
 Mutating methods on authenticated `/api/v1` routes answer `403` when an `Origin` header differs from `APP_BASE_URL` (read through `platform/config`). **A request without an `Origin` header is allowed:** browsers send one on every cross-origin `POST`, so its absence means a non-browser client, which holds no ambient cookie to abuse. `SameSite=Lax` remains in place. A CSRF token is still Phase 7.
@@ -103,10 +113,5 @@ The API is one process (PRD 5). The stream cap, run cancellation, the run execut
 
 ## Known limitations
 
-- **A stalled but living executor can still write (Phase 7).** Executor writes are only partly guarded by run status. Phase changes, finishing and the heartbeat require an active status; `tool.started`, `tool.finished`, `text.delta`, `tool_executions`, datasets and surface writes do not, and no guard identifies the attempt. Probed on 2026-12-02 with a heartbeat that never fires: after the reaper marked a run `interrupted`, the old executor kept appending tool events; after a retry, it **drove the retried run to `awaiting_user`**. It needs a process that is alive but misses its heartbeat for `RUN_STALE_AFTER_MS`. A fix needs an attempt number checked on every write.
 - Nothing closes a session yet, so the closed-session `204` is reachable only by changing the database.
 - The snapshot returns the newest 200 messages and the newest 500 activity events.
-
-## Decisions recorded for 5B
-
-A minimal sign-in page (through `shared/api-client` and `/api/v1/auth/*`, with no Better Auth client in the web app) and a plain case list; the client closes its stream when a run settles, with the `204` as the server's safety net; first load comes from the snapshot; the Playwright suite restarts the API to produce an interrupted run, without loosening production reaper thresholds; `user-event` is added to the web app's dev dependencies and `msw` is not.

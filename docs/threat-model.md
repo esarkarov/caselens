@@ -75,10 +75,9 @@
 ## Phase 5 additions
 
 - **Cross-site requests (implemented, tested):** mutating routes answer `403` to an `Origin` other than `APP_BASE_URL`. A request without `Origin` is allowed (non-browser client). There is still no CSRF token.
+- **Superseded executors (implemented, tested):** an executor that is alive but has lost its run (reaped, retried or cancelled elsewhere) can no longer write: each write checks, under the session lock, that the run is active and at the executor's attempt ([ADR 0011](adr/0011-sse-gateway.md#executor-fencing)).
 - **Event streams (implemented, tested):** see the SSE row above. Residual risks: the revocation window of one keepalive interval; no limit across users beyond four streams each; no rate limiting on opening streams or starting runs (Phase 7).
 
 ## Open items for Phase 7
 
 STRIDE pass per trust boundary, abuse cases for each action type, data-retention and PII handling, a production proxy and TLS review, an incident-response runbook, and a penetration test.
-
-- **Stale executor writes ([ADR 0011](adr/0011-sse-gateway.md#known-limitations)):** an executor that is alive but has missed its heartbeat can append events after its run was marked `interrupted`, and after a retry can finish the retried run. Fence every executor write with an attempt number.

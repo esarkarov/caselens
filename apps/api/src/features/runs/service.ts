@@ -138,6 +138,18 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     return done;
   };
 
+  /** A superseded executor must not drop the entry of the one that replaced it. */
+  const release = (runId: string, executor: RunExecutor) => {
+    if (active.get(runId) === executor) active.delete(runId);
+  };
+
+  /** The executor in this process, if it is the one that currently holds the run. */
+  const holder = (run: RunRow): RunExecutor | undefined => {
+    const executor = active.get(run.id);
+    const isActive = (ACTIVE_RUN_STATUSES as readonly RunStatus[]).includes(run.status);
+    return isActive && executor?.attempt === run.attempt ? executor : undefined;
+  };
+
   const track = (runId: string, executor: RunExecutor): Promise<RunSummary> => {
     active.set(runId, executor);
     const done = executor.done
@@ -146,7 +158,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
         return toRunSummary(row);
       })
       .finally(() => {
-        active.delete(runId);
+        release(runId, executor);
       });
     return observed(runId, done);
   };
@@ -211,15 +223,19 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       sessionId: run.sessionId,
     });
 
-  const reapStaleRuns = async (): Promise<number> => {
+  /** The process reaper sweeps every organization; a caller may narrow it to one. */
+  const reapStaleRuns = async (scope: { organizationId?: string } = {}): Promise<number> => {
     const cutoff = new Date(now().getTime() - deps.staleAfterMs);
-    const stale = await repository.findStale(db, cutoff, REAP_BATCH);
+    const stale = await repository.findStale(db, cutoff, REAP_BATCH, scope.organizationId);
     let reaped = 0;
     for (const candidate of stale) {
+      let abandoned: RunExecutor | undefined;
       const interrupted = await db.transaction(async (tx) => {
         await deps.sessions.lockSession(tx, candidate.organizationId, candidate.sessionId);
         const row = await repository.markInterruptedIfStale(tx, candidate, cutoff);
         if (!row) return false;
+        // Read under the session lock: a retry cannot have replaced the executor yet.
+        abandoned = active.get(row.id);
         await deps.events.appendServerEvent(tx, {
           organizationId: row.organizationId,
           sessionId: row.sessionId,
@@ -245,6 +261,10 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       if (interrupted) {
         reaped += 1;
         runLog(candidate, 'reaper').warn('stale run marked interrupted');
+        if (abandoned) {
+          abandoned.stop({ kind: 'lost' });
+          release(candidate.id, abandoned);
+        }
       }
     }
     return reaped;
@@ -333,6 +353,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       sessionId: session.id,
       caseId: session.caseId,
       runId,
+      attempt: row.attempt,
       userId: principal.userId,
       requestId: input.requestId,
       caseSummary: CaseSummary.parse(found),
@@ -370,6 +391,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
           now: now(),
           errorCode: null,
           finished: false,
+          nextAttempt: true,
         });
         if (!row) return undefined;
         await deps.events.appendServerEvent(tx, {
@@ -407,6 +429,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       sessionId: run.sessionId,
       caseId,
       runId: run.id,
+      attempt: resumed.attempt,
       userId: principal.userId,
       requestId,
       caseSummary: summary,
@@ -433,7 +456,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
 
     async cancelRun(principal: Principal, runId: string, requestId: string): Promise<RunSummary> {
       const { run } = await loadVisibleRun(principal, runId);
-      const local = active.get(run.id);
+      const local = holder(run);
       if (local) {
         runLog(run, requestId).info('cancelling run');
         local.stop({ kind: 'cancelled' });

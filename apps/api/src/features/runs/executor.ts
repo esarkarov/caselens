@@ -31,7 +31,7 @@ import type { DatasetsService } from '../datasets';
 import type { EventsService } from '../events';
 import type { PolicyService } from '../policy';
 import type { SessionsService } from '../sessions';
-import type { SurfaceWriteContext, SurfacesService } from '../surfaces';
+import type { SurfacesService } from '../surfaces';
 import { ERROR_MESSAGES, FALLBACK_SURFACE_ID, PHASE_LABELS } from './messages';
 import { hashArgs, summarizeArgs } from './redact';
 import type { RunRow, createRunsRepository } from './repository';
@@ -58,6 +58,7 @@ export interface RunContext {
   readonly sessionId: string;
   readonly caseId: string;
   readonly runId: string;
+  readonly attempt: number;
   readonly userId: string;
   readonly requestId: string;
   readonly caseSummary: CaseSummary;
@@ -78,6 +79,7 @@ export type RunStop =
   | { readonly kind: 'lost' };
 
 export interface RunExecutor {
+  readonly attempt: number;
   stop(reason: RunStop): void;
   readonly done: Promise<RunRow | undefined>;
 }
@@ -116,6 +118,8 @@ export function startRunExecutor(
     repairsUsed: 0,
     surfaceOk: false,
     closed: false,
+    finishing: false,
+    superseded: false,
     agentPhase: 'gathering' as AgentPhase,
     finalText: '',
   };
@@ -131,19 +135,42 @@ export function startRunExecutor(
     controller.abort(new Error(`run stopped: ${reason.kind}`));
   };
 
+  const abandon = () => {
+    if (!state.superseded) {
+      state.superseded = true;
+      log.warn(
+        { attempt: ctx.attempt },
+        'late write dropped: this executor no longer holds the run',
+      );
+    }
+    stopRun({ kind: 'lost' });
+  };
+
   const write = <T>(work: () => Promise<T>): Promise<T> => {
     const next = chain.then(async () => {
       if (state.closed) throw new Error('The run is closed');
       try {
         return await work();
       } catch (error) {
-        if (error instanceof RunLostError) stopRun({ kind: 'lost' });
+        if (error instanceof RunLostError) abandon();
         throw error;
       }
     });
     chain = next.catch(() => undefined);
     return next;
   };
+
+  /**
+   * The only way this executor writes. The session lock orders the check against the reaper,
+   * retry and cancel, which take it too, so what passes here commits while the run is still ours.
+   */
+  const owned = <T>(work: (tx: Transaction) => Promise<T>): Promise<T> =>
+    env.db.transaction(async (tx) => {
+      await env.sessions.lockSession(tx, ctx.organizationId, ctx.sessionId);
+      const held = await env.repository.isHeldBy(tx, ctx.organizationId, ctx.runId, ctx.attempt);
+      if (!held) throw new RunLostError();
+      return work(tx);
+    });
 
   const usage = (): RunUsage => ({
     inputTokens: ctx.baseUsage.inputTokens + state.inputTokens,
@@ -156,25 +183,23 @@ export function startRunExecutor(
     return { ...total, ...(cost === undefined ? {} : { costMicros: cost }) };
   };
 
-  const phaseTx = async (to: RunPhase, label: string) => {
-    await env.db.transaction(async (tx) => {
-      await env.sessions.lockSession(tx, ctx.organizationId, ctx.sessionId);
-      const row = await env.repository.transition(tx, ctx.organizationId, ctx.runId, {
-        from: ACTIVE_RUN_STATUSES,
-        to,
-        phase: to,
-        now: env.now(),
-        ...usageFields(),
-      });
-      if (!row) throw new RunLostError();
-      await env.events.appendServerEvent(tx, {
-        ...scope,
-        type: 'run.phase',
-        payload: { runId: ctx.runId, phase: to, label },
-      });
+  const enterPhase = async (tx: Transaction, to: RunPhase, label: string) => {
+    const row = await env.repository.transition(tx, ctx.organizationId, ctx.runId, {
+      from: ACTIVE_RUN_STATUSES,
+      to,
+      phase: to,
+      now: env.now(),
+      ...usageFields(),
+    });
+    if (!row) throw new RunLostError();
+    await env.events.appendServerEvent(tx, {
+      ...scope,
+      type: 'run.phase',
+      payload: { runId: ctx.runId, phase: to, label },
     });
   };
-  const moveTo = (to: RunPhase, label: string) => write(() => phaseTx(to, label));
+  const moveTo = (to: RunPhase, label: string) =>
+    write(() => owned((tx) => enterPhase(tx, to, label)));
 
   const isStopped = () => state.stop !== undefined;
 
@@ -210,7 +235,7 @@ export function startRunExecutor(
         }
       }
       await write(() =>
-        env.db.transaction((tx) =>
+        owned((tx) =>
           env.events.appendServerEvent(tx, {
             ...scope,
             type: 'tool.started',
@@ -228,7 +253,7 @@ export function startRunExecutor(
         log.warn({ err: event.cause, tool: event.tool }, 'tool execution failed');
       }
       await write(() =>
-        env.db.transaction(async (tx) => {
+        owned(async (tx) => {
           await env.repository.insertToolExecution(tx, ctx.organizationId, {
             id: newId('toolExecution'),
             runId: ctx.runId,
@@ -262,7 +287,7 @@ export function startRunExecutor(
       if (text.trim().length === 0) return;
       state.finalText = text;
       await write(() =>
-        env.db.transaction((tx) =>
+        owned((tx) =>
           env.events.appendServerEvent(tx, {
             ...scope,
             type: 'text.delta',
@@ -284,11 +309,13 @@ export function startRunExecutor(
     },
   };
 
-  const surfaceCall = (apply: (context: SurfaceWriteContext) => Promise<SurfaceToolResult>) =>
+  const surfaceCall = (apply: (tx: Transaction) => Promise<SurfaceToolResult>) =>
     write(async (): Promise<SurfaceToolResult> => {
       signal.throwIfAborted();
-      await phaseTx('validating', PHASE_LABELS.validating);
-      const result = await apply(scope);
+      const result = await owned(async (tx) => {
+        await enterPhase(tx, 'validating', PHASE_LABELS.validating);
+        return apply(tx);
+      });
       if (result.ok) {
         state.surfaceOk = true;
         return result;
@@ -306,7 +333,7 @@ export function startRunExecutor(
         stopRun({ kind: 'surface_invalid' });
         return result;
       }
-      await phaseTx('composing', PHASE_LABELS.repairing);
+      await owned((tx) => enterPhase(tx, 'composing', PHASE_LABELS.repairing));
       return result;
     });
 
@@ -314,13 +341,21 @@ export function startRunExecutor(
     caseData: env.caseData.forCase(ctx.organizationId, ctx.caseId),
     datasets: {
       async store(input) {
-        const created = await env.datasets.createDataset(ctx.organizationId, {
-          sessionId: ctx.sessionId,
-          runId: ctx.runId,
-          toolName: input.toolName,
-          columns: [...input.columns],
-          rows: [...input.rows],
-        });
+        const created = await write(() =>
+          owned((tx) =>
+            env.datasets.createDataset(
+              ctx.organizationId,
+              {
+                sessionId: ctx.sessionId,
+                runId: ctx.runId,
+                toolName: input.toolName,
+                columns: [...input.columns],
+                rows: [...input.rows],
+              },
+              tx,
+            ),
+          ),
+        );
         return {
           datasetId: created.id,
           rowCount: created.rowCount,
@@ -342,8 +377,8 @@ export function startRunExecutor(
         const current = await env.surfaces.getCurrent(ctx.organizationId, ctx.sessionId);
         return current === null ? null : { surfaceId: current.surfaceId, rev: current.rev };
       },
-      publish: (surface) => surfaceCall((context) => env.surfaces.publishSurface(context, surface)),
-      patch: (patch) => surfaceCall((context) => env.surfaces.patchSurface(context, patch)),
+      publish: (surface) => surfaceCall((tx) => env.surfaces.publishSurface(scope, surface, tx)),
+      patch: (patch) => surfaceCall((tx) => env.surfaces.patchSurface(scope, patch, tx)),
     },
   };
 
@@ -413,8 +448,7 @@ export function startRunExecutor(
 
   const finish = (ending: Ending) =>
     write(() =>
-      env.db.transaction(async (tx: Transaction) => {
-        await env.sessions.lockSession(tx, ctx.organizationId, ctx.sessionId);
+      owned(async (tx) => {
         if (ending.fallback) {
           const fallback = await env.surfaces.publishSurface(
             scope,
@@ -534,9 +568,10 @@ export function startRunExecutor(
   }, budgets.timeoutMs);
   const heartbeat = setInterval(() => {
     env.repository
-      .touchHeartbeat(env.db, ctx.organizationId, ctx.runId, env.now())
-      .then((alive) => {
-        if (!alive) stopRun({ kind: 'lost' });
+      .touchHeartbeat(env.db, ctx.organizationId, ctx.runId, ctx.attempt, env.now())
+      .then((held) => {
+        // A beat that was in flight while the run finished says nothing about ownership.
+        if (!held && !state.finishing) abandon();
       })
       .catch((err: unknown) => {
         log.warn({ err }, 'heartbeat failed');
@@ -553,13 +588,15 @@ export function startRunExecutor(
       clearInterval(heartbeat);
     }
 
+    state.finishing = true;
     const ending = chooseEnding();
     if (ending) {
       try {
         await finish(ending);
       } catch (error) {
+        // A lost run was reported when its write was dropped.
         if (error instanceof RunLostError) {
-          log.warn('run was taken over before it could finish');
+          // Nothing left to write.
         } else if (ending.fallback) {
           log.error({ err: error }, 'fallback surface could not be published');
           await finish({ to: 'failed', errorCode: 'surface_invalid' }).catch((err: unknown) => {
@@ -574,5 +611,5 @@ export function startRunExecutor(
     return env.repository.find(env.db, ctx.organizationId, ctx.runId);
   };
 
-  return { stop: stopRun, done: drive() };
+  return { attempt: ctx.attempt, stop: stopRun, done: drive() };
 }

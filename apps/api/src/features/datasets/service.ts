@@ -9,7 +9,7 @@ import {
   type DatasetRowsQuery,
   type Principal,
 } from '@caselens/contracts';
-import type { Database } from '@caselens/db';
+import type { Database, Executor } from '@caselens/db';
 import { z } from 'zod';
 
 import { notFound } from '../../platform/errors';
@@ -38,9 +38,9 @@ export function createDatasetsService(db: Database, { sessions, cases }: Dataset
   const repository = createDatasetsRepository(db);
 
   return {
-    async createDataset(organizationId: string, input: CreateDatasetInput) {
+    async createDataset(organizationId: string, input: CreateDatasetInput, executor?: Executor) {
       const dataset = parseInput(CreateDatasetInput, input, 'body');
-      await sessions.getSessionForOrg(organizationId, dataset.sessionId);
+      await sessions.getSessionForOrg(organizationId, dataset.sessionId, executor);
       const id = newId('dataset');
       const preview = dataset.rows.slice(0, READ_PREVIEW_MAX_ROWS);
       await repository.insert(
@@ -54,6 +54,7 @@ export function createDatasetsService(db: Database, { sessions, cases }: Dataset
           preview,
         },
         dataset.rows,
+        executor,
       );
       return { id, rowCount: dataset.rows.length, preview };
     },

@@ -1,5 +1,14 @@
 import type { DatasetColumn, JsonObject } from '@caselens/contracts';
-import { and, asc, datasetRows, datasets, eq, gt, type Database } from '@caselens/db';
+import {
+  and,
+  asc,
+  datasetRows,
+  datasets,
+  eq,
+  gt,
+  type Database,
+  type Executor,
+} from '@caselens/db';
 
 export type DatasetRecord = typeof datasets.$inferSelect;
 
@@ -18,8 +27,9 @@ export function createDatasetsRepository(db: Database) {
         preview: JsonObject[];
       },
       rows: JsonObject[],
+      executor: Executor = db,
     ): Promise<void> {
-      await db.transaction(async (tx) => {
+      await executor.transaction(async (tx) => {
         await tx.insert(datasets).values({ ...dataset, organizationId, rowCount: rows.length });
         for (let start = 0; start < rows.length; start += INSERT_CHUNK) {
           await tx.insert(datasetRows).values(

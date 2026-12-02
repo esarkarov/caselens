@@ -31,18 +31,18 @@ function withDatabase(url: string, database: string): string {
   return parsed.toString();
 }
 
-function phaseThreeMigrations(): { folder: string; dispose(): void } {
+function migrationsUpTo(last: number): { folder: string; dispose(): void } {
   const folder = mkdtempSync(path.join(tmpdir(), 'caselens-migrations-'));
   cpSync(MIGRATIONS_FOLDER, folder, { recursive: true });
   const journalPath = path.join(folder, 'meta', '_journal.json');
   const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
     entries: { idx: number; tag: string }[];
   };
-  for (const entry of journal.entries.filter((candidate) => candidate.idx > 0)) {
+  for (const entry of journal.entries.filter((candidate) => candidate.idx > last)) {
     unlinkSync(path.join(folder, `${entry.tag}.sql`));
     unlinkSync(path.join(folder, 'meta', `${String(entry.idx).padStart(4, '0')}_snapshot.json`));
   }
-  journal.entries = journal.entries.filter((entry) => entry.idx === 0);
+  journal.entries = journal.entries.filter((entry) => entry.idx <= last);
   writeFileSync(journalPath, JSON.stringify(journal));
   return {
     folder,
@@ -117,7 +117,7 @@ describe('migration 0001 (runs, messages, surfaces, tool executions)', () => {
     });
 
     it('applies the first migration only, then accepts rows without any run', async () => {
-      const previous = phaseThreeMigrations();
+      const previous = migrationsUpTo(0);
       try {
         await runMigrations(adminUrl, previous.folder);
       } finally {
@@ -185,7 +185,7 @@ describe('migration 0001 (runs, messages, surfaces, tool executions)', () => {
       expect(await counts()).toEqual({ cases: 2, sessions: 2, events: 2, datasets: 1 });
     });
 
-    it('applies the second migration on top and keeps every existing row', async () => {
+    it('applies the later migrations on top and keeps every existing row', async () => {
       await runMigrations(adminUrl);
 
       expect(await tablesNow()).toEqual(expect.arrayContaining(NEW_TABLES));
@@ -278,6 +278,57 @@ describe('migration 0001 (runs, messages, surfaces, tool executions)', () => {
       await insert();
 
       expect(await violation(insert())).toMatchObject({ code: '23505' });
+    });
+  });
+
+  describe('migration 0002 on a database with runs in it', () => {
+    it('gives every existing run attempt 1', async () => {
+      await resetDatabase(adminUrl);
+      const previous = migrationsUpTo(1);
+      try {
+        await runMigrations(adminUrl, previous.folder);
+      } finally {
+        previous.dispose();
+      }
+      const auth = createAuth({
+        db: handle.db,
+        secret: config.auth.secret,
+        appBaseUrl: config.auth.appBaseUrl,
+      });
+      const userId = await auth.admin.ensureUser({
+        email: 'attempt@it.example',
+        password: 'migration-test-password',
+        name: 'Attempt',
+      });
+      const organizationId = await auth.admin.ensureOrganization({
+        slug: 'attempt',
+        name: 'Attempt',
+        creatorUserId: userId,
+      });
+      const caseId = newId('case');
+      const sessionId = newId('session');
+      await handle.db.insert(cases).values({
+        id: caseId,
+        organizationId,
+        externalRef: 'MIG-ATTEMPT',
+        type: 'late_delivery',
+        status: 'open',
+        orderRef: null,
+        customerRef: 'CUS-MIG',
+        subject: 'Existing case',
+      });
+      await handle.db
+        .insert(sessions)
+        .values({ id: sessionId, organizationId, caseId, status: 'active', createdBy: userId });
+      const runId = newId('run');
+      await insertRun(runId, organizationId, sessionId, userId, 'interrupted');
+
+      await runMigrations(adminUrl);
+
+      const { rows } = await handle.db.execute<{ attempt: number }>(
+        sql`select attempt from runs where id = ${runId}`,
+      );
+      expect(rows).toEqual([{ attempt: 1 }]);
     });
   });
 

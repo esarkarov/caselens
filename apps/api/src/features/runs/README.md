@@ -8,4 +8,4 @@ The run orchestrator (spec 4.3, 5.2, 9.4). One run is one agent investigation of
 - `repository.ts` — organization-scoped queries over `runs`, `messages` and `tool_executions`.
 - `redact.ts` — argument hashing and the redacted summary stored in `tool_executions`.
 
-Every state change and tool step writes its event through the events service in the same transaction as the row change. `shutdown` refuses new starts and retries, waits for those in flight and then interrupts the active runs. Known limitation: executor writes are only partly guarded by run status ([ADR 0011](../../../../../docs/adr/0011-sse-gateway.md#known-limitations)).
+Every state change and tool step writes its event through the events service in the same transaction as the row change. `shutdown` refuses new starts and retries, waits for those in flight and then interrupts the active runs. Every executor write checks, under the session lock, that the run is active and at the executor's `attempt`; a late write is dropped and the executor stops ([ADR 0011](../../../../../docs/adr/0011-sse-gateway.md#executor-fencing)).

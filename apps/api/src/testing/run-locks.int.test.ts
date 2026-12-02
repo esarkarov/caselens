@@ -202,8 +202,9 @@ describe('session lock order', () => {
     const reaper = runtime('stall', { now: () => new Date(Date.now() + 10 * 60_000) });
     const starter = runtime();
     const pause = pauseAtEvent(reaper, 'run.error');
+    const scope = { organizationId: bed.tenant.organizationId };
 
-    const [reaped, started] = await collide(pause, reaper.runs.reapStaleRuns(), () =>
+    const [reaped, started] = await collide(pause, reaper.runs.reapStaleRuns(scope), () =>
       start(starter, sessionId),
     );
 

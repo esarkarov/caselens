@@ -24,6 +24,7 @@ import {
   waitFor,
   type AgentBed,
 } from './agent-support';
+import type { AgentRuntime } from '../runtime';
 
 const GATHERING = [
   'run.phase',
@@ -463,6 +464,8 @@ describe('agent runs with the fake runner', () => {
 
   describe('recovery', () => {
     const farFuture = () => new Date(Date.now() + 10 * 60_000);
+    const reapTenant = (on: AgentRuntime) =>
+      on.runs.reapStaleRuns({ organizationId: bed.tenant.organizationId });
 
     it('marks a run with a stale heartbeat interrupted, retries it from stored datasets, and rejects a concurrent start', async () => {
       const principal = bed.principal('tier2');
@@ -482,8 +485,8 @@ describe('agent runs with the fake runner', () => {
       ).rejects.toMatchObject({ code: 'conflict', statusCode: 409 });
 
       const restarted = bed.runtime(fake({ scenario: 'happy' }), { now: farFuture });
-      expect(await restarted.runs.reapStaleRuns()).toBe(1);
-      expect(await restarted.runs.reapStaleRuns()).toBe(0);
+      expect(await reapTenant(restarted)).toBe(1);
+      expect(await reapTenant(restarted)).toBe(0);
 
       const interrupted = await restarted.runs.getRun(bed.tenant.organizationId, handle.run.id);
       expect(interrupted).toMatchObject({
@@ -543,7 +546,7 @@ describe('agent runs with the fake runner', () => {
           'gathering',
       );
 
-      expect(await runtime.runs.reapStaleRuns()).toBe(0);
+      expect(await reapTenant(runtime)).toBe(0);
 
       await runtime.runs.cancelRun(principal, handle.run.id, 'req-cleanup');
       await handle.done;

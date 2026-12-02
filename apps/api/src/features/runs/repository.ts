@@ -17,6 +17,7 @@ import {
   messages,
   runs,
   sessions,
+  sql,
   toolExecutions,
   type Executor,
 } from '@caselens/db';
@@ -44,11 +45,21 @@ export interface RunTransition {
   costMicros?: number | null;
   errorCode?: RunErrorCode | null;
   finished?: boolean;
+  /** Fences off whichever executor drove the run before. */
+  nextAttempt?: boolean;
 }
 
 export function createRunsRepository() {
   const scoped = (organizationId: string, runId: string) =>
     and(eq(runs.organizationId, organizationId), eq(runs.id, runId));
+
+  /** The run is still active and nothing has retried it since this attempt began. */
+  const heldBy = (organizationId: string, runId: string, attempt: number) =>
+    and(
+      scoped(organizationId, runId),
+      eq(runs.attempt, attempt),
+      inArray(runs.status, [...ACTIVE_RUN_STATUSES]),
+    );
 
   return {
     async insertRun(executor: Executor, organizationId: string, run: RunInsert): Promise<void> {
@@ -133,6 +144,7 @@ export function createRunsRepository() {
         .set({
           status: change.to,
           heartbeatAt: change.now,
+          ...(change.nextAttempt === true ? { attempt: sql`${runs.attempt} + 1` } : {}),
           ...(change.phase === undefined ? {} : { phase: change.phase }),
           ...(change.inputTokens === undefined ? {} : { inputTokens: change.inputTokens }),
           ...(change.outputTokens === undefined ? {} : { outputTokens: change.outputTokens }),
@@ -146,25 +158,50 @@ export function createRunsRepository() {
       return row;
     },
 
+    async isHeldBy(
+      executor: Executor,
+      organizationId: string,
+      runId: string,
+      attempt: number,
+    ): Promise<boolean> {
+      const found = await executor
+        .select({ id: runs.id })
+        .from(runs)
+        .where(heldBy(organizationId, runId, attempt));
+      return found.length > 0;
+    },
+
     async touchHeartbeat(
       executor: Executor,
       organizationId: string,
       runId: string,
+      attempt: number,
       now: Date,
     ): Promise<boolean> {
       const updated = await executor
         .update(runs)
         .set({ heartbeatAt: now })
-        .where(and(scoped(organizationId, runId), inArray(runs.status, [...ACTIVE_RUN_STATUSES])))
+        .where(heldBy(organizationId, runId, attempt))
         .returning({ id: runs.id });
       return updated.length > 0;
     },
 
-    findStale(executor: Executor, cutoff: Date, limit: number): Promise<RunRow[]> {
+    findStale(
+      executor: Executor,
+      cutoff: Date,
+      limit: number,
+      organizationId?: string,
+    ): Promise<RunRow[]> {
       return executor
         .select()
         .from(runs)
-        .where(and(inArray(runs.status, [...ACTIVE_RUN_STATUSES]), lt(runs.heartbeatAt, cutoff)))
+        .where(
+          and(
+            inArray(runs.status, [...ACTIVE_RUN_STATUSES]),
+            lt(runs.heartbeatAt, cutoff),
+            organizationId === undefined ? undefined : eq(runs.organizationId, organizationId),
+          ),
+        )
         .orderBy(asc(runs.heartbeatAt))
         .limit(limit);
     },

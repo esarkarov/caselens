@@ -256,6 +256,7 @@ export const runs = pgTable(
       .references(() => user.id),
     status: text('status').$type<RunStatus>().notNull(),
     phase: text('phase').$type<RunPhase>(),
+    attempt: integer('attempt').notNull().default(1),
     heartbeatAt: timestamp('heartbeat_at', { withTimezone: true, precision: 3 })
       .defaultNow()
       .notNull(),
