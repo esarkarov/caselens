@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
+  "includeGitInstructions": false,
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "allow": [
+      "Bash(git status *)",
+      "PowerShell(git status *)",
+      "Bash(git diff *)",
+      "PowerShell(git diff *)",
+      "Bash(git log *)",
+      "PowerShell(git log *)",
+      "Bash(git show *)",
+      "PowerShell(git show *)",
+      "Bash(git ls-files *)",
+      "PowerShell(git ls-files *)",
+      "Bash(git check-ignore *)",
+      "PowerShell(git check-ignore *)",
+      "Bash(pnpm format:check)",
+      "PowerShell(pnpm format:check)",
+      "Bash(pnpm lint)",
+      "PowerShell(pnpm lint)",
+      "Bash(pnpm typecheck)",
+      "PowerShell(pnpm typecheck)",
+      "Bash(pnpm test)",
+      "PowerShell(pnpm test)",
+      "Bash(pnpm test --force)",
+      "PowerShell(pnpm test --force)",
+      "Bash(pnpm check:boundaries)",
+      "PowerShell(pnpm check:boundaries)",
+      "Bash(pnpm build)",
+      "PowerShell(pnpm build)",
+      "Bash(pnpm test:integration)",
+      "PowerShell(pnpm test:integration)",
+      "Bash(pnpm test:e2e)",
+      "PowerShell(pnpm test:e2e)",
+      "Bash(pnpm peers check)",
+      "PowerShell(pnpm peers check)"
+    ],
+    "ask": [
+      "Bash(pnpm add *)",
+      "PowerShell(pnpm add *)",
+      "Bash(pnpm remove *)",
+      "PowerShell(pnpm remove *)",
+      "Bash(pnpm up *)",
+      "PowerShell(pnpm up *)",
+      "Bash(pnpm update *)",
+      "PowerShell(pnpm update *)",
+      "Bash(pnpm dlx *)",
+      "PowerShell(pnpm dlx *)",
+      "Bash(pnpm db:reset *)",
+      "PowerShell(pnpm db:reset *)",
+      "Bash(pnpm db:migrate *)",
+      "PowerShell(pnpm db:migrate *)",
+      "Bash(pnpm run db:reset *)",
+      "PowerShell(pnpm run db:reset *)",
+      "Bash(pnpm run db:migrate *)",
+      "PowerShell(pnpm run db:migrate *)",
+      "Bash(pnpm * db:reset)",
+      "PowerShell(pnpm * db:reset)",
+      "Bash(pnpm * db:reset *)",
+      "PowerShell(pnpm * db:reset *)",
+      "Bash(pnpm * db:migrate)",
+      "PowerShell(pnpm * db:migrate)",
+      "Bash(pnpm * db:migrate *)",
+      "PowerShell(pnpm * db:migrate *)",
+      "Bash(docker compose down *)",
+      "PowerShell(docker compose down *)",
+      "Bash(docker compose exec *)",
+      "PowerShell(docker compose exec *)",
+      "Bash(docker volume rm *)",
+      "PowerShell(docker volume rm *)",
+      "Bash(docker volume prune *)",
+      "PowerShell(docker volume prune *)",
+      "Bash(psql *)",
+      "PowerShell(psql *)",
+      "Bash(dropdb *)",
+      "PowerShell(dropdb *)",
+      "Bash(pg_restore *)",
+      "PowerShell(pg_restore *)",
+      "Bash(rm *)",
+      "Bash(curl *)",
+      "Bash(wget *)",
+      "PowerShell(Remove-Item *)",
+      "PowerShell(Invoke-WebRequest *)",
+      "PowerShell(Invoke-RestMethod *)"
+    ],
+    "deny": [
+      "Bash(git add *)",
+      "PowerShell(git add *)",
+      "Bash(git commit *)",
+      "PowerShell(git commit *)",
+      "Bash(git push *)",
+      "PowerShell(git push *)",
+      "Bash(git fetch *)",
+      "PowerShell(git fetch *)",
+      "Bash(git pull *)",
+      "PowerShell(git pull *)",
+      "Bash(git reset *)",
+      "PowerShell(git reset *)",
+      "Bash(git checkout *)",
+      "PowerShell(git checkout *)",
+      "Bash(git switch *)",
+      "PowerShell(git switch *)",
+      "Bash(git stash *)",
+      "PowerShell(git stash *)",
+      "Bash(git rm *)",
+      "PowerShell(git rm *)",
+      "Bash(git mv *)",
+      "PowerShell(git mv *)",
+      "Bash(git restore *)",
+      "PowerShell(git restore *)",
+      "Bash(git clean *)",
+      "PowerShell(git clean *)",
+      "Bash(git rebase *)",
+      "PowerShell(git rebase *)",
+      "Bash(git merge *)",
+      "PowerShell(git merge *)",
+      "Bash(git cherry-pick *)",
+      "PowerShell(git cherry-pick *)",
+      "Bash(git revert *)",
+      "PowerShell(git revert *)",
+      "PowerShell(Invoke-Expression *)",
+      "Read(/.env)",
+      "Read(/**/.env)",
+      "Read(/.env.local)",
+      "Read(/**/.env.local)",
+      "Read(/.env.*.local)",
+      "Read(/**/.env.*.local)",
+      "Read(/.env.development)",
+      "Read(/**/.env.development)",
+      "Read(/.env.production)",
+      "Read(/**/.env.production)",
+      "Read(/.env.test)",
+      "Read(/**/.env.test)",
+      "Edit(/pnpm-lock.yaml)",
+      "Edit(/packages/db/migrations/meta/**)",
+      "Edit(/**/__snapshots__/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-shell.mjs"],
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit|Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-files.mjs"],
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/check-workspace.mjs"],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/check-workspace.mjs"],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

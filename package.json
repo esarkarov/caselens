@@ -16,7 +16,7 @@
     "build": "turbo run build",
     "lint": "turbo run lint lint:root",
     "lint:fix": "turbo run lint lint:root --force -- --fix",
-    "lint:root": "eslint eslint.config.js prettier.config.js vitest.config.ts lint-staged.config.js commitlint.config.js .dependency-cruiser.cjs .husky/install.mjs scripts",
+    "lint:root": "eslint eslint.config.js prettier.config.js vitest.config.ts lint-staged.config.js commitlint.config.js .dependency-cruiser.cjs .husky/install.mjs scripts .claude/hooks",
     "typecheck": "turbo run typecheck typecheck:root",
     "typecheck:root": "tsc --noEmit -p tsconfig.json",
     "test": "turbo run test",

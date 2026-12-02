@@ -67,6 +67,7 @@
         "$TURBO_ROOT$/.dependency-cruiser.cjs",
         "$TURBO_ROOT$/.husky/install.mjs",
         "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/.claude/hooks/**",
         "$TURBO_ROOT$/packages/config/eslint/**"
       ]
     },
@@ -77,6 +78,7 @@
         "$TURBO_ROOT$/.dependency-cruiser.cjs",
         "$TURBO_ROOT$/.husky/install.mjs",
         "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/.claude/hooks/**",
         "$TURBO_ROOT$/packages/config/**",
         "!**/node_modules/**"
       ]

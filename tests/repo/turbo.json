@@ -10,6 +10,7 @@
         "$TURBO_ROOT$/pnpm-workspace.yaml",
         "$TURBO_ROOT$/.dependency-cruiser.cjs",
         "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/.claude/**",
         "$TURBO_ROOT$/apps/web/src/**",
         "$TURBO_ROOT$/apps/web/tsconfig.json",
         "$TURBO_ROOT$/apps/*/package.json",
