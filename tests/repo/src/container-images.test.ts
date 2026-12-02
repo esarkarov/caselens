@@ -29,10 +29,15 @@ describe('container images (docs/ci-cd.md, "Container image pinning")', () => {
     }
   });
 
-  it('uses the same PostgreSQL reference in docker-compose.yml and ci.yml', () => {
+  it('uses the PostgreSQL reference of docker-compose.yml for every service in ci.yml', () => {
     // Dependabot's docker-compose ecosystem updates the compose file only. It does not read
     // `services.<id>.image` in workflows, so this test is what flags drift in ci.yml.
-    expect(imagesIn(CI_FILE)).toEqual(imagesIn(COMPOSE_FILE));
+    const [compose, ...others] = imagesIn(COMPOSE_FILE);
+    expect(others).toEqual([]);
+    const services = imagesIn(CI_FILE);
+    // Verify and the end-to-end job each run their own database.
+    expect(services).toHaveLength(2);
+    expect(services).toEqual(services.map(() => compose));
   });
 
   it('keeps PostgreSQL on the 18 line (ADR 0004 holds it until 19.1)', () => {
