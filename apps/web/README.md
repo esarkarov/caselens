@@ -2,14 +2,15 @@
 
 Next.js App Router application (React 19, Tailwind CSS 4, TanStack Query).
 
-| Path                           | Role                                                                                   |
-| ------------------------------ | -------------------------------------------------------------------------------------- |
-| `src/app/`                     | Routes and layouts only (`layout.tsx`, placeholder `page.tsx`)                         |
-| `src/app/dev/components/`      | Development-only component gallery (`page.dev.tsx`, stub loaders, interaction log)     |
-| `src/features/*`               | README-only feature slices (auth, cases, workspace, approvals, audit, usage, settings) |
-| `src/shared/api-client`        | `apiFetch`, `apiGet`, `apiSend`, `ApiError`, `ApiContractError` for `/api/v1` (Axios)  |
-| `src/shared/lib/providers.tsx` | Client `Providers` component (TanStack `QueryClientProvider`)                          |
-| `src/shared/ui`                | Future Radix-based primitives                                                          |
+| Path                           | Role                                                                                  |
+| ------------------------------ | ------------------------------------------------------------------------------------- |
+| `src/app/`                     | Routes and layouts only: `/`, `(auth)/sign-in`, `(app)/cases`, `(app)/cases/[caseId]` |
+| `src/app/dev/components/`      | Development-only component gallery (`page.dev.tsx`, stub loaders, interaction log)    |
+| `src/features/*`               | `auth`, `cases`, `workspace`; approvals, audit, usage and settings are README-only    |
+| `src/shared/api-client`        | `apiFetch`, `apiGet`, `apiSend`, `ApiError`, `ApiContractError` for `/api/v1` (Axios) |
+| `src/shared/sse`               | `openEventSource`, the only place that constructs an `EventSource`                    |
+| `src/shared/lib/providers.tsx` | Client `Providers` component (TanStack `QueryClientProvider`)                         |
+| `src/shared/ui`                | Future Radix-based primitives                                                         |
 
 Layout, naming and import rules: [docs/frontend-architecture.md](../../docs/frontend-architecture.md). Imports flow `app` → `features` → `shared`. `@/` maps to `src/` (`tsconfig.json` `paths`) and is used for every import that leaves the current feature or shared folder; `../../` is a lint error. A feature is imported only through its `index.ts`.
 

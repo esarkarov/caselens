@@ -1,0 +1,42 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
+
+import { RequestProblem } from '@/features/auth';
+import { useCase } from '@/features/cases';
+
+import { sessionQuery, snapshotQuery } from '../queries';
+import { Investigation } from './investigation';
+
+export function CaseWorkspace({ caseId }: Readonly<{ caseId: string }>) {
+  const found = useCase(caseId);
+  const session = useQuery(sessionQuery(caseId));
+  const sessionId = session.data?.session.id;
+  const snapshot = useQuery({
+    ...snapshotQuery(sessionId ?? ''),
+    enabled: sessionId !== undefined,
+  });
+  // A failed background refresh keeps what is on screen; the stream reports its own state.
+  const error = found.error ?? session.error ?? (snapshot.data ? null : snapshot.error);
+
+  return (
+    <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8">
+      <nav>
+        <Link className="text-sm underline" href="/cases">
+          All cases
+        </Link>
+      </nav>
+      <h1 className="text-2xl font-semibold">
+        {found.data ? `${found.data.externalRef}: ${found.data.subject}` : 'Case'}
+      </h1>
+      {error ? (
+        <RequestProblem error={error} />
+      ) : sessionId !== undefined && snapshot.data ? (
+        <Investigation key={sessionId} sessionId={sessionId} snapshot={snapshot.data} />
+      ) : (
+        <p className="text-sm text-slate-700">Loading the case…</p>
+      )}
+    </main>
+  );
+}

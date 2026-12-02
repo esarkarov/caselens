@@ -1,0 +1,72 @@
+'use client';
+
+import type { SessionSnapshot } from '@caselens/contracts';
+import { createSessionSequencer, createSurfaceStore } from '@caselens/renderer';
+import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+
+import { ApiContractError, ApiError } from '@/shared/api-client';
+import { openEventSource } from '@/shared/sse/open-event-source';
+
+import { snapshotQuery, workspaceKeys } from './queries';
+import { createSessionStream, type SessionStreamDeps } from './session-stream';
+
+const classify: SessionStreamDeps['classify'] = (error) => {
+  if (error instanceof ApiContractError) return 'unavailable';
+  if (!(error instanceof ApiError)) return 'retry';
+  if (error.status === 401) return 'signed_out';
+  return error.status === 403 || error.status === 404 ? 'unavailable' : 'retry';
+};
+
+/**
+ * The live view of one session: the surface store, the applied run state and the connection.
+ * `snapshot` is the latest query result; the first one seeds the view.
+ */
+export function useSessionStream(sessionId: string, snapshot: SessionSnapshot) {
+  const client = useQueryClient();
+  const [first] = useState(snapshot);
+  const [{ store, sequencer, stream }] = useState(() => {
+    const surfaces = createSurfaceStore();
+    const applied = createSessionSequencer({ store: surfaces });
+    return {
+      store: surfaces,
+      sequencer: applied,
+      stream: createSessionStream({
+        sequencer: applied,
+        open: (after) =>
+          openEventSource(
+            `/sessions/${encodeURIComponent(sessionId)}/events?after=${String(after)}`,
+          ),
+        // Also refreshes the cached snapshot, which is where messages come from. A request
+        // already in flight may predate what the stream has seen, so it is not joined.
+        loadSnapshot: async () => {
+          await client.cancelQueries({ queryKey: workspaceKeys.snapshot(sessionId) });
+          return client.query({ ...snapshotQuery(sessionId), staleTime: 0 });
+        },
+        classify,
+      }),
+    };
+  });
+
+  useEffect(() => {
+    stream.start(first);
+    return () => {
+      stream.stop();
+    };
+  }, [stream, first]);
+
+  useEffect(() => {
+    stream.observe(snapshot);
+  }, [stream, snapshot]);
+
+  const session = useSyncExternalStore(sequencer.subscribe, sequencer.get, sequencer.get);
+  const status = useSyncExternalStore(stream.subscribe, stream.getStatus, stream.getStatus);
+
+  /** Call after a command: refreshes the messages and follows whatever the command started. */
+  const commanded = useCallback(() => {
+    void client.invalidateQueries({ queryKey: workspaceKeys.snapshot(sessionId) });
+    stream.follow();
+  }, [client, sessionId, stream]);
+
+  return { store, session, status, commanded };
+}

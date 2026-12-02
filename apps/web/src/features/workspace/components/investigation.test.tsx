@@ -1,0 +1,259 @@
+import { StartRunRequest, type SessionSnapshot } from '@caselens/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { FakeEventSource, events, runId, sessionId, snapshot } from '../fake-event-source';
+import { Investigation } from './investigation';
+
+interface Sent {
+  readonly method: string;
+  readonly path: string;
+  readonly body: unknown;
+}
+
+const sent: Sent[] = [];
+const server: { current: SessionSnapshot; command: (request: Sent) => [number, unknown] } = {
+  current: snapshot(0),
+  command: () => [500, {}],
+};
+
+const run = {
+  id: runId,
+  sessionId,
+  status: 'queued',
+  phase: null,
+  errorCode: null,
+  startedAt: '2026-12-02T10:00:00.000Z',
+  finishedAt: null,
+};
+const accepted = (): [number, unknown] => [
+  202,
+  { run, messageId: `msg_${'b'.repeat(32)}`, duplicate: false },
+];
+const refused = (status: number, code: string): [number, unknown] => [
+  status,
+  { error: { code, message: 'no', requestId: 'r' } },
+];
+
+function show(first: SessionSnapshot) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  server.current = first;
+  render(
+    <QueryClientProvider client={client}>
+      <Investigation sessionId={sessionId} snapshot={first} />
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+const button = (name: string) => screen.queryByRole('button', { name });
+const runStatus = () => screen.getByRole('status', { name: 'Run status' });
+const commands = () => sent.filter((request) => request.method === 'POST');
+
+describe('Investigation', () => {
+  beforeEach(() => {
+    sent.length = 0;
+    FakeEventSource.instances = [];
+    vi.stubGlobal('EventSource', FakeEventSource);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        const text = await request.text();
+        const entry: Sent = {
+          method: request.method,
+          path: new URL(request.url).pathname,
+          body: text === '' ? null : (JSON.parse(text) as unknown),
+        };
+        sent.push(entry);
+        const [status, body] =
+          entry.method === 'POST' ? server.command(entry) : [200, server.current];
+        return new Response(JSON.stringify(body), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    [null, 'No investigation yet', ['Investigate']],
+    ['awaiting_user', 'Ready for review', ['Investigate']],
+    ['cancelled', 'Cancelled', ['Investigate']],
+    ['completed', 'Completed', ['Investigate']],
+    ['failed', 'Failed', ['Investigate']],
+    ['gathering', 'Running', ['Cancel run']],
+    ['validating', 'Running', ['Cancel run']],
+    ['interrupted', 'Interrupted', ['Retry run', 'Cancel run', 'Investigate']],
+  ] as const)('offers the controls that fit a %s run', (status, label, offered) => {
+    show(snapshot(1, status));
+
+    expect(runStatus()).toHaveTextContent(label);
+    for (const name of ['Investigate', 'Cancel run', 'Retry run']) {
+      expect(button(name) !== null, name).toBe((offered as readonly string[]).includes(name));
+    }
+  });
+
+  it('starts a run with the question and follows it', async () => {
+    const user = show(snapshot(0));
+    server.command = () => {
+      server.current = snapshot(2, 'gathering');
+      return accepted();
+    };
+
+    await user.type(screen.getByLabelText('Question for the agent'), '  Why is it late?  ');
+    await user.click(screen.getByRole('button', { name: 'Investigate' }));
+
+    await waitFor(() => {
+      expect(FakeEventSource.instances).toHaveLength(1);
+    });
+    const [command] = commands();
+    expect(command?.path).toBe(`/api/v1/sessions/${sessionId}/messages`);
+    expect(StartRunRequest.parse(command?.body).content).toBe('Why is it late?');
+    expect(FakeEventSource.instances[0]?.url).toContain('after=0');
+    act(() => {
+      FakeEventSource.instances[0]?.send(1, events.started);
+    });
+    expect(runStatus()).toHaveTextContent('Starting');
+  });
+
+  it('keeps the client message id when the same question is sent again after a failure', async () => {
+    const user = show(snapshot(0));
+    server.command = () => refused(500, 'internal_error');
+    const field = screen.getByLabelText('Question for the agent');
+    const send = () => user.click(screen.getByRole('button', { name: 'Investigate' }));
+    const ids = () => commands().map((request) => StartRunRequest.parse(request.body).clientMsgId);
+
+    await user.type(field, 'Why?');
+    await send();
+    expect(await screen.findByRole('alert')).toHaveTextContent('That did not work. Try again.');
+    await send();
+    await waitFor(() => {
+      expect(commands()).toHaveLength(2);
+    });
+    await user.type(field, ' Really?');
+    await send();
+    await waitFor(() => {
+      expect(commands()).toHaveLength(3);
+    });
+
+    const [first, again, changed] = ids();
+    expect(again).toBe(first);
+    expect(changed).not.toBe(first);
+  });
+
+  it('uses a new client message id for the next question after a success', async () => {
+    const user = show(snapshot(0));
+    server.command = accepted;
+    const send = async () => {
+      await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+      await user.click(screen.getByRole('button', { name: 'Investigate' }));
+      await waitFor(() => {
+        expect(screen.getByLabelText('Question for the agent')).toHaveValue('');
+      });
+    };
+
+    await send();
+    await send();
+
+    const [first, second] = commands().map((request) => StartRunRequest.parse(request.body));
+    expect(second?.clientMsgId).not.toBe(first?.clientMsgId);
+  });
+
+  it('explains a conflict', async () => {
+    const user = show(snapshot(0));
+    server.command = () => refused(409, 'conflict');
+
+    await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+    await user.click(screen.getByRole('button', { name: 'Investigate' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The run changed in the meantime.');
+  });
+
+  it.each([
+    ['Cancel run', 'gathering', 'cancel'],
+    ['Retry run', 'interrupted', 'retry'],
+  ] as const)('sends "%s" for the current run', async (name, status, verb) => {
+    const user = show(snapshot(4, status));
+    server.command = () => [200, { run }];
+
+    await user.click(screen.getByRole('button', { name }));
+
+    await waitFor(() => {
+      expect(commands().map((request) => request.path)).toEqual([`/api/v1/runs/${runId}/${verb}`]);
+    });
+  });
+
+  it('shows the failure of a failed run', () => {
+    show(
+      snapshot(2, 'failed', {
+        activity: [
+          {
+            seq: 2,
+            event: {
+              type: 'run.error',
+              payload: { runId, code: 'timeout', message: 'The run took too long.' },
+            },
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText('The run took too long.')).toBeInTheDocument();
+  });
+
+  it('shows streamed activity, messages and the case view', () => {
+    show(
+      snapshot(1, 'gathering', {
+        messages: [
+          {
+            id: `msg_${'c'.repeat(32)}`,
+            runId,
+            role: 'user',
+            content: 'Why is it late?',
+            createdAt: '2026-12-02T10:00:00.000Z',
+          },
+        ],
+      }),
+    );
+    expect(screen.getByText('No case view yet.')).toBeInTheDocument();
+    const [source] = FakeEventSource.instances;
+
+    act(() => {
+      source?.open();
+      source?.send(2, events.phase);
+      source?.send(3, events.text);
+      source?.send(4, {
+        type: 'surface.snapshot',
+        payload: {
+          rev: 0,
+          surface: {
+            schemaVersion: 1,
+            catalogVersion: '2026.12',
+            surfaceId: 'case-view',
+            rev: 0,
+            root: 'title',
+            elements: {
+              title: { id: 'title', type: 'Heading', v: 1, props: { text: 'Evidence' } },
+            },
+            state: {},
+          },
+        },
+      });
+    });
+
+    expect(screen.getByRole('status', { name: 'Connection' })).toHaveTextContent('Live');
+    expect(screen.getByRole('list', { name: 'Phase list' })).toHaveTextContent(
+      'Gathering case facts',
+    );
+    expect(screen.getByText('Looking.')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Message list' })).toHaveTextContent('Why is it late?');
+    expect(screen.getByRole('heading', { name: 'Evidence' })).toBeInTheDocument();
+    expect(screen.getByTestId('investigation')).toHaveAttribute('data-last-seq', '4');
+  });
+});

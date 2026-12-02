@@ -1,0 +1,92 @@
+'use client';
+
+import type { SessionSnapshot } from '@caselens/contracts';
+import { SurfaceRenderer } from '@caselens/renderer';
+import Link from 'next/link';
+import { useCallback, useSyncExternalStore } from 'react';
+
+import type { Connection } from '../session-stream';
+import { useRendererHost } from '../use-renderer-host';
+import { useSessionStream } from '../use-session-stream';
+import { RunActivity } from './run-activity';
+import { RunControls } from './run-controls';
+
+const CONNECTION_LABELS: Readonly<Record<Connection, string>> = {
+  connecting: 'Connecting',
+  live: 'Live',
+  reconnecting: 'Reconnecting',
+  closed: 'Up to date',
+  signed_out: 'Signed out',
+  unavailable: 'Unavailable',
+};
+
+export interface InvestigationProps {
+  readonly sessionId: string;
+  readonly snapshot: SessionSnapshot;
+}
+
+export function Investigation({ sessionId, snapshot }: InvestigationProps) {
+  const { store, session, status, commanded } = useSessionStream(sessionId, snapshot);
+  const { host, notice } = useRendererHost(sessionId);
+  const hasSurface = useCallback(() => store.get() !== null, [store]);
+  const published = useSyncExternalStore(store.subscribe, hasSurface, hasSurface);
+
+  return (
+    <div
+      className="grid grid-cols-1 gap-8 lg:grid-cols-[22rem_minmax(0,1fr)]"
+      data-testid="investigation"
+      data-connection={status.connection}
+      data-last-seq={session.lastSeq}
+      data-resyncs={status.resyncs}
+    >
+      <section aria-labelledby="investigation-heading" className="flex flex-col gap-4">
+        <h2 id="investigation-heading" className="text-lg font-semibold">
+          Investigation
+        </h2>
+        <p role="status" aria-label="Connection" className="text-sm text-slate-700">
+          {CONNECTION_LABELS[status.connection]}
+          {status.connection === 'signed_out' ? (
+            <>
+              {' · '}
+              <Link className="underline" href="/sign-in">
+                Sign in
+              </Link>
+            </>
+          ) : null}
+        </p>
+        <RunControls sessionId={sessionId} run={session.run} onCommand={commanded} />
+        <RunActivity session={session} />
+        {snapshot.messages.length === 0 ? null : (
+          <section aria-labelledby="messages-heading" className="text-sm">
+            <h3 id="messages-heading" className="font-semibold">
+              Messages
+            </h3>
+            <ul aria-label="Message list" className="flex flex-col gap-2">
+              {snapshot.messages.map((message) => (
+                <li key={message.id}>
+                  <span className="font-medium">{message.role === 'user' ? 'You' : 'Agent'}: </span>
+                  {message.content}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </section>
+      <section aria-labelledby="view-heading" className="flex min-w-0 flex-col gap-4">
+        <h2 id="view-heading" className="text-lg font-semibold">
+          Case view
+        </h2>
+        {notice === null ? null : (
+          <p role="alert" className="text-sm text-slate-700">
+            {notice}
+          </p>
+        )}
+        {published ? (
+          <SurfaceRenderer store={store} host={host} />
+        ) : (
+          <p className="text-sm text-slate-700">No case view yet.</p>
+        )}
+      </section>
+    </div>
+  );
+}
