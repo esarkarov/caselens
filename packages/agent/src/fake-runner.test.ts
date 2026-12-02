@@ -197,14 +197,17 @@ describe('fake runner: abort handling', () => {
   it('runaway: ignores the limits and keeps calling tools until aborted', async () => {
     const controller = new AbortController();
     const { phase, hooks } = start('runaway', controller.signal);
+    const record = hooks.onStep.bind(hooks);
+    // Stopped by what it did, not by the clock: how many steps fit into a window depends on load.
+    hooks.onStep = async (usage) => {
+      await record(usage);
+      if (hooks.steps.length === 3) controller.abort(new Error('budget'));
+    };
 
     const gathering = phase('gathering', { maxSteps: 1, maxOutputTokens: 1 });
-    setTimeout(() => {
-      controller.abort(new Error('budget'));
-    }, 20);
 
     await expect(gathering).rejects.toThrow('budget');
-    expect(hooks.steps.length).toBeGreaterThan(1);
+    expect(hooks.steps).toHaveLength(3);
     expect(hooks.steps[0]?.outputTokens).toBe(1000);
   });
 });
