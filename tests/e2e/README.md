@@ -1,8 +1,10 @@
 # @caselens/e2e
 
-Playwright smoke tests (Chromium only) that drive the **running** web and API. They never import application source (enforced by `tests-no-source-imports` in `pnpm check:boundaries`).
+Playwright tests (Chromium only) that drive the **running** web and API. They never import application source (enforced by `tests-no-source-imports` in `pnpm check:boundaries`).
 
-- `playwright.config.ts` starts both dev servers (`@caselens/api` on :4000, `@caselens/web` on :3000) and reuses already-running servers locally (not in CI).
+- Two projects. `chromium` (smoke and gallery) uses the dev servers (`@caselens/api` on :4000, `@caselens/web` on :3000) and reuses running ones locally (not in CI). **An API already listening on :4000 is used as it is.**
+- `runs` (`src/runs.spec.ts`) never reuses a server. It builds the web app and serves it with `next start` on :3100, behind a harness (`src/harness/server.ts`) that resets the `caselens_e2e` database, runs the built API on :4100 and proxies it on :4101, where a test can hold, cut and inspect event streams or restart the API. Tests run one after another, one seeded case each; shared values are in `src/runs-setup.ts`. It needs PostgreSQL and `.env`.
+- `src/runs.spec.ts`: a streamed run to completion; headers and no buffering or compression through `next start`, with cancel; a forced disconnect that resumes with no event lost or repeated; a `204` that `EventSource` obeys; a silent stream held for 35 s; retry after the API is killed.
 - `src/gallery.spec.ts` (needs `next dev`): `/dev/components` renders from stubs with no `/api` requests, axe reports no serious or critical violations, a renderer-only Tailwind class is applied, and ApprovalCard approval and a DraftEditor revision work with the keyboard only.
 - `src/smoke.spec.ts`: placeholder page renders; `/api/v1/healthz` answers through the web origin (Next.js rewrite) with the propagated `x-request-id`; axe finds no accessibility violations on the placeholder page.
 

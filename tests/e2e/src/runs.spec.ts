@@ -1,0 +1,298 @@
+import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
+
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+
+import type { StreamRecord } from './harness/server';
+import {
+  CASES,
+  HARNESS_URL,
+  MANAGER_EMAIL,
+  SCENARIOS,
+  SCENARIOS_FOR_RETRY,
+  SEED_PASSWORD,
+  WEB_ORIGIN,
+} from './runs-setup';
+
+const investigation = (page: Page) => page.getByTestId('investigation');
+const runStatus = (page: Page) => page.getByRole('status', { name: 'Run status' });
+const connection = (page: Page) => page.getByRole('status', { name: 'Connection' });
+const phases = (page: Page) => page.getByRole('list', { name: 'Phase list' });
+const tools = (page: Page) => page.getByRole('list', { name: 'Tool list' });
+const button = (page: Page, name: string) => page.getByRole('button', { name });
+
+const lastSeq = async (page: Page) =>
+  Number(await investigation(page).getAttribute('data-last-seq'));
+
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_value, index) => from + index);
+
+async function harness(
+  request: APIRequestContext,
+  action: string,
+  params: Record<string, string> = {},
+): Promise<void> {
+  const response = await request.get(`${HARNESS_URL}/${action}`, { params, timeout: 60_000 });
+  expect(response.ok(), `harness ${action}`).toBe(true);
+}
+
+async function streamsOf(request: APIRequestContext, sessionId: string): Promise<StreamRecord[]> {
+  const response = await request.get(`${HARNESS_URL}/streams`, { params: { session: sessionId } });
+  return (await response.json()) as StreamRecord[];
+}
+
+/** Signs in through the UI, opens the case from the list and leaves it with no active run. */
+async function openCase(page: Page, externalRef: string): Promise<string> {
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(MANAGER_EMAIL);
+  await page.getByLabel('Password').fill(SEED_PASSWORD);
+  await button(page, 'Sign in').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Cases' })).toBeVisible();
+
+  const session = page.waitForResponse((response) =>
+    /\/api\/v1\/cases\/[^/]+\/session$/.test(response.url()),
+  );
+  await page.getByRole('link', { name: new RegExp(`^${externalRef}:`) }).click();
+  const { session: opened } = (await (await session).json()) as { session: { id: string } };
+  await expect(investigation(page)).toBeVisible();
+
+  // A retried test finds what its earlier attempt left behind.
+  const cancel = button(page, 'Cancel run');
+  if (await cancel.isVisible()) {
+    await cancel.click();
+    await expect(cancel).toBeHidden();
+  }
+  await expect(connection(page)).toHaveText('Up to date');
+  return opened.id;
+}
+
+async function ask(page: Page, question = 'Why is this case open?'): Promise<void> {
+  await page.getByLabel('Question for the agent').fill(question);
+  await button(page, 'Investigate').click();
+}
+
+/** Starts a run that stalls while gathering and waits until the browser follows it live. */
+async function startStalledRun(page: Page): Promise<number> {
+  const before = await lastSeq(page);
+  await ask(page);
+  await expect(phases(page)).toContainText('Gathering case facts');
+  await expect(connection(page)).toHaveText('Live');
+  await expect(investigation(page)).toHaveAttribute('data-last-seq', String(before + 2));
+  return before;
+}
+
+interface RawStream {
+  readonly status: number | undefined;
+  readonly headers: IncomingHttpHeaders;
+  readonly firstEventWhileOpen: string;
+}
+
+/** Reads the stream as a client that accepts compression, and reports what arrived while open. */
+async function readRaw(url: string, cookie: string): Promise<RawStream> {
+  return new Promise((resolve, reject) => {
+    const outgoing = httpRequest(
+      url,
+      { headers: { cookie, 'accept-encoding': 'gzip, deflate, br' } },
+      (response) => {
+        let received = '';
+        response.on('data', (chunk: Buffer) => {
+          received += chunk.toString('latin1');
+          if (!received.includes('event: run.phase') || response.complete) return;
+          resolve({
+            status: response.statusCode,
+            headers: response.headers,
+            firstEventWhileOpen: received,
+          });
+          outgoing.destroy();
+        });
+        response.on('end', () => {
+          reject(new Error('the response ended before it showed an event'));
+        });
+      },
+    );
+    outgoing.setTimeout(5_000, () => {
+      outgoing.destroy(new Error('nothing arrived within 5 s: the stream is being held back'));
+    });
+    outgoing.on('error', reject);
+    outgoing.end();
+  });
+}
+
+/** Strips the view and the history from every snapshot, so only the stream can show them. */
+async function onlyTheStreamShowsTheRun(page: Page): Promise<void> {
+  await page.route('**/api/v1/sessions/*/snapshot', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...body, surface: null, activity: [] } });
+  });
+}
+
+test('a run streams to completion and renders its case view', async ({ page, request }) => {
+  await onlyTheStreamShowsTheRun(page);
+  const sessionId = await openCase(page, CASES.happy);
+  const before = await lastSeq(page);
+  const already = (await streamsOf(request, sessionId)).length;
+
+  await ask(page);
+
+  await expect(runStatus(page)).toHaveText('Ready for review');
+  await expect(connection(page)).toHaveText('Up to date');
+  await expect(tools(page).getByRole('listitem')).toHaveCount(6);
+  await expect(tools(page).getByRole('listitem').filter({ hasText: '· done' })).toHaveCount(6);
+  await expect(
+    page.getByRole('heading', { name: new RegExp(`^Case ${CASES.happy}`) }),
+  ).toBeVisible();
+  await expect(page.getByText('Shipment scans')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Agent notes' })).toContainText(
+    'The case view is ready.',
+  );
+  await expect(page.getByText('Late delivery refund')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Message list' })).toContainText(
+    'The case view is ready.',
+  );
+  await expect(investigation(page)).toHaveAttribute('data-resyncs', '0');
+
+  const streams = (await streamsOf(request, sessionId)).slice(already);
+  expect(streams.flatMap((stream) => stream.ids)).toEqual(range(before + 1, await lastSeq(page)));
+
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(
+    results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'),
+  ).toEqual([]);
+});
+
+test('the stream passes next start unbuffered and uncompressed, and cancel ends it', async ({
+  page,
+}) => {
+  const sessionId = await openCase(page, CASES.streaming);
+  const before = await lastSeq(page);
+  const opened = page.waitForResponse((response) => response.url().includes('/events?'));
+  await startStalledRun(page);
+
+  const headers = await (await opened).allHeaders();
+  const cookie = (await page.context().cookies())
+    .map(({ name, value }) => `${name}=${value}`)
+    .join('; ');
+  const raw = await readRaw(
+    `${WEB_ORIGIN}/api/v1/sessions/${sessionId}/events?after=${String(before)}`,
+    cookie,
+  );
+
+  expect(raw.status).toBe(200);
+  expect(raw.firstEventWhileOpen).toContain(`id: ${String(before + 1)}\n`);
+  for (const seen of [headers, raw.headers]) {
+    expect(seen['content-type']).toBe('text/event-stream');
+    expect(seen['cache-control']).toBe('no-cache, no-transform');
+    expect(seen['x-accel-buffering']).toBe('no');
+    expect(seen['content-encoding']).toBeUndefined();
+  }
+
+  await button(page, 'Cancel run').click();
+
+  await expect(runStatus(page)).toHaveText('Cancelled');
+  await expect(connection(page)).toHaveText('Up to date');
+});
+
+test('a dropped connection resumes with no event lost or repeated', async ({ page, request }) => {
+  const sessionId = await openCase(page, CASES.drop);
+  const before = await startStalledRun(page);
+  const session = { session: sessionId };
+
+  // Hold the reconnect back, cut the stream, then cause an event while the browser is away.
+  await harness(request, 'hold', session);
+  await harness(request, 'drop', session);
+  await expect(connection(page)).toHaveText('Reconnecting');
+  const cancelled = page.waitForResponse((response) => response.url().endsWith('/cancel'));
+  await button(page, 'Cancel run').click();
+  expect((await cancelled).status()).toBe(200);
+  await expect(runStatus(page)).toHaveText('Running');
+  await harness(request, 'release', session);
+
+  await expect(runStatus(page)).toHaveText('Cancelled');
+  await expect(connection(page)).toHaveText('Up to date');
+  await expect(investigation(page)).toHaveAttribute('data-last-seq', String(before + 3));
+  await expect(investigation(page)).toHaveAttribute('data-resyncs', '0');
+  const streams = (await streamsOf(request, sessionId)).slice(-2);
+  expect(streams.map((stream) => stream.ids)).toEqual([[before + 1, before + 2], [before + 3]]);
+  expect(streams[1]?.lastEventId).toBe(String(before + 2));
+});
+
+test('a 204 stops EventSource from reconnecting', async ({ page, request }) => {
+  const sessionId = await openCase(page, CASES.stop);
+  await ask(page);
+  await expect(runStatus(page)).toHaveText('Ready for review');
+  await expect(connection(page)).toHaveText('Up to date');
+  const end = await lastSeq(page);
+  const already = (await streamsOf(request, sessionId)).length;
+
+  // A bare EventSource, with none of the app's own logic: replay, end, reconnect, 204, silence.
+  const outcome = await page.evaluate(
+    (url) =>
+      new Promise<{ readyState: number; last: string }>((resolve) => {
+        const source = new EventSource(url);
+        let last = '';
+        source.addEventListener('run.finished', (event) => {
+          last = event.lastEventId;
+        });
+        const watch = setInterval(() => {
+          if (source.readyState !== EventSource.CLOSED) return;
+          clearInterval(watch);
+          resolve({ readyState: source.readyState, last });
+        }, 50);
+      }),
+    `/api/v1/sessions/${sessionId}/events?after=0`,
+  );
+  await page.waitForTimeout(3_000);
+
+  expect(outcome).toEqual({ readyState: 2, last: String(end) });
+  const made = (await streamsOf(request, sessionId)).slice(already);
+  expect(made.map((stream) => [stream.status, stream.lastEventId])).toEqual([
+    [200, null],
+    [204, String(end)],
+  ]);
+});
+
+test('keepalives hold a silent stream open past the proxy timeout', async ({ page, request }) => {
+  // `next start` cuts a silent upstream after 30 s, so this has to outlast that.
+  test.setTimeout(90_000);
+  const sessionId = await openCase(page, CASES.keepalive);
+  const already = (await streamsOf(request, sessionId)).length;
+  const before = await startStalledRun(page);
+
+  await page.waitForTimeout(35_000);
+
+  await expect(connection(page)).toHaveText('Live');
+  const made = (await streamsOf(request, sessionId)).slice(already);
+  expect(made).toHaveLength(1);
+  expect(made[0]).toMatchObject({ open: true });
+  expect(made[0]?.keepalives).toBeGreaterThanOrEqual(2);
+
+  await button(page, 'Cancel run').click();
+
+  await expect(runStatus(page)).toHaveText('Cancelled');
+  await expect(investigation(page)).toHaveAttribute('data-last-seq', String(before + 3));
+  expect((await streamsOf(request, sessionId)).slice(already)).toHaveLength(1);
+});
+
+// Last in the file: it restarts the API the other tests use.
+test('a run interrupted by an API crash can be retried from the UI', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await harness(request, 'restart', { scenarios: SCENARIOS });
+  await openCase(page, CASES.retry);
+  await startStalledRun(page);
+
+  await harness(request, 'restart', { scenarios: SCENARIOS_FOR_RETRY });
+
+  // The reaper has to find the stale heartbeat, and the browser has to reconnect by itself.
+  await expect(runStatus(page)).toHaveText('Interrupted', { timeout: 30_000 });
+  await expect(connection(page)).toHaveText('Up to date');
+  await expect(page.getByText('The run was interrupted. You can retry it.')).toBeVisible();
+
+  await button(page, 'Retry run').click();
+
+  await expect(runStatus(page)).toHaveText('Ready for review');
+  await expect(
+    page.getByRole('heading', { name: new RegExp(`^Case ${CASES.retry}`) }),
+  ).toBeVisible();
+  await expect(investigation(page)).toHaveAttribute('data-resyncs', '0');
+});

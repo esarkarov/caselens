@@ -1,0 +1,28 @@
+/** Fixed values shared by the Playwright config, the harness and the run tests. */
+
+export const PORTS = { web: 3100, proxy: 4101, api: 4100 } as const;
+
+export const WEB_ORIGIN = `http://127.0.0.1:${String(PORTS.web)}`;
+export const HARNESS_URL = `http://127.0.0.1:${String(PORTS.proxy)}/__harness`;
+
+/** Dedicated database: reset and seeded each time the harness starts. */
+export const E2E_DATABASE = 'caselens_e2e';
+
+export const MANAGER_EMAIL = 'manager@harbor.example';
+export const SEED_PASSWORD = 'caselens-e2e-password';
+
+/** One seeded case per test: a session allows one active run. */
+export const CASES = {
+  happy: 'HG-1001',
+  streaming: 'HG-1002',
+  drop: 'HG-1003',
+  stop: 'HG-1004',
+  keepalive: 'HG-1005',
+  retry: 'HG-1006',
+} as const;
+
+const stalled = [CASES.streaming, CASES.drop, CASES.keepalive].map((ref) => `${ref}=stall`);
+
+export const SCENARIOS = [...stalled, `${CASES.retry}=stall`].join(',');
+/** After the restart the retried run is allowed to finish. */
+export const SCENARIOS_FOR_RETRY = [...stalled, `${CASES.retry}=happy`].join(',');
