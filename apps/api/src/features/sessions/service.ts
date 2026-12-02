@@ -1,7 +1,7 @@
-import { newId } from '@caselens/contracts';
-import type { Database, Transaction } from '@caselens/db';
+import { newId, type Principal } from '@caselens/contracts';
+import type { Database, Executor, Transaction } from '@caselens/db';
 
-import { notFound } from '../../platform/errors';
+import { AppError, notFound } from '../../platform/errors';
 import type { CasesService } from '../cases';
 import { createSessionsRepository, type SessionRow } from './repository';
 
@@ -27,39 +27,72 @@ function toSession(row: SessionRow): Session {
 
 export function createSessionsService(
   db: Database,
-  { cases }: { cases: Pick<CasesService, 'existsInOrganization'> },
+  { cases }: { cases: Pick<CasesService, 'existsInOrganization' | 'getVisible'> },
 ) {
   const repository = createSessionsRepository(db);
 
+  const lockSession = async (
+    tx: Transaction,
+    organizationId: string,
+    sessionId: string,
+  ): Promise<number> => {
+    const lastSeq = await repository.lockLastSeq(tx, organizationId, sessionId);
+    if (lastSeq === undefined) throw notFound('Session');
+    return lastSeq;
+  };
+
+  const getSessionForOrg = async (
+    organizationId: string,
+    sessionId: string,
+    executor?: Executor,
+  ): Promise<Session> => {
+    const row = await repository.findById(organizationId, sessionId, executor);
+    if (!row) throw notFound('Session');
+    return toSession(row);
+  };
+
+  const getOrCreateSession = async (
+    organizationId: string,
+    caseId: string,
+    userId: string,
+  ): Promise<Session> => {
+    const existing = await repository.findByCase(organizationId, caseId);
+    if (existing) return toSession(existing);
+    if (!(await cases.existsInOrganization(organizationId, caseId))) throw notFound('Case');
+    await repository.insertIfMissing(organizationId, {
+      id: newId('session'),
+      caseId,
+      createdBy: userId,
+    });
+    const created = await repository.findByCase(organizationId, caseId);
+    if (!created) throw notFound('Session');
+    return toSession(created);
+  };
+
   return {
-    async getOrCreateSession(
-      organizationId: string,
-      caseId: string,
-      userId: string,
-    ): Promise<Session> {
-      const existing = await repository.findByCase(organizationId, caseId);
-      if (existing) return toSession(existing);
-      if (!(await cases.existsInOrganization(organizationId, caseId))) throw notFound('Case');
-      await repository.insertIfMissing(organizationId, {
-        id: newId('session'),
-        caseId,
-        createdBy: userId,
-      });
-      const created = await repository.findByCase(organizationId, caseId);
-      if (!created) throw notFound('Session');
-      return toSession(created);
+    getOrCreateSession,
+
+    async openForCase(principal: Principal, caseId: string): Promise<Session> {
+      await cases.getVisible(principal, caseId);
+      return getOrCreateSession(principal.organizationId, caseId, principal.userId);
     },
 
-    async getSessionForOrg(organizationId: string, sessionId: string): Promise<Session> {
-      const row = await repository.findById(organizationId, sessionId);
-      if (!row) throw notFound('Session');
-      return toSession(row);
+    lockSession,
+    getSessionForOrg,
+
+    async getVisibleSession(principal: Principal, sessionId: string): Promise<Session> {
+      const session = await getSessionForOrg(principal.organizationId, sessionId);
+      try {
+        await cases.getVisible(principal, session.caseId);
+      } catch (error) {
+        if (error instanceof AppError && error.code === 'not_found') throw notFound('Session');
+        throw error;
+      }
+      return session;
     },
 
     async reserveNextSeq(tx: Transaction, organizationId: string, sessionId: string) {
-      const lastSeq = await repository.lockLastSeq(tx, organizationId, sessionId);
-      if (lastSeq === undefined) throw notFound('Session');
-      const seq = lastSeq + 1;
+      const seq = (await lockSession(tx, organizationId, sessionId)) + 1;
       await repository.setLastSeq(tx, organizationId, sessionId, seq);
       return seq;
     },

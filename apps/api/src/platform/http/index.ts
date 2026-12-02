@@ -1,14 +1,27 @@
 import { HealthResponse, MeResponse, ReadyResponse } from '@caselens/contracts';
-import type { FastifyPluginCallback } from 'fastify';
+import type { FastifyPluginCallback, onRequestHookHandler } from 'fastify';
 
 import { principalOf, type AuthPort } from '../auth';
-import { serviceUnavailable, unauthenticated } from '../errors';
+import { forbidden, serviceUnavailable, unauthenticated } from '../errors';
 
 export { decodeCursor, encodeCursor, parseInput, type InputPart } from './validation';
 
 export const API_PREFIX = '/api/v1';
 
 const READINESS_TIMEOUT_MS = 2_000;
+
+const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+export function requireAllowedOrigin(allowedOrigin: string): onRequestHookHandler {
+  return (request, _reply, done) => {
+    const { origin } = request.headers;
+    if (SAFE_METHODS.has(request.method) || origin === undefined || origin === allowedOrigin) {
+      done();
+      return;
+    }
+    done(forbidden('Origin not allowed'));
+  };
+}
 
 export interface HealthRoutesOptions {
   checkDatabase: () => Promise<void>;

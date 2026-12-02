@@ -16,7 +16,7 @@ export function createServices(harness: Harness) {
   return {
     cases,
     sessions,
-    events: createEventsService({ sessions }),
+    events: createEventsService(db, { sessions }),
     datasets: createDatasetsService(db, { sessions, cases }),
     policy: createPolicyService(db),
     organizations: createOrganizationsService(db),

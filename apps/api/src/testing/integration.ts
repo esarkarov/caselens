@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
 
+import { createFakeRunner, type AgentRunner } from '@caselens/agent';
 import { ROLES, newId, type CaseStatus, type CaseType, type Role } from '@caselens/contracts';
 import { cases, createDatabase, type DatabaseHandle } from '@caselens/db';
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify';
+import type { Logger } from 'pino';
 
 import { buildApp, type AppDeps } from '../app';
 import { createAuth, type AuthModule } from '../platform/auth';
 import { loadConfig, requireAdminUrl, type Config } from '../platform/config';
 import { createLogger } from '../platform/logging';
+import { silentEventFeed } from './unit-deps';
+import { createAgentRuntime, type AgentRuntime } from '../runtime';
 
 export const TEST_DATABASE = 'caselens_test';
 export const TEST_PASSWORD = 'integration-test-password';
@@ -37,10 +41,17 @@ export interface Harness {
   readonly database: DatabaseHandle;
   readonly auth: AuthModule;
   readonly app: FastifyInstance;
+  readonly runtime: AgentRuntime;
   close(): Promise<void>;
 }
 
-export async function createHarness(overrides: Partial<AppDeps> = {}): Promise<Harness> {
+export interface HarnessOptions extends Partial<Omit<AppDeps, 'logger'>> {
+  readonly logger?: Logger;
+  readonly runner?: AgentRunner;
+}
+
+export async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
+  const { runner = createFakeRunner(), ...overrides } = options;
   const { config, adminUrl, appUrl } = integrationUrls();
   const database = createDatabase(appUrl, { maxConnections: 20 });
   const auth = createAuth({
@@ -48,12 +59,25 @@ export async function createHarness(overrides: Partial<AppDeps> = {}): Promise<H
     secret: config.auth.secret,
     appBaseUrl: config.auth.appBaseUrl,
   });
+  const logger = overrides.logger ?? createLogger({ log: { level: 'silent' } });
+  const runtime =
+    overrides.runtime ??
+    createAgentRuntime({
+      db: database.db,
+      logger,
+      runner,
+      heartbeatIntervalMs: 200,
+      staleAfterMs: 30_000,
+    });
   const app = buildApp({
-    logger: createLogger({ log: { level: 'silent' } }),
     database,
     auth,
     appBaseUrl: config.auth.appBaseUrl,
+    eventFeed: silentEventFeed,
+    shutdownTimeoutMs: 5_000,
     ...overrides,
+    logger,
+    runtime,
   });
   await app.ready();
   return {
@@ -63,6 +87,7 @@ export async function createHarness(overrides: Partial<AppDeps> = {}): Promise<H
     database,
     auth,
     app,
+    runtime,
     async close() {
       await app.close();
       await database.close();

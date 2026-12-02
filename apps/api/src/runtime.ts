@@ -4,6 +4,7 @@ import {
   createSdkRunner,
   estimateCostMicros,
   type AgentRunner,
+  type FakeRunnerOptions,
 } from '@caselens/agent';
 import type { RunUsage } from '@caselens/contracts';
 import type { Database } from '@caselens/db';
@@ -37,12 +38,12 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
   const { db } = options;
   const cases = createCasesService(db);
   const sessions = createSessionsService(db, { cases });
-  const events = createEventsService({ sessions });
+  const events = createEventsService(db, { sessions });
   const datasets = createDatasetsService(db, { sessions, cases });
   const policy = createPolicyService(db);
   const organizations = createOrganizationsService(db);
   const audit = createAuditService(db);
-  const surfaces = createSurfacesService(db, { events });
+  const surfaces = createSurfacesService(db, { events, sessions });
   const caseData = createCaseDataSource(db, {
     data: options.businessData ?? BUSINESS_DATA,
     resolveOrganizationSlug: (organizationId) => organizations.getSlug(organizationId),
@@ -81,7 +82,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
 export type AgentRuntime = ReturnType<typeof createAgentRuntime>;
 
 export function createRunner(agent: Config['agent']): AgentRunner {
-  if (agent.runner === 'fake') return createFakeRunner();
+  if (agent.runner === 'fake') return createFakeRunner(fakeRunnerOptions(agent.fake));
   if (agent.model === undefined || agent.apiKey === undefined) {
     throw new Error('AGENT_RUNNER=sdk requires AGENT_MODEL and AGENT_API_KEY');
   }
@@ -91,6 +92,15 @@ export function createRunner(agent: Config['agent']): AgentRunner {
     apiKey: agent.apiKey,
   });
   return createSdkRunner({ model, name });
+}
+
+function fakeRunnerOptions(fake: Config['agent']['fake']): FakeRunnerOptions {
+  if (fake === undefined) return {};
+  const { scenarios, stepDelayMs } = fake;
+  return {
+    scenario: (summary) => scenarios.get(summary.externalRef) ?? 'happy',
+    ...(stepDelayMs === undefined ? {} : { stepDelayMs, slowStepDelayMs: stepDelayMs }),
+  };
 }
 
 export function createCostEstimator(agent: Config['agent']) {

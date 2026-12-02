@@ -2,7 +2,7 @@ import type { z } from 'zod';
 
 import { validationFailed } from '../errors';
 
-export type InputPart = 'params' | 'query' | 'body';
+export type InputPart = 'params' | 'query' | 'body' | 'headers';
 
 export function parseInput<T extends z.ZodType>(schema: T, value: unknown, part: InputPart) {
   const result = schema.safeParse(value);

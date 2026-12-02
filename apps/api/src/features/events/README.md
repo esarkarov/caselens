@@ -1,3 +1,9 @@
 # Feature slice: events
 
-`appendEvent(tx, { organizationId, sessionId, runId?, type, payload })` writes one event with a gap-free per-session `seq` inside the caller's transaction (via `sessions.reserveNextSeq`). `type` is a non-empty string and `payload` a JSON object until the Phase 3/5 event schemas exist. The SSE stream and `Last-Event-ID` resume arrive in Phase 5.
+The ordered per-session event log and the server-sent event stream ([ADR 0011](../../../../../docs/adr/0011-sse-gateway.md)).
+
+- `service.ts` — `appendEvent(tx, …)` and `appendServerEvent(tx, …)` write one event with a gap-free per-session `seq` inside the caller's transaction (via `sessions.reserveNextSeq`) and publish a notice that PostgreSQL delivers on commit. Also the organization-scoped reads.
+- `feed.ts` — the notice (`{ sessionId, seq }`) and the database listener that receives it.
+- `gateway.ts` — admission: the per-user stream cap, the `204` stop conditions, fan-out of wake-ups and shutdown.
+- `stream.ts` — one open response: replay and follow from a cursor, keepalive, backpressure, re-authorization and the open and close log lines.
+- `routes.ts` — `GET /sessions/:id/events`.

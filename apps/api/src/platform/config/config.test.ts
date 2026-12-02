@@ -70,6 +70,50 @@ describe('loadConfig', () => {
     expect(load).toThrow(/RUN_STALE_AFTER_MS/);
   });
 
+  describe('fake runner settings', () => {
+    it('is unset by default and when the variables are blank', () => {
+      expect(loadConfig(REQUIRED).agent.fake).toBeUndefined();
+      expect(
+        loadConfig({ ...REQUIRED, AGENT_FAKE_SCENARIOS: '', AGENT_FAKE_STEP_DELAY_MS: '' }).agent
+          .fake,
+      ).toBeUndefined();
+    });
+
+    it('reads scenarios per case reference and a step delay', () => {
+      const { fake } = loadConfig({
+        ...REQUIRED,
+        AGENT_FAKE_SCENARIOS: 'HG-1002=slow, HG-1003=stall',
+        AGENT_FAKE_STEP_DELAY_MS: '25',
+      }).agent;
+
+      expect(Object.fromEntries(fake?.scenarios ?? [])).toEqual({
+        'HG-1002': 'slow',
+        'HG-1003': 'stall',
+      });
+      expect(fake?.stepDelayMs).toBe(25);
+    });
+
+    it.each(['HG-1002', 'HG-1002=fast', '=slow', 'HG-1=slow,HG-1=stall', 'HG-1=slow=x', 'a=slow,'])(
+      'rejects the scenario list %j',
+      (value) => {
+        expect(() => loadConfig({ ...REQUIRED, AGENT_FAKE_SCENARIOS: value })).toThrow(
+          /AGENT_FAKE_SCENARIOS/,
+        );
+      },
+    );
+
+    it.each([
+      ['AGENT_FAKE_SCENARIOS', 'HG-1002=slow'],
+      ['AGENT_FAKE_STEP_DELAY_MS', '25'],
+    ])('refuses %s in production', (name, value) => {
+      const load = () => loadConfig({ ...REQUIRED, NODE_ENV: 'production', [name]: value });
+
+      expect(load).toThrow(ConfigError);
+      expect(load).toThrow(new RegExp(`${name} is a test setting`));
+      expect(() => loadConfig({ ...REQUIRED, NODE_ENV: 'test', [name]: value })).not.toThrow();
+    });
+  });
+
   describe('agent settings', () => {
     it('defaults to the fake runner and needs no key', () => {
       expect(loadConfig(REQUIRED).agent.runner).toBe('fake');

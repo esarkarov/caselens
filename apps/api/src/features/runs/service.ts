@@ -3,6 +3,7 @@ import {
   ACTIVE_RUN_STATUSES,
   CaseSummary,
   newId,
+  type Message,
   type Principal,
   type RunBudgets,
   type RunErrorCode,
@@ -10,11 +11,11 @@ import {
   type RunStatus,
   type RunUsage,
 } from '@caselens/contracts';
-import type { Database } from '@caselens/db';
+import type { Database, Executor } from '@caselens/db';
 import type { Logger } from 'pino';
 import { z } from 'zod';
 
-import { conflict, notFound } from '../../platform/errors';
+import { AppError, conflict, notFound, serviceUnavailable } from '../../platform/errors';
 import { parseInput } from '../../platform/http';
 import type { AuditService } from '../audit';
 import type { CaseDataSource, CasesService } from '../cases';
@@ -36,6 +37,7 @@ import {
 const ACTIVE_RUN_CONSTRAINT = 'runs_one_active_per_session_uq';
 const CLIENT_MSG_CONSTRAINT = 'messages_session_client_msg_uq';
 const REAP_BATCH = 50;
+const SNAPSHOT_MESSAGES = 200;
 
 const StartRunInput = z.strictObject({
   sessionId: z.string().min(1),
@@ -71,7 +73,7 @@ export interface RunHandle {
 export interface RunsDeps {
   readonly logger: Logger;
   readonly runner: AgentRunner;
-  readonly sessions: Pick<SessionsService, 'getSessionForOrg'>;
+  readonly sessions: Pick<SessionsService, 'getSessionForOrg' | 'lockSession'>;
   readonly cases: Pick<CasesService, 'getVisible'>;
   readonly organizations: Pick<OrganizationsService, 'getSettings'>;
   readonly policy: Pick<PolicyService, 'getActiveVersion' | 'searchClauses'>;
@@ -108,6 +110,8 @@ export function createRunsService(db: Database, deps: RunsDeps) {
   const repository = createRunsRepository();
   const now = deps.now ?? (() => new Date());
   const active = new Map<string, RunExecutor>();
+  const admissions = new Set<Promise<unknown>>();
+  let closing = false;
   let reaperTimer: NodeJS.Timeout | undefined;
 
   const env: RunEnv = {
@@ -115,6 +119,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     logger: deps.logger,
     runner: deps.runner,
     repository,
+    sessions: deps.sessions,
     events: deps.events,
     surfaces: deps.surfaces,
     datasets: deps.datasets,
@@ -126,9 +131,16 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     now,
   };
 
+  const observed = (runId: string, done: Promise<RunSummary>): Promise<RunSummary> => {
+    done.catch((err: unknown) => {
+      deps.logger.error({ err, runId }, 'run did not settle cleanly');
+    });
+    return done;
+  };
+
   const track = (runId: string, executor: RunExecutor): Promise<RunSummary> => {
     active.set(runId, executor);
-    return executor.done
+    const done = executor.done
       .then((row) => {
         if (!row) throw notFound('Run');
         return toRunSummary(row);
@@ -136,14 +148,31 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       .finally(() => {
         active.delete(runId);
       });
+    return observed(runId, done);
+  };
+
+  const admit = <T>(work: () => Promise<T>): Promise<T> => {
+    if (closing) return Promise.reject(serviceUnavailable('The server is shutting down'));
+    const pending = work();
+    const settled = pending.catch(() => undefined);
+    admissions.add(settled);
+    void settled.finally(() => {
+      admissions.delete(settled);
+    });
+    return pending;
   };
 
   const loadVisibleRun = async (principal: Principal, runId: string) => {
     const run = await repository.find(db, principal.organizationId, runId);
     if (!run) throw notFound('Run');
     const session = await deps.sessions.getSessionForOrg(principal.organizationId, run.sessionId);
-    const found = await deps.cases.getVisible(principal, session.caseId);
-    return { run, caseId: session.caseId, summary: CaseSummary.parse(found) };
+    try {
+      const found = await deps.cases.getVisible(principal, session.caseId);
+      return { run, caseId: session.caseId, summary: CaseSummary.parse(found) };
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'not_found') throw notFound('Run');
+      throw error;
+    }
   };
 
   const duplicateHandle = (run: RunRow, message: MessageRow): RunHandle => {
@@ -154,7 +183,10 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       messageId: message.id,
       duplicate: true,
       done: local
-        ? local.done.then((row) => (row ? toRunSummary(row) : summary))
+        ? observed(
+            run.id,
+            local.done.then((row) => (row ? toRunSummary(row) : summary)),
+          )
         : Promise.resolve(summary),
     };
   };
@@ -185,6 +217,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     let reaped = 0;
     for (const candidate of stale) {
       const interrupted = await db.transaction(async (tx) => {
+        await deps.sessions.lockSession(tx, candidate.organizationId, candidate.sessionId);
         const row = await repository.markInterruptedIfStale(tx, candidate, cutoff);
         if (!row) return false;
         await deps.events.appendServerEvent(tx, {
@@ -217,103 +250,186 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     return reaped;
   };
 
-  return {
-    async startRun(principal: Principal, rawInput: StartRunInput): Promise<RunHandle> {
-      const input = parseInput(StartRunInput, rawInput, 'body');
-      const { organizationId } = principal;
-      const session = await deps.sessions.getSessionForOrg(organizationId, input.sessionId);
-      const found = await deps.cases.getVisible(principal, session.caseId);
+  const startRun = async (principal: Principal, rawInput: StartRunInput): Promise<RunHandle> => {
+    const input = parseInput(StartRunInput, rawInput, 'body');
+    const { organizationId } = principal;
+    const session = await deps.sessions.getSessionForOrg(organizationId, input.sessionId);
+    const found = await deps.cases.getVisible(principal, session.caseId);
 
-      const earlier = await findDuplicate(organizationId, session.id, input.clientMsgId);
-      if (earlier) return earlier;
+    const earlier = await findDuplicate(organizationId, session.id, input.clientMsgId);
+    if (earlier) return earlier;
 
-      const settings = await deps.organizations.getSettings(organizationId);
-      const policyVersion = await deps.policy.getActiveVersion(organizationId);
-      const budgets: RunBudgets = {
-        maxSteps: settings.runMaxSteps,
-        maxToolCalls: settings.runMaxToolCalls,
-        maxOutputTokens: settings.runMaxOutputTokens,
-        timeoutMs: settings.runTimeoutMs,
-        repairAttempts: settings.repairAttempts,
-      };
-      const runId = newId('run');
-      const messageId = newId('message');
-      const startedAt = now();
+    const settings = await deps.organizations.getSettings(organizationId);
+    const policyVersion = await deps.policy.getActiveVersion(organizationId);
+    const budgets: RunBudgets = {
+      maxSteps: settings.runMaxSteps,
+      maxToolCalls: settings.runMaxToolCalls,
+      maxOutputTokens: settings.runMaxOutputTokens,
+      timeoutMs: settings.runTimeoutMs,
+      repairAttempts: settings.repairAttempts,
+    };
+    const runId = newId('run');
+    const messageId = newId('message');
+    const startedAt = now();
 
-      try {
-        await db.transaction(async (tx) => {
-          await repository.insertMessage(tx, organizationId, {
-            id: messageId,
-            sessionId: session.id,
-            runId: null,
-            authorUserId: principal.userId,
-            role: 'user',
-            content: input.content,
-            clientMsgId: input.clientMsgId,
-          });
-          await repository.insertRun(tx, organizationId, {
-            id: runId,
-            sessionId: session.id,
-            startedBy: principal.userId,
-            model: deps.runner.model,
-            policyVersionId: policyVersion?.id ?? null,
-            budgets,
-            now: startedAt,
-          });
-          await repository.setMessageRun(tx, organizationId, messageId, runId);
-          await deps.events.appendServerEvent(tx, {
-            organizationId,
-            sessionId: session.id,
-            runId,
-            type: 'run.started',
-            payload: { runId },
-          });
-          await deps.audit.append(
-            organizationId,
-            {
-              actorUserId: principal.userId,
-              type: 'run.started',
-              subjectType: 'run',
-              subjectId: runId,
-              sessionId: session.id,
-              requestId: input.requestId,
-              details: { model: deps.runner.model, caseId: session.caseId },
-            },
-            tx,
-          );
+    try {
+      await db.transaction(async (tx) => {
+        await deps.sessions.lockSession(tx, organizationId, session.id);
+        await repository.insertMessage(tx, organizationId, {
+          id: messageId,
+          sessionId: session.id,
+          runId: null,
+          authorUserId: principal.userId,
+          role: 'user',
+          content: input.content,
+          clientMsgId: input.clientMsgId,
         });
-      } catch (error) {
-        if (isUniqueViolation(error, ACTIVE_RUN_CONSTRAINT)) {
-          throw conflict('A run is already active for this session');
-        }
-        if (isUniqueViolation(error, CLIENT_MSG_CONSTRAINT)) {
-          const concurrent = await findDuplicate(organizationId, session.id, input.clientMsgId);
-          if (concurrent) return concurrent;
-        }
-        throw error;
+        await repository.insertRun(tx, organizationId, {
+          id: runId,
+          sessionId: session.id,
+          startedBy: principal.userId,
+          model: deps.runner.model,
+          policyVersionId: policyVersion?.id ?? null,
+          budgets,
+          now: startedAt,
+        });
+        await repository.setMessageRun(tx, organizationId, messageId, runId);
+        await deps.events.appendServerEvent(tx, {
+          organizationId,
+          sessionId: session.id,
+          runId,
+          type: 'run.started',
+          payload: { runId },
+        });
+        await deps.audit.append(
+          organizationId,
+          {
+            actorUserId: principal.userId,
+            type: 'run.started',
+            subjectType: 'run',
+            subjectId: runId,
+            sessionId: session.id,
+            requestId: input.requestId,
+            details: { model: deps.runner.model, caseId: session.caseId },
+          },
+          tx,
+        );
+      });
+    } catch (error) {
+      if (isUniqueViolation(error, ACTIVE_RUN_CONSTRAINT)) {
+        throw conflict('A run is already active for this session');
       }
+      if (isUniqueViolation(error, CLIENT_MSG_CONSTRAINT)) {
+        const concurrent = await findDuplicate(organizationId, session.id, input.clientMsgId);
+        if (concurrent) return concurrent;
+      }
+      throw error;
+    }
 
-      const row = await repository.find(db, organizationId, runId);
-      if (!row) throw notFound('Run');
-      const context: RunContext = {
-        organizationId,
-        sessionId: session.id,
-        caseId: session.caseId,
-        runId,
-        userId: principal.userId,
-        requestId: input.requestId,
-        caseSummary: CaseSummary.parse(found),
-        userMessage: input.content,
-        budgets,
-        policyVersionId: policyVersion?.id ?? null,
-        priorDatasets: [],
-        baseUsage: { inputTokens: 0, outputTokens: 0 },
-        log: runLog(row, input.requestId),
-      };
-      context.log.info('run started');
-      const done = track(runId, startRunExecutor(env, context, { enterGathering: true }));
-      return { run: toRunSummary(row), messageId, duplicate: false, done };
-    },
+    const row = await repository.find(db, organizationId, runId);
+    if (!row) throw notFound('Run');
+    const context: RunContext = {
+      organizationId,
+      sessionId: session.id,
+      caseId: session.caseId,
+      runId,
+      userId: principal.userId,
+      requestId: input.requestId,
+      caseSummary: CaseSummary.parse(found),
+      userMessage: input.content,
+      budgets,
+      policyVersionId: policyVersion?.id ?? null,
+      priorDatasets: [],
+      baseUsage: { inputTokens: 0, outputTokens: 0 },
+      log: runLog(row, input.requestId),
+    };
+    context.log.info('run started');
+    const done = track(runId, startRunExecutor(env, context, { enterGathering: true }));
+    return { run: toRunSummary(row), messageId, duplicate: false, done };
+  };
+
+  const retryRun = async (
+    principal: Principal,
+    runId: string,
+    requestId: string,
+  ): Promise<RunHandle> => {
+    const { run, caseId, summary } = await loadVisibleRun(principal, runId);
+    if (run.status !== 'interrupted') throw conflict('Only an interrupted run can be retried');
+
+    const userMessage = await repository.findUserMessageForRun(db, run.organizationId, run.id);
+    const priorDatasets = await deps.datasets.listForRun(run.organizationId, run.sessionId, run.id);
+
+    let resumed: RunRow | undefined;
+    try {
+      resumed = await db.transaction(async (tx) => {
+        await deps.sessions.lockSession(tx, run.organizationId, run.sessionId);
+        const row = await repository.transition(tx, run.organizationId, run.id, {
+          from: ['interrupted'],
+          to: 'gathering',
+          phase: 'gathering',
+          now: now(),
+          errorCode: null,
+          finished: false,
+        });
+        if (!row) return undefined;
+        await deps.events.appendServerEvent(tx, {
+          organizationId: run.organizationId,
+          sessionId: run.sessionId,
+          runId: run.id,
+          type: 'run.phase',
+          payload: { runId: run.id, phase: 'gathering', label: PHASE_LABELS.gathering },
+        });
+        await deps.audit.append(
+          run.organizationId,
+          {
+            actorUserId: principal.userId,
+            type: 'run.retried',
+            subjectType: 'run',
+            subjectId: run.id,
+            sessionId: run.sessionId,
+            requestId,
+            details: { resumedFrom: run.phase },
+          },
+          tx,
+        );
+        return row;
+      });
+    } catch (error) {
+      if (isUniqueViolation(error, ACTIVE_RUN_CONSTRAINT)) {
+        throw conflict('A run is already active for this session');
+      }
+      throw error;
+    }
+    if (!resumed) throw conflict('Only an interrupted run can be retried');
+
+    const context: RunContext = {
+      organizationId: run.organizationId,
+      sessionId: run.sessionId,
+      caseId,
+      runId: run.id,
+      userId: principal.userId,
+      requestId,
+      caseSummary: summary,
+      userMessage: userMessage?.content ?? '',
+      budgets: run.budgets,
+      policyVersionId: run.policyVersionId,
+      priorDatasets,
+      baseUsage: { inputTokens: run.inputTokens, outputTokens: run.outputTokens },
+      log: runLog(run, requestId),
+    };
+    context.log.info({ datasets: priorDatasets.length }, 'run retried');
+    const done = track(run.id, startRunExecutor(env, context, { enterGathering: false }));
+    return {
+      run: toRunSummary(resumed),
+      messageId: userMessage?.id ?? '',
+      duplicate: false,
+      done,
+    };
+  };
+
+  return {
+    startRun: (principal: Principal, input: StartRunInput): Promise<RunHandle> =>
+      admit(() => startRun(principal, input)),
 
     async cancelRun(principal: Principal, runId: string, requestId: string): Promise<RunSummary> {
       const { run } = await loadVisibleRun(principal, runId);
@@ -323,10 +439,13 @@ export function createRunsService(db: Database, deps: RunsDeps) {
         local.stop({ kind: 'cancelled' });
         const row = await local.done;
         if (!row) throw notFound('Run');
+        if (row.status !== 'cancelled')
+          throw conflict('The run ended before it could be cancelled');
         return toRunSummary(row);
       }
 
       const cancelled = await db.transaction(async (tx) => {
+        await deps.sessions.lockSession(tx, run.organizationId, run.sessionId);
         const row = await repository.transition(tx, run.organizationId, run.id, {
           from: [...ACTIVE_RUN_STATUSES, 'interrupted'],
           to: 'cancelled',
@@ -361,83 +480,8 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       return toRunSummary(cancelled);
     },
 
-    async retryRun(principal: Principal, runId: string, requestId: string): Promise<RunHandle> {
-      const { run, caseId, summary } = await loadVisibleRun(principal, runId);
-      if (run.status !== 'interrupted') throw conflict('Only an interrupted run can be retried');
-
-      const userMessage = await repository.findUserMessageForRun(db, run.organizationId, run.id);
-      const priorDatasets = await deps.datasets.listForRun(
-        run.organizationId,
-        run.sessionId,
-        run.id,
-      );
-
-      let resumed: RunRow | undefined;
-      try {
-        resumed = await db.transaction(async (tx) => {
-          const row = await repository.transition(tx, run.organizationId, run.id, {
-            from: ['interrupted'],
-            to: 'gathering',
-            phase: 'gathering',
-            now: now(),
-            errorCode: null,
-            finished: false,
-          });
-          if (!row) return undefined;
-          await deps.events.appendServerEvent(tx, {
-            organizationId: run.organizationId,
-            sessionId: run.sessionId,
-            runId: run.id,
-            type: 'run.phase',
-            payload: { runId: run.id, phase: 'gathering', label: PHASE_LABELS.gathering },
-          });
-          await deps.audit.append(
-            run.organizationId,
-            {
-              actorUserId: principal.userId,
-              type: 'run.retried',
-              subjectType: 'run',
-              subjectId: run.id,
-              sessionId: run.sessionId,
-              requestId,
-              details: { resumedFrom: run.phase },
-            },
-            tx,
-          );
-          return row;
-        });
-      } catch (error) {
-        if (isUniqueViolation(error, ACTIVE_RUN_CONSTRAINT)) {
-          throw conflict('A run is already active for this session');
-        }
-        throw error;
-      }
-      if (!resumed) throw conflict('Only an interrupted run can be retried');
-
-      const context: RunContext = {
-        organizationId: run.organizationId,
-        sessionId: run.sessionId,
-        caseId,
-        runId: run.id,
-        userId: principal.userId,
-        requestId,
-        caseSummary: summary,
-        userMessage: userMessage?.content ?? '',
-        budgets: run.budgets,
-        policyVersionId: run.policyVersionId,
-        priorDatasets,
-        baseUsage: { inputTokens: run.inputTokens, outputTokens: run.outputTokens },
-        log: runLog(run, requestId),
-      };
-      context.log.info({ datasets: priorDatasets.length }, 'run retried');
-      const done = track(run.id, startRunExecutor(env, context, { enterGathering: false }));
-      return {
-        run: toRunSummary(resumed),
-        messageId: userMessage?.id ?? '',
-        duplicate: false,
-        done,
-      };
-    },
+    retryRun: (principal: Principal, runId: string, requestId: string): Promise<RunHandle> =>
+      admit(() => retryRun(principal, runId, requestId)),
 
     reapStaleRuns,
 
@@ -453,15 +497,17 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     },
 
     async shutdown(graceMs: number): Promise<void> {
+      closing = true;
       if (reaperTimer) clearInterval(reaperTimer);
       reaperTimer = undefined;
-      const executors = [...active.values()];
-      for (const executor of executors) executor.stop({ kind: 'shutdown' });
       let timer: NodeJS.Timeout | undefined;
       const timedOut = new Promise<void>((resolve) => {
         timer = setTimeout(resolve, graceMs);
       });
       try {
+        await Promise.race([Promise.allSettled([...admissions]), timedOut]);
+        const executors = [...active.values()];
+        for (const executor of executors) executor.stop({ kind: 'shutdown' });
         await Promise.race([Promise.allSettled(executors.map((e) => e.done)), timedOut]);
       } finally {
         clearTimeout(timer);
@@ -471,6 +517,44 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     async getRun(organizationId: string, runId: string): Promise<RunSummary | null> {
       const row = await repository.find(db, organizationId, runId);
       return row ? toRunSummary(row) : null;
+    },
+
+    async readCurrentRun(
+      executor: Executor,
+      organizationId: string,
+      sessionId: string,
+      latestRunId: string | null,
+    ): Promise<RunSummary | null> {
+      const row =
+        (await repository.findActive(executor, organizationId, sessionId)) ??
+        (latestRunId === null
+          ? undefined
+          : await repository.find(executor, organizationId, latestRunId));
+      return row ? toRunSummary(row) : null;
+    },
+
+    async listMessages(
+      executor: Executor,
+      organizationId: string,
+      sessionId: string,
+    ): Promise<Message[]> {
+      const rows = await repository.findRecentMessages(
+        executor,
+        organizationId,
+        sessionId,
+        SNAPSHOT_MESSAGES,
+      );
+      return rows.map((row) => ({
+        id: row.id,
+        runId: row.runId,
+        role: row.role,
+        content: row.content,
+        createdAt: row.createdAt.toISOString(),
+      }));
+    },
+
+    readStreamState(organizationId: string, sessionId: string) {
+      return repository.findStreamState(db, organizationId, sessionId);
     },
 
     activeRunCount: () => active.size,

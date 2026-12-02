@@ -22,6 +22,7 @@ export const notFound = (what: string) => new AppError('not_found', 404, `${what
 export const conflict = (message: string) => new AppError('conflict', 409, message);
 export const validationFailed = (message: string, issues: ErrorIssue[]) =>
   new AppError('validation_failed', 400, message, issues);
+export const tooManyRequests = (message: string) => new AppError('too_many_requests', 429, message);
 export const serviceUnavailable = (message: string) =>
   new AppError('service_unavailable', 503, message);
 

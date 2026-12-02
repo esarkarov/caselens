@@ -1,9 +1,12 @@
+import { createFakeRunner } from '@caselens/agent';
 import type { Principal } from '@caselens/contracts';
 import { createDatabase } from '@caselens/db';
 
 import type { AppDeps } from '../app';
+import type { EventFeed } from '../features/events';
 import type { AuthPort } from '../platform/auth';
 import { createLogger } from '../platform/logging';
+import { createAgentRuntime } from '../runtime';
 
 export const UNREACHABLE_DATABASE_URL = 'postgres://nobody:nobody-password@127.0.0.1:1/none';
 
@@ -15,16 +18,30 @@ export function fakeAuthPort(principal: Principal | null = null): AuthPort {
   };
 }
 
+export const silentEventFeed: EventFeed = {
+  start: () => ({ ready: Promise.resolve(), close: () => Promise.resolve() }),
+};
+
 export function unitTestDeps(overrides: Partial<AppDeps> = {}): AppDeps {
   const database = createDatabase(UNREACHABLE_DATABASE_URL, { connectionTimeoutMs: 500 });
+  const logger = createLogger({ log: { level: 'silent' } });
   return {
-    logger: createLogger({ log: { level: 'silent' } }),
+    logger,
+    runtime: createAgentRuntime({
+      db: database.db,
+      logger,
+      runner: createFakeRunner(),
+      heartbeatIntervalMs: 60_000,
+      staleAfterMs: 120_000,
+    }),
     database,
     auth: {
       port: fakeAuthPort(),
       handler: () => Promise.resolve(new Response(null, { status: 404 })),
     },
     appBaseUrl: 'http://127.0.0.1:3000',
+    eventFeed: silentEventFeed,
+    shutdownTimeoutMs: 2_000,
     ...overrides,
   };
 }

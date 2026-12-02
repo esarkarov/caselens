@@ -131,6 +131,7 @@ describe('surfaces service', () => {
       const context = await fresh();
       const failing = createSurfacesService(bed.harness.database.db, {
         events: { appendServerEvent: () => Promise.reject(new Error('event store down')) },
+        sessions: services.sessions,
       });
 
       await expect(failing.publishSurface(context, surfaceWith())).rejects.toThrow(
@@ -249,6 +250,7 @@ describe('surfaces service', () => {
       const eventCount = (await bed.eventsOf(context.sessionId)).length;
       const failing = createSurfacesService(bed.harness.database.db, {
         events: { appendServerEvent: () => Promise.reject(new Error('event store down')) },
+        sessions: services.sessions,
       });
 
       await expect(failing.patchSurface(context, patch(0, attach('note', 'x')))).rejects.toThrow(

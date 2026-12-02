@@ -30,6 +30,7 @@ import type { CaseDataSource } from '../cases';
 import type { DatasetsService } from '../datasets';
 import type { EventsService } from '../events';
 import type { PolicyService } from '../policy';
+import type { SessionsService } from '../sessions';
 import type { SurfaceWriteContext, SurfacesService } from '../surfaces';
 import { ERROR_MESSAGES, FALLBACK_SURFACE_ID, PHASE_LABELS } from './messages';
 import { hashArgs, summarizeArgs } from './redact';
@@ -40,6 +41,7 @@ export interface RunEnv {
   readonly logger: Logger;
   readonly runner: AgentRunner;
   readonly repository: ReturnType<typeof createRunsRepository>;
+  readonly sessions: Pick<SessionsService, 'lockSession'>;
   readonly events: Pick<EventsService, 'appendServerEvent'>;
   readonly surfaces: Pick<SurfacesService, 'publishSurface' | 'patchSurface' | 'getCurrent'>;
   readonly datasets: Pick<DatasetsService, 'createDataset'>;
@@ -156,6 +158,7 @@ export function startRunExecutor(
 
   const phaseTx = async (to: RunPhase, label: string) => {
     await env.db.transaction(async (tx) => {
+      await env.sessions.lockSession(tx, ctx.organizationId, ctx.sessionId);
       const row = await env.repository.transition(tx, ctx.organizationId, ctx.runId, {
         from: ACTIVE_RUN_STATUSES,
         to,
@@ -411,6 +414,7 @@ export function startRunExecutor(
   const finish = (ending: Ending) =>
     write(() =>
       env.db.transaction(async (tx: Transaction) => {
+        await env.sessions.lockSession(tx, ctx.organizationId, ctx.sessionId);
         if (ending.fallback) {
           const fallback = await env.surfaces.publishSurface(
             scope,

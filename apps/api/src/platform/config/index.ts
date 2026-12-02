@@ -1,3 +1,4 @@
+import { FAKE_SCENARIOS, type FakeScenario } from '@caselens/agent';
 import { z } from 'zod';
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
@@ -6,6 +7,30 @@ const PostgresUrl = z.url({ protocol: /^postgres(ql)?$/ });
 
 const blankAsUnset = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === '' ? undefined : value), schema);
+
+const FakeScenarioList = z.string().transform((value, ctx) => {
+  const byCase = new Map<string, FakeScenario>();
+  for (const entry of value.split(',')) {
+    const [externalRef = '', name = '', ...rest] = entry.split('=').map((part) => part.trim());
+    const scenario = FAKE_SCENARIOS.find((candidate) => candidate === name);
+    if (
+      externalRef === '' ||
+      scenario === undefined ||
+      rest.length > 0 ||
+      byCase.has(externalRef)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Expected unique <caseExternalRef>=<scenario> pairs separated by commas; scenarios: ${FAKE_SCENARIOS.join(', ')}`,
+      });
+      return z.NEVER;
+    }
+    byCase.set(externalRef, scenario);
+  }
+  return byCase;
+});
+
+const FAKE_VARIABLES = ['AGENT_FAKE_SCENARIOS', 'AGENT_FAKE_STEP_DELAY_MS'] as const;
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -27,14 +52,27 @@ const EnvSchema = z.object({
   AGENT_API_KEY: blankAsUnset(z.string().min(1).optional()),
   AGENT_PRICE_INPUT_MICROS_PER_MTOK: blankAsUnset(z.coerce.number().int().min(0).optional()),
   AGENT_PRICE_OUTPUT_MICROS_PER_MTOK: blankAsUnset(z.coerce.number().int().min(0).optional()),
+  AGENT_FAKE_SCENARIOS: blankAsUnset(FakeScenarioList.optional()),
+  AGENT_FAKE_STEP_DELAY_MS: blankAsUnset(z.coerce.number().int().min(0).max(60_000).optional()),
 });
 
-const ConfigSchema = EnvSchema.refine(
-  (env) =>
-    env.AGENT_RUNNER === 'fake' ||
-    (env.AGENT_MODEL !== undefined && env.AGENT_API_KEY !== undefined),
-  { path: ['AGENT_RUNNER'], error: 'AGENT_RUNNER=sdk requires AGENT_MODEL and AGENT_API_KEY' },
-)
+const ConfigSchema = EnvSchema.superRefine((env, ctx) => {
+  if (env.NODE_ENV !== 'production') return;
+  for (const name of FAKE_VARIABLES) {
+    if (env[name] === undefined) continue;
+    ctx.addIssue({
+      code: 'custom',
+      path: [name],
+      message: `${name} is a test setting and is not allowed when NODE_ENV=production`,
+    });
+  }
+})
+  .refine(
+    (env) =>
+      env.AGENT_RUNNER === 'fake' ||
+      (env.AGENT_MODEL !== undefined && env.AGENT_API_KEY !== undefined),
+    { path: ['AGENT_RUNNER'], error: 'AGENT_RUNNER=sdk requires AGENT_MODEL and AGENT_API_KEY' },
+  )
   .refine(
     (env) =>
       (env.AGENT_PRICE_INPUT_MICROS_PER_MTOK === undefined) ===
@@ -68,6 +106,13 @@ const ConfigSchema = EnvSchema.refine(
           : {
               inputMicrosPerMillionTokens: env.AGENT_PRICE_INPUT_MICROS_PER_MTOK,
               outputMicrosPerMillionTokens: env.AGENT_PRICE_OUTPUT_MICROS_PER_MTOK,
+            },
+      fake:
+        env.AGENT_FAKE_SCENARIOS === undefined && env.AGENT_FAKE_STEP_DELAY_MS === undefined
+          ? undefined
+          : {
+              scenarios: env.AGENT_FAKE_SCENARIOS ?? new Map<string, FakeScenario>(),
+              stepDelayMs: env.AGENT_FAKE_STEP_DELAY_MS,
             },
     },
     runs: {

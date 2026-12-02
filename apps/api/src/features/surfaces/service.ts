@@ -5,10 +5,11 @@ import {
   type SurfaceIssue,
   type SurfaceToolResult,
 } from '@caselens/contracts';
-import type { Database, Transaction } from '@caselens/db';
+import type { Database, Executor, Transaction } from '@caselens/db';
 
 import { notFound } from '../../platform/errors';
 import type { EventsService } from '../events';
+import type { SessionsService } from '../sessions';
 import { createSurfacesRepository } from './repository';
 
 export const MAX_SURFACE_BYTES = 262_144;
@@ -50,7 +51,13 @@ function sizeIssue(input: unknown): SurfaceToolResult | undefined {
 
 export function createSurfacesService(
   db: Database,
-  { events }: { events: Pick<EventsService, 'appendServerEvent'> },
+  {
+    events,
+    sessions,
+  }: {
+    events: Pick<EventsService, 'appendServerEvent'>;
+    sessions: Pick<SessionsService, 'lockSession'>;
+  },
 ) {
   const repository = createSurfacesRepository();
   const inTransaction = <T>(tx: Transaction | undefined, work: (tx: Transaction) => Promise<T>) =>
@@ -68,6 +75,7 @@ export function createSurfacesService(
       if (!validated.ok) return { ok: false, issues: clipIssues(validated.issues) };
 
       return inTransaction(tx, async (executor) => {
+        await sessions.lockSession(executor, context.organizationId, context.sessionId);
         const row = await repository.upsertNext(executor, context.organizationId, {
           sessionId: context.sessionId,
           catalogVersion: validated.value.catalogVersion,
@@ -96,6 +104,7 @@ export function createSurfacesService(
       if (!validatedPatch.ok) return { ok: false, issues: clipIssues(validatedPatch.issues) };
 
       return inTransaction(tx, async (executor): Promise<SurfaceToolResult> => {
+        await sessions.lockSession(executor, context.organizationId, context.sessionId);
         const row = await repository.findForUpdate(
           executor,
           context.organizationId,
@@ -137,8 +146,12 @@ export function createSurfacesService(
       });
     },
 
-    async getCurrent(organizationId: string, sessionId: string): Promise<Surface | null> {
-      const row = await repository.find(db, organizationId, sessionId);
+    async getCurrent(
+      organizationId: string,
+      sessionId: string,
+      executor: Executor = db,
+    ): Promise<Surface | null> {
+      const row = await repository.find(executor, organizationId, sessionId);
       return row?.document ?? null;
     },
   };

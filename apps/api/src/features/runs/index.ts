@@ -1,3 +1,4 @@
+export { runsRoutes, type RunsRoutesOptions } from './routes';
 export {
   createRunsService,
   type RunHandle,

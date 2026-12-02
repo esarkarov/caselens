@@ -6,4 +6,4 @@ Validated surface documents built from the closed component catalog (spec 4.1, 9
 - `repository.ts` — organization-scoped queries over `surfaces` (`organizationId` first, in every `WHERE`).
 - `index.ts` — the slice's only public surface.
 
-There are no HTTP routes yet (Phase 5).
+There are no surface routes: the browser receives surfaces through the snapshot and the event stream.

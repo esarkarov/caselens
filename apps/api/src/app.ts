@@ -1,23 +1,56 @@
 import type { Database } from '@caselens/db';
 import Fastify, { LogController, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 
-import { casesRoutes, createCasesService } from './features/cases';
-import { createDatasetsService, datasetsRoutes } from './features/datasets';
-import { createPolicyService, policyRoutes } from './features/policy';
-import { createSessionsService } from './features/sessions';
+import { casesRoutes } from './features/cases';
+import { datasetsRoutes } from './features/datasets';
+import {
+  createEventStreamGateway,
+  eventsRoutes,
+  type EventFeed,
+  type EventStreamGateway,
+  type EventStreamOptions,
+} from './features/events';
+import { policyRoutes } from './features/policy';
+import { runsRoutes } from './features/runs';
+import { sessionsRoutes } from './features/sessions';
+import { createSnapshotsService, snapshotsRoutes } from './features/snapshots';
 import { authRoutes, authenticate, type AuthModule } from './platform/auth';
 import { registerErrorHandling } from './platform/errors';
-import { API_PREFIX, healthRoutes, meRoutes } from './platform/http';
+import { API_PREFIX, healthRoutes, meRoutes, requireAllowedOrigin } from './platform/http';
 import { REQUEST_ID_HEADER, generateRequestId } from './platform/logging';
+import type { AgentRuntime } from './runtime';
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    eventStreams: Pick<EventStreamGateway, 'stats'>;
+  }
+}
 
 export interface AppDeps {
   logger: FastifyBaseLogger;
   database: { readonly db: Database; ping(): Promise<void> };
   auth: Pick<AuthModule, 'port' | 'handler'>;
   appBaseUrl: string;
+  runtime: AgentRuntime;
+  /** Tells the streams that the event log has grown. */
+  eventFeed: EventFeed;
+  shutdownTimeoutMs: number;
+  eventStream?: Partial<EventStreamOptions>;
 }
 
-export function buildApp({ logger, database, auth, appBaseUrl }: AppDeps): FastifyInstance {
+const RUNS_SHUTDOWN_SHARE = 0.6;
+const STREAMS_SHUTDOWN_SHARE = 0.2;
+
+export function buildApp({
+  logger,
+  database,
+  auth,
+  appBaseUrl,
+  runtime,
+  eventFeed,
+  shutdownTimeoutMs,
+  eventStream,
+}: AppDeps): FastifyInstance {
   const app = Fastify({
     loggerInstance: logger,
     genReqId: generateRequestId,
@@ -32,10 +65,48 @@ export function buildApp({ logger, database, auth, appBaseUrl }: AppDeps): Fasti
     done();
   });
 
-  const cases = createCasesService(database.db);
-  const sessions = createSessionsService(database.db, { cases });
-  const datasets = createDatasetsService(database.db, { sessions, cases });
-  const policy = createPolicyService(database.db);
+  const { cases, sessions, datasets, policy, runs, surfaces, events } = runtime;
+  const snapshots = createSnapshotsService(database.db, { sessions, surfaces, runs, events });
+  const gateway = createEventStreamGateway(
+    {
+      listAfter: (organizationId, sessionId, after, limit) =>
+        events.listAfter(organizationId, sessionId, after, limit),
+      readState: (organizationId, sessionId) => runs.readStreamState(organizationId, sessionId),
+    },
+    eventStream,
+  );
+  app.decorate('eventStreams', { stats: () => gateway.stats() });
+
+  let feed: ReturnType<EventFeed['start']> | undefined;
+  app.addHook('onReady', async () => {
+    feed = eventFeed.start({
+      onAppend: (notice) => {
+        gateway.notify(notice.sessionId);
+      },
+      onReset: () => {
+        gateway.wakeAll();
+      },
+    });
+    await feed.ready;
+  });
+  let draining = false;
+  // `close` only drops connections that are idle when it starts. A request still in flight then
+  // must take its connection with it, or the keep-alive socket holds the shutdown open.
+  app.addHook('onSend', (_request, reply, payload, done) => {
+    if (draining) void reply.header('connection', 'close');
+    done(null, payload);
+  });
+  // Runs before the server stops waiting for open connections: first end the runs, so their last
+  // events can still be delivered, then end the streams (an open one would block `close`).
+  app.addHook('preClose', async () => {
+    draining = true;
+    gateway.beginShutdown();
+    await runs.shutdown(Math.floor(shutdownTimeoutMs * RUNS_SHUTDOWN_SHARE));
+    await gateway.close(Math.floor(shutdownTimeoutMs * STREAMS_SHUTDOWN_SHARE));
+  });
+  app.addHook('onClose', async () => {
+    await feed?.close();
+  });
 
   registerErrorHandling(app);
   void app.register(healthRoutes, {
@@ -45,11 +116,16 @@ export function buildApp({ logger, database, auth, appBaseUrl }: AppDeps): Fasti
   void app.register(authRoutes, { auth, appBaseUrl });
   void app.register(
     (scope, _options, done) => {
+      scope.addHook('onRequest', requireAllowedOrigin(appBaseUrl));
       scope.addHook('preHandler', authenticate(auth.port));
       void scope.register(meRoutes, { auth: auth.port });
       void scope.register(casesRoutes, { cases });
       void scope.register(policyRoutes, { policy });
       void scope.register(datasetsRoutes, { datasets });
+      void scope.register(sessionsRoutes, { sessions });
+      void scope.register(runsRoutes, { runs, sessions });
+      void scope.register(snapshotsRoutes, { snapshots });
+      void scope.register(eventsRoutes, { gateway, auth: auth.port, sessions });
       done();
     },
     { prefix: API_PREFIX },

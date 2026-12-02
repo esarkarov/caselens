@@ -5,6 +5,7 @@ import { PACKAGE_NAME as DB_PACKAGE, createDatabase } from '@caselens/db';
 import { PACKAGE_NAME as FIXTURES_PACKAGE } from '@caselens/fixtures';
 
 import { buildApp } from './app';
+import { createDatabaseEventFeed } from './features/events';
 import { createAgentRuntime, createCostEstimator, createRunner } from './runtime';
 import { createAuth } from './platform/auth';
 import { ConfigError, loadConfig } from './platform/config';
@@ -32,8 +33,7 @@ async function main(): Promise<void> {
     secret: config.auth.secret,
     appBaseUrl: config.auth.appBaseUrl,
   });
-  const app = buildApp({ logger, database, auth, appBaseUrl: config.auth.appBaseUrl });
-  const { runs } = createAgentRuntime({
+  const runtime = createAgentRuntime({
     db: database.db,
     logger,
     runner: createRunner(config.agent),
@@ -41,14 +41,21 @@ async function main(): Promise<void> {
     heartbeatIntervalMs: config.runs.heartbeatIntervalMs,
     staleAfterMs: config.runs.staleAfterMs,
   });
+  const { runs } = runtime;
+  const app = buildApp({
+    logger,
+    database,
+    auth,
+    appBaseUrl: config.auth.appBaseUrl,
+    runtime,
+    eventFeed: createDatabaseEventFeed({ url: config.database.url, logger }),
+    shutdownTimeoutMs: config.shutdownTimeoutMs,
+  });
   const server = await startServer({
     app,
     config,
     logger,
-    hooks: [
-      { name: 'database', close: () => database.close() },
-      { name: 'runs', close: () => runs.shutdown(Math.floor(config.shutdownTimeoutMs * 0.6)) },
-    ],
+    hooks: [{ name: 'database', close: () => database.close() }],
   });
   runs.startReaper(config.runs.reaperIntervalMs);
   installProcessHandlers(process, server, logger);

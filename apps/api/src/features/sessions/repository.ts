@@ -4,8 +4,12 @@ export type SessionRow = typeof sessions.$inferSelect;
 
 export function createSessionsRepository(db: Database) {
   return {
-    async findById(organizationId: string, sessionId: string): Promise<SessionRow | undefined> {
-      const [row] = await db
+    async findById(
+      organizationId: string,
+      sessionId: string,
+      executor: Executor = db,
+    ): Promise<SessionRow | undefined> {
+      const [row] = await executor
         .select()
         .from(sessions)
         .where(and(eq(sessions.organizationId, organizationId), eq(sessions.id, sessionId)))

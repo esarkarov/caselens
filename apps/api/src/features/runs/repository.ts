@@ -10,11 +10,13 @@ import {
 import {
   and,
   asc,
+  desc,
   eq,
   inArray,
   lt,
   messages,
   runs,
+  sessions,
   toolExecutions,
   type Executor,
 } from '@caselens/db';
@@ -67,6 +69,57 @@ export function createRunsRepository() {
     ): Promise<RunRow | undefined> {
       const [row] = await executor.select().from(runs).where(scoped(organizationId, runId));
       return row;
+    },
+
+    async findActive(
+      executor: Executor,
+      organizationId: string,
+      sessionId: string,
+    ): Promise<RunRow | undefined> {
+      const [row] = await executor
+        .select()
+        .from(runs)
+        .where(
+          and(
+            eq(runs.organizationId, organizationId),
+            eq(runs.sessionId, sessionId),
+            inArray(runs.status, [...ACTIVE_RUN_STATUSES]),
+          ),
+        )
+        .limit(1);
+      return row;
+    },
+
+    async findStreamState(executor: Executor, organizationId: string, sessionId: string) {
+      const [row] = await executor
+        .select({ status: sessions.status, lastSeq: sessions.lastSeq, activeRunId: runs.id })
+        .from(sessions)
+        .leftJoin(
+          runs,
+          and(
+            eq(runs.organizationId, sessions.organizationId),
+            eq(runs.sessionId, sessions.id),
+            inArray(runs.status, [...ACTIVE_RUN_STATUSES]),
+          ),
+        )
+        .where(and(eq(sessions.organizationId, organizationId), eq(sessions.id, sessionId)))
+        .limit(1);
+      return row;
+    },
+
+    async findRecentMessages(
+      executor: Executor,
+      organizationId: string,
+      sessionId: string,
+      limit: number,
+    ): Promise<MessageRow[]> {
+      const rows = await executor
+        .select()
+        .from(messages)
+        .where(and(eq(messages.organizationId, organizationId), eq(messages.sessionId, sessionId)))
+        .orderBy(desc(messages.createdAt), desc(messages.id))
+        .limit(limit);
+      return rows.reverse();
     },
 
     async transition(

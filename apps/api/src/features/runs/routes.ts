@@ -1,0 +1,59 @@
+import {
+  RunParams,
+  RunResponse,
+  SessionParams,
+  StartRunRequest,
+  StartRunResponse,
+} from '@caselens/contracts';
+import type { FastifyPluginCallback } from 'fastify';
+
+import { principalOf } from '../../platform/auth';
+import { parseInput } from '../../platform/http';
+import type { SessionsService } from '../sessions';
+import type { RunsService } from './service';
+
+export interface RunsRoutesOptions {
+  runs: RunsService;
+  sessions: Pick<SessionsService, 'getVisibleSession'>;
+}
+
+export const runsRoutes: FastifyPluginCallback<RunsRoutesOptions> = (
+  app,
+  { runs, sessions },
+  done,
+) => {
+  app.post('/sessions/:id/messages', async (request, reply) => {
+    const { id } = parseInput(SessionParams, request.params, 'params');
+    const body = parseInput(StartRunRequest, request.body, 'body');
+    const principal = principalOf(request);
+    await sessions.getVisibleSession(principal, id);
+    const handle = await runs.startRun(principal, {
+      sessionId: id,
+      content: body.content,
+      clientMsgId: body.clientMsgId,
+      requestId: request.id,
+    });
+    void reply.status(handle.duplicate ? 200 : 202);
+    return StartRunResponse.parse({
+      run: handle.run,
+      messageId: handle.messageId,
+      duplicate: handle.duplicate,
+    });
+  });
+
+  app.post('/runs/:id/cancel', async (request) => {
+    const { id } = parseInput(RunParams, request.params, 'params');
+    return RunResponse.parse({
+      run: await runs.cancelRun(principalOf(request), id, request.id),
+    });
+  });
+
+  app.post('/runs/:id/retry', async (request, reply) => {
+    const { id } = parseInput(RunParams, request.params, 'params');
+    const handle = await runs.retryRun(principalOf(request), id, request.id);
+    void reply.status(202);
+    return RunResponse.parse({ run: handle.run });
+  });
+
+  done();
+};

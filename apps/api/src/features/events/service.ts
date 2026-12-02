@@ -1,15 +1,30 @@
 import {
   EVENT_PAYLOADS,
   JsonObject,
+  ServerEvent,
+  type SequencedEvent,
   type ServerEventPayload,
   type ServerEventType,
 } from '@caselens/contracts';
-import type { Transaction } from '@caselens/db';
+import type { Database, Executor, Transaction } from '@caselens/db';
 import { z } from 'zod';
 
 import { parseInput } from '../../platform/http';
 import type { SessionsService } from '../sessions';
-import { insertEvent } from './repository';
+import { publishNotice } from './feed';
+import {
+  insertEvent,
+  selectEventsAfter,
+  selectLatestRunEvents,
+  selectLatestRunId,
+  type StoredEvent,
+} from './repository';
+
+const MAX_ACTIVITY_EVENTS = 500;
+
+const ACTIVITY_TYPES = (Object.keys(EVENT_PAYLOADS) as ServerEventType[]).filter(
+  (type) => !type.startsWith('surface.'),
+);
 
 const AppendEventInput = z.object({
   organizationId: z.string().min(1),
@@ -28,11 +43,15 @@ export interface AppendServerEventInput<T extends ServerEventType> {
   payload: ServerEventPayload<T>;
 }
 
-export function createEventsService({
-  sessions,
-}: {
-  sessions: Pick<SessionsService, 'reserveNextSeq'>;
-}) {
+export function toServerEvent(row: Pick<StoredEvent, 'type' | 'payload'>): ServerEvent | null {
+  const parsed = ServerEvent.safeParse({ type: row.type, payload: row.payload });
+  return parsed.success ? parsed.data : null;
+}
+
+export function createEventsService(
+  db: Database,
+  { sessions }: { sessions: Pick<SessionsService, 'reserveNextSeq'> },
+) {
   const service = {
     async appendEvent(tx: Transaction, input: AppendEventInput): Promise<{ seq: number }> {
       const event = parseInput(AppendEventInput, input, 'body');
@@ -44,6 +63,7 @@ export function createEventsService({
         type: event.type,
         payload: event.payload,
       });
+      await publishNotice(tx, { sessionId: event.sessionId, seq });
       return { seq };
     },
 
@@ -58,6 +78,39 @@ export function createEventsService({
         ...(input.runId === undefined ? {} : { runId: input.runId }),
         type: input.type,
         payload,
+      });
+    },
+
+    listAfter(
+      organizationId: string,
+      sessionId: string,
+      after: number,
+      limit: number,
+    ): Promise<StoredEvent[]> {
+      return selectEventsAfter(db, organizationId, sessionId, after, limit);
+    },
+
+    latestRunId(executor: Executor, organizationId: string, sessionId: string) {
+      return selectLatestRunId(executor, organizationId, sessionId);
+    },
+
+    async listRunActivity(
+      executor: Executor,
+      organizationId: string,
+      sessionId: string,
+      runId: string,
+    ): Promise<SequencedEvent[]> {
+      const rows = await selectLatestRunEvents(
+        executor,
+        organizationId,
+        sessionId,
+        runId,
+        ACTIVITY_TYPES,
+        MAX_ACTIVITY_EVENTS,
+      );
+      return rows.reverse().flatMap((row) => {
+        const event = toServerEvent(row);
+        return event ? [{ seq: row.seq, event }] : [];
       });
     },
   };
