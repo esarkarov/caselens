@@ -1,6 +1,6 @@
 # Claude Code environment: documentation audit and design
 
-- Date: 2026-12-02. Status: **Step 1 proposal**. Nothing here has been applied.
+- Date: 2026-12-02. Status: **Step 1 proposal**, the record behind Step 2. The [environment guide](README.md) describes what was applied.
 - Scope: the repository at `203a47e`, clean tree.
 - Sources: every ADR, the guides in `docs/`, the READMEs, PRD sections 3, 5, 7, 8.3, 9 and 10, the enforcement files, `git log`, the official Claude Code documentation (section 3) and three headless permission tests in a scratch folder.
 - Not read: `.env` files, earlier session transcripts, the spike notes and most of the frontend stack audit.

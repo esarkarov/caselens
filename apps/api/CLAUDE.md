@@ -1,0 +1,24 @@
+# apps/api
+
+Layout and routes: [README](README.md). Each slice has its own README.
+
+## Slices
+
+- A slice in `src/features/<name>/` has `index.ts` plus what it needs of `routes.ts`, `service.ts` and `repository.ts`. Request and response schemas live in `@caselens/contracts`.
+- Convention, not enforced: a slice imports only types from another slice's `index.ts`, and the instances are wired in `src/runtime.ts` and `src/app.ts`. Only the use of `index.ts` is checked (`api-feature-isolation`).
+- Cross-cutting code goes in `src/platform/`.
+
+## Data and requests
+
+- Every repository function takes `organizationId` and applies it in every `WHERE`. The only exception is `findStale` in `runs`, for the process reaper ([ADR 0007](../../docs/adr/0007-phase-2-backend.md), amendment). Don't copy it, and don't reach it from a request.
+- Services open transactions, repositories hold queries. Query operators come from `@caselens/db`; `drizzle-orm` can't be imported here.
+- A transaction that writes session state calls `sessions.lockSession` first and writes its event in the same transaction as the row change. Executor writes go through the fenced function ([ADR 0011](../../docs/adr/0011-sse-gateway.md#executor-fencing)).
+- Authorization happens in services. Validate input with `parseInput` and answer errors through `platform/errors`.
+
+## Migrations
+
+Change `packages/db/src/*-schema.ts`, then run `pnpm --filter @caselens/db db:generate` and keep the new SQL together with `meta/`. Migrations are roll-forward only ([runbook](../../docs/runbook.md)). Apply them with `pnpm db:migrate`; never `drizzle-kit migrate` or `push`.
+
+## Tests
+
+`pnpm test` needs no database. The `*.int.test.ts` suites in `src/testing` need PostgreSQL (`pnpm db:up`, then `pnpm test:integration`). They share one database, so scope anything that sweeps or deletes to your own tenant.
