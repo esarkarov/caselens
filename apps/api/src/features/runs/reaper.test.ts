@@ -1,8 +1,26 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import type { Database } from '@caselens/db';
 import type { Logger } from 'pino';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createRunsService, type RunsDeps } from './service';
+
+const API_SRC = path.resolve(import.meta.dirname, '..', '..');
+
+const productionSources = readdirSync(API_SRC, { withFileTypes: true, recursive: true })
+  .filter((entry) => entry.isFile() && /\.ts$/.test(entry.name))
+  .map((entry) => path.join(entry.parentPath, entry.name))
+  .map((file) => ({ file: path.relative(API_SRC, file).split(path.sep).join('/'), path: file }))
+  .filter(({ file }) => !file.endsWith('.test.ts') && !file.startsWith('testing/'))
+  .map(({ file, path: absolute }) => ({ file, text: readFileSync(absolute, 'utf8') }));
+
+const filesNaming = (name: string) =>
+  productionSources
+    .filter(({ text }) => new RegExp(`\\b${name}\\b`).test(text))
+    .map(({ file }) => file)
+    .sort();
 
 function failingQuery(): unknown {
   const chain: unknown = new Proxy(() => undefined, {
@@ -78,5 +96,17 @@ describe('run reaper timer', () => {
 
     expect(queries).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+// ADR 0007 amendment: the one query that may skip the organization filter belongs to the
+// process timer. A new reference here means a path that has to be reviewed first.
+describe('the cross-organization sweep', () => {
+  it.each([
+    ['findStale', ['features/runs/repository.ts', 'features/runs/service.ts']],
+    ['reapStaleRuns', ['features/runs/service.ts']],
+    ['startReaper', ['features/runs/service.ts', 'main.ts']],
+  ])('keeps %s on the system path', (name, allowed) => {
+    expect(filesNaming(name)).toEqual(allowed);
   });
 });

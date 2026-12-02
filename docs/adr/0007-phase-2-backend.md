@@ -66,3 +66,14 @@ Limitation: the MVP accepts only `USD`, `EUR` and `GBP` (`CURRENCIES`), which al
 - Tenant isolation rests on repository discipline (tested by the isolation suite), backed by the composite FKs. Row-level security remains a possible later hardening (spec 8.2).
 - The application role can't rewrite history in `audit_log`. A future retention purge (Phase 7) must run as the owner.
 - Integration tests need PostgreSQL (`pnpm test:integration`); `pnpm test` still runs without it.
+
+## Amendment (2026-12-02): the stale-run reaper reads across organizations
+
+The rule under _Data layer_ stands: every repository function takes `organizationId` and applies it in every `WHERE`. Stale-run recovery ([ADR 0010](0010-agent-integration.md)) needs one exception, recorded here.
+
+- **The query:** `findStale` in `apps/api/src/features/runs/repository.ts` takes `organizationId` optionally. Without it, it returns active runs whose heartbeat is older than the cutoff, in every organization.
+- **Who sweeps every organization:** only the process reaper. `main.ts` calls `runs.startReaper` after the server has started, and its timer calls `reapStaleRuns()` without a scope. It runs outside any request and has no principal. No route, Fastify hook or script calls `reapStaleRuns`, `startReaper` or `findStale`. A caller may pass `{ organizationId }` to narrow a sweep, as the tests do.
+- **Writes stay scoped:** each run found gets its own transaction, which locks the session, marks the run interrupted if it is still stale, appends `run.error` and writes the audit entry, all with that run's `organizationId`.
+- **Not a pattern:** no other repository function may leave out the organization filter. Another cross-organization query needs its own amendment.
+- **Checked by:** `apps/api/src/features/runs/reaper.test.ts` fails when another production source file names one of those three functions. `apps/api/src/testing/reaper-scope.int.test.ts` runs a scoped and an unscoped sweep over two organizations.
+- **Limits:** the restriction rests on call sites. `runsRoutes` receives the whole runs service, so the types don't stop a route from calling the sweep, and the test is a text search. A sweep also has no per-run error handling: a run whose transaction keeps failing ends each sweep there, which delays recovery for the runs ordered after it, in any organization.
