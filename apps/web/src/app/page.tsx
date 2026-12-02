@@ -1,5 +1,6 @@
 import { PACKAGE_NAME as CONTRACTS_PACKAGE } from '@caselens/contracts';
 import { PACKAGE_NAME as RENDERER_PACKAGE } from '@caselens/renderer';
+import Link from 'next/link';
 
 export default function HomePage() {
   return (
@@ -11,7 +12,11 @@ export default function HomePage() {
       <p className="text-lg text-slate-700">
         The agent proposes. A human approves. The server executes.
       </p>
-      <p className="text-sm text-slate-600">Foundation build: no product features yet.</p>
+      <p>
+        <Link className="text-sm font-medium underline" href="/cases">
+          Open the case list
+        </Link>
+      </p>
       <footer className="border-t border-slate-200 pt-4 text-xs text-slate-600">
         Linked workspace packages: <code>{CONTRACTS_PACKAGE}</code>, <code>{RENDERER_PACKAGE}</code>
       </footer>
