@@ -4,5 +4,5 @@
     "allowJs": true,
     "checkJs": true
   },
-  "include": ["scripts/**/*.mjs", "*.js", "*.ts", ".dependency-cruiser.cjs"]
+  "include": ["scripts/**/*.mjs", "*.js", "*.ts", ".dependency-cruiser.cjs", ".husky/install.mjs"]
 }

@@ -39,6 +39,8 @@ describe('root package.json', () => {
     'dev:api',
     'build',
     'lint',
+    'lint:fix',
+    'prepare',
     'typecheck',
     'test',
     'test:watch',
@@ -60,6 +62,10 @@ describe('root package.json', () => {
 
   it('does not define an "install" lifecycle script', () => {
     expect(rootPackage.scripts?.['install']).toBeUndefined();
+  });
+
+  it('runs the Husky installer through the CI-aware wrapper', () => {
+    expect(rootPackage.scripts?.['prepare']).toBe('node .husky/install.mjs');
   });
 
   it('pins the package manager and the Node.js line', () => {
@@ -98,6 +104,21 @@ describe('workspace package manifests', () => {
       ),
     );
     expect(loose).toEqual([]);
+  });
+
+  it('uses one version of each dependency across all manifests', () => {
+    const versions = new Map<string, Set<string>>();
+    for (const pkg of [rootPackage, ...workspacePackages.map(({ pkg }) => pkg)]) {
+      for (const deps of [pkg.dependencies, pkg.devDependencies, pkg.peerDependencies]) {
+        for (const [name, version] of Object.entries(deps ?? {})) {
+          versions.set(name, (versions.get(name) ?? new Set<string>()).add(version));
+        }
+      }
+    }
+    const drifting = [...versions]
+      .filter(([, set]) => set.size > 1)
+      .map(([name, set]) => `${name}: ${[...set].join(', ')}`);
+    expect(drifting).toEqual([]);
   });
 
   it.each(workspacePackages.filter(({ pkg }) => pkg.name !== '@caselens/config'))(

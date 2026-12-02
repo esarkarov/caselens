@@ -17,6 +17,7 @@ export const ENV_ACCESS_ALLOWED_FILES = [
   'apps/api/src/platform/config/**',
   'apps/web/next.config.ts',
   'tests/e2e/playwright.config.ts',
+  '.husky/install.mjs',
 ];
 
 const ENV_RESTRICTED_IMPORT_PATHS = [
@@ -104,6 +105,10 @@ export function createRepoConfig({ rootDir }) {
       rules: {
         '@typescript-eslint/consistent-type-imports': 'error',
         '@typescript-eslint/no-import-type-side-effects': 'error',
+        '@typescript-eslint/consistent-type-exports': 'error',
+        '@typescript-eslint/prefer-readonly': 'error',
+        '@typescript-eslint/return-await': ['error', 'error-handling-correctness-only'],
+        '@typescript-eslint/switch-exhaustiveness-check': 'error',
         'no-console': 'error',
       },
     },
@@ -161,7 +166,7 @@ export function createRepoConfig({ rootDir }) {
     })),
     {
       name: 'caselens/scripts',
-      files: ['scripts/**', 'docs/**'],
+      files: ['scripts/**', 'docs/**', '.husky/**'],
       rules: { 'no-console': 'off' },
     },
     prettierConfig,

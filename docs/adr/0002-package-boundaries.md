@@ -43,6 +43,7 @@ These tooling files, evaluated by build tools at startup, may also read env:
 
 - `apps/web/next.config.ts`: `CASELENS_API_ORIGIN` for the dev/build rewrite. No `NEXT_PUBLIC_*` variables are used.
 - `tests/e2e/playwright.config.ts`: `CI`.
+- `.husky/install.mjs`: `CI` and `NODE_ENV`, to skip installing Git hooks on CI servers and in production installs (review note, 2026-12-02; see [ADR 0009](0009-frontend-stack.md) amendment).
 
 The list is explicit in `ENV_ACCESS_ALLOWED_FILES` (`packages/config/eslint/index.js`). Adding an entry requires a review note. Phase 2 needed no new entry: `drizzle-kit generate` works without credentials, and migrations run through `runMigrations(url)` with the URL passed in by `apps/api` ([ADR 0007](0007-phase-2-backend.md)).
 
