@@ -82,7 +82,21 @@ The `Origin` header must equal `APP_BASE_URL`; anything else gets `403 INVALID_O
 
 ## Agent runs
 
-There are no run routes yet (Phase 5). Drive a run from the command line against the seeded dev database (`pnpm db:migrate && pnpm db:seed` first):
+Over HTTP (with a cookie from [Signing in](#signing-in); mutating requests must carry no `Origin` or exactly `APP_BASE_URL`):
+
+```sh
+curl -b cl.cookies -X POST http://127.0.0.1:4000/api/v1/cases/<caseId>/session
+curl -b cl.cookies -H 'Content-Type: application/json' \
+  -d '{"content":"Why is this case open?","clientMsgId":"<a new uuid>"}' \
+  http://127.0.0.1:4000/api/v1/sessions/<sessionId>/messages
+curl -b cl.cookies -N 'http://127.0.0.1:4000/api/v1/sessions/<sessionId>/events?after=0'
+curl -b cl.cookies http://127.0.0.1:4000/api/v1/sessions/<sessionId>/snapshot
+curl -b cl.cookies -X POST http://127.0.0.1:4000/api/v1/runs/<runId>/cancel   # or .../retry
+```
+
+The stream ends when no run is active, and a request with nothing left to resume gets `204` ([ADR 0011](adr/0011-sse-gateway.md)). There is no product UI yet (Phase 5B).
+
+From the command line, against the seeded dev database (`pnpm db:migrate && pnpm db:seed` first):
 
 ```sh
 pnpm agent:run-fake HG-1001            # happy path; prints the ordered events and the run record
@@ -100,13 +114,14 @@ Scenarios: `happy`, `repair`, `invalid`, `tool-failure`, `slow`, `stall`, `runaw
 | `AGENT_PRICE_INPUT_MICROS_PER_MTOK`, `..._OUTPUT_...` | Optional, both or neither. Set them to record `cost_micros`; otherwise it stays null (tokens are always recorded).                              |
 | `RUN_HEARTBEAT_INTERVAL_MS`, `RUN_STALE_AFTER_MS`     | A running run refreshes its heartbeat; the reaper marks a run interrupted when it is older than the stale threshold (at least 2x the interval). |
 | `RUN_REAPER_INTERVAL_MS`                              | How often the reaper looks for stale runs. It also runs once at API start.                                                                      |
+| `AGENT_FAKE_SCENARIOS`, `AGENT_FAKE_STEP_DELAY_MS`    | Test settings for the fake runner, e.g. `HG-1002=slow,HG-1003=stall`. The API refuses to start with either when `NODE_ENV=production`.          |
 
-**Interrupted runs.** After an API crash the reaper marks the run `interrupted` (event `run.error {interrupted}`) once its heartbeat is stale; a graceful shutdown does it at once. A run holds the session's single active slot until it ends or is interrupted. `retryRun` resumes an interrupted run from `gathering` and keeps the datasets already stored. Until Phase 5 adds routes, run it from a script or test; to inspect, query `runs` where `status = 'interrupted'`. The API must be started after `pnpm db:migrate` (the reaper reads `runs`).
+**Interrupted runs.** After an API crash the reaper marks the run `interrupted` (event `run.error {interrupted}`) once its heartbeat is stale; a graceful shutdown does it at once. A run holds the session's single active slot until it ends or is interrupted. Retry (`POST /runs/:id/retry`) resumes an interrupted run from `gathering` and keeps the datasets already stored. To inspect, query `runs` where `status = 'interrupted'`. The API must be started after `pnpm db:migrate` (the reaper reads `runs`).
 
 ## Shutdown
 
 - Ctrl+C on `pnpm dev` stops both apps.
-- The API handles SIGINT and SIGTERM. It stops accepting connections, drains in-flight requests, runs shutdown hooks in reverse order, then exits 0. It exits 1 on hook failure or after `SHUTDOWN_TIMEOUT_MS` (default 10s). A second Ctrl+C forces exit.
+- The API handles SIGINT and SIGTERM. It refuses new requests, interrupts active runs, sends open event streams their last events and ends them, drains in-flight requests, runs shutdown hooks in reverse order, then exits 0. It exits 1 on hook failure or after `SHUTDOWN_TIMEOUT_MS` (default 10s). A second Ctrl+C forces exit.
 - Unhandled rejections and uncaught exceptions are logged as `fatal` and trigger a graceful shutdown with exit code 1.
 
 ## PostgreSQL lifecycle

@@ -88,6 +88,18 @@ The JSON Schema snapshots in `packages/catalog/src/__snapshots__/` are the mecha
 - A breaking envelope change means a new `schemaVersion`.
 - **Adding a component or prop requires an eval case that fails without it** (spec 10.1). The catalog stays at 16 until such a case exists.
 
+### Additive exports (review step)
+
+Added 2026-12-02 ([ADR 0011](0011-sse-gateway.md)). The public entries of `contracts`, `catalog` and `renderer` are frozen. An addition goes through these steps:
+
+1. **List first.** Before writing code, the proposal names every new export and every new member of an existing union or enum.
+2. **Owner approval.** Nothing outside the approved list is exported.
+3. **Additive only.** No existing export, prop, field or member is removed, renamed or narrowed. A JSON Schema snapshot diff is empty or only adds.
+4. **Enum members.** A new member of an existing enum counts as additive only after every consumer has been searched for exhaustive handling, and the result is reported.
+5. **Record.** The approval, with the list and its date, goes into the ADR of the phase that adds the exports.
+
+Only `catalog` has snapshots. For `contracts` and `renderer` this review is the mechanism.
+
 ## Consequences
 
 - Phase 4 builds the agent's UI tools against frozen schemas and `describeForModel()`.
