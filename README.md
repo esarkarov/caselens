@@ -93,11 +93,14 @@ More detail, including shutdown, ports and troubleshooting: [docs/runbook.md](do
 
 ## Root scripts
 
+Hooks, commit messages and secret scanning are described in the [development guide](docs/development.md).
+
 | Script                                       | What it does                                                                                         |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `pnpm dev` / `dev:web` / `dev:api`           | Start both apps / only web (:3000) / only API (:4000, tsx watch, loads `.env`)                       |
 | `pnpm build`                                 | `turbo run build`: `next build` + `tsup` (workspace packages bundled into `apps/api/dist/main.js`)   |
 | `pnpm lint`                                  | ESLint in every package plus root tooling files (`lint:root`)                                        |
+| `pnpm lint:fix`                              | The same lint run with `--fix`, bypassing the Turborepo cache                                        |
 | `pnpm typecheck`                             | `tsc --noEmit` everywhere (web runs `next typegen` first) plus root tooling (`typecheck:root`)       |
 | `pnpm test` / `test:watch` / `test:coverage` | Vitest per package via Turborepo / all projects in watch mode / with v8 coverage (no thresholds yet) |
 | `pnpm test:integration`                      | API integration suites against PostgreSQL (`caselens_test`, created and migrated automatically)      |
@@ -157,6 +160,7 @@ The rules are in `.dependency-cruiser.cjs` and `packages/config/eslint/index.js`
 - [Frontend architecture](docs/frontend-architecture.md) (`apps/web` layout, naming, `@/` imports)
 - Spikes: [docs/spikes/](docs/spikes/README.md)
 - [Threat model (outline, incomplete)](docs/threat-model.md)
+- [Development guide](docs/development.md) (setup, daily commands, Git hooks, commit messages, secret scanning)
 - [Runbook](docs/runbook.md)
 - [CI and CD](docs/ci-cd.md) (workflows, Dependabot, manual GitHub settings, troubleshooting, Phase 8 deployment design)
 - Source spec: [`docs/CaseLens Product Requirements and Technical Architecture.pdf`](docs/CaseLens%20Product%20Requirements%20and%20Technical%20Architecture.pdf).

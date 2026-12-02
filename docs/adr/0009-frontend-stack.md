@@ -106,3 +106,9 @@ Only the transport inside `apiFetch` changed. `apiFetch`, `apiGet`, `apiSend`, `
 **Testing.** jsdom has no `fetch` or `Request`, and Node's `Request` rejects relative URLs. The api-client tests therefore import `jsdom-request.ts` first, which resolves relative URLs against `location` the way a browser does. When MSW arrives (see _Deferred_), move that import into `vitest.setup.ts`.
 
 **2026-12-01, later: the relative-request shim lives in the test setup.** It is now installed in `apps/web/vitest.setup.ts`, and `jsdom-request.ts` is gone. This supersedes the testing statement above: tests no longer import the shim themselves, and the move did not wait for MSW.
+
+## Amendment (2026-12-02): Git hooks and commit linting
+
+**Decision (by the owner):** Husky 9.1.7, lint-staged 17.6.3 and commitlint 21.3.0 (`@commitlint/cli` and `@commitlint/config-conventional`) are adopted. This reverses their entry in this ADR's rejected list and in the [frontend stack audit](../frontend-stack-audit.md), whose reason was that CI already gates format and lint. All four are pinned exactly in the root `devDependencies`.
+
+**Scope.** `pre-commit` runs lint-staged and, if the binary is installed, a staged Gitleaks scan. `commit-msg` runs commitlint. Tests, type checks, boundary checks and the build stay in CI, which remains the enforcement: hooks can be bypassed. `prepare` skips hook installation on CI and in production installs (ADR 0002 lists the environment read). Secret scanning has its own workflow. Usage: [development guide](../development.md).

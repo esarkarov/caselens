@@ -10,7 +10,12 @@ Nothing below has run on GitHub at the time of writing. Everything was checked l
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------- |
 | [`ci.yml`](../.github/workflows/ci.yml)                        | `pull_request`, `push` to `main`, `workflow_dispatch`                                                                                                                       | `Verify` → `E2E smoke (Chromium)` → **`CI result`** | `contents: read` (workflow); `{}` (none) for `CI result` |
 | [`audit.yml`](../.github/workflows/audit.yml)                  | Mondays 06:00 UTC, `push` to `main` that changes `pnpm-lock.yaml`, `workflow_dispatch`, `pull_request` that changes the lockfile, a `package.json` or `pnpm-workspace.yaml` | `pnpm audit` (not a required check)                 | `contents: read`                                         |
+| [`secret-scan.yml`](../.github/workflows/secret-scan.yml)      | `pull_request`, `push` to `main`, Mondays 06:30 UTC, `workflow_dispatch`                                                                                                    | `Gitleaks`                                          | `contents: read`                                         |
 | [`dependabot.yml`](../.github/dependabot.yml) (not a workflow) | Mondays 06:00 UTC                                                                                                                                                           | —                                                   | —                                                        |
+
+### `secret-scan.yml`
+
+Gitleaks runs from the official container image, pinned by version and digest. A pull request scans the commits between its base and head, a push to `main` scans the pushed range, and the weekly and manual runs scan the whole history. If the previous head of a push is unknown (new branch or rewritten history), it scans the whole history. The job needs no secrets or token. Handling findings and upgrading the image: [development guide](development.md#secret-scanning).
 
 ### `ci.yml`
 
