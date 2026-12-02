@@ -13,4 +13,5 @@ export * from './platform';
 export * from './policy';
 export * from './roles';
 export * from './runs';
+export * from './sessions';
 export * from './surface';
