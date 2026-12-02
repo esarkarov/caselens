@@ -112,3 +112,12 @@ Only the transport inside `apiFetch` changed. `apiFetch`, `apiGet`, `apiSend`, `
 **Decision (by the owner):** Husky 9.1.7, lint-staged 17.6.3 and commitlint 21.3.0 (`@commitlint/cli` and `@commitlint/config-conventional`) are adopted. This reverses their entry in this ADR's rejected list and in the [frontend stack audit](../frontend-stack-audit.md), whose reason was that CI already gates format and lint. All four are pinned exactly in the root `devDependencies`.
 
 **Scope.** `pre-commit` runs lint-staged and, if the binary is installed, a staged Gitleaks scan. `commit-msg` runs commitlint. Tests, type checks, boundary checks and the build stay in CI, which remains the enforcement: hooks can be bypassed. `prepare` skips hook installation on CI and in production installs (ADR 0002 lists the environment read). Secret scanning has its own workflow. Usage: [development guide](../development.md).
+
+## Amendment (2026-12-02): the stream and the first product screens (Phase 5)
+
+Details are in [ADR 0012](0012-browser-session-stream.md). Relative to the text above:
+
+- **SSE.** The web app owns the `EventSource` (`shared/sse/open-event-source.ts`, the only place that constructs one). Two requirements were incomplete. A `204` is not the only thing that closes an `EventSource`: any non-`200` does, so **the app reconnects itself** with `?after=<lastSeq>`. And the follow-up probe is the **session snapshot, not `/me`**. The client also closes the stream itself when a run settles; the `204` stays as the server's safety net.
+- **Sign-in** goes through `shared/api-client` to `/api/v1/auth/*`. The Better Auth browser client stays rejected.
+- **From the deferred table:** `shared/sse` exists; every feature `queries.ts` has its query-key factory; `@testing-library/user-event` 14.6.13 (the version already in the lockfile) is a web dev dependency. **`msw` was not added**, by the owner's decision: web tests stub `fetch` and `EventSource` directly. A 401 redirect, a `QueryCache` `onError` and `useMe` were not needed: a signed-out page offers a sign-in link.
+- Imperative reads use `queryClient.query`; `fetchQuery` is deprecated in the pinned TanStack Query.

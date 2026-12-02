@@ -20,7 +20,7 @@ Gitleaks runs from the official container image, pinned by version and digest. A
 ### `ci.yml`
 
 - **Verify** (Ubuntu 24.04, PostgreSQL 18 service container, 20 min): release-age guard → `pnpm install --frozen-lockfile` → tree-unchanged guard → `format:check` → `lint` → `typecheck` → `test` → `check:boundaries` → `cp .env.example .env` → `db:migrate` → `test:integration` → `build` → tree-unchanged guard → job summary (tool versions).
-- **E2E smoke (Chromium)** runs after Verify: install → `.env` → `pnpm e2e:install-browsers --with-deps` → `pnpm test:e2e`. On failure it uploads the `playwright-report` artifact (`tests/e2e/playwright-report` and `tests/e2e/test-results`, which hold traces and failure screenshots), kept 7 days.
+- **E2E smoke (Chromium)** runs after Verify, with its own PostgreSQL service identical to Verify's: install → `.env` → `db:migrate` → `pnpm e2e:install-browsers --with-deps` → `pnpm test:e2e`. The run tests build the web app and the API themselves and use a separate database, `caselens_e2e`, which their harness creates, resets and seeds ([ADR 0012](adr/0012-browser-session-stream.md#end-to-end-tests)). One of them waits 35 s to outlast the proxy's 30 s idle cut-off. Locally on Windows, in a fresh copy with an empty database, `pnpm test:e2e` went from 32–35 s (5 tests) to 113 s (11 tests); the GitHub figure is unmeasured. On failure it uploads the `playwright-report` artifact (`tests/e2e/playwright-report` and `tests/e2e/test-results`, which hold traces and failure screenshots), kept 7 days.
 - **CI result** is the single check to require. It runs with `if: always()` and fails unless Verify and E2E both report `success`. A skipped or cancelled job therefore fails it; a skipped required check would otherwise count as passing.
 - **Guards.** Verify fails when `pnpm-workspace.yaml` sets `minimumReleaseAge` or `minimumReleaseAgeExclude`, because the pnpm default (24 h) must stay on (ADR 0004, ADR 0009). It also fails when install or any later step leaves modified or untracked, unignored files.
 - **Concurrency.** A new push to a pull-request branch cancels the older run. Runs on `main` are never cancelled, so every commit on `main` gets a result.
@@ -72,8 +72,8 @@ The tests (`tests/repo/src/audit-report.test.ts`) run the script against clean, 
 
 ### End-to-end tests: what changes later
 
-- **Phase 5:** e2e must run against a production build (`pnpm build`, then `next start` and `node dist/main.js`), not `next dev`. Streaming and buffering behave differently in dev (ADR 0009). Change `webServer` in `tests/e2e/playwright.config.ts` and keep CI's `pnpm test:e2e` command.
-- **Once e2e covers sign-in:** the E2E job needs the same PostgreSQL service container as Verify, plus `pnpm db:migrate` and `pnpm db:seed`. Today it needs no database: `healthz` doesn't touch it, and the API's connection pool is lazy.
+- Phase 5 did the two changes planned here: the run tests use a production build (`next build`, `next start` and the built API), and the E2E job has a database. The smoke and gallery tests stay on `next dev`, since the gallery exists only there.
+- **Phase 6:** the five user journeys of PRD 3.3 join the run tests. Each needs its own seeded case, because a session allows one active run.
 
 ## Dependabot
 
@@ -108,12 +108,12 @@ When a hold lifts, delete its `ignore` entry in the same commit as the upgrade.
 
 ## Container image pinning
 
-The only image is PostgreSQL, in two places: `docker-compose.yml` (local development) and the `services.postgres.image` of `ci.yml`. Both use the same reference, `postgres:18-alpine@sha256:<digest>`. The tag stays for readability. The digest is what is pulled, so a moved or replaced tag cannot change what CI or a developer runs.
+The only image is PostgreSQL: in `docker-compose.yml` (local development) and in the `services.postgres.image` of both database jobs in `ci.yml` (Verify and E2E). All use the same reference, `postgres:18-alpine@sha256:<digest>`. The tag stays for readability. The digest is what is pulled, so a moved or replaced tag cannot change what CI or a developer runs.
 
 - **The digest is the multi-architecture index digest**, not a per-platform manifest. It was read on 2026-12-02 with `docker buildx imagetools inspect postgres:18-alpine` and cross-checked against the registry's `Docker-Content-Digest` header and the SHA-256 of the manifest body. The index (`application/vnd.oci.image.index.v1+json`, PostgreSQL 18.7 on Alpine 3.24) lists linux/amd64, arm64, arm/v6, arm/v7, 386, ppc64le, riscv64 and s390x, so the Ubuntu runner and Windows, macOS or Linux machines all resolve it.
 - **How it stays current.**
   - `docker-compose.yml`: the `docker-compose` entry in `dependabot.yml` opens a pull request when the `18-alpine` digest moves (PostgreSQL point releases and Alpine rebuilds). Expect one most weeks. Its cooldown applies to digest-only refreshes as well. Majors are ignored.
-  - `ci.yml`: Dependabot's `github-actions` ecosystem updates `uses:` references, not `services.<id>.image` (GitHub's docs describe only action and reusable-workflow references; the `docker-compose` ecosystem reads compose files). So that reference does **not** update itself. The test `tests/repo/src/container-images.test.ts` fails CI when the two references differ or when an image is not pinned by digest. When Dependabot's pull request goes red on that test, copy the new reference into `ci.yml` in the same pull request.
+  - `ci.yml`: Dependabot's `github-actions` ecosystem updates `uses:` references, not `services.<id>.image` (GitHub's docs describe only action and reusable-workflow references; the `docker-compose` ecosystem reads compose files). So that reference does **not** update itself. The test `tests/repo/src/container-images.test.ts` fails CI unless `ci.yml` has exactly two service images and each equals the compose reference, or when an image is not pinned by digest. When Dependabot's pull request goes red on that test, copy the new reference into both places in `ci.yml` in the same pull request.
 - **Verifying a new digest by hand:** `docker buildx imagetools inspect postgres:18-alpine` (look for the index digest, `MediaType: application/vnd.oci.image.index.v1+json`), then run the integration suite against it.
 - **What is documented and what is not.** GitHub's pages list `docker-compose` as a supported ecosystem. They do not describe digest handling or the file names scanned; both come from reading [`dependabot-core`](https://github.com/dependabot/dependabot-core/tree/main/docker) (digest-pinned images are updated together with the tag, and the compose file pattern covers `docker-compose.yml`). Treat the first Dependabot run as the proof (see the [post-push checklist](#post-push-checklist)).
 
@@ -176,7 +176,7 @@ None of these is set by any file in this repository, and nothing here claims any
 
 What only GitHub can prove: the Ubuntu runner results (including the digest-pinned PostgreSQL service pulling on the runner), resolution of the pinned actions, how the job summaries render, Dependabot parsing and PRs (npm, github-actions and docker-compose), the pull-request audit run, CodeQL, secret scanning and the ruleset.
 
-1. _Actions → CI_: the push run shows **Verify**, **E2E smoke (Chromium)** and **CI result**, all green. Record the duration of each job and of the "Install dependencies" step (for the [caching](#ciyml) decision).
+1. _Actions → CI_: the push run shows **Verify**, **E2E smoke (Chromium)** and **CI result**, all green, including the run tests against the E2E job's database. Record the duration of each job and of the "Install dependencies" step (for the [caching](#ciyml) decision).
 2. Each job summary renders: Verify lists the tool versions; CI result shows the table.
 3. _Actions → Dependency audit → Run workflow_: **it is expected to pass** (exit code 0) once the `cross-spawn` fix is pushed. The summary lists the `moderate` `esbuild` advisory under "Below `high`" and a warning annotation. It must render as formatted text with one link per advisory (to github.com/advisories), no raw HTML and no error annotation. A headline of **AUDIT UNAVAILABLE** instead means the registry call failed: re-run.
 4. Open a throwaway pull request that changes `pnpm-lock.yaml` or a `package.json`: the **Dependency audit** check runs on it with the same result, and a pull request that changes neither does not start it.

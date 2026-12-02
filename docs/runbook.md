@@ -55,7 +55,7 @@ curl -i http://127.0.0.1:4000/api/v1/readyz   # readiness: runs `select 1` again
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm db:migrate` | As `DATABASE_ADMIN_URL`: applies pending SQL from `packages/db/migrations`, then creates or updates the app role named in `DATABASE_URL` (password from the URL) and grants DML. `audit_log` gets `SELECT, INSERT` only. Safe to rerun.  |
 | `pnpm db:seed`    | As `DATABASE_URL`: creates the synthetic users through Better Auth (hashed passwords), two organizations with memberships, 6 cases each and an active policy version. Skips anything that already exists. Refuses `NODE_ENV=production`. |
-| `pnpm db:reset`   | **Destroys all local data**: drops the `public` and `drizzle` schemas, then migrates and seeds. Refuses `NODE_ENV=production`.                                                                                                           |
+| `pnpm db:reset`   | **Destroys all local data**: creates the database if it is missing, drops the `public` and `drizzle` schemas, then migrates and seeds. Refuses `NODE_ENV=production`.                                                                    |
 
 - Generate a new migration after changing `packages/db/src/*-schema.ts`: `pnpm --filter @caselens/db db:generate`. Commit the SQL and `meta/` files. Migrations are roll-forward only; never edit an applied one.
 - The integration tests create and migrate a separate database, `caselens_test`, on the same server.
@@ -94,7 +94,9 @@ curl -b cl.cookies http://127.0.0.1:4000/api/v1/sessions/<sessionId>/snapshot
 curl -b cl.cookies -X POST http://127.0.0.1:4000/api/v1/runs/<runId>/cancel   # or .../retry
 ```
 
-The stream ends when no run is active, and a request with nothing left to resume gets `204` ([ADR 0011](adr/0011-sse-gateway.md)). There is no product UI yet (Phase 5B).
+The stream ends when no run is active, and a request with nothing left to resume gets `204` ([ADR 0011](adr/0011-sse-gateway.md)).
+
+In the browser: `pnpm db:migrate && pnpm db:seed && pnpm dev`, open `http://127.0.0.1:3000/sign-in` (use that host: the origin must equal `APP_BASE_URL`), pick a case and ask a question. Run `pnpm db:migrate` after pulling Phase 5: migration `0002` adds `runs.attempt`.
 
 From the command line, against the seeded dev database (`pnpm db:migrate && pnpm db:seed` first):
 
@@ -144,7 +146,7 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:boun
 pnpm db:up && pnpm db:migrate && pnpm test:integration   # needs Docker
 pnpm build
 pnpm e2e:install-browsers    # once per machine
-pnpm test:e2e                # starts both dev servers (or reuses running ones locally)
+pnpm test:e2e                # dev servers on :3000/:4000 (reused if running) plus a fresh build on :3100, :4100, :4101
 ```
 
 ## Troubleshooting

@@ -4,7 +4,7 @@ Agentic case-resolution workspace for support teams. An AI agent investigates a 
 
 > **The agent proposes. A human approves. The server executes.**
 
-**Status: Phase 4 — agent integration and tool execution.** On top of the Phase 2 backend (PostgreSQL, Better Auth with four roles, tenant-isolated cases, policies, sessions, event log, datasets, audit writer; [ADR 0007](docs/adr/0007-phase-2-backend.md)), the surface contracts, the 16-component catalog and the browser renderer are in place, with a development-only component gallery at `/dev/components` ([ADR 0008](docs/adr/0008-generative-ui-runtime.md)). Phase 4 adds the agent: ports and tools, a deterministic fake runner and an AI SDK runner (Anthropic provider), the run orchestrator (phase machine, budgets, repair loop with a fallback surface, cancel, retry, stale-run recovery) and the surfaces service ([ADR 0010](docs/adr/0010-agent-integration.md)). Phase 5A adds the HTTP half of agent-to-UI communication: session, snapshot, message, cancel and retry routes and a resumable server-sent event stream ([ADR 0011](docs/adr/0011-sse-gateway.md)). There is no product UI yet (Phase 5B).
+**Status: Phase 5 — agent-to-UI communication.** On top of the Phase 2 backend (PostgreSQL, Better Auth with four roles, tenant-isolated cases, policies, sessions, event log, datasets, audit writer; [ADR 0007](docs/adr/0007-phase-2-backend.md)), the surface contracts, the 16-component catalog and the browser renderer are in place, with a development-only component gallery at `/dev/components` ([ADR 0008](docs/adr/0008-generative-ui-runtime.md)). Phase 4 adds the agent: ports and tools, a deterministic fake runner and an AI SDK runner (Anthropic provider), the run orchestrator (phase machine, budgets, repair loop with a fallback surface, cancel, retry, stale-run recovery) and the surfaces service ([ADR 0010](docs/adr/0010-agent-integration.md)). Phase 5 connects it to the browser: session, snapshot, message, cancel and retry routes, a resumable server-sent event stream ([ADR 0011](docs/adr/0011-sse-gateway.md)), and a sign-in page, case list and case workspace that start, watch, cancel and retry runs live ([ADR 0012](docs/adr/0012-browser-session-stream.md)). Approvals and actions are Phase 6.
 
 ## Architecture
 
@@ -57,7 +57,7 @@ packages/
   evals/          shell exporting PACKAGE_NAME
   config/         shared tsconfig / ESLint / Prettier / Vitest presets
 tests/
-  e2e/            Playwright smoke, component gallery (axe + keyboard)
+  e2e/            Playwright smoke, component gallery (axe + keyboard) and run tests
   repo/           root-script wiring tests + boundary-checker tests
 scripts/check-boundaries.mjs   dependency-cruiser + env-access checker
 docs/adr/ docs/spikes/ docs/threat-model.md docs/runbook.md docs/ci-cd.md
@@ -95,23 +95,23 @@ More detail, including shutdown, ports and troubleshooting: [docs/runbook.md](do
 
 Hooks, commit messages and secret scanning are described in the [development guide](docs/development.md).
 
-| Script                                       | What it does                                                                                         |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `pnpm dev` / `dev:web` / `dev:api`           | Start both apps / only web (:3000) / only API (:4000, tsx watch, loads `.env`)                       |
-| `pnpm build`                                 | `turbo run build`: `next build` + `tsup` (workspace packages bundled into `apps/api/dist/main.js`)   |
-| `pnpm lint`                                  | ESLint in every package plus root tooling files (`lint:root`)                                        |
-| `pnpm lint:fix`                              | The same lint run with `--fix`, bypassing the Turborepo cache                                        |
-| `pnpm typecheck`                             | `tsc --noEmit` everywhere (web runs `next typegen` first) plus root tooling (`typecheck:root`)       |
-| `pnpm test` / `test:watch` / `test:coverage` | Vitest per package via Turborepo / all projects in watch mode / with v8 coverage (no thresholds yet) |
-| `pnpm test:integration`                      | API integration suites against PostgreSQL (`caselens_test`, created and migrated automatically)      |
-| `pnpm test:e2e`                              | Playwright smoke (starts both dev servers, or reuses running ones locally)                           |
-| `pnpm e2e:install-browsers`                  | Downloads Chromium for Playwright (add `--with-deps` on Linux CI)                                    |
-| `pnpm format` / `format:check`               | Prettier write / check                                                                               |
-| `pnpm check:boundaries`                      | Architecture rules (dependency-cruiser + env-access ESLint rule)                                     |
-| `pnpm clean`                                 | Removes build outputs and caches                                                                     |
-| `pnpm db:up` / `db:down` / `db:logs`         | Compose wrappers for PostgreSQL (data persists in the `caselens_postgres-data` volume)               |
-| `pnpm db:migrate`                            | Apply SQL migrations as the owner, then create/update the restricted app role from `DATABASE_URL`    |
-| `pnpm db:seed` / `db:reset`                  | Idempotent synthetic seed / drop schema, migrate and seed (both refuse `NODE_ENV=production`)        |
+| Script                                       | What it does                                                                                                           |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev` / `dev:web` / `dev:api`           | Start both apps / only web (:3000) / only API (:4000, tsx watch, loads `.env`)                                         |
+| `pnpm build`                                 | `turbo run build`: `next build` + `tsup` (workspace packages bundled into `apps/api/dist/main.js`)                     |
+| `pnpm lint`                                  | ESLint in every package plus root tooling files (`lint:root`)                                                          |
+| `pnpm lint:fix`                              | The same lint run with `--fix`, bypassing the Turborepo cache                                                          |
+| `pnpm typecheck`                             | `tsc --noEmit` everywhere (web runs `next typegen` first) plus root tooling (`typecheck:root`)                         |
+| `pnpm test` / `test:watch` / `test:coverage` | Vitest per package via Turborepo / all projects in watch mode / with v8 coverage (no thresholds yet)                   |
+| `pnpm test:integration`                      | API integration suites against PostgreSQL (`caselens_test`, created and migrated automatically)                        |
+| `pnpm test:e2e`                              | Playwright: smoke and gallery on dev servers (reused locally), run tests on a production build with their own database |
+| `pnpm e2e:install-browsers`                  | Downloads Chromium for Playwright (add `--with-deps` on Linux CI)                                                      |
+| `pnpm format` / `format:check`               | Prettier write / check                                                                                                 |
+| `pnpm check:boundaries`                      | Architecture rules (dependency-cruiser + env-access ESLint rule)                                                       |
+| `pnpm clean`                                 | Removes build outputs and caches                                                                                       |
+| `pnpm db:up` / `db:down` / `db:logs`         | Compose wrappers for PostgreSQL (data persists in the `caselens_postgres-data` volume)                                 |
+| `pnpm db:migrate`                            | Apply SQL migrations as the owner, then create/update the restricted app role from `DATABASE_URL`                      |
+| `pnpm db:seed` / `db:reset`                  | Idempotent synthetic seed / drop schema, migrate and seed (both refuse `NODE_ENV=production`)                          |
 
 `pnpm install` is the install command. There's intentionally no `install` script, because that name is an npm lifecycle hook.
 
@@ -127,7 +127,7 @@ Hooks, commit messages and secret scanning are described in the [development gui
   - Root script wiring (Turborepo dry run).
   - The boundary checker, run against generated violation fixtures.
 - **Integration (Vitest + PostgreSQL, `pnpm test:integration`):** five suites in `apps/api/src/testing`: tenant isolation across two organizations, the role × route authorization matrix, concurrent gap-free event `seq`, append-only `audit_log` for the app role, and auth/platform (cookies, `/me` per role, untrusted origin, dataset and case paging, `readyz` 503).
-- **End-to-end (Playwright, Chromium):** the placeholder page, `/api/v1/healthz` through the web origin, an axe accessibility scan, and the component gallery (axe with no serious or critical violations, no API calls, keyboard-only approval and draft revision).
+- **End-to-end (Playwright, Chromium):** the placeholder page, `/api/v1/healthz` through the web origin, an axe accessibility scan, and the component gallery (axe with no serious or critical violations, no API calls, keyboard-only approval and draft revision). Run tests against `next start` cover a streamed run, cancel, a forced disconnect, the `204` stop, keepalives past 30 s and retry after an API crash.
 
 ## Boundaries
 
@@ -156,7 +156,7 @@ The rules are in `.dependency-cruiser.cjs` and `packages/config/eslint/index.js`
 
 ## Documentation
 
-- ADRs: [0001 monorepo](docs/adr/0001-monorepo-layout.md), [0002 boundaries & package strategy](docs/adr/0002-package-boundaries.md), [0003 boundary tool](docs/adr/0003-boundary-enforcement.md), [0004 versions](docs/adr/0004-runtime-and-versions.md), [0005 auth](docs/adr/0005-auth-integration.md), [0006 SSE / same-origin](docs/adr/0006-sse-same-origin.md), [0007 Phase 2 backend](docs/adr/0007-phase-2-backend.md), [0008 generative UI runtime and Gate A](docs/adr/0008-generative-ui-runtime.md), [0009 frontend stack](docs/adr/0009-frontend-stack.md), [0010 agent integration](docs/adr/0010-agent-integration.md), [0011 SSE gateway and run routes](docs/adr/0011-sse-gateway.md)
+- ADRs: [0001 monorepo](docs/adr/0001-monorepo-layout.md), [0002 boundaries & package strategy](docs/adr/0002-package-boundaries.md), [0003 boundary tool](docs/adr/0003-boundary-enforcement.md), [0004 versions](docs/adr/0004-runtime-and-versions.md), [0005 auth](docs/adr/0005-auth-integration.md), [0006 SSE / same-origin](docs/adr/0006-sse-same-origin.md), [0007 Phase 2 backend](docs/adr/0007-phase-2-backend.md), [0008 generative UI runtime and Gate A](docs/adr/0008-generative-ui-runtime.md), [0009 frontend stack](docs/adr/0009-frontend-stack.md), [0010 agent integration](docs/adr/0010-agent-integration.md), [0011 SSE gateway and run routes](docs/adr/0011-sse-gateway.md), [0012 browser sequencer and session stream](docs/adr/0012-browser-session-stream.md)
 - [Frontend architecture](docs/frontend-architecture.md) (`apps/web` layout, naming, `@/` imports)
 - Spikes: [docs/spikes/](docs/spikes/README.md)
 - [Threat model (outline, incomplete)](docs/threat-model.md)

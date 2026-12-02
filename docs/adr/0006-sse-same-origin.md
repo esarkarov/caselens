@@ -16,3 +16,12 @@ The UI streams run events over SSE from Fastify. The web app is served at `/` an
 
 - No WebSockets and no extra dev proxy.
 - The Next.js rewrite is a development and fallback path, not the production API route.
+
+## Amendment (2026-12-02): measured behaviour of the `next start` rewrite
+
+Measured on Next 16.4.6 during Phase 5. The decision stands; the first three points are constraints that follow from it.
+
+- **A silent upstream is cut after 30 s** (the rewrite proxy's inactivity timeout). The keepalive of at most 15 s above is therefore required, not just advisable.
+- **While the API is unreachable the rewrite answers `500`.** `EventSource` closes permanently on any non-`200`, so native reconnect is not enough: the client reconnects itself ([ADR 0012](0012-browser-session-stream.md)).
+- **If the upstream connection is reset mid-stream, the rewrite appends `Internal Server Error` to the `200` body** and ends it. The browser still reconnects with `Last-Event-ID`; the stray text is an unterminated SSE block, which `EventSource` discards.
+- The headers and the absence of compression and buffering are now checked against the real gateway through `next start` (`tests/e2e/src/runs.spec.ts`), not only against the spike's mock.

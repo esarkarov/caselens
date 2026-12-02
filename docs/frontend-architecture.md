@@ -7,18 +7,18 @@ How code is laid out, named and imported in the web app. The stack itself is in 
 ```
 app/          routes only: layout.tsx, page.tsx, globals.css; dev/components/ (dev-only gallery)
 features/     one folder per product slice: auth, cases, workspace, approvals, audit, usage, settings
-shared/       api-client/ (apiFetch, apiGet, apiSend, errors), lib/ (Providers), ui/ (Radix primitives, later)
+shared/       api-client/ (apiFetch, apiGet, apiSend, errors), lib/ (Providers), sse/ (openEventSource), ui/ (Radix primitives, later)
 ```
 
 Imports flow one way: **`app` → `features` → `shared`**. `shared` never imports `app` or `features`, and a feature never imports `app`.
 
-Target tree for Phases 5–6. Each folder is created only when a screen needs it, never as a placeholder:
+Target tree for Phases 5–6. Each folder is created only when a screen needs it, never as a placeholder. Phase 5 added `(auth)/sign-in`, `(app)/cases` and `(app)/cases/[caseId]`, the `auth`, `cases` and `workspace` features and `shared/sse`:
 
 ```
 app/       (auth)/sign-in/  (app)/{cases,cases/[caseId],approvals,policies,audit,usage,settings}/  dev/components/
            error.tsx, not-found.tsx, loading.tsx per segment (Phase 6)
 features/  <name>/components/  <name>/queries.ts  <name>/index.ts  <name>/use-<x>.ts  *.test.tsx
-shared/    api-client/  lib/  ui/  sse/ (Phase 5)
+shared/    api-client/  lib/  ui/  sse/
 ```
 
 **Depth.** At most 3 folders inside `src/` ([ADR 0001](adr/0001-monorepo-layout.md)). **Route groups `(…)` do not count**, because they don't change the URL. So `app/(app)/cases/[caseId]/` has depth 3.
@@ -56,8 +56,10 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 ## Client and server components
 
 - Pages and layouts are Server Components that render client feature components.
-- `'use client'` goes on the smallest component that needs state, effects, browser APIs or client hooks. Today that is `Providers` and the gallery.
+- `'use client'` goes on the smallest component that needs state, effects, browser APIs or client hooks, such as `Providers`, the gallery, the sign-in form, the case list and the case workspace.
 - Server data is fetched in the browser with TanStack Query through `shared/api-client`; Server Components render layouts, navigation and static chrome only (ADR 0009).
+- Live run state is not query data: it comes from the event stream through the renderer's sequencer and surface store. A settled run refreshes the snapshot query, which holds the messages ([ADR 0012](adr/0012-browser-session-stream.md)).
+- Only `shared/sse` constructs an `EventSource`.
 - **No route handlers and no `app/api/`.** `/api/*` is rewritten to the Fastify API (ADR 0006, ADR 0009).
 
 ## Performance
@@ -69,8 +71,8 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 ## Tests
 
 - Behaviour-oriented tests with Testing Library, colocated with the code. Shared setup lives in `apps/web/vitest.setup.ts`.
-- MSW and `user-event` arrive with the first feature `queries.ts` (ADR 0009, _Deferred_).
-- End-to-end tests stay in `tests/e2e`.
+- `user-event` is available; MSW is not used. Tests stub `fetch`, and `EventSource` with `features/workspace/fake-event-source.ts`.
+- End-to-end tests stay in `tests/e2e`. The run tests drive a production build (`next start`); the smoke and gallery tests use `next dev`.
 
 ## What enforces what
 
