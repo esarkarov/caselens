@@ -26,6 +26,7 @@ Deterministic browser rendering of validated surfaces. The model never emits Rea
   - `allowedLinkHosts`;
   - `onUnsupported(report)`.
 - `catalogRegistry` (all 16 v1 components), `register` and `createRegistry` (keyed `type@version`).
+- `createSessionSequencer({ store })` applies a session's events to the store and a small run state, in order and exactly once, from an `EventSourceLike` the host creates and closes ([ADR 0012](../../docs/adr/0012-browser-session-stream.md)). It reports gaps, invalid events and patches that don't fit as a `SequencerProblem`; `reset(snapshot)` starts again from the server's state.
 - `safeHref` and `formatMoney`.
 
 ## Components
@@ -43,7 +44,7 @@ Model text is only ever a React text child. Classes come from enumerated tokens.
 
 Vitest + React Testing Library + jsdom (`pnpm --filter @caselens/renderer test`):
 
-- the store;
+- the store and the sequencer;
 - `safeHref` and money formatting;
 - fallbacks with siblings intact;
 - escaping (markup, `javascript:`, long, RTL and zero-width text);
