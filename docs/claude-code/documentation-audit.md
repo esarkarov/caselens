@@ -479,3 +479,19 @@ Tenant isolation is enforced in application code: no row-level security policy e
 7. A proposal binds nobody until the owner approves it.
 
 A short living document, `documentation-governance.md`, should hold the authority order and these practices, with a repository test for broken links, missing paths and stale catalogs. This audit stays a dated record.
+
+## 11. Addendum (2026-12-03): changes to the environment
+
+Sections 1–10 stay as written. The owner's task and decisions replace parts of the section 6 design.
+
+| Earlier design                                            | Now                                                                                                                          |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| D.1: six authority levels, with recorded decisions on top | Five levels from the owner's task, and the owner-directed override ([documentation governance](documentation-governance.md)) |
+| D.2: two reviewing agents                                 | Seven agents; `security-reviewer` is now `security-engineer` ([catalog](agent-catalog.md))                                   |
+| D.3: six skills                                           | The six, fifteen engineering skills, command skills and five vendored ones ([catalog](skill-catalog.md))                     |
+| D.4: guards only                                          | Also session orientation, formatting of the edited file and a validation reminder ([hooks](hooks-and-permissions.md))        |
+| D.5: edits to guards and enforcement files ask            | Also edits to agents, skills and every `CLAUDE.md`                                                                           |
+| D.6: no catalogs, governance or hook documents            | All of them exist, and `tests/repo/src/claude-docs.test.ts` checks them                                                      |
+| 3.1: no convention has enough evidence to loosen          | Folder depth is 4, features hold what they need, and query files may be split (amendments to ADR 0001 and ADR 0009)          |
+
+Still open from what this task touched: `apps/api/src/features/actions/README.md` and `apps/api/src/features/usage/README.md` describe planned slices with a `schema.ts`, while request and response schemas live in `@caselens/contracts`.
