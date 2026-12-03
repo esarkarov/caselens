@@ -2,7 +2,7 @@
 
 Action proposals, human approval and server-side execution via ActionExecutorPort.
 
-Not implemented in Phase 1 (target: Phase 5).
+Not implemented yet (target: Phase 6). Design: [ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md).
 
 Planned files (vertical slice):
 
@@ -10,5 +10,4 @@ Planned files (vertical slice):
 - `routes.ts` — Fastify routes under `/api/v1`
 - `service.ts` — use cases; depends on ports, not on other slices' internals
 - `repository.ts` — persistence through `@caselens/db`
-- `schema.ts` — request/response schemas derived from `@caselens/contracts`
 - `*.test.ts` — colocated tests

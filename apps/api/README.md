@@ -5,7 +5,7 @@ Fastify HTTP API — the server half of the modular monolith.
 | Path                        | Role                                                                                                                                                          |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/main.ts`               | Process entry and composition root: config, logger, database handle, Better Auth, `buildApp`, listen, signal/crash handlers                                   |
-| `src/app.ts`                | `buildApp(deps)` — side-effect free; creates feature services from the injected database and registers hooks and routes                                       |
+| `src/app.ts`                | `buildApp(deps)` — side-effect free; creates the snapshots service and the event gateway, registers hooks and routes                                          |
 | `src/runtime.ts`            | `createAgentRuntime` — wires the feature services, the agent ports and the run orchestrator; `buildApp` receives it                                           |
 | `src/server.ts`             | `startServer` and graceful shutdown (`ShutdownHook`s run in reverse order, bounded by `SHUTDOWN_TIMEOUT_MS`; closes the pool)                                 |
 | `src/platform/config`       | The **only** place that reads environment variables (Zod-validated, fail-fast)                                                                                |
