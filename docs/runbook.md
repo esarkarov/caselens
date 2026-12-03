@@ -78,20 +78,20 @@ curl -b cl.cookies http://127.0.0.1:4000/api/v1/me
 curl -b cl.cookies 'http://127.0.0.1:4000/api/v1/cases?limit=5'
 ```
 
-The `Origin` header must equal `APP_BASE_URL`; anything else gets `403 INVALID_ORIGIN`. Public sign-up is disabled (404). `admin` users get `403 forbidden` on case routes by design (spec 3.5).
+A `POST` needs an `Origin` header equal to `APP_BASE_URL`; without it, or with another, the API answers `403 forbidden` (`Origin not allowed`). Public sign-up is disabled (404). `admin` users get `403 forbidden` on case routes by design (spec 3.5).
 
 ## Agent runs
 
-Over HTTP (with a cookie from [Signing in](#signing-in); mutating requests must carry no `Origin` or exactly `APP_BASE_URL`):
+Over HTTP (with a cookie from [Signing in](#signing-in); a `POST` carries `Origin` set to `APP_BASE_URL`):
 
 ```sh
-curl -b cl.cookies -X POST http://127.0.0.1:4000/api/v1/cases/<caseId>/session
-curl -b cl.cookies -H 'Content-Type: application/json' \
+curl -b cl.cookies -X POST -H 'Origin: http://127.0.0.1:3000' http://127.0.0.1:4000/api/v1/cases/<caseId>/session
+curl -b cl.cookies -H 'Origin: http://127.0.0.1:3000' -H 'Content-Type: application/json' \
   -d '{"content":"Why is this case open?","clientMsgId":"<a new uuid>"}' \
   http://127.0.0.1:4000/api/v1/sessions/<sessionId>/messages
 curl -b cl.cookies -N 'http://127.0.0.1:4000/api/v1/sessions/<sessionId>/events?after=0'
 curl -b cl.cookies http://127.0.0.1:4000/api/v1/sessions/<sessionId>/snapshot
-curl -b cl.cookies -X POST http://127.0.0.1:4000/api/v1/runs/<runId>/cancel   # or .../retry
+curl -b cl.cookies -X POST -H 'Origin: http://127.0.0.1:3000' http://127.0.0.1:4000/api/v1/runs/<runId>/cancel   # or .../retry
 ```
 
 The stream ends when no run is active, and a request with nothing left to resume gets `204` ([ADR 0011](adr/0011-sse-gateway.md)).
@@ -167,7 +167,7 @@ pnpm test:e2e                # dev servers on :3000/:4000 (reused if running) pl
 | `permission denied for table audit_log` (code `42501`)      | Expected for `UPDATE`/`DELETE`/`TRUNCATE` as the app role: the audit log is append-only. Run maintenance as the owner (`DATABASE_ADMIN_URL`).                                         |
 | `permission denied for table <new table>`                   | A migration added a table after the last role bootstrap. Rerun `pnpm db:migrate` to re-grant.                                                                                         |
 | `readyz` returns 503 but `healthz` is 200                   | PostgreSQL is down or unreachable from the API. Check `pnpm db:logs` and `DATABASE_URL` (host, port, `POSTGRES_PORT`).                                                                |
-| Sign-in returns `403 INVALID_ORIGIN`                        | The request's `Origin` doesn't match `APP_BASE_URL`. Browsers set it automatically; with curl pass `-H 'Origin: http://127.0.0.1:3000'`.                                              |
+| Sign-in or a `POST` returns `403 Origin not allowed`        | The request's `Origin` is missing or doesn't match `APP_BASE_URL`. Browsers set it; with curl pass `-H 'Origin: http://127.0.0.1:3000'`.                                              |
 | `/api/v1/me` returns 401 after a successful sign-in         | No active organization (the user has no membership or several), or the membership role isn't exactly one of `tier1`, `tier2`, `manager`, `admin`.                                     |
 | Playwright: `Executable doesn't exist`                      | Run `pnpm e2e:install-browsers`. On Linux CI use `pnpm e2e:install-browsers --with-deps`.                                                                                             |
 | `/api/*` through :3000 returns 500 or ECONNREFUSED          | The API isn't running, or `CASELENS_API_ORIGIN` points elsewhere. The rewrite list is computed when `next dev`/`next build` **starts**, so restart the web app after changing it.     |

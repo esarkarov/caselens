@@ -64,6 +64,7 @@ export function buildApp({
     void reply.header(REQUEST_ID_HEADER, request.id);
     done();
   });
+  app.addHook('onRequest', requireAllowedOrigin(appBaseUrl));
 
   const { cases, sessions, datasets, policy, runs, surfaces, events } = runtime;
   const snapshots = createSnapshotsService(database.db, { sessions, surfaces, runs, events });
@@ -116,7 +117,6 @@ export function buildApp({
   void app.register(authRoutes, { auth, appBaseUrl });
   void app.register(
     (scope, _options, done) => {
-      scope.addHook('onRequest', requireAllowedOrigin(appBaseUrl));
       scope.addHook('preHandler', authenticate(auth.port));
       void scope.register(meRoutes, { auth: auth.port });
       void scope.register(casesRoutes, { cases });

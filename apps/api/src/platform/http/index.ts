@@ -12,10 +12,16 @@ const READINESS_TIMEOUT_MS = 2_000;
 
 const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+/** Every route under it, the auth mount included, wherever it is registered. */
+const ORIGIN_CHECKED_PATHS = '/api/';
+
 export function requireAllowedOrigin(allowedOrigin: string): onRequestHookHandler {
   return (request, _reply, done) => {
-    const { origin } = request.headers;
-    if (SAFE_METHODS.has(request.method) || origin === undefined || origin === allowedOrigin) {
+    if (
+      SAFE_METHODS.has(request.method) ||
+      !request.routeOptions.url?.startsWith(ORIGIN_CHECKED_PATHS) ||
+      request.headers.origin === allowedOrigin
+    ) {
       done();
       return;
     }

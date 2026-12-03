@@ -18,6 +18,7 @@ export interface Api {
   readonly runtime: AgentRuntime;
   cookie(role: Role, tenant?: Tenant): Promise<string>;
   get(url: string, cookie?: string): Promise<LightMyRequestResponse>;
+  /** Sends the configured origin, as a browser would, unless `headers` names another. */
   post(
     url: string,
     cookie?: string,
@@ -69,6 +70,7 @@ export async function serve(
         method: 'POST',
         url,
         headers: {
+          origin: bed.harness.config.auth.appBaseUrl,
           ...(cookie ? { cookie } : {}),
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
           ...headers,

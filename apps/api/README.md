@@ -34,7 +34,7 @@ Routes (all under `/api/v1`; everything except `healthz`, `readyz` and `auth/*` 
 | `POST /runs/:id/cancel`, `.../retry`        | same visibility                                                      |
 | `GET /policies`, `GET /policies/:versionId` | any member                                                           |
 
-Mutating requests with an `Origin` other than `APP_BASE_URL` get `403`; requests without one are allowed.
+A mutating request under `/api`, sign-in and sign-out included, gets `403` unless its `Origin` is `APP_BASE_URL`; one without an `Origin` is refused too.
 
 Agent runs: the `runs` feature drives them; `pnpm agent:run-fake <caseExternalRef> [scenario]` still works from the command line. A stale-run reaper starts with the API (`RUN_*` variables in `.env.example`). `AGENT_RUNNER` selects the fake (default) or SDK runner. Routes and the event stream: [ADR 0011](../../docs/adr/0011-sse-gateway.md).
 

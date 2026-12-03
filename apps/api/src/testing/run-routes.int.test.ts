@@ -239,14 +239,32 @@ describe('session, run and message routes', () => {
       },
     );
 
-    it('allows the configured origin and a request without an Origin header', async () => {
-      const { caseId } = await bed.newCase('HG-1001');
+    it('answers a request without an Origin header like a foreign one and changes nothing', async () => {
+      const { caseId, sessionId } = await bed.newCase('HG-1001');
       const cookie = await happy.cookie('tier2');
-      const url = `/api/v1/cases/${caseId}/session`;
-      const origin = bed.harness.config.auth.appBaseUrl;
 
-      expect((await happy.post(url, cookie, undefined, { origin })).statusCode).toBe(200);
-      expect((await happy.post(url, cookie)).statusCode).toBe(200);
+      for (const { url, body } of targets(caseId, sessionId)) {
+        const foreignOrigin = await happy.post(url, cookie, body, {
+          origin: 'http://evil.example',
+        });
+        const missing = await happy.app.inject({
+          method: 'POST',
+          url,
+          headers: { cookie },
+          ...(body ? { payload: body } : {}),
+        });
+
+        expect(missing.statusCode, url).toBe(403);
+        expect(withoutRequestId(missing), url).toEqual(withoutRequestId(foreignOrigin));
+      }
+      expect(await bed.eventsOf(sessionId)).toHaveLength(0);
+    });
+
+    it('allows the configured origin', async () => {
+      const { caseId } = await bed.newCase('HG-1001');
+      const url = `/api/v1/cases/${caseId}/session`;
+
+      expect((await happy.post(url, await happy.cookie('tier2'))).statusCode).toBe(200);
     });
 
     it('leaves reads alone', async () => {

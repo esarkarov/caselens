@@ -2,6 +2,7 @@ import { DatasetRowsPage, ListCasesResponse, MeResponse, ROLES } from '@caselens
 import { and, eq, member } from '@caselens/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { withoutRequestId } from './api-support';
 import { createServices } from './fixtures';
 import {
   TEST_PASSWORD,
@@ -69,6 +70,36 @@ describe('auth and platform', () => {
 
       expect(response.statusCode).toBe(403);
       expect(response.headers['set-cookie']).toBeUndefined();
+    });
+
+    it('rejects sign-in without an Origin header', async () => {
+      const response = await harness.app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/sign-in/email',
+        payload: { email: tenant.users.tier1.email, password: TEST_PASSWORD },
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toMatchObject({
+        error: { code: 'forbidden', message: 'Origin not allowed' },
+      });
+      expect(withoutRequestId(response)).toEqual(
+        withoutRequestId(await signInRaw(tenant.users.tier1.email, 'http://evil.example')),
+      );
+      expect(response.headers['set-cookie']).toBeUndefined();
+    });
+
+    it('rejects sign-out with a valid cookie and no Origin header', async () => {
+      const cookie = await signIn(harness, tenant.users.tier2.email);
+      const response = await harness.app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/sign-out',
+        headers: { cookie },
+        payload: {},
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect((await get(harness, '/api/v1/me', cookie)).statusCode).toBe(200);
     });
 
     it('rejects sign-out with a valid cookie from an untrusted origin', async () => {
