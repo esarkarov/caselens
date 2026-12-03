@@ -1,6 +1,6 @@
 # CaseLens target architecture
 
-- Date: 2026-12-03. Status: **Stage 1 proposal for owner review.** Nothing here is approved or applied.
+- Date: 2026-12-03. Status: **accepted by the owner on 2026-12-03** with the changes in the [register](architecture-decision-register.md#owner-decisions-2026-12-03). Nothing here is implemented.
 - Basis: [architecture assessment](architecture-assessment.md) (problems P-01 to P-12). Decisions: [decision register](architecture-decision-register.md) (D-xx). Steps: [migration roadmap](architecture-migration-roadmap.md) (M-x).
 - Authority: accepted ADRs and `CLAUDE.md` hold until the owner approves a decision here. An approved decision becomes a new ADR or a dated amendment, together with the rule and test that enforce it.
 - This version includes the challenge by the `software-architect` and `security-engineer` agents ([register, section E](architecture-decision-register.md#e-what-the-review-changed)).
@@ -153,7 +153,7 @@ features/<name>/
 - **Authentication and authorization:** authentication in the `preHandler` (`platform/auth`), authorization in services from the `Principal`, never from the body.
 - **Feature exports:** `index.ts` exports route plugins and service factories for the composition root, and **types** for other slices.
 - **Cross-feature communication:** a slice calls another through the instance the composition root injects, typed by `Pick<OtherService, …>`. Never another slice's repository or tables (PRD 7.4).
-- **Background jobs:** in-process timers owned by the slice whose state they sweep, started from `main.ts` (reaper today; action expiry and execution recovery in Phase 6). Each cross-organization sweep is named for its scope (`reapAll`), gets its own ADR 0007 amendment, guard and two-organization test (D-07, D-15). A queue only on the PRD 5.4 trigger.
+- **Background jobs:** in-process timers owned by the slice whose state they sweep, started from `main.ts` (reaper today; approval expiry in Phase 6; execution recovery only once a non-mock executor exists). Each cross-organization sweep is named for its scope (`reapAll`), gets its own ADR 0007 amendment, guard and two-organization test (D-07, D-15). A queue only on the PRD 5.4 trigger.
 - **External integrations:** behind ports defined where the domain needs them (`ActionExecutorPort` in `features/actions`), implemented by an adapter wired in `runtime.ts` (the Phase 6 mock executor).
 
 ### 4.3 `platform/` defined
@@ -302,7 +302,7 @@ actionsRoutes  parseInput(SessionParams, ActionRequest), principalOf            
 ActionResponse.parse(result) → reply
 ```
 
-An approval decision follows the same path with a conditional update (`status = 'pending_approval' AND expires_at > now()`), the approver looked up by `(organizationId, approvalId)` and required to see the case, and the requester re-authorized before execution (D-23).
+An approval decision follows the same path with a conditional update (`status = 'pending_approval' AND expires_at > now()`), the approver looked up by `(organizationId, approvalId)`, required to see the case and never the requester, limits from the policy active at decision time, and the requester re-authorized before execution (D-17, D-23). Two points of this sketch are **not decided**: the request fields and what the executor receives, where PRD 8.3 and 9.2 differ from it ([ADR 0013](../adr/0013-actions-and-approvals.md)).
 
 ## 12. Error handling
 
@@ -353,8 +353,8 @@ Testing Library's principle applies to web tests: "The more your tests resemble 
 - **A route-wide response test (D-03)** pins the strip that keeps server fields private for every registered route and every success status, at any depth. JSON-typed fields are projected explicitly (D-02), because the strip does not reach inside them.
 - **`inLockedTransaction` (D-04)** gives Phase 6's writers lock-first by construction; a text test catches a transaction opened elsewhere.
 - **Narrow run commands and an explicit sweep scope (D-07)** keep the cross-tenant sweep out of a route's type and make "every organization" a named call, not a missing field.
-- **Phase 6 actions** are server-bound (D-23): visibility first, targets and arguments from server data, a surface revision check, conditional approval updates with database-time expiry. Idempotency keys are scoped by organization and session and bound to the actor; the executor port gets a server key (D-14). Execution is fenced by attempt, and the two new sweeps are recorded cross-organization exceptions (D-15).
-- **Tenant scoping changes in one way:** the Phase 6 sweeps are new cross-organization queries, each recorded and tested as ADR 0007's amendment requires. No proposal touches untrusted-output handling, secrets or Gate A's frozen schemas.
+- **Phase 6 actions** are server-bound (D-23): visibility first, targets and arguments from server data, a surface revision check, conditional approval updates with database-time expiry. Idempotency keys are scoped by organization and session and bound to the actor; the executor port gets a server key (D-14). Execution is fenced by attempt. The expiry sweep is a recorded cross-organization exception; the recovery sweep is deferred (D-15).
+- **Tenant scoping changes in one way:** the approval-expiry sweep is a new cross-organization query, recorded in the ADR 0007 amendment and tested when built. No proposal touches untrusted-output handling, secrets or Gate A's frozen schemas.
 - **Proposed for the threat model** (from the security review; recommendation, not verified in this document): `organizationId` only from the `Principal`; `audit_log` append-only through the restricted role; the origin check on mutating routes and Better Auth's own check; server-bound ids for actions; server-written effect summaries; `5xx` without the original message; SSE re-authorization at keepalive; logger redaction of auth headers; explicit projection of JSON-typed response fields.
 
 ## 15. Trade-offs and rejected alternatives

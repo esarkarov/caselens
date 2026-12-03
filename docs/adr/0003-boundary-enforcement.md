@@ -29,3 +29,8 @@ Use **dependency-cruiser** for import-graph rules and the **ESLint core** rules 
 - Rules live in `.dependency-cruiser.cjs`. The allowed workspace graph is a single table (`ALLOWED_WORKSPACE_DEPS`).
 - The checker is tested by `tests/repo/src/boundaries.test.ts` against generated fixtures, so the real tree is never modified.
 - There are no in-editor squiggles for graph rules. CI and `pnpm check:boundaries` are the gate.
+
+## Amendment (2026-12-03): rules for the API slices
+
+Decided: `api-platform-no-features`, `api-feature-type-only` (cross-slice imports are `import type`) and `api-feature-no-auth-runtime` (non-route feature files don't load `platform/auth`).
+None exists yet. Each arrives in `.dependency-cruiser.cjs` with a fixture in `tests/repo` ([roadmap](../architecture/architecture-migration-roadmap.md), M-1 and M-3); until then they are conventions.

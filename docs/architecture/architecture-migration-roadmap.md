@@ -1,6 +1,6 @@
 # CaseLens architecture migration roadmap
 
-- Date: 2026-12-03. Status: **Stage 1 proposal for owner review.** No step is authorized; Stage 3 starts only on the owner's explicit approval.
+- Date: 2026-12-03. Status: **decisions accepted by the owner on 2026-12-03** ([register](architecture-decision-register.md#owner-decisions-2026-12-03)). The records of M-0 are written. No code step is authorized; Stage 3 starts only on the owner's explicit approval.
 - Evidence: [architecture assessment](architecture-assessment.md). Target: [target architecture](target-architecture.md). Decisions: [decision register](architecture-decision-register.md).
 - This version includes the challenge by the `software-architect` and `security-engineer` agents ([register, section E](architecture-decision-register.md#e-what-the-review-changed)). The before-Phase-6 set shrank from five code steps to two.
 
@@ -8,13 +8,13 @@
 
 There is no big migration. The structure already matches the target; the work is two small mechanisms before Phase 6 and a few moves alongside it, each timed so that no code is changed twice.
 
-| When                                         | Steps                          | Why then                                                                                             |
-| -------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| **Before Phase 6, required**                 | M-0                            | The Phase 6 product and security decisions (D-08, D-14 to D-17, D-23, D-25) block the actions schema |
-| **Before Phase 6 feature code, recommended** | M-1, M-2                       | Each closes a convention that Phase 6 would multiply: new routes (M-1), new session writers (M-2)    |
-| **Alongside Phase 6**                        | M-3 to M-11                    | The code changes for Phase 6 anyway; the move rides on that change                                   |
-| **After Phase 6**                            | M-12                           | Measurement-driven; Phases 7 and 8                                                                   |
-| **Never**                                    | [section 6](#6-never-rejected) | Rejected in the target or by the review                                                              |
+| When                                         | Steps                          | Why then                                                                                          |
+| -------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------- |
+| **Before Phase 6, required**                 | M-0                            | Records written; two points under D-23 are still open and block the actions contracts             |
+| **Before Phase 6 feature code, recommended** | M-1, M-2                       | Each closes a convention that Phase 6 would multiply: new routes (M-1), new session writers (M-2) |
+| **Alongside Phase 6**                        | M-3 to M-11, M-13              | The code changes for Phase 6 anyway; the move rides on that change                                |
+| **After Phase 6**                            | M-12                           | Measurement-driven; Phases 7 and 8                                                                |
+| **Never**                                    | [section 6](#6-never-rejected) | Rejected in the target or by the review                                                           |
 
 **The smallest set that unblocks the owner is M-0.** Nothing structural blocks Phase 6. M-1 and M-2 are recommended because a forgotten response parse leaks server fields and a forgotten session lock deadlocks; both failure modes multiply with Phase 6's routes and writers.
 
@@ -48,7 +48,7 @@ Nearly every slice changes in Phase 6, so a pre-Phase-6 reorganization would be 
 | Field        | Content                                                                                                                                                                                                                                                                                                                |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Scope        | Record only decisions that change a rule ([register, section D](architecture-decision-register.md#d-how-an-accepted-decision-is-recorded)); correct stale documents (D-12, D-13); add the D-02 sentences to `apps/api/CLAUDE.md`; draft the Phase 6 ADR with D-08, D-14 to D-18, D-23, D-25 and the Gate A export list |
-| Dependencies | Owner answers to the register                                                                                                                                                                                                                                                                                          |
+| Dependencies | Owner answers to the register (given 2026-12-03)                                                                                                                                                                                                                                                                       |
 | Affected     | `docs/adr/`, `apps/api/CLAUDE.md`, `apps/api/README.md`, slice READMEs, `platform/db/README.md`                                                                                                                                                                                                                        |
 | Complexity   | **S**: text only; driven by the number of accepted decisions                                                                                                                                                                                                                                                           |
 | Risk         | Low. `tests/repo/src/claude-docs.test.ts` checks links in the Claude Code files it covers                                                                                                                                                                                                                              |
@@ -89,7 +89,7 @@ Nearly every slice changes in Phase 6, so a pre-Phase-6 reorganization would be 
 
 ### Gate P6
 
-Phase 6 feature code starts when M-0 is recorded and D-08, D-14 to D-17, D-23 and D-25 are answered. The Gate A list for Phase 6 is approved through the `gate-a-review` skill.
+Phase 6 feature code starts when M-0 is committed. The actions contracts also wait for the two points left open under D-23 ([ADR 0013](../adr/0013-actions-and-approvals.md)). The Gate A list for Phase 6 is approved through the `gate-a-review` skill.
 
 ### M-3 Services stop loading Better Auth (D-05, D-06)
 
@@ -105,19 +105,19 @@ Phase 6 feature code starts when M-0 is recorded and D-08, D-14 to D-17, D-23 an
 | Rollback     | Revert                                                                                                                                                                                                                                                                             |
 | Commit shape | `refactor(api): keep better auth out of the feature services`                                                                                                                                                                                                                      |
 
-### M-4 Runs: narrow commands, explicit sweep scope, interactions (D-07, D-20)
+### M-4 Runs: narrow commands, scoped and fault-tolerant sweep, interactions (D-07, D-20)
 
-| Field        | Content                                                                                                                                                                                                                                                                                      |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Scope        | Before adding `POST /sessions/:id/interactions`: narrow `RunsRoutesOptions.runs` to the commands it calls and `app.ts` to `shutdown`; replace `reapStaleRuns(scope?)` with `reapAll()` and `reapInOrganization(organizationId)`; derive `RunSummary` (D-20). Then add the interactions route |
-| Dependencies | Phase 6 ADR (interaction semantics)                                                                                                                                                                                                                                                          |
-| Affected     | `features/runs/{service,routes,repository,reaper.test}.ts`, `app.ts`, `apps/api/src/testing/reaper-scope.int.test.ts`                                                                                                                                                                        |
-| Complexity   | **S**: type narrowing and one signature split                                                                                                                                                                                                                                                |
-| Risk         | Low: shutdown order in `app.ts` `preClose`                                                                                                                                                                                                                                                   |
-| Tests        | `runs`, `reaper-scope`, `run-routes`, `executor-fence` suites; `server.test.ts`, `app.test.ts`; `reaper.test.ts` with its allowlist updated to the new names and still rejecting a route that names either                                                                                   |
-| Acceptance   | Routes cannot name the sweep by type; no sweep call without an explicit scope; behaviour unchanged before the interactions commit                                                                                                                                                            |
-| Rollback     | Revert the refactor commit independently of the interactions commit                                                                                                                                                                                                                          |
-| Commit shape | `refactor(api): narrow run commands and make the sweep scope explicit`, then `feat(api): …` for interactions                                                                                                                                                                                 |
+| Field        | Content                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Scope        | Before adding `POST /sessions/:id/interactions`: narrow `RunsRoutesOptions.runs` to the commands it calls and `app.ts` to `shutdown`; replace `reapStaleRuns(scope?)` with `reapAll()` and `reapInOrganization(organizationId)`; handle errors per run in the sweep, so a failing run is logged and skipped; derive `RunSummary` (D-20). Then add the interactions route |
+| Dependencies | Phase 6 ADR (interaction semantics)                                                                                                                                                                                                                                                                                                                                      |
+| Affected     | `features/runs/{service,routes,repository,reaper.test}.ts`, `app.ts`, `apps/api/src/testing/reaper-scope.int.test.ts`                                                                                                                                                                                                                                                    |
+| Complexity   | **S**: type narrowing and one signature split                                                                                                                                                                                                                                                                                                                            |
+| Risk         | Low: shutdown order in `app.ts` `preClose`                                                                                                                                                                                                                                                                                                                               |
+| Tests        | `runs`, `reaper-scope`, `run-routes`, `executor-fence` suites; `server.test.ts`, `app.test.ts`; `reaper.test.ts` with its allowlist updated to the new names and still rejecting a route that names either; a sweep whose first run fails still reaps the second, and logs the failure                                                                                   |
+| Acceptance   | Routes cannot name the sweep by type; no sweep call without an explicit scope; one failing run no longer ends a sweep; no other behaviour change before the interactions commit                                                                                                                                                                                          |
+| Rollback     | Revert the refactor commit independently of the interactions commit                                                                                                                                                                                                                                                                                                      |
+| Commit shape | `refactor(api): narrow run commands and make the sweep scope explicit`, `fix(api): skip a run that fails to be reaped`, then `feat(api): …` for interactions                                                                                                                                                                                                             |
 
 ### M-5 Web `shared/ui` (D-09)
 
@@ -169,9 +169,13 @@ Phase 6 feature code starts when M-0 is recorded and D-08, D-14 to D-17, D-23 an
 
 **S**, with the first Phase 6 change to `datasets`. `getRowsPage` uses `sessions.getVisibleSession`; the isolation suite asserts the same message for a missing and a hidden session. Commit shape: `fix(api): answer hidden dataset sessions like missing ones`.
 
-### M-10 The `actions` slice, built to the target (D-08, D-14, D-15, D-23)
+### M-13 Require `Origin` on mutating requests (D-25)
 
-Phase 6 feature work, listed for sequencing. **L**: new tables, migrations, contracts additions under Gate A, two transactions per execution with an attempt fence, two recorded sweeps, server-bound targets and arguments, five Playwright journeys. It depends on M-0, M-1 and M-2, and on Gate P6. Its pure rule (`decide-action.ts`) gets colocated unit tests; its routes get a case in the response suite from the start; its transactions go through `inLockedTransaction`. Acceptance and tests are the PRD Phase 6 list (forged, replayed, edited-argument and over-limit requests; an audit row per decision; keyboard-only approval) plus: a replay by another actor answers `409`; a stale `surfaceRev` answers `409`; an approval after `expires_at` fails before the sweep runs; two executors racing on one `executing` row record one result; each sweep has a two-organization test.
+**S**, and it lands **before M-10 ships**. Every mutating `/api` request without an `Origin` header answers `403`, the auth mount included. Affected: `platform/http/index.ts`, `app.ts`, the integration harness and the suites that post without an `Origin` (`run-routes.int.test.ts` expects `200` today), `docs/threat-model.md`. This is a behaviour change for non-browser clients. Tests: missing, foreign and allowed `Origin` on a product route and on sign-in; the sign-in and run e2e journeys. Commit shape: `feat(api): require an origin on mutating requests`.
+
+### M-10 The `actions` slice, built to the target (D-08, D-14, D-15, D-17, D-23)
+
+Phase 6 feature work, listed for sequencing. **L**: new tables, migrations, contracts additions under Gate A, two transactions per execution with an attempt fence, the expiry sweep, server-bound targets and arguments, five Playwright journeys. It depends on M-0, M-1, M-2 and M-13, on Gate P6, and on the two points open under D-23. Its pure rule (`decide-action.ts`) gets colocated unit tests; its routes get a case in the response suite from the start; its transactions go through `inLockedTransaction`. The recovery sweep is not part of it (D-15). Acceptance and tests are the PRD Phase 6 list (forged, replayed, edited-argument and over-limit requests; an audit row per decision, with the limits at request time; keyboard-only approval) plus: a replay by another actor answers `409`; a stale `surfaceRev` answers `409`; a requester cannot approve their own request; limits are read from the policy active at decision time; an approval after `expires_at` fails before the sweep runs; a second transaction at a stale attempt writes nothing; the expiry sweep has a two-organization test.
 
 ### M-11 Leftover wiring (D-21)
 
@@ -197,7 +201,7 @@ Renaming `platform`, `components/` or `api-client`; feature `api/`, `hooks/`, `m
 ## 7. Dependencies between steps
 
 ```text
-M-0 ──┬─► M-1 ──┬──────────────► Gate P6 ─┬─► M-10 (actions)
+M-0 ──┬─► M-1 ──┬──────────────► Gate P6 ─┬─► M-13 ──► M-10 (actions)
       └─► M-2 ──┘                         ├─► M-3 (first change to a validating service)
                                           ├─► M-4 (with interactions)
                                           ├─► M-5 (first screen)
@@ -210,12 +214,12 @@ M-0 ──┬─► M-1 ──┬──────────────► G
 
 ## 8. Milestones
 
-| Milestone          | Reached when                                                                                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Decisions recorded | M-0 merged; Phase 6 ADR drafted with its Gate A list                                                                                             |
-| Phase 6 ready      | M-1 and M-2 merged (or explicitly deferred by the owner); baseline green                                                                         |
-| Phase 6 structure  | M-3 to M-11 merged with their Phase 6 features; every new route has a response-suite case; every new session-writing transaction uses the helper |
-| Phase 7 inputs     | M-12 measurements recorded                                                                                                                       |
+| Milestone          | Reached when                                                                                                                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Decisions recorded | M-0 committed; ADR 0013 and the amendments in place                                                                                                       |
+| Phase 6 ready      | M-1 and M-2 merged (or explicitly deferred by the owner); baseline green                                                                                  |
+| Phase 6 structure  | M-3 to M-11 and M-13 merged with their Phase 6 features; every new route has a response-suite case; every new session-writing transaction uses the helper |
+| Phase 7 inputs     | M-12 measurements recorded                                                                                                                                |
 
 ## 9. Verification strategy
 

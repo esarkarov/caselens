@@ -115,3 +115,8 @@ The API is one process (PRD 5). The stream cap, run cancellation, the run execut
 
 - Nothing closes a session yet, so the closed-session `204` is reachable only by changing the database.
 - The snapshot returns the newest 200 messages and the newest 500 activity events.
+
+## Amendment (2026-12-03): lock-first helper and requests without `Origin`
+
+- `sessions.inLockedTransaction` will open every session-writing transaction and lock first, with a text test against other `.transaction(` calls in features ([roadmap](../architecture/architecture-migration-roadmap.md), M-2). Until then _Session lock order_ is applied by hand.
+- Before actions ship, a mutating `/api` request without an `Origin` header is rejected, replacing "A request without an `Origin` header is allowed" (roadmap, M-13). `SameSite=Lax` stays; the CSRF token stays in Phase 7.

@@ -127,3 +127,8 @@ Details are in [ADR 0012](0012-browser-session-stream.md). Relative to the text 
 A web feature keeps its query keys, options, hooks and mutations in `queries.ts`. When that file serves several resources and is hard to read, it may be split into `<resource>-queries.ts` files beside it, each keeping its own key factory. Other features still import through `index.ts`.
 
 `pnpm check:boundaries` checks that last sentence. No tool checks when a file is split.
+
+## Amendment (2026-12-03): no idempotency header in `apiSend`
+
+Commands carry idempotency keys as contracts body fields ([ADR 0013](0013-actions-and-approvals.md)), so the `idempotencyKey` parameter of `apiSend` and its header are removed when actions are wired.
+Until then both exist, and the API ignores the header.

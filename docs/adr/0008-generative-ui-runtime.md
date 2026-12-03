@@ -107,3 +107,8 @@ Only `catalog` has snapshots. For `contracts` and `renderer` this review is the 
 - Phase 6 supplies the real `describeAction`, and `decideAction` stays on the server.
 - `loadDatasetPage` takes a third argument, `limit`, so each component's `pageSize` reaches the server.
 - jsdom can't check contrast or layout. The per-component axe runs disable `color-contrast` and only cover structure. The Playwright axe run on the gallery covers the rest.
+
+## Amendment (2026-12-03): export snapshots for `contracts` and `renderer`
+
+Both packages will snapshot the sorted export names of `src/index.ts`, so a removed or renamed export fails `pnpm test`; additions still need the review above.
+Not in place yet: it is the first commit of the Phase 6 Gate A review ([roadmap](../architecture/architecture-migration-roadmap.md), M-7). Until then only `catalog` has snapshots.

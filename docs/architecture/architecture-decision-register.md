@@ -1,9 +1,23 @@
 # CaseLens architecture decision register
 
-- Date: 2026-12-03. Status: **Stage 1 proposal for owner review.** Every decision below waits for the owner.
+- Date: 2026-12-03. Status: **Reviewed by the owner on 2026-12-03.** [Owner decisions](#owner-decisions-2026-12-03) override any recommendation below. No implementation step is authorized by this register.
 - Evidence: [architecture assessment](architecture-assessment.md). Target: [target architecture](target-architecture.md). Steps: [migration roadmap](architecture-migration-roadmap.md).
 - How to answer: "accept all recommended, except D-xx (…)". An accepted decision that changes a recorded rule is recorded through the `record-decision` skill as a new ADR or a dated amendment, with its enforcing rule and test in the same change. A decision that keeps a recorded rule needs no record. Accepted ADR text is never rewritten.
 - This version includes the challenge by the `software-architect` and `security-engineer` agents; [section E](#e-what-the-review-changed) lists what each changed.
+
+## Owner decisions (2026-12-03)
+
+Every recommended answer is accepted, with these changes. They are recorded in [ADR 0013](../adr/0013-actions-and-approvals.md) and one amendment each to ADR 0003, 0005, 0007, 0008, 0009 and 0011.
+
+| ID   | Owner decision                                                                                                                                            | Checked before recording                                                                                                                                                                                                                                                                               |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D-14 | Accepted. Check PRD 8.3 for header or body before fixing a body field                                                                                     | PRD 8.3 lists `idempotencyKey` among the request fields, beside `clientMsgId` and `clientEventId`, and no header: **body field**                                                                                                                                                                       |
+| D-15 | Two transactions, the `executing` status and the attempt column accepted. Recovery sweep **deferred** until a non-mock executor exists. Expiry sweep kept | —                                                                                                                                                                                                                                                                                                      |
+| D-16 | Confirmed as in ADR 0007, unless PRD 3.5 contradicts it                                                                                                   | No contradiction: 3.5 says "Yes" to "View and work assigned cases" for tier 1, tier 2 and manager, and "No case actions" for admin. It neither grants nor forbids "all cases". PRD 8.3 words the `GET /cases` roles "any member except admin-only views", which reads differently from the admin `403` |
+| D-17 | No self-approval                                                                                                                                          | —                                                                                                                                                                                                                                                                                                      |
+| D-23 | Limits come from the policy active at decision time; the request-time snapshot goes in the audit row                                                      | A conflict with PRD 8.3 and 9.2 on the request fields was found afterwards: see D-23, **not decided**                                                                                                                                                                                                  |
+| D-25 | Reject mutating `/api` requests without `Origin` before actions ship; keep the CSRF token for Phase 7. Verify the cookie `SameSite` setting first         | Installed Better Auth gives the session cookie `SameSite=Lax` and `HttpOnly` on HTTP and HTTPS bases (read from its context in `node`); the repository sets no cookie override. The integration test asserting it was not run                                                                          |
+| D-07 | Added to the runs step: a run that fails to be reaped is logged and skipped                                                                               | —                                                                                                                                                                                                                                                                                                      |
 
 ## A. Summary
 
@@ -38,7 +52,7 @@ Touches: **Sec** security, **Ten** tenant isolation, **API** API compatibility, 
 | D-25 | CSRF for the first routes with external effects: accept the Phase 7 deferral explicitly, or move it before actions                              | Owner decides                          | **Yes**, for actions             | Sec                |
 | D-26 | Datasets answers a hidden session with the same `404` message as a missing one                                                                  | Accept, alongside                      | No                               | Sec                |
 
-Blocking decisions are all Phase 6 product and security questions (D-08, D-14 to D-17, D-23, D-25). No structural decision blocks Phase 6.
+Blocking decisions were all Phase 6 product and security questions (D-08, D-14 to D-17, D-23, D-25). They are decided, except the two points marked **not decided** under D-23. No structural decision blocks Phase 6.
 
 ## B. Decisions in detail
 
@@ -103,6 +117,7 @@ Blocking decisions are all Phase 6 product and security questions (D-08, D-14 to
 - **Motivation:** P-04; Phase 6 adds `POST /sessions/:id/interactions` to `runs`, so the file changes anyway. A forgotten field must not mean "every tenant".
 - **Alternatives:** a separate `runs/maintenance.ts` (the first draft). The reviewers disagreed: security preferred it as a runtime separation; the architect found it moves shared closure state (`active`, `admissions`, `closing`; `runs/service.ts:112-175`) across two modules while the text test already checks runtime reach. Recommended: no split.
 - **Advantages:** routes cannot name the sweep by type; the cross-tenant call is explicit. **Disadvantages:** `Pick` narrows the type, not the object. **Risks:** shutdown ordering in `app.ts` `preClose`; `server.test.ts` and `app.test.ts` cover it.
+- **Owner addition (2026-12-03):** each run in a sweep gets its own error handling; a failing run is logged and skipped, so it cannot delay recovery for the runs after it.
 - **Affected:** `features/runs/{service,routes,repository,reaper.test}.ts`, `app.ts`. **Related ADRs:** 0007 amendment, 0011. **Migration:** M-4, alongside the interactions route; dated amendment to ADR 0007. **Blocking:** no.
 
 ### D-08 Phase 6 slice placement
@@ -147,7 +162,8 @@ Blocking decisions are all Phase 6 product and security questions (D-08, D-14 to
 - **Proposed:** `idempotencyKey` in the contracts request body of `POST /sessions/:id/actions`; a unique `(organization_id, session_id, idempotency_key)` constraint; the action row stores the requester id and a hash of the request. A repeat by the same actor with the same hash returns the stored result with the same status; a different actor or hash answers `409`; a repeat while the action is `executing` answers "in progress" and never calls the port again. The replay lookup runs after the visibility check (D-23). The key sent to the executor port is server-generated (the action id), never the client key. Remove the unused header parameter from `apiSend` when actions are wired.
 - **Motivation:** PRD 5.4 and 8.3. A client key passed to a provider whose keys are scoped per merchant account could collide across tenants.
 - **Alternatives:** a generic header middleware (rejected: needs its own storage and semantics for every route).
-- **Touches:** API (new field), Exp (Gate A list), Sch (constraint, columns), Run. **Blocking:** yes, for actions. Whether PRD 8.3 asks for a header rather than a body field is not checked.
+- **Touches:** API (new field), Exp (Gate A list), Sch (constraint, columns), Run. **Blocking:** yes, for actions.
+- **Decided (2026-12-03):** accepted. PRD 8.3 was checked: the key is a request field, not a header.
 
 ### D-15 Two-phase action execution
 
@@ -156,16 +172,19 @@ Blocking decisions are all Phase 6 product and security questions (D-08, D-14 to
 - **Tenant isolation:** both sweeps are new cross-organization queries. ADR 0007's amendment requires each to get its own amendment, guard (a text test like `reaper.test.ts`) and two-organization integration test.
 - **Alternatives:** execute inside the transaction (holds the lock during an external call; rejected).
 - **Touches:** Sec, Ten, Sch (`executing` status, `attempt`), Run. **Blocking:** yes, for actions.
+- **Decided (2026-12-03):** accepted without the recovery sweep, which waits for a non-mock executor; only the expiry sweep is built. Until then an action left `executing` by a crash or a failed second transaction stays there.
 
 ### D-16 Case visibility by role
 
 - **Current:** ADR 0007 assumption: `tier1` sees assigned cases, `tier2` and `manager` all, `admin` none (`403`); hidden is `404`.
 - **Needed:** PRD 3.5 gives "View audit and replay: own cases" to tier 1 and "No case actions" to admin. Approvals and audit routes depend on the answer.
 - **Touches:** Sec, Ten (within an organization). **Blocking:** yes, for approvals and audit authorization tests.
+- **Decided (2026-12-03):** confirmed as in ADR 0007. It covers cases only; who reads audit, replay and usage is still open (ADR 0013).
 
 ### D-17 Self-approval
 
 - **Question:** the PRD does not say whether a requester whose role allows the amount may approve their own pending request. **Recommended:** no, until the PRD owner decides; the server compares the stored requester id with the approver's principal, never a request field. **Blocking:** yes, for approvals.
+- **Decided (2026-12-03):** no self-approval.
 
 ### D-18 Approval queue freshness
 
@@ -191,7 +210,9 @@ Blocking decisions are all Phase 6 product and security questions (D-08, D-14 to
 
 - **Current:** none (Phase 6). The threat model binds agent ports on the server and never takes ids from tool arguments; nothing yet carries that rule into the action path.
 - **Proposed, for the Phase 6 ADR:** the request carries `elementId`, `surfaceRev` and `idempotencyKey`. The service checks case visibility first (hidden answers `404`), then reads the offered action and its arguments from the stored surface; a revision mismatch answers `409`, so the click is bound to what the human saw. Target ids (order, customer) are resolved from the session's case, scoped by `organizationId`. The action registry validates arguments against server data (for example amount within the order total, currency of the organization). The effect summary is computed from the validated arguments; with none, approval is disabled. An approval decision is a conditional update under the session lock (`status = 'pending_approval' AND expires_at > now()`, database time); the approver is looked up by `(organizationId, approvalId)` and must see the case; the requester is re-authorized at execution.
-- **Open for the owner:** do limits come from the policy active at decision time or from the snapshot taken at request time?
+- **Decided (2026-12-03):** limits come from the policy active at decision time; the audit row of the request stores the limits as they were then.
+- **Not decided, request fields:** PRD 8.3 lists `idempotencyKey`, `surfaceId`, `elementId` and `args`, and PRD 9.2 accepts a request only if the stored surface offers exactly that action with exactly those arguments. The proposal above sends neither `surfaceId` nor `args`, and this register did not name the conflict when the owner answered. Recommended now: send the PRD fields plus `surfaceRev`, compare `args` with the stored ones and execute the stored ones.
+- **Not decided, executor input:** PRD 9.2 limits the executor to the validated arguments and an idempotency key; D-14 and D-15 also pass the organization. Recommended: pass it, and record the departure.
 - **Motivation:** the stored surface proves only that the model offered something; prompt injection can make it offer a refund against another order or an inflated amount.
 - **Touches:** Sec, Ten, API (request shape). **Blocking:** yes, for actions.
 
@@ -204,6 +225,7 @@ Blocking decisions are all Phase 6 product and security questions (D-08, D-14 to
 ### D-25 CSRF before actions
 
 - **Current:** the origin hook lets a mutating request without `Origin` pass (`platform/http/index.ts:18`); the CSRF token is deferred to Phase 7 (ADR 0005, 0007, 0011).
+- **Decided (2026-12-03):** a mutating `/api` request without `Origin` is rejected before actions ship (roadmap M-13); the CSRF token stays in Phase 7.
 - **Question:** Phase 6 ships the first routes with external effects. Either record that the deferral still holds for them, or move the token (or reject a mutating request without `Origin`) before actions ship. **Recommended:** the owner decides; the Phase 6 ADR states the answer. **Blocking:** yes, for actions.
 
 ### D-26 Same `404` message in datasets
@@ -254,19 +276,18 @@ Blocking decisions are all Phase 6 product and security questions (D-08, D-14 to
 
 ## D. How an accepted decision is recorded
 
-| Decision                       | Record                                                                             |
-| ------------------------------ | ---------------------------------------------------------------------------------- |
-| D-01, D-10, D-11, D-22         | None: they keep recorded rules                                                     |
-| D-02                           | Two sentences in `apps/api/CLAUDE.md`                                              |
-| D-03                           | None: a test, no rule change                                                       |
-| D-04                           | Dated amendment to ADR 0011                                                        |
-| D-05                           | None: code move inside `platform`                                                  |
-| D-06                           | Dated amendment to ADR 0003; `apps/api/CLAUDE.md`                                  |
-| D-07                           | Dated amendment to ADR 0007 (replaces its "Limits" bullet's first point)           |
-| D-08, D-14 to D-18, D-23, D-25 | New Phase 6 ADR, with the Gate A export list; D-15's sweeps as ADR 0007 amendments |
-| D-19                           | Dated amendment to ADR 0008 ("only the catalog has snapshots")                     |
-| D-24                           | Dated amendment to ADR 0005                                                        |
-| D-12, D-13, D-20, D-21, D-26   | No ADR; documentation and code changes                                             |
+| Decision                                           | Record                                                                                       |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| D-01, D-03, D-05, D-09 to D-11, D-20 to D-22, D-26 | None: they keep recorded rules or change only code and tests                                 |
+| D-02                                               | `apps/api/CLAUDE.md`                                                                         |
+| D-04, D-25                                         | One amendment to ADR 0011; D-25 also in ADR 0013                                             |
+| D-06                                               | One amendment to ADR 0003; `apps/api/CLAUDE.md` changes with the rules                       |
+| D-07, D-12, D-16, D-15's sweep                     | One amendment to ADR 0007; D-16 also in the root `CLAUDE.md`; D-12's READMEs corrected       |
+| D-08, D-14 to D-18, D-23, D-25                     | [ADR 0013](../adr/0013-actions-and-approvals.md). It approves no export: Gate A is still due |
+| D-13                                               | `platform/db/README.md`                                                                      |
+| D-14 (`apiSend` header)                            | One amendment to ADR 0009                                                                    |
+| D-19                                               | One amendment to ADR 0008                                                                    |
+| D-24                                               | One amendment to ADR 0005                                                                    |
 
 ## E. What the review changed
 

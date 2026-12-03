@@ -18,3 +18,8 @@ We need cookie sessions under the same-origin `/api` prefix, organizations (tena
 
 - Spec 9.1 requires CSRF protection by "origin check plus token". Better Auth supplies the origin check; the token mechanism for `/api/v1` mutations is deferred to Phase 7 (ADR 0007). Phase 2 has no mutating product routes.
 - Fallback: keep `AuthPort` and swap the adapter (self-managed sessions plus OIDC) if Better Auth stops fitting.
+
+## Amendment (2026-12-03): the auth mount is allowlisted
+
+`/api/v1/auth/*` will serve only the Better Auth endpoints the product uses; every other path answers `404`.
+Not enforced yet: the mount forwards every `GET` and `POST`. An inventory test and the allowlist come before member management ([roadmap](../architecture/architecture-migration-roadmap.md), M-8).

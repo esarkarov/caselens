@@ -77,3 +77,9 @@ The rule under _Data layer_ stands: every repository function takes `organizatio
 - **Not a pattern:** no other repository function may leave out the organization filter. Another cross-organization query needs its own amendment.
 - **Checked by:** `apps/api/src/features/runs/reaper.test.ts` fails when another production source file names one of those three functions. `apps/api/src/testing/reaper-scope.int.test.ts` runs a scoped and an unscoped sweep over two organizations.
 - **Limits:** the restriction rests on call sites. `runsRoutes` receives the whole runs service, so the types don't stop a route from calling the sweep, and the test is a text search. A sweep also has no per-run error handling: a run whose transaction keeps failing ends each sweep there, which delays recovery for the runs ordered after it, in any organization.
+
+## Amendment (2026-12-03): visibility confirmed, sweeps and operators
+
+- The owner confirmed case visibility under _Health and case visibility_: it is no longer an assumption, although PRD 8.3 words the `GET /cases` roles differently. `@caselens/db` also exports `inArray`, `isNotNull` and `lt`.
+- The sweep becomes `reapAll()` (the timer only) and `reapInOrganization(organizationId)`, routes get only the run commands they call, and a run that fails to be reaped is logged and skipped. Not built yet ([roadmap](../architecture/architecture-migration-roadmap.md), M-4).
+- A second cross-organization query is allowed when actions are built: marking `pending_approval` rows past `expires_at` as `expired`. It needs its own guard and a two-organization test.

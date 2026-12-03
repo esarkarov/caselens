@@ -14,6 +14,8 @@ Layout and routes: [README](README.md). Each slice has its own README.
 - Services open transactions, repositories hold queries. Query operators come from `@caselens/db`; `drizzle-orm` can't be imported here.
 - A transaction that writes session state calls `sessions.lockSession` first and writes its event in the same transaction as the row change. Executor writes go through the fenced function ([ADR 0011](../../docs/adr/0011-sse-gateway.md#executor-fencing)).
 - Authorization happens in services. Validate input with `parseInput` and answer errors through `platform/errors`.
+- Contracts schemas are the DTOs: add no backend `dto/` or `mappers/` layer. A service maps its rows to the contract shape.
+- A response `parse` doesn't strip inside a JSON-typed field (`JsonObject`). The service that fills one projects it explicitly, audit `details` included.
 
 ## Migrations
 
