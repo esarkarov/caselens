@@ -1,0 +1,226 @@
+# CaseLens architecture migration roadmap
+
+- Date: 2026-12-03. Status: **Stage 1 proposal for owner review.** No step is authorized; Stage 3 starts only on the owner's explicit approval.
+- Evidence: [architecture assessment](architecture-assessment.md). Target: [target architecture](target-architecture.md). Decisions: [decision register](architecture-decision-register.md).
+- This version includes the challenge by the `software-architect` and `security-engineer` agents ([register, section E](architecture-decision-register.md#e-what-the-review-changed)). The before-Phase-6 set shrank from five code steps to two.
+
+## 1. Shape of the plan
+
+There is no big migration. The structure already matches the target; the work is two small mechanisms before Phase 6 and a few moves alongside it, each timed so that no code is changed twice.
+
+| When                                         | Steps                          | Why then                                                                                             |
+| -------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| **Before Phase 6, required**                 | M-0                            | The Phase 6 product and security decisions (D-08, D-14 to D-17, D-23, D-25) block the actions schema |
+| **Before Phase 6 feature code, recommended** | M-1, M-2                       | Each closes a convention that Phase 6 would multiply: new routes (M-1), new session writers (M-2)    |
+| **Alongside Phase 6**                        | M-3 to M-11                    | The code changes for Phase 6 anyway; the move rides on that change                                   |
+| **After Phase 6**                            | M-12                           | Measurement-driven; Phases 7 and 8                                                                   |
+| **Never**                                    | [section 6](#6-never-rejected) | Rejected in the target or by the review                                                              |
+
+**The smallest set that unblocks the owner is M-0.** Nothing structural blocks Phase 6. M-1 and M-2 are recommended because a forgotten response parse leaks server fields and a forgotten session lock deadlocks; both failure modes multiply with Phase 6's routes and writers.
+
+### Phase 6 footprint
+
+From PRD 10.1 and 8.3, ADR 0011 (moved scope) and the code, Phase 6 will change:
+
+| Area               | Backend                                                                                                            | Frontend                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Actions, approvals | new `actions` slice, migrations, contracts additions; `surfaces` (card patch), `events` (new event types), `audit` | `workspace` (`describeAction`, action dispatch), new `approvals`               |
+| Interactions       | `runs` (agent-routed interactions start a run)                                                                     | `workspace` (`dispatch` for `agent` routes)                                    |
+| Log and replay     | `events` (`GET /sessions/:id/log`), `audit` (`GET /audit`)                                                         | new `audit`                                                                    |
+| Queue, policies    | `cases` (filters exist)                                                                                            | `cases` (filters in the URL), new `policies`                                   |
+| Usage, members     | `usage`, `organizations`, `platform/auth` (`AuthPort` member writes)                                               | new `usage`, `settings`                                                        |
+| Shell              | —                                                                                                                  | `app/` segments, `error.tsx`, `not-found.tsx`, navigation by role, `shared/ui` |
+
+Nearly every slice changes in Phase 6, so a pre-Phase-6 reorganization would be churn. Only the steps that make Phase 6 code correct by construction come first.
+
+## 2. Rules for every step
+
+1. One reviewable change per step; a step may be one or two commits. Commit messages are Conventional Commits with a header of at most 72 characters; the owner stages and commits (commit plan with explicit `git add` paths in double quotes).
+2. **No behaviour change unless the step says so.** A changed test expectation in a refactoring step is a stop sign.
+3. A boundary rule changes in the same commit as its fixture test in `tests/repo` and the ADR amendment that justifies it.
+4. Regression baseline after each code step, in CI order: `pnpm format:check`, `lint`, `typecheck`, `test`, `check:boundaries`, `db:migrate`, `test:integration` (243 tests), `build`, then `test:e2e` (11 tests).
+5. Accepted ADR text is never rewritten; each step names its amendment.
+
+## 3. Steps before Phase 6
+
+### M-0 Decisions and documents (required)
+
+| Field        | Content                                                                                                                                                                                                                                                                                                                |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scope        | Record only decisions that change a rule ([register, section D](architecture-decision-register.md#d-how-an-accepted-decision-is-recorded)); correct stale documents (D-12, D-13); add the D-02 sentences to `apps/api/CLAUDE.md`; draft the Phase 6 ADR with D-08, D-14 to D-18, D-23, D-25 and the Gate A export list |
+| Dependencies | Owner answers to the register                                                                                                                                                                                                                                                                                          |
+| Affected     | `docs/adr/`, `apps/api/CLAUDE.md`, `apps/api/README.md`, slice READMEs, `platform/db/README.md`                                                                                                                                                                                                                        |
+| Complexity   | **S**: text only; driven by the number of accepted decisions                                                                                                                                                                                                                                                           |
+| Risk         | Low. `tests/repo/src/claude-docs.test.ts` checks links in the Claude Code files it covers                                                                                                                                                                                                                              |
+| Tests        | `pnpm format:check`, `pnpm test` (claude-docs)                                                                                                                                                                                                                                                                         |
+| Acceptance   | Every accepted rule change has its record; no accepted ADR text changed; the Phase 6 ADR lists every new export                                                                                                                                                                                                        |
+| Rollback     | Revert the commit                                                                                                                                                                                                                                                                                                      |
+| Commit shape | `docs: record architecture decisions from the stage 1 review`; `docs: correct stale slice and platform readmes`                                                                                                                                                                                                        |
+
+### M-1 Response shapes and cheap boundary rules (D-03, D-06)
+
+| Field        | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scope        | (a) `apps/api/src/testing/response-shapes.int.test.ts`: collect the routes `buildApp` registers through `onRoute`; fail when a route under `/api/v1` (other than the auth mount and SSE) has no case; for each case and each success status the route sends (`POST /sessions/:id/messages` sends `200` and `202`), assert `expect(body).toEqual(Schema.parse(body))`. (b) Rules `api-platform-no-features` and `api-feature-type-only`, with fixture violations including an inline `import { type X }` |
+| Dependencies | M-0 (D-03, D-06 accepted)                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Affected     | `apps/api/src/testing/` (new suite), `.dependency-cruiser.cjs`, `tests/repo/src/boundaries.test.ts`, `tests/repo/src/fixture-repo.ts`, `apps/api/CLAUDE.md`                                                                                                                                                                                                                                                                                                                                             |
+| Complexity   | **S**: 13 routes and their fixtures; two rules that the code already satisfies                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Risk         | Low. A rule might match test files; scope it to non-test source. The classification of inline type imports is unverified; the fixture settles it                                                                                                                                                                                                                                                                                                                                                        |
+| Tests        | Each new rule fails on its planted fixture. Mutation proof: add a key to a nested object in one response (for example `run.model`) and show the suite fails; register a route without a case and show it fails                                                                                                                                                                                                                                                                                          |
+| Acceptance   | `check:boundaries` passes on the real tree and fails on each fixture; both mutation proofs fail as expected; full baseline green                                                                                                                                                                                                                                                                                                                                                                        |
+| Rollback     | Revert; no production code touched                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Commit shape | `test(api): pin the response shape of every route`; `feat(boundaries): keep platform free of features and slices type-only`                                                                                                                                                                                                                                                                                                                                                                             |
+
+### M-2 Lock-first transactions (D-04)
+
+| Field        | Content                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scope        | Add `sessions.inLockedTransaction(organizationId, sessionId, work)`; replace the 7 hand-written lock sites and the no-transaction branch in `surfaces/service.ts:63-64`; the executor's `owned()` wraps it and keeps its fence. Add a text test that allows `.transaction(` in `features/**` only in `sessions/service.ts`, `snapshots/service.ts` and the nested savepoint in `datasets/repository.ts`. No SQL change; writer signatures unchanged |
+| Dependencies | M-0. Independent of M-1                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Affected     | `features/sessions/service.ts`, new `features/sessions/lock.test.ts`, `features/surfaces/service.ts`, `features/runs/{service,executor}.ts`                                                                                                                                                                                                                                                                                                         |
+| Complexity   | **S**: 8 call sites in three slices; no signature change for callers of writers                                                                                                                                                                                                                                                                                                                                                                     |
+| Risk         | Medium: lock order is a concurrency invariant. Mitigated by the existing deadlock and fence suites                                                                                                                                                                                                                                                                                                                                                  |
+| Tests        | `run-locks`, `executor-fence`, `events`, `event-stream`, `surfaces`, `runs`, `reaper-scope` suites unchanged. Mutation proofs: remove the `FOR UPDATE` inside the helper and show `run-locks` fails; add a `.transaction(` in another slice and show the text test fails                                                                                                                                                                            |
+| Acceptance   | No hand-written `lockSession` call remains outside `sessions`; baseline green; both mutation proofs fail as expected                                                                                                                                                                                                                                                                                                                                |
+| Rollback     | Revert                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Commit shape | `refactor(api): open session-writing transactions through one helper`                                                                                                                                                                                                                                                                                                                                                                               |
+
+## 4. Steps alongside Phase 6
+
+### Gate P6
+
+Phase 6 feature code starts when M-0 is recorded and D-08, D-14 to D-17, D-23 and D-25 are answered. The Gate A list for Phase 6 is approved through the `gate-a-review` skill.
+
+### M-3 Services stop loading Better Auth (D-05, D-06)
+
+| Field        | Content                                                                                                                                                                                                                                                                            |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scope        | Move `meRoutes` from `platform/http/index.ts` to `platform/auth/http.ts`; the four services that validate internal input switch to `Schema.parse`; add `api-feature-no-auth-runtime`. **Behaviour change:** an internal input that fails validation answers `500` instead of `400` |
+| Dependencies | M-1 (rule fixture pattern); with the first Phase 6 change to one of the four services                                                                                                                                                                                              |
+| Affected     | `platform/http/index.ts`, `platform/auth/{http,index}.ts`, `app.ts`; services in `audit`, `datasets`, `events`, `runs`; `.dependency-cruiser.cjs`, `tests/repo/src/boundaries.test.ts`                                                                                             |
+| Complexity   | **S**: one route move; four call sites change semantics                                                                                                                                                                                                                            |
+| Risk         | Low. `startRun`'s own input check becomes a `500` path, but its route already rejects bad bodies with `StartRunRequest`. `decodeCursor` stays a `400`                                                                                                                              |
+| Tests        | Existing suites unchanged; one unit test per changed service path asserting a thrown non-`AppError`; rule fixture                                                                                                                                                                  |
+| Acceptance   | `platform/http` no longer imports `platform/auth`; no non-route feature file loads `platform/auth` at runtime; baseline green                                                                                                                                                      |
+| Rollback     | Revert                                                                                                                                                                                                                                                                             |
+| Commit shape | `refactor(api): keep better auth out of the feature services`                                                                                                                                                                                                                      |
+
+### M-4 Runs: narrow commands, explicit sweep scope, interactions (D-07, D-20)
+
+| Field        | Content                                                                                                                                                                                                                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scope        | Before adding `POST /sessions/:id/interactions`: narrow `RunsRoutesOptions.runs` to the commands it calls and `app.ts` to `shutdown`; replace `reapStaleRuns(scope?)` with `reapAll()` and `reapInOrganization(organizationId)`; derive `RunSummary` (D-20). Then add the interactions route |
+| Dependencies | Phase 6 ADR (interaction semantics)                                                                                                                                                                                                                                                          |
+| Affected     | `features/runs/{service,routes,repository,reaper.test}.ts`, `app.ts`, `apps/api/src/testing/reaper-scope.int.test.ts`                                                                                                                                                                        |
+| Complexity   | **S**: type narrowing and one signature split                                                                                                                                                                                                                                                |
+| Risk         | Low: shutdown order in `app.ts` `preClose`                                                                                                                                                                                                                                                   |
+| Tests        | `runs`, `reaper-scope`, `run-routes`, `executor-fence` suites; `server.test.ts`, `app.test.ts`; `reaper.test.ts` with its allowlist updated to the new names and still rejecting a route that names either                                                                                   |
+| Acceptance   | Routes cannot name the sweep by type; no sweep call without an explicit scope; behaviour unchanged before the interactions commit                                                                                                                                                            |
+| Rollback     | Revert the refactor commit independently of the interactions commit                                                                                                                                                                                                                          |
+| Commit shape | `refactor(api): narrow run commands and make the sweep scope explicit`, then `feat(api): …` for interactions                                                                                                                                                                                 |
+
+### M-5 Web `shared/ui` (D-09)
+
+| Field        | Content                                                                                                                                                                                                                           |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scope        | With the first Phase 6 screen that needs a Radix primitive: create `shared/ui/button.tsx` (the duplicated style) and move `RequestProblem` to `shared/ui/request-problem.tsx`; update `cases`, `workspace`, `auth`                |
+| Dependencies | First Phase 6 screen                                                                                                                                                                                                              |
+| Affected     | `shared/ui`, `features/auth/{index.ts,components/request-problem.tsx}`, `features/cases/components/case-list.tsx`, `features/workspace/components/{case-workspace,run-controls}.tsx`, `features/auth/components/sign-in-form.tsx` |
+| Complexity   | **S**                                                                                                                                                                                                                             |
+| Risk         | Low; the root layout must still not reach Axios or Zod (`web-layout-no-api-client`)                                                                                                                                               |
+| Tests        | Add a direct test for `RequestProblem` (gap 3) before moving it; existing component tests; e2e smoke                                                                                                                              |
+| Acceptance   | No feature imports `RequestProblem` from `auth`; baseline green                                                                                                                                                                   |
+| Rollback     | Revert                                                                                                                                                                                                                            |
+| Commit shape | `refactor(web): move shared request errors and buttons to shared ui`                                                                                                                                                              |
+
+### M-6 Web `policies` feature (D-09)
+
+| Field        | Content                                                                                                                                                                       |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scope        | With the `/policies` screen: create `features/policies` with its queries; `workspace`'s renderer host imports policy reads from `@/features/policies`. No further query split |
+| Dependencies | Phase 6 `/policies` screen                                                                                                                                                    |
+| Affected     | `features/workspace/{queries.ts,use-renderer-host.ts}`, new `features/policies`                                                                                               |
+| Complexity   | **S**                                                                                                                                                                         |
+| Risk         | Low; query keys must keep their values so cached data and invalidations still match                                                                                           |
+| Tests        | `use-renderer-host.test.tsx`, `investigation.test.tsx`; new policies screen tests                                                                                             |
+| Acceptance   | No query key changed value; `workspace` holds no policy query                                                                                                                 |
+| Rollback     | Revert                                                                                                                                                                        |
+| Commit shape | `feat(web): add the policies screen`                                                                                                                                          |
+
+### M-7 Export snapshots for `contracts` and `renderer` (D-19)
+
+| Field        | Content                                                                                                                                |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Scope        | The first commit of the Phase 6 Gate A review: extend the existing `index.test.ts` of each package to snapshot the sorted export names |
+| Dependencies | M-0 (amendment to ADR 0008)                                                                                                            |
+| Affected     | `packages/contracts/src/index.test.ts`, `packages/renderer/src/index.test.ts`, their new `__snapshots__`                               |
+| Complexity   | **S**                                                                                                                                  |
+| Risk         | Low. Writing a new snapshot is a Gate A event; the owner approves the first snapshot as the current baseline                           |
+| Tests        | Removing an export fails `pnpm test`; CI writes no snapshots                                                                           |
+| Acceptance   | Snapshots equal today's exports before any Phase 6 addition                                                                            |
+| Rollback     | Revert                                                                                                                                 |
+| Commit shape | `test(contracts): snapshot the public exports of contracts and renderer`                                                               |
+
+### M-8 Better Auth mount allowlist (D-24)
+
+**S**, before the members work. First an integration test that lists which `/api/v1/auth/*` endpoints answer with the current configuration; then an allowlist in `platform/auth/http.ts` for the endpoints the web client uses; every other path answers `404`. Tests: the inventory test, sign-in and sign-out e2e. Commit shape: `fix(api): expose only the auth endpoints the product uses`.
+
+### M-9 Same `404` message in datasets (D-26)
+
+**S**, with the first Phase 6 change to `datasets`. `getRowsPage` uses `sessions.getVisibleSession`; the isolation suite asserts the same message for a missing and a hidden session. Commit shape: `fix(api): answer hidden dataset sessions like missing ones`.
+
+### M-10 The `actions` slice, built to the target (D-08, D-14, D-15, D-23)
+
+Phase 6 feature work, listed for sequencing. **L**: new tables, migrations, contracts additions under Gate A, two transactions per execution with an attempt fence, two recorded sweeps, server-bound targets and arguments, five Playwright journeys. It depends on M-0, M-1 and M-2, and on Gate P6. Its pure rule (`decide-action.ts`) gets colocated unit tests; its routes get a case in the response suite from the start; its transactions go through `inLockedTransaction`. Acceptance and tests are the PRD Phase 6 list (forged, replayed, edited-argument and over-limit requests; an audit row per decision; keyboard-only approval) plus: a replay by another actor answers `409`; a stale `surfaceRev` answers `409`; an approval after `expires_at` fails before the sweep runs; two executors racing on one `executing` row record one result; each sweep has a two-organization test.
+
+### M-11 Leftover wiring (D-21)
+
+**S.** Remove `PACKAGE_NAME` imports from `main.ts` and from `app/page.tsx` when each next changes. `app/page.test.tsx` is checked for the footer. Commit shape: `chore(api): drop phase 1 package wiring logs`.
+
+## 5. After Phase 6
+
+### M-12 Measure, then decide
+
+| Item                                | Phase | Trigger and action                                                                                                             |
+| ----------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------ |
+| First-load waterfall                | 7     | Measure time to first surface with the e2e harness; only then consider an additive response field or the ADR 0009 escape hatch |
+| Database pool size                  | 7     | Measure pool waits under streams and runs; make the size configurable if it binds                                              |
+| `runs/executor.ts` readability      | 7     | Extract the ending selection and phase sequence only if Phase 7 tracing work needs the seams                                   |
+| Production packaging and migrations | 8     | Build a migration entry with `tsup` and ship `packages/db/migrations`; verify the proxy (ADR 0006)                             |
+| Row-level security                  | 7     | Threat-model review decides                                                                                                    |
+| Zod serializer compiler (D-03 (b))  | 7     | Only if the response suite proves too slow or too easy to skip; then with the requirements recorded in D-03                    |
+
+## 6. Never (rejected)
+
+Renaming `platform`, `components/` or `api-client`; feature `api/`, `hooks/`, `model/`, `services/`, `types/`, `utils/`, `domain/` folders; backend `controllers/`, `dto/`, `mappers/`, `repositories/`, `routes/`, `schemas/` folders; `widgets/` and `entities/`; a DI container; repository interfaces; numeric folder thresholds; a `platform/validation` folder; a `runs/maintenance.ts` split; extending the depth check to every `src/`; moving integration suites out of `src/testing`; a big-bang rewrite.
+
+## 7. Dependencies between steps
+
+```text
+M-0 ──┬─► M-1 ──┬──────────────► Gate P6 ─┬─► M-10 (actions)
+      └─► M-2 ──┘                         ├─► M-3 (first change to a validating service)
+                                          ├─► M-4 (with interactions)
+                                          ├─► M-5 (first screen)
+                                          ├─► M-6 (/policies)
+                                          ├─► M-7 (first commit of the Gate A review)
+                                          ├─► M-8 (before members)
+                                          ├─► M-9 (first datasets change)
+                                          └─► M-11
+```
+
+## 8. Milestones
+
+| Milestone          | Reached when                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Decisions recorded | M-0 merged; Phase 6 ADR drafted with its Gate A list                                                                                             |
+| Phase 6 ready      | M-1 and M-2 merged (or explicitly deferred by the owner); baseline green                                                                         |
+| Phase 6 structure  | M-3 to M-11 merged with their Phase 6 features; every new route has a response-suite case; every new session-writing transaction uses the helper |
+| Phase 7 inputs     | M-12 measurements recorded                                                                                                                       |
+
+## 9. Verification strategy
+
+- **Per step:** the baseline in section 2, plus the step's own tests; for refactoring steps, unchanged test expectations.
+- **Characterization before change:** the M-1 response suite before any Phase 6 route; a `RequestProblem` test before M-5.
+- **Mutation proofs:** each new boundary rule fails on a planted fixture; a nested extra key fails the response suite; removing the lock fails the deadlock suite; a stray `.transaction(` fails the M-2 text test.
+- **Clean copy:** run the sequence once from a clean copy of the tree after M-2, since it changes a runtime path.
+- **Known gaps** that no step closes: no lint for `dangerouslySetInnerHTML` or `'use server'`; `organizationId` in every query stays a convention backed by the isolation suite.
