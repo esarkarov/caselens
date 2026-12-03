@@ -106,6 +106,16 @@ export function toRunSummary(row: RunRow): RunSummary {
   };
 }
 
+/** The innermost cause only: Drizzle's wrapper repeats the query's parameters in its message. */
+function failureOf(error: unknown): { errorCode: string } | { errorMessage: string } {
+  let cause = error;
+  while (cause instanceof Error && cause.cause instanceof Error) cause = cause.cause;
+  if (!(cause instanceof Error)) return { errorMessage: 'unknown error' };
+  return 'code' in cause && typeof cause.code === 'string'
+    ? { errorCode: cause.code }
+    : { errorMessage: cause.message };
+}
+
 export function createRunsService(db: Database, deps: RunsDeps) {
   const repository = createRunsRepository();
   const now = deps.now ?? (() => new Date());
@@ -229,42 +239,46 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     const stale = await repository.findStale(db, cutoff, REAP_BATCH, scope.organizationId);
     let reaped = 0;
     for (const candidate of stale) {
-      let abandoned: RunExecutor | undefined;
-      const interrupted = await db.transaction(async (tx) => {
-        await deps.sessions.lockSession(tx, candidate.organizationId, candidate.sessionId);
-        const row = await repository.markInterruptedIfStale(tx, candidate, cutoff);
-        if (!row) return false;
-        // Read under the session lock: a retry cannot have replaced the executor yet.
-        abandoned = active.get(row.id);
-        await deps.events.appendServerEvent(tx, {
-          organizationId: row.organizationId,
-          sessionId: row.sessionId,
-          runId: row.id,
-          type: 'run.error',
-          payload: { runId: row.id, code: 'interrupted', message: ERROR_MESSAGES.interrupted },
-        });
-        await deps.audit.append(
-          row.organizationId,
-          {
-            actorUserId: row.startedBy,
-            type: 'run.ended',
-            subjectType: 'run',
-            subjectId: row.id,
+      try {
+        let abandoned: RunExecutor | undefined;
+        const interrupted = await db.transaction(async (tx) => {
+          await deps.sessions.lockSession(tx, candidate.organizationId, candidate.sessionId);
+          const row = await repository.markInterruptedIfStale(tx, candidate, cutoff);
+          if (!row) return false;
+          // Read under the session lock: a retry cannot have replaced the executor yet.
+          abandoned = active.get(row.id);
+          await deps.events.appendServerEvent(tx, {
+            organizationId: row.organizationId,
             sessionId: row.sessionId,
-            requestId: 'reaper',
-            details: { status: 'interrupted', errorCode: 'interrupted', phase: row.phase },
-          },
-          tx,
-        );
-        return true;
-      });
-      if (interrupted) {
-        reaped += 1;
-        runLog(candidate, 'reaper').warn('stale run marked interrupted');
-        if (abandoned) {
-          abandoned.stop({ kind: 'lost' });
-          release(candidate.id, abandoned);
+            runId: row.id,
+            type: 'run.error',
+            payload: { runId: row.id, code: 'interrupted', message: ERROR_MESSAGES.interrupted },
+          });
+          await deps.audit.append(
+            row.organizationId,
+            {
+              actorUserId: row.startedBy,
+              type: 'run.ended',
+              subjectType: 'run',
+              subjectId: row.id,
+              sessionId: row.sessionId,
+              requestId: 'reaper',
+              details: { status: 'interrupted', errorCode: 'interrupted', phase: row.phase },
+            },
+            tx,
+          );
+          return true;
+        });
+        if (interrupted) {
+          reaped += 1;
+          runLog(candidate, 'reaper').warn('stale run marked interrupted');
+          if (abandoned) {
+            abandoned.stop({ kind: 'lost' });
+            release(candidate.id, abandoned);
+          }
         }
+      } catch (error) {
+        runLog(candidate, 'reaper').error(failureOf(error), 'stale run could not be reaped');
       }
     }
     return reaped;

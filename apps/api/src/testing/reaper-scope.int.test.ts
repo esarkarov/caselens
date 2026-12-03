@@ -3,7 +3,9 @@ import { newId } from '@caselens/contracts';
 import { auditLog, eq, events, runs } from '@caselens/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createAgentBed, type AgentBed } from './agent-support';
+import { createRunsService } from '../features/runs';
+import { createLogger } from '../platform/logging';
+import { captureLogs, createAgentBed, type AgentBed } from './agent-support';
 import { createTenant, type Tenant } from './integration';
 
 // Other suites share this database. A clock in the past keeps an unscoped sweep away from
@@ -88,5 +90,46 @@ describe('stale-run sweep across organizations (ADR 0007 amendment)', () => {
     }
     expect(await statusOf(fresh.runId, fresh.sessionId)).toBe('gathering');
     expect(await writtenTo(fresh.sessionId)).toEqual({ events: [], audit: [] });
+  });
+
+  it('keeps sweeping after one run fails, and logs it without the query parameters', async () => {
+    const broken = await plant(neighbour, LONG_AGO);
+    const healthy = await plant(bed.tenant, new Date(LONG_AGO.getTime() + 1_000));
+    const runtime = reaper();
+    const logs = captureLogs();
+    const sweeper = createRunsService(bed.harness.database.db, {
+      ...runtime,
+      runner: createFakeRunner(),
+      logger: createLogger({ log: { level: 'info' } }, logs.stream),
+      events: {
+        appendServerEvent: (tx, event) =>
+          event.sessionId === broken.sessionId
+            ? Promise.reject(
+                new Error('Failed query: insert, params: customer text', {
+                  cause: Object.assign(new Error('could not write'), { code: 'XX000' }),
+                }),
+              )
+            : runtime.events.appendServerEvent(tx, event),
+      },
+      heartbeatIntervalMs: 200,
+      staleAfterMs: 30_000,
+      now: () => THE_DAY_AFTER,
+    });
+
+    await expect(sweeper.reapStaleRuns()).resolves.toBe(1);
+
+    expect(await statusOf(healthy.runId, healthy.sessionId)).toBe('interrupted');
+    expect(await statusOf(broken.runId, broken.sessionId)).toBe('gathering');
+    expect(await writtenTo(broken.sessionId)).toEqual({ events: [], audit: [] });
+    const failure = logs.lines.find((line) => line.msg === 'stale run could not be reaped');
+    expect(failure).toMatchObject({
+      runId: broken.runId,
+      organizationId: broken.organizationId,
+      errorCode: 'XX000',
+    });
+    expect(JSON.stringify(logs.lines)).not.toContain('customer text');
+
+    await reaper().runs.reapStaleRuns({ organizationId: broken.organizationId });
+    expect(await statusOf(broken.runId, broken.sessionId)).toBe('interrupted');
   });
 });
