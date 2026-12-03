@@ -52,3 +52,8 @@ Phase 6 adds the first commands with external effects. The owner reviewed the St
 
 The owner decided both points and had them moved from _Not decided_ into _Decision_ and _Departures from the PRD_, an in-place edit of the text first committed in `79143bc`.
 This replaces the register's D-23 proposal to send neither `surfaceId` nor `args`.
+
+## Status note (2026-12-04)
+
+- Enforced: _Origin (D-25)_, by M-13 (`532639b` `fix: reject mutating requests without an origin`); its CSRF token stays in Phase 7. _Case visibility (D-16)_ is enforced for cases, as in ADR 0007.
+- Not enforced, because the actions slice is not built: _Placement (D-08)_, _Idempotency (D-14)_, _Execution (D-15)_, _Server-bound requests (D-23)_, _Executor input_, _Targets and effects (D-23)_, _Approvals (D-17, D-23)_, _Sweeps (D-15)_ and _Approval queue (D-18)_.

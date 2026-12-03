@@ -125,3 +125,4 @@ The API is one process (PRD 5). The stream cap, run cancellation, the run execut
 
 - `sessions.inLockedTransaction` now opens every session-writing transaction and takes the lock first.
 - A text test (`apps/api/src/features/sessions/lock.test.ts`) keeps feature transactions inside it.
+- A mutating `/api` request without an `Origin` header, the auth mount included, is now rejected with `403` (M-13, `532639b`). This supersedes "A request without an `Origin` header is allowed" under _Origin check_ and "Before actions ship" in the amendment above.
