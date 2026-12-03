@@ -416,3 +416,66 @@ Recommended answers are marked **R**.
 15. **Placeholders (C3):** keep existing README-only slices and create no new ones (**R**, needs a dated ADR 0001 amendment), or leave the conflict recorded?
 16. **Case visibility (ADR 0007):** confirm the role visibility assumption, or leave it marked as unconfirmed?
 17. **Proposals P1–P5 and P7:** which, if any, belong in Step 2? **R:** none; they are application or CI changes for separate tasks.
+
+## 10. Addendum (2026-12-03): sections the first audit did not have
+
+The owner's task was not available on 2026-12-02. It asks for eight sections. Sections 1–9 above are unchanged and describe the repository as it was then.
+
+| Required section                           | Where  |
+| ------------------------------------------ | ------ |
+| Documentation inventory                    | 2      |
+| Current architectural principles           | 10.1   |
+| Important product and security invariants  | 10.2   |
+| Outdated or questionable conventions       | 3, 3.1 |
+| Contradictory decisions                    | 4      |
+| Code versus documented architecture        | 4      |
+| Decisions requiring project-owner approval | 9      |
+| Recommended documentation governance       | 10.3   |
+
+Since the first audit: C2 is recorded by an [ADR 0007](../adr/0007-phase-2-backend.md) amendment and C3 by an [ADR 0001](../adr/0001-monorepo-layout.md) amendment. The finding in 3.1 that no convention has enough evidence to loosen predates the owner's report that recorded conventions block planned work. Four proposal documents under `docs/architecture/` were committed and deleted on 2026-12-03; they are treated as withdrawn.
+
+### 10.1 Current architectural principles
+
+| Principle                                                                                                 | Source         |
+| --------------------------------------------------------------------------------------------------------- | -------------- |
+| A modular monolith: one Next.js app, one Fastify API, one PostgreSQL. No microservices, brokers or queues | ADR 0001       |
+| API vertical slices under `features/`, cross-cutting code under `platform/`                               | ADR 0001       |
+| An acyclic package graph, isolated vendors, source exports, public entries                                | ADR 0002       |
+| Shared shapes are inferred from Zod schemas in `contracts` and validated at runtime boundaries            | ADR 0002, 0009 |
+| Services open transactions; repositories hold queries                                                     | ADR 0007       |
+| Generative UI through a frozen envelope, a component catalog and a renderer; exports are only added       | ADR 0008       |
+| Server Components for shells; data fetched in the browser; no route handlers, Server Actions or BFF       | ADR 0009       |
+| The agent sits behind ports in `packages/agent`, the only importer of the AI SDK                          | ADR 0002, 0010 |
+| Live run state comes from the event stream through the sequencer                                          | ADR 0011, 0012 |
+| Environment variables are read only in `platform/config` and listed tooling files                         | ADR 0002       |
+
+### 10.2 Product and security invariants
+
+These differ from implementation conventions: breaking one harms users or data.
+
+| Invariant                                                                                      | Mechanical check                              |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Every product query filters by `organizationId`; the stale-run sweep is the recorded exception | None; tests of current code                   |
+| The agent proposes, a human approves, the server executes. The agent has no tool that acts     | None for new tools                            |
+| Model output, tool results and customer text are untrusted data                                | None; nothing lints `dangerouslySetInnerHTML` |
+| `audit_log` is append-only for the API's database role                                         | Database grants (ADR 0007)                    |
+| A session write locks the session row; executor writes are fenced                              | Tests of current code (ADR 0011)              |
+| No secret in the repository, a log or tool output                                              | Gitleaks, partly                              |
+| Committed migrations are never edited                                                          | Claude Code file guard only                   |
+| Public exports of `contracts`, `catalog` and `renderer` are only added, with approval          | Catalog snapshot only                         |
+| The 24-hour release-age gate stays                                                             | CI step                                       |
+| The owner runs every git command that writes                                                   | Claude Code guard and permissions             |
+
+Tenant isolation is enforced in application code: no row-level security policy exists in `packages/db`. Execution of approved actions is not built yet (`apps/api/src/features/actions` holds only a README). Open: CSRF tokens are deferred to Phase 7, and case visibility by role is unconfirmed (ADR 0007).
+
+### 10.3 Recommended documentation governance
+
+1. Record a significant architecture decision in an ADR or a dated amendment.
+2. Never rewrite an accepted ADR; append, or supersede with a new one.
+3. Name what a new decision supersedes.
+4. Describe what is implemented, and label anything planned.
+5. Give each convention one source of truth and link to it.
+6. Do not repeat instructions across `CLAUDE.md`, agents, skills and guides.
+7. A proposal binds nobody until the owner approves it.
+
+A short living document, `documentation-governance.md`, should hold the authority order and these practices, with a repository test for broken links, missing paths and stale catalogs. This audit stays a dated record.
