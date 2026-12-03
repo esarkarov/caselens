@@ -80,17 +80,20 @@ export function isSecretEnvFile(value) {
 
 export const RELEASE_AGE = /minimum[-_]?release[-_]?age/i;
 
-/** @returns {Promise<Payload>} */
-export async function readPayload() {
+/** @returns {Promise<unknown>} */
+export async function readInput() {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
-  /** @type {unknown} */
-  let payload;
   try {
-    payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
     throw new Error('the hook payload is not valid JSON');
   }
+}
+
+/** @returns {Promise<Payload>} */
+export async function readPayload() {
+  const payload = await readInput();
   const { tool_name: name, tool_input: input, cwd } = Object(payload);
   if (typeof name !== 'string' || typeof input !== 'object' || input === null) {
     throw new Error('the hook payload has no tool name or input');

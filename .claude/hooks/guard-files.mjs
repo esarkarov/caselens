@@ -92,6 +92,9 @@ function judgeWrite(path, relative, tool, input) {
   if (/^\.claude\/(hooks\/|settings[^/]*\.json$)/.test(path)) {
     return ask('this changes the guards themselves');
   }
+  if (/^\.claude\/(agents|skills)\/|(^|\/)claude\.md$/.test(path)) {
+    return ask('this file steers later sessions');
+  }
   if (ENFORCEMENT.some((pattern) => pattern.test(path))) {
     return ask('this file enforces a repository rule; changing it needs an approved decision');
   }
