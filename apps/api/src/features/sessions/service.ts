@@ -41,6 +41,17 @@ export function createSessionsService(
     return lastSeq;
   };
 
+  /** How feature code opens a transaction that writes session state (ADR 0011, lock order). */
+  const inLockedTransaction = <T>(
+    organizationId: string,
+    sessionId: string,
+    work: (tx: Transaction) => Promise<T>,
+  ): Promise<T> =>
+    db.transaction(async (tx) => {
+      await lockSession(tx, organizationId, sessionId);
+      return work(tx);
+    });
+
   const getSessionForOrg = async (
     organizationId: string,
     sessionId: string,
@@ -78,6 +89,7 @@ export function createSessionsService(
     },
 
     lockSession,
+    inLockedTransaction,
     getSessionForOrg,
 
     async getVisibleSession(principal: Principal, sessionId: string): Promise<Session> {

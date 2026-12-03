@@ -41,7 +41,7 @@ export interface RunEnv {
   readonly logger: Logger;
   readonly runner: AgentRunner;
   readonly repository: ReturnType<typeof createRunsRepository>;
-  readonly sessions: Pick<SessionsService, 'lockSession'>;
+  readonly sessions: Pick<SessionsService, 'inLockedTransaction'>;
   readonly events: Pick<EventsService, 'appendServerEvent'>;
   readonly surfaces: Pick<SurfacesService, 'publishSurface' | 'patchSurface' | 'getCurrent'>;
   readonly datasets: Pick<DatasetsService, 'createDataset'>;
@@ -165,8 +165,7 @@ export function startRunExecutor(
    * retry and cancel, which take it too, so what passes here commits while the run is still ours.
    */
   const owned = <T>(work: (tx: Transaction) => Promise<T>): Promise<T> =>
-    env.db.transaction(async (tx) => {
-      await env.sessions.lockSession(tx, ctx.organizationId, ctx.sessionId);
+    env.sessions.inLockedTransaction(ctx.organizationId, ctx.sessionId, async (tx) => {
       const held = await env.repository.isHeldBy(tx, ctx.organizationId, ctx.runId, ctx.attempt);
       if (!held) throw new RunLostError();
       return work(tx);

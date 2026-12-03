@@ -56,12 +56,17 @@ export function createSurfacesService(
     sessions,
   }: {
     events: Pick<EventsService, 'appendServerEvent'>;
-    sessions: Pick<SessionsService, 'lockSession'>;
+    sessions: Pick<SessionsService, 'inLockedTransaction'>;
   },
 ) {
   const repository = createSurfacesRepository();
-  const inTransaction = <T>(tx: Transaction | undefined, work: (tx: Transaction) => Promise<T>) =>
-    tx ? work(tx) : db.transaction(work);
+  /** A caller that hands in its transaction already holds the session lock. */
+  const underSessionLock = <T>(
+    context: SurfaceWriteContext,
+    tx: Transaction | undefined,
+    work: (tx: Transaction) => Promise<T>,
+  ) =>
+    tx ? work(tx) : sessions.inLockedTransaction(context.organizationId, context.sessionId, work);
 
   return {
     async publishSurface(
@@ -74,8 +79,7 @@ export function createSurfacesService(
       const validated = catalog.validateSurface(input);
       if (!validated.ok) return { ok: false, issues: clipIssues(validated.issues) };
 
-      return inTransaction(tx, async (executor) => {
-        await sessions.lockSession(executor, context.organizationId, context.sessionId);
+      return underSessionLock(context, tx, async (executor) => {
         const row = await repository.upsertNext(executor, context.organizationId, {
           sessionId: context.sessionId,
           catalogVersion: validated.value.catalogVersion,
@@ -103,8 +107,7 @@ export function createSurfacesService(
       const validatedPatch = catalog.validatePatch(input);
       if (!validatedPatch.ok) return { ok: false, issues: clipIssues(validatedPatch.issues) };
 
-      return inTransaction(tx, async (executor): Promise<SurfaceToolResult> => {
-        await sessions.lockSession(executor, context.organizationId, context.sessionId);
+      return underSessionLock(context, tx, async (executor): Promise<SurfaceToolResult> => {
         const row = await repository.findForUpdate(
           executor,
           context.organizationId,

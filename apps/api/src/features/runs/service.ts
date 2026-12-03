@@ -73,7 +73,7 @@ export interface RunHandle {
 export interface RunsDeps {
   readonly logger: Logger;
   readonly runner: AgentRunner;
-  readonly sessions: Pick<SessionsService, 'getSessionForOrg' | 'lockSession'>;
+  readonly sessions: Pick<SessionsService, 'getSessionForOrg' | 'inLockedTransaction'>;
   readonly cases: Pick<CasesService, 'getVisible'>;
   readonly organizations: Pick<OrganizationsService, 'getSettings'>;
   readonly policy: Pick<PolicyService, 'getActiveVersion' | 'searchClauses'>;
@@ -241,34 +241,37 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     for (const candidate of stale) {
       try {
         let abandoned: RunExecutor | undefined;
-        const interrupted = await db.transaction(async (tx) => {
-          await deps.sessions.lockSession(tx, candidate.organizationId, candidate.sessionId);
-          const row = await repository.markInterruptedIfStale(tx, candidate, cutoff);
-          if (!row) return false;
-          // Read under the session lock: a retry cannot have replaced the executor yet.
-          abandoned = active.get(row.id);
-          await deps.events.appendServerEvent(tx, {
-            organizationId: row.organizationId,
-            sessionId: row.sessionId,
-            runId: row.id,
-            type: 'run.error',
-            payload: { runId: row.id, code: 'interrupted', message: ERROR_MESSAGES.interrupted },
-          });
-          await deps.audit.append(
-            row.organizationId,
-            {
-              actorUserId: row.startedBy,
-              type: 'run.ended',
-              subjectType: 'run',
-              subjectId: row.id,
+        const interrupted = await deps.sessions.inLockedTransaction(
+          candidate.organizationId,
+          candidate.sessionId,
+          async (tx) => {
+            const row = await repository.markInterruptedIfStale(tx, candidate, cutoff);
+            if (!row) return false;
+            // Read under the session lock: a retry cannot have replaced the executor yet.
+            abandoned = active.get(row.id);
+            await deps.events.appendServerEvent(tx, {
+              organizationId: row.organizationId,
               sessionId: row.sessionId,
-              requestId: 'reaper',
-              details: { status: 'interrupted', errorCode: 'interrupted', phase: row.phase },
-            },
-            tx,
-          );
-          return true;
-        });
+              runId: row.id,
+              type: 'run.error',
+              payload: { runId: row.id, code: 'interrupted', message: ERROR_MESSAGES.interrupted },
+            });
+            await deps.audit.append(
+              row.organizationId,
+              {
+                actorUserId: row.startedBy,
+                type: 'run.ended',
+                subjectType: 'run',
+                subjectId: row.id,
+                sessionId: row.sessionId,
+                requestId: 'reaper',
+                details: { status: 'interrupted', errorCode: 'interrupted', phase: row.phase },
+              },
+              tx,
+            );
+            return true;
+          },
+        );
         if (interrupted) {
           reaped += 1;
           runLog(candidate, 'reaper').warn('stale run marked interrupted');
@@ -307,8 +310,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     const startedAt = now();
 
     try {
-      await db.transaction(async (tx) => {
-        await deps.sessions.lockSession(tx, organizationId, session.id);
+      await deps.sessions.inLockedTransaction(organizationId, session.id, async (tx) => {
         await repository.insertMessage(tx, organizationId, {
           id: messageId,
           sessionId: session.id,
@@ -396,40 +398,43 @@ export function createRunsService(db: Database, deps: RunsDeps) {
 
     let resumed: RunRow | undefined;
     try {
-      resumed = await db.transaction(async (tx) => {
-        await deps.sessions.lockSession(tx, run.organizationId, run.sessionId);
-        const row = await repository.transition(tx, run.organizationId, run.id, {
-          from: ['interrupted'],
-          to: 'gathering',
-          phase: 'gathering',
-          now: now(),
-          errorCode: null,
-          finished: false,
-          nextAttempt: true,
-        });
-        if (!row) return undefined;
-        await deps.events.appendServerEvent(tx, {
-          organizationId: run.organizationId,
-          sessionId: run.sessionId,
-          runId: run.id,
-          type: 'run.phase',
-          payload: { runId: run.id, phase: 'gathering', label: PHASE_LABELS.gathering },
-        });
-        await deps.audit.append(
-          run.organizationId,
-          {
-            actorUserId: principal.userId,
-            type: 'run.retried',
-            subjectType: 'run',
-            subjectId: run.id,
+      resumed = await deps.sessions.inLockedTransaction(
+        run.organizationId,
+        run.sessionId,
+        async (tx) => {
+          const row = await repository.transition(tx, run.organizationId, run.id, {
+            from: ['interrupted'],
+            to: 'gathering',
+            phase: 'gathering',
+            now: now(),
+            errorCode: null,
+            finished: false,
+            nextAttempt: true,
+          });
+          if (!row) return undefined;
+          await deps.events.appendServerEvent(tx, {
+            organizationId: run.organizationId,
             sessionId: run.sessionId,
-            requestId,
-            details: { resumedFrom: run.phase },
-          },
-          tx,
-        );
-        return row;
-      });
+            runId: run.id,
+            type: 'run.phase',
+            payload: { runId: run.id, phase: 'gathering', label: PHASE_LABELS.gathering },
+          });
+          await deps.audit.append(
+            run.organizationId,
+            {
+              actorUserId: principal.userId,
+              type: 'run.retried',
+              subjectType: 'run',
+              subjectId: run.id,
+              sessionId: run.sessionId,
+              requestId,
+              details: { resumedFrom: run.phase },
+            },
+            tx,
+          );
+          return row;
+        },
+      );
     } catch (error) {
       if (isUniqueViolation(error, ACTIVE_RUN_CONSTRAINT)) {
         throw conflict('A run is already active for this session');
@@ -481,38 +486,41 @@ export function createRunsService(db: Database, deps: RunsDeps) {
         return toRunSummary(row);
       }
 
-      const cancelled = await db.transaction(async (tx) => {
-        await deps.sessions.lockSession(tx, run.organizationId, run.sessionId);
-        const row = await repository.transition(tx, run.organizationId, run.id, {
-          from: [...ACTIVE_RUN_STATUSES, 'interrupted'],
-          to: 'cancelled',
-          now: now(),
-          errorCode: null,
-          finished: true,
-        });
-        if (!row) return undefined;
-        await deps.events.appendServerEvent(tx, {
-          organizationId: run.organizationId,
-          sessionId: run.sessionId,
-          runId: run.id,
-          type: 'run.cancelled',
-          payload: { runId: run.id },
-        });
-        await deps.audit.append(
-          run.organizationId,
-          {
-            actorUserId: principal.userId,
-            type: 'run.ended',
-            subjectType: 'run',
-            subjectId: run.id,
+      const cancelled = await deps.sessions.inLockedTransaction(
+        run.organizationId,
+        run.sessionId,
+        async (tx) => {
+          const row = await repository.transition(tx, run.organizationId, run.id, {
+            from: [...ACTIVE_RUN_STATUSES, 'interrupted'],
+            to: 'cancelled',
+            now: now(),
+            errorCode: null,
+            finished: true,
+          });
+          if (!row) return undefined;
+          await deps.events.appendServerEvent(tx, {
+            organizationId: run.organizationId,
             sessionId: run.sessionId,
-            requestId,
-            details: { status: 'cancelled', errorCode: null },
-          },
-          tx,
-        );
-        return row;
-      });
+            runId: run.id,
+            type: 'run.cancelled',
+            payload: { runId: run.id },
+          });
+          await deps.audit.append(
+            run.organizationId,
+            {
+              actorUserId: principal.userId,
+              type: 'run.ended',
+              subjectType: 'run',
+              subjectId: run.id,
+              sessionId: run.sessionId,
+              requestId,
+              details: { status: 'cancelled', errorCode: null },
+            },
+            tx,
+          );
+          return row;
+        },
+      );
       if (!cancelled) throw conflict('Only an active or interrupted run can be cancelled');
       return toRunSummary(cancelled);
     },
