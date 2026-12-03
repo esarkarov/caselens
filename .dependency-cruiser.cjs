@@ -31,6 +31,8 @@ const ALLOWED_WORKSPACE_DEPS = {
 /** @param {string} names alternation of npm package names */
 const npm = (names) => `((^|/)node_modules/|^)(${names})(/|$)`;
 
+const TEST_FILES = '\\.test\\.tsx?$';
+
 /** Web source root; `@/*` in apps/web/tsconfig.json maps here. */
 const WEB = '^apps/web/src/';
 
@@ -92,7 +94,7 @@ module.exports = {
       name: 'contracts-only-zod',
       comment: 'packages/contracts source may import zod and nothing else.',
       severity: 'error',
-      from: { path: '^packages/contracts/src/', pathNot: '\\.test\\.tsx?$' },
+      from: { path: '^packages/contracts/src/', pathNot: TEST_FILES },
       to: { pathNot: ['^packages/contracts/', npm('zod')] },
     },
     {
@@ -148,6 +150,25 @@ module.exports = {
         path: '^apps/api/src/features/[^/]+/',
         pathNot: ['^apps/api/src/features/$1/', '^apps/api/src/features/[^/]+/index\\.ts$'],
       },
+    },
+    {
+      name: 'api-feature-type-only',
+      comment:
+        'An API feature takes only types from another feature; runtime.ts and app.ts wire the instances.',
+      severity: 'error',
+      from: { path: '^apps/api/src/features/([^/]+)/', pathNot: TEST_FILES },
+      to: {
+        path: '^apps/api/src/features/[^/]+/',
+        pathNot: '^apps/api/src/features/$1/',
+        dependencyTypesNot: ['type-only'],
+      },
+    },
+    {
+      name: 'api-platform-no-features',
+      comment: 'apps/api/src/platform lies under the features and imports none of them.',
+      severity: 'error',
+      from: { path: '^apps/api/src/platform/', pathNot: TEST_FILES },
+      to: { path: '^apps/api/src/features/' },
     },
     {
       name: 'web-feature-isolation',

@@ -98,7 +98,14 @@ export const CLEAN_FILES: Files = {
     "import { repository } from './repository';\n\nexport const runs = repository;\n",
   'apps/api/src/features/runs/repository.ts': 'export const repository = {};\n',
   'apps/api/src/features/cases/index.ts':
-    "import { runs } from '../runs/index';\nimport { query } from '@caselens/db';\nimport fastify from 'fastify';\n\nexport const cases = [runs, query, fastify];\n",
+    "import type { runs } from '../runs/index';\nimport { query } from '@caselens/db';\nimport fastify from 'fastify';\n\nexport type Runs = typeof runs;\nexport const cases = [query, fastify];\n",
+  // dependency-cruiser counts the inline form as type-only; lint is what rejects it.
+  'apps/api/src/features/audit/index.ts':
+    "import { type runs } from '../runs/index';\n\nexport type Runs = typeof runs;\n",
+  'apps/api/src/features/audit/wiring.test.ts':
+    "import { runs } from '../runs/index';\n\nexport const x = runs;\n",
+  'apps/api/src/platform/wiring.test.ts':
+    "import { runs } from '../features/runs/index';\n\nexport const x = runs;\n",
   'tests/e2e/smoke.ts': "export const url = 'http://127.0.0.1:3000';\n",
 };
 
@@ -202,6 +209,39 @@ export const VIOLATIONS = [
     rule: 'api-feature-isolation',
     file: 'apps/api/src/features/cases/reaches-into-runs.ts',
     source: "import { repository } from '../runs/repository';\n\nexport const x = repository;\n",
+  },
+  {
+    rule: 'api-feature-type-only',
+    file: 'apps/api/src/features/events/imports-value.ts',
+    source: "import { runs } from '../runs/index';\n\nexport const x = runs;\n",
+  },
+  {
+    rule: 'api-feature-type-only',
+    file: 'apps/api/src/features/events/mixes-inline-type.ts',
+    source:
+      "import { type Runs, cases } from '../cases/index';\n\nexport const x: Runs[] = [];\nexport const y = cases;\n",
+  },
+  {
+    rule: 'api-feature-type-only',
+    file: 'apps/api/src/features/events/imports-type-and-value.ts',
+    source:
+      "import type { Runs } from '../cases/index';\nimport { cases } from '../cases/index';\n\nexport const x: Runs[] = [];\nexport const y = cases;\n",
+  },
+  {
+    rule: 'api-feature-type-only',
+    file: 'apps/api/src/features/events/re-exports-value.ts',
+    source: "export { runs } from '../runs/index';\n",
+  },
+  {
+    rule: 'api-platform-no-features',
+    file: 'apps/api/src/platform/wires-feature.ts',
+    source: "import { runs } from '../features/runs/index';\n\nexport const x = runs;\n",
+  },
+  {
+    rule: 'api-platform-no-features',
+    file: 'apps/api/src/platform/types-feature.ts',
+    source:
+      "import { type runs } from '../features/runs/index';\n\nexport type Runs = typeof runs;\n",
   },
   {
     rule: 'public-entry-only',
