@@ -120,3 +120,8 @@ The API is one process (PRD 5). The stream cap, run cancellation, the run execut
 
 - `sessions.inLockedTransaction` will open every session-writing transaction and lock first, with a text test against other `.transaction(` calls in features ([roadmap](../architecture/architecture-migration-roadmap.md), M-2). Until then _Session lock order_ is applied by hand.
 - Before actions ship, a mutating `/api` request without an `Origin` header is rejected, replacing "A request without an `Origin` header is allowed" (roadmap, M-13). `SameSite=Lax` stays; the CSRF token stays in Phase 7.
+
+## Status note (2026-12-04)
+
+- `sessions.inLockedTransaction` now opens every session-writing transaction and takes the lock first.
+- A text test (`apps/api/src/features/sessions/lock.test.ts`) keeps feature transactions inside it.

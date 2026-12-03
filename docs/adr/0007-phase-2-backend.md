@@ -83,3 +83,8 @@ The rule under _Data layer_ stands: every repository function takes `organizatio
 - The owner confirmed case visibility under _Health and case visibility_: it is no longer an assumption, although PRD 8.3 words the `GET /cases` roles differently. `@caselens/db` also exports `inArray`, `isNotNull` and `lt`.
 - The sweep becomes `reapAll()` (the timer only) and `reapInOrganization(organizationId)`, routes get only the run commands they call, and a run that fails to be reaped is logged and skipped. Not built yet ([roadmap](../architecture/architecture-migration-roadmap.md), M-4).
 - A second cross-organization query is allowed when actions are built: marking `pending_approval` rows past `expires_at` as `expired`. It needs its own guard and a two-organization test.
+
+## Status note (2026-12-04)
+
+- Per-run error handling in the stale-run sweep is built; the M-4 line under _Amendment (2026-12-03)_ listed it as not built.
+- The rest of M-4 (narrowed run commands, explicit sweep scope) is still to do ([roadmap](../architecture/architecture-migration-roadmap.md), M-4).

@@ -34,3 +34,8 @@ Use **dependency-cruiser** for import-graph rules and the **ESLint core** rules 
 
 Decided: `api-platform-no-features`, `api-feature-type-only` (cross-slice imports are `import type`) and `api-feature-no-auth-runtime` (non-route feature files don't load `platform/auth`).
 None exists yet. Each arrives in `.dependency-cruiser.cjs` with a fixture in `tests/repo` ([roadmap](../architecture/architecture-migration-roadmap.md), M-1 and M-3); until then they are conventions.
+
+## Status note (2026-12-04)
+
+- `api-platform-no-features` and `api-feature-type-only` now exist, enforced by `check:boundaries` with fixtures in `tests/repo`. `api-feature-no-auth-runtime` is not built yet.
+- dependency-cruiser counts an inline `import { type X }` as type-only; lint rejects it, as [`apps/api/CLAUDE.md`](../../apps/api/CLAUDE.md) states.
