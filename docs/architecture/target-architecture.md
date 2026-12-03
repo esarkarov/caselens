@@ -284,25 +284,26 @@ Illustrative; the exact names are Gate A and Phase 6 decisions.
 
 ```text
 ApprovalCard click (renderer) → host.dispatch(interaction route 'action')           features/workspace/use-renderer-host.ts
-  ↓ useExecuteAction → apiSend('POST', /sessions/:id/actions, { elementId, surfaceRev, idempotencyKey })
+  ↓ useExecuteAction → apiSend('POST', /sessions/:id/actions, { idempotencyKey, surfaceId, elementId, args, surfaceRev })
 actionsRoutes  parseInput(SessionParams, ActionRequest), principalOf                features/actions/routes.ts
   ↓ actions.execute(principal, request)                                              features/actions/service.ts
   ↓ sessions.getVisibleSession(principal, id)      hidden or foreign → 404, before any replay lookup
   ↓ Tx A: sessions.inLockedTransaction(org, session)
   │   key row for (org, session, key)? same actor and request hash → stored result;
   │     other actor or hash → 409; status executing → "in progress", port not called
-  │   load the STORED surface element; surfaceRev mismatch → 409
-  │   args read from storage; targets resolved from the session's case, scoped by org
+  │   load this session's STORED surface; unknown surfaceId → 404; surfaceRev mismatch → 409
+  │   request args differ from the stored ones → rejected; only stored args are used
+  │   targets resolved from the session's case, scoped by org
   │   registry validates args against server data; effect summary computed from them
   │   decideAction(role, limits, action) → execute | needs_approval | deny            features/actions/decide-action.ts (pure)
   │   write action (status executing, attempt 1) or approval, appendServerEvent, audit; commit
-  ↓ outside any transaction: ActionExecutorPort.execute(actionId, organizationId, stored action)
+  ↓ outside any transaction: ActionExecutorPort.execute(actions.id as key, organizationId, stored args)
   ↓ Tx B: inLockedTransaction → UPDATE … WHERE status = 'executing' AND attempt = n;
   │   action.result event, patch card, audit
 ActionResponse.parse(result) → reply
 ```
 
-An approval decision follows the same path with a conditional update (`status = 'pending_approval' AND expires_at > now()`), the approver looked up by `(organizationId, approvalId)`, required to see the case and never the requester, limits from the policy active at decision time, and the requester re-authorized before execution (D-17, D-23). Two points of this sketch are **not decided**: the request fields and what the executor receives, where PRD 8.3 and 9.2 differ from it ([ADR 0013](../adr/0013-actions-and-approvals.md)).
+An approval decision follows the same path with a conditional update (`status = 'pending_approval' AND expires_at > now()`), the approver looked up by `(organizationId, approvalId)`, required to see the case and never the requester, limits from the policy active at decision time, and the requester re-authorized before execution (D-17, D-23). The request fields and the executor input are decided in [ADR 0013](../adr/0013-actions-and-approvals.md).
 
 ## 12. Error handling
 
@@ -353,7 +354,7 @@ Testing Library's principle applies to web tests: "The more your tests resemble 
 - **A route-wide response test (D-03)** pins the strip that keeps server fields private for every registered route and every success status, at any depth. JSON-typed fields are projected explicitly (D-02), because the strip does not reach inside them.
 - **`inLockedTransaction` (D-04)** gives Phase 6's writers lock-first by construction; a text test catches a transaction opened elsewhere.
 - **Narrow run commands and an explicit sweep scope (D-07)** keep the cross-tenant sweep out of a route's type and make "every organization" a named call, not a missing field.
-- **Phase 6 actions** are server-bound (D-23): visibility first, targets and arguments from server data, a surface revision check, conditional approval updates with database-time expiry. Idempotency keys are scoped by organization and session and bound to the actor; the executor port gets a server key (D-14). Execution is fenced by attempt. The expiry sweep is a recorded cross-organization exception; the recovery sweep is deferred (D-15).
+- **Phase 6 actions** are server-bound (D-23): visibility first, targets and executed arguments from server data (request arguments are only compared), a surface revision check, conditional approval updates with database-time expiry. Idempotency keys are scoped by organization and session and bound to the actor; the executor port gets the action row id as its key, and the organization (D-14, D-23). Execution is fenced by attempt. The expiry sweep is a recorded cross-organization exception; the recovery sweep is deferred (D-15).
 - **Tenant scoping changes in one way:** the approval-expiry sweep is a new cross-organization query, recorded in the ADR 0007 amendment and tested when built. No proposal touches untrusted-output handling, secrets or Gate A's frozen schemas.
 - **Proposed for the threat model** (from the security review; recommendation, not verified in this document): `organizationId` only from the `Principal`; `audit_log` append-only through the restricted role; the origin check on mutating routes and Better Auth's own check; server-bound ids for actions; server-written effect summaries; `5xx` without the original message; SSE re-authorization at keepalive; logger redaction of auth headers; explicit projection of JSON-typed response fields.
 

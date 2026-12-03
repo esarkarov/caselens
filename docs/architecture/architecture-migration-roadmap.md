@@ -10,7 +10,7 @@ There is no big migration. The structure already matches the target; the work is
 
 | When                                         | Steps                          | Why then                                                                                          |
 | -------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------- |
-| **Before Phase 6, required**                 | M-0                            | Records written; two points under D-23 are still open and block the actions contracts             |
+| **Before Phase 6, required**                 | M-0                            | Records written; every blocking decision is answered                                              |
 | **Before Phase 6 feature code, recommended** | M-1, M-2                       | Each closes a convention that Phase 6 would multiply: new routes (M-1), new session writers (M-2) |
 | **Alongside Phase 6**                        | M-3 to M-11, M-13              | The code changes for Phase 6 anyway; the move rides on that change                                |
 | **After Phase 6**                            | M-12                           | Measurement-driven; Phases 7 and 8                                                                |
@@ -89,7 +89,7 @@ Nearly every slice changes in Phase 6, so a pre-Phase-6 reorganization would be 
 
 ### Gate P6
 
-Phase 6 feature code starts when M-0 is committed. The actions contracts also wait for the two points left open under D-23 ([ADR 0013](../adr/0013-actions-and-approvals.md)). The Gate A list for Phase 6 is approved through the `gate-a-review` skill.
+Phase 6 feature code starts when M-0 is committed. The actions design is in [ADR 0013](../adr/0013-actions-and-approvals.md). The Gate A list for Phase 6 is approved through the `gate-a-review` skill.
 
 ### M-3 Services stop loading Better Auth (D-05, D-06)
 
@@ -175,7 +175,7 @@ Phase 6 feature code starts when M-0 is committed. The actions contracts also wa
 
 ### M-10 The `actions` slice, built to the target (D-08, D-14, D-15, D-17, D-23)
 
-Phase 6 feature work, listed for sequencing. **L**: new tables, migrations, contracts additions under Gate A, two transactions per execution with an attempt fence, the expiry sweep, server-bound targets and arguments, five Playwright journeys. It depends on M-0, M-1, M-2 and M-13, on Gate P6, and on the two points open under D-23. Its pure rule (`decide-action.ts`) gets colocated unit tests; its routes get a case in the response suite from the start; its transactions go through `inLockedTransaction`. The recovery sweep is not part of it (D-15). Acceptance and tests are the PRD Phase 6 list (forged, replayed, edited-argument and over-limit requests; an audit row per decision, with the limits at request time; keyboard-only approval) plus: a replay by another actor answers `409`; a stale `surfaceRev` answers `409`; a requester cannot approve their own request; limits are read from the policy active at decision time; an approval after `expires_at` fails before the sweep runs; a second transaction at a stale attempt writes nothing; the expiry sweep has a two-organization test.
+Phase 6 feature work, listed for sequencing. **L**: new tables, migrations, contracts additions under Gate A, two transactions per execution with an attempt fence, the expiry sweep, server-bound targets and arguments, five Playwright journeys. It depends on M-0, M-1, M-2 and M-13, and on Gate P6. Its pure rule (`decide-action.ts`) gets colocated unit tests; its routes get a case in the response suite from the start; its transactions go through `inLockedTransaction`. The recovery sweep is not part of it (D-15). Acceptance and tests are the PRD Phase 6 list (forged, replayed, edited-argument and over-limit requests; an audit row per decision, with the limits at request time; keyboard-only approval) plus: a replay by another actor answers `409`; a stale `surfaceRev` answers `409`; a `surfaceId` the session's surface does not carry answers `404`, one taken from another session or organization included; `args` with an extra, missing or retyped value are rejected and nothing executes; the executor receives the organization, the stored arguments and `actions.id`, never the client key; a requester cannot approve their own request; limits are read from the policy active at decision time; an approval after `expires_at` fails before the sweep runs; a second transaction at a stale attempt writes nothing; the expiry sweep has a two-organization test.
 
 ### M-11 Leftover wiring (D-21)
 
