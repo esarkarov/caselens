@@ -17,23 +17,23 @@ Target tree for Phases 5–6. Each folder is created only when a screen needs it
 ```
 app/       (auth)/sign-in/  (app)/{cases,cases/[caseId],approvals,policies,audit,usage,settings}/  dev/components/
            error.tsx, not-found.tsx, loading.tsx per segment (Phase 6)
-features/  <name>/components/  <name>/queries.ts  <name>/index.ts  <name>/use-<x>.ts  *.test.tsx
+features/  <name>/index.ts, plus what it needs: components/  queries.ts  use-<x>.ts  *.test.tsx
 shared/    api-client/  lib/  ui/  sse/
 ```
 
-**Depth.** At most 3 folders inside `src/` ([ADR 0001](adr/0001-monorepo-layout.md)). **Route groups `(…)` do not count**, because they don't change the URL. So `app/(app)/cases/[caseId]/` has depth 3.
+**Depth.** At most 4 folders inside `src/` ([ADR 0001](adr/0001-monorepo-layout.md), amendments). The fourth level groups files inside an existing feature or shared folder; it adds no layer. **Route groups `(…)` do not count**, because they don't change the URL. So `app/(app)/cases/[caseId]/` has depth 3.
 
-**Features.** The web file set is `components/`, `queries.ts` and `index.ts`, plus `use-<x>.ts` for hooks that aren't queries. PRD 7.5.3 lists routes, service, repository and schema; that is the API's shape (`apps/api/src/features/*`), not the web's. A slice such as `/policies` is created together with its first screen.
+**Features.** A feature holds what it needs ([ADR 0001](adr/0001-monorepo-layout.md), amendments). `index.ts` is its public entry; components go in `components/`, query code in `queries.ts`, and hooks that aren't queries in `use-<x>.ts`. Other modules sit beside them, named for what they do, never `utils`, `helpers`, `types` or `services`. A slice such as `/policies` is created together with its first screen.
 
 ## Naming
 
-| Topic     | Rule                                                                                                                                                                                                                                                                                                         |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Files     | kebab-case. Components are PascalCase exports from `.tsx` files. Hooks are exported as `useCaseFilters` from `use-case-filters.ts`. Tests sit next to the code as `*.test.ts(x)`. Dynamic segments are `[camelCase]`. `page.dev.tsx` is the dev-only page extension (`next.config.ts`).                      |
-| Types     | Contract shapes are always the contracts' inferred types (PascalCase, same name as the schema). Local props and unions use `type`; use `interface` only for object contracts that get implemented, like `ResponseSchema`. String-literal unions, never `enum`. No `xSchema` names and no feature `schemas/`. |
-| Queries   | One `queries.ts` per feature: query-key factory, query options, hooks and mutations. Typed path builders (such as `casePath`) sit beside it. No `api/`, `services/`, `repositories/` or `managers/` layers.                                                                                                  |
-| Constants | Query keys stay in `queries.ts`. Add a feature constant only when it is reused or meaningful, and `shared/constants` only once two consumers exist. Never copy a constant from contracts or catalog; derive its type instead (the gallery types its version as `typeof CATALOG_VERSION`).                    |
-| Shared    | No `shared/components`, `hooks`, `types` or `utils` until a second consumer exists. No empty placeholder folders.                                                                                                                                                                                            |
+| Topic     | Rule                                                                                                                                                                                                                                                                                                                                               |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Files     | kebab-case. Components are PascalCase exports from `.tsx` files. Hooks are exported as `useCaseFilters` from `use-case-filters.ts`. Tests sit next to the code as `*.test.ts(x)`. Dynamic segments are `[camelCase]`. `page.dev.tsx` is the dev-only page extension (`next.config.ts`).                                                            |
+| Types     | Contract shapes are always the contracts' inferred types (PascalCase, same name as the schema). Local props and unions use `type`; use `interface` only for object contracts that get implemented, like `ResponseSchema`. String-literal unions, never `enum`. No `xSchema` names and no feature `schemas/`.                                       |
+| Queries   | `queries.ts`: query-key factory, query options, hooks and mutations. When it serves several resources and is hard to read, split it into `<resource>-queries.ts` files, each with its own key factory (ADR 0009 amendment). Typed path builders (such as `casePath`) sit beside it. No `api/`, `services/`, `repositories/` or `managers/` layers. |
+| Constants | Query keys stay in `queries.ts`. Add a feature constant only when it is reused or meaningful, and `shared/constants` only once two consumers exist. Never copy a constant from contracts or catalog; derive its type instead (the gallery types its version as `typeof CATALOG_VERSION`).                                                          |
+| Shared    | No `shared/components`, `hooks`, `types` or `utils` until a second consumer exists. No empty placeholder folders.                                                                                                                                                                                                                                  |
 
 A schema used only by a form needs a separate decision to add `zod` as a direct web dependency (ADR 0009, _Deferred_).
 
@@ -86,7 +86,7 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 | The root layout never reaches Axios, Zod or `@caselens/contracts`                           | `web-layout-no-api-client`                                                             |
 | `@/` imports always resolve                                                                 | `no-unresolvable`; the checker fails if `apps/web/tsconfig.json` is missing or invalid |
 | No `../../` imports in `apps/web/src`                                                       | ESLint core `no-restricted-imports`, block `caselens/web-imports` (`pnpm lint`)        |
-| kebab-case names; at most 3 folders, route groups not counted                               | `tests/repo/src/web-conventions.test.ts` (`pnpm test`)                                 |
+| kebab-case names; at most 4 folders, route groups not counted                               | `tests/repo/src/web-conventions.test.ts` (`pnpm test`)                                 |
 | Gallery catalog version matches the catalog                                                 | `tsc` (`typeof CATALOG_VERSION`)                                                       |
 
 The dependency-cruiser rules are tested against a generated fixture in `tests/repo/src/boundaries.test.ts`, where every web violation is written with `@/`. Because dependency-cruiser resolves `@/*` for every cruised file, a package that borrowed the alias would land in `apps/web` and fail its workspace-graph rule; the fixture covers that case too.

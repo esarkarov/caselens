@@ -4,7 +4,7 @@ Layout and routes: [README](README.md). Each slice has its own README.
 
 ## Slices
 
-- A slice in `src/features/<name>/` has `index.ts` plus what it needs of `routes.ts`, `service.ts` and `repository.ts`. Request and response schemas live in `@caselens/contracts`.
+- A slice in `src/features/<name>/` has `index.ts` plus what it needs: `routes.ts`, `service.ts`, `repository.ts`, and modules named for what they do, never `utils`, `helpers`, `types` or `services`. Request and response schemas live in `@caselens/contracts`.
 - Convention, not enforced: a slice imports only types from another slice's `index.ts`, and the instances are wired in `src/runtime.ts` and `src/app.ts`. Only the use of `index.ts` is checked (`api-feature-isolation`).
 - Cross-cutting code goes in `src/platform/`.
 

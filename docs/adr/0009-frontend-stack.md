@@ -121,3 +121,9 @@ Details are in [ADR 0012](0012-browser-session-stream.md). Relative to the text 
 - **Sign-in** goes through `shared/api-client` to `/api/v1/auth/*`. The Better Auth browser client stays rejected.
 - **From the deferred table:** `shared/sse` exists; every feature `queries.ts` has its query-key factory; `@testing-library/user-event` 14.6.13 (the version already in the lockfile) is a web dev dependency. **`msw` was not added**, by the owner's decision: web tests stub `fetch` and `EventSource` directly. A 401 redirect, a `QueryCache` `onError` and `useMe` were not needed: a signed-out page offers a sign-in link.
 - Imperative reads use `queryClient.query`; `fetchQuery` is deprecated in the pinned TanStack Query.
+
+## Amendment (2026-12-03): splitting a feature's queries
+
+A web feature keeps its query keys, options, hooks and mutations in `queries.ts`. When that file serves several resources and is hard to read, it may be split into `<resource>-queries.ts` files beside it, each keeping its own key factory. Other features still import through `index.ts`.
+
+`pnpm check:boundaries` checks that last sentence. No tool checks when a file is split.

@@ -7,8 +7,8 @@ import { REPO_ROOT } from './fixture-repo';
 
 const WEB_SRC = path.join(REPO_ROOT, 'apps', 'web', 'src');
 
-/** ADR 0001: at most 3 folders inside src/. Route groups `(…)` do not count (D1, ADR 0001 amendment). */
-const MAX_DEPTH = 3;
+/** ADR 0001 amendments: at most 4 folders inside src/. Route groups `(…)` do not count. */
+const MAX_DEPTH = 4;
 
 const KEBAB = '[a-z0-9]+(?:-[a-z0-9]+)*';
 const CAMEL = '[a-z][a-zA-Z0-9]*';
@@ -45,7 +45,7 @@ function listFiles(dir: string): string[] {
 }
 
 describe('apps/web/src naming and depth', () => {
-  it('has kebab-case names and at most 3 counted folders', () => {
+  it('has kebab-case names and at most 4 counted folders', () => {
     const files = listFiles(WEB_SRC);
     expect(files.length).toBeGreaterThan(0);
     const violations = files.flatMap((file) =>
@@ -64,6 +64,8 @@ describe('apps/web/src naming and depth', () => {
     'features/cases/use-case-filters.ts',
     'features/cases/README.md',
     'app/globals.css',
+    'app/(app)/cases/[caseId]/edit/page.tsx',
+    'features/cases/components/rows/row.tsx',
   ])('accepts %s', (file) => {
     expect(conventionErrors(file)).toEqual([]);
   });
@@ -73,8 +75,8 @@ describe('apps/web/src naming and depth', () => {
     ['features/cases/case_list.ts', 'not kebab-case'],
     ['features/caseList/index.ts', 'not kebab-case'],
     ['app/(App)/page.tsx', 'not kebab-case'],
-    ['app/(app)/cases/[caseId]/edit/page.tsx', 'exceeds 3'],
-    ['features/cases/components/rows/row.tsx', 'exceeds 3'],
+    ['app/(app)/cases/[caseId]/edit/history/page.tsx', 'exceeds 4'],
+    ['features/cases/components/rows/cells/cell.tsx', 'exceeds 4'],
   ])('rejects %s', (file, error) => {
     expect(conventionErrors(file).join('; ')).toContain(error);
   });

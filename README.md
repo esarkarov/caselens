@@ -151,7 +151,7 @@ The rules are in `.dependency-cruiser.cjs` and `packages/config/eslint/index.js`
 ## Adding things
 
 - **A package:** create `packages/<name>/` with `package.json` (`@caselens/<name>`, `private`, `type: module`, exact versions, `exports: { ".": "./src/index.ts" }`, scripts `typecheck lint test clean`), a `tsconfig.json` extending `@caselens/config/tsconfig/*.json`, a `vitest.config.ts` using `@caselens/config/vitest`, and `src/index.ts`. Add it to `ALLOWED_WORKSPACE_DEPS` in `.dependency-cruiser.cjs` (and to the ADR 0002 graph), then run `pnpm install`.
-- **An API feature:** fill `apps/api/src/features/<slice>/` with `index.ts` (public service), `routes.ts`, `service.ts`, `repository.ts`, `schema.ts` and colocated tests, and register its routes in `src/app.ts`. Other slices may import only its `index.ts`.
+- **An API feature:** fill `apps/api/src/features/<slice>/` with `index.ts` (public service), what it needs of `routes.ts`, `service.ts` and `repository.ts`, and colocated tests, put request and response schemas in `@caselens/contracts`, and register its routes in `src/app.ts`. Other slices may import only its `index.ts`.
 - **A web feature:** add `apps/web/src/features/<slice>/` with kebab-case files and PascalCase component exports. Routes stay in `src/app/` and import the feature as `@/features/<slice>`. See [frontend architecture](docs/frontend-architecture.md).
 
 ## Documentation

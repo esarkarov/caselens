@@ -14,7 +14,7 @@ Layout, naming and imports: [frontend architecture](../../docs/frontend-architec
 - Pages and layouts are Server Components. Put `'use client'` on the smallest component that needs it.
 - Server data comes through TanStack Query and `shared/api-client`. Live run state comes from the event stream through the renderer's sequencer. Only `shared/sse` constructs an `EventSource`.
 - No route handlers, `app/api/` or Server Actions.
-- A feature holds `components/`, one `queries.ts`, `index.ts`, and `use-<x>.ts` for hooks that aren't queries.
+- A feature holds what it needs, with `index.ts` as its public entry: `components/`, `queries.ts` (split into `<resource>-queries.ts` only when several resources make it hard to read), `use-<x>.ts` for other hooks, and modules named for what they do, never `utils`, `helpers`, `types` or `services`.
 - Use the types inferred in `@caselens/contracts`. Import `@caselens/catalog` for types only.
 - Shared code only once there is a second consumer.
 

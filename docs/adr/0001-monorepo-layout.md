@@ -34,3 +34,15 @@ Next.js route groups `(…)` do not count toward the maximum folder depth of 3 i
 ## Amendment (2026-12-02): README-only folders
 
 The folders under `src/` that hold only a `README.md` today stay until their code arrives: `apps/api/src/features/{actions,usage}`, `apps/api/src/platform/{db,tracing}`, `apps/web/src/features/{approvals,audit,settings,usage}` and `apps/web/src/shared/ui`. Don't create new ones. A new folder appears with its first real file, as the [frontend architecture](../frontend-architecture.md) guide says. This replaces "Empty future slices keep a `README.md`" for folders that don't exist yet.
+
+## Amendment (2026-12-03): folder depth
+
+Inside any `src/`, at most 4 folders count; route groups still don't. The fourth level groups files inside an existing feature or shared folder and adds no new layer. This replaces "Maximum folder depth inside any `src/` is 3" and departs from PRD 7.5.7.
+
+`tests/repo/src/web-conventions.test.ts` checks the count in `apps/web/src`. No tool checks the other `src/` folders, or what the fourth level is used for.
+
+## Amendment (2026-12-03): what a feature folder holds
+
+A feature holds what it needs. `index.ts` stays its public entry. `components/`, `queries.ts` and `use-<x>.ts` keep their meaning in the web app, as `routes.ts`, `service.ts` and `repository.ts` do in the API. Other modules sit beside them, named for what they do; `utils`, `helpers`, `types` and `services` are not such names. Subfolders are allowed within the depth limit. This departs from PRD 7.5.3.
+
+`pnpm check:boundaries` keeps `index.ts` the only public entry. No tool checks the names or the contents.
