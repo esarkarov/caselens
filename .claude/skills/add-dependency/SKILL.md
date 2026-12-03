@@ -5,7 +5,7 @@ description: Add, upgrade or remove a package in CaseLens without weakening the 
 
 Sources: [ADR 0004](../../../docs/adr/0004-runtime-and-versions.md), [ADR 0009](../../../docs/adr/0009-frontend-stack.md) and [Dependabot holds](../../../docs/ci-cd.md#holds-and-the-conditions-to-revisit-them).
 
-1. Say why the package is needed and why nothing installed covers it. A new dependency is the owner's decision.
+1. Say why the package is needed and why nothing installed covers it (`dependency-evaluation` has the criteria). A new dependency is the owner's decision.
 2. Check the boundaries: whether the importing package may use it (`.dependency-cruiser.cjs`), and that no hold covers it.
 3. Add by name: `pnpm --filter <workspace> add <name>`. If the newest release must be avoided, explain why and propose the older version; the owner approves it each time. Never name a version younger than 24 hours.
 4. Look at `git diff pnpm-workspace.yaml`. It must hold no `minimumReleaseAge*` key. If pnpm wrote one, remove it, choose an older release and tell the owner.

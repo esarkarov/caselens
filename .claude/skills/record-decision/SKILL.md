@@ -3,7 +3,9 @@ name: record-decision
 description: Record an owner-approved decision as a new ADR or a dated amendment in CaseLens. Use when a recorded decision is superseded, an exception is approved or a Gate A approval must be written down.
 ---
 
-Write only what the owner approved. Authority and supersession are in the root `CLAUDE.md`.
+Record what the owner decided, and nothing more. Authority and supersession are in the root `CLAUDE.md` and [documentation governance](../../../docs/claude-code/documentation-governance.md).
+
+An explicit owner instruction that conflicts with a recorded convention is itself the approval to record it: in the same change as the work, append the amendment, or write a new ADR for a reversal, and update the enforcing rule and its test. Don't ask for permission again. A proposal of yours that the owner hasn't decided is not recorded.
 
 Choose the form:
 

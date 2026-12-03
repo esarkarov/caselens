@@ -15,7 +15,7 @@ Task: $ARGUMENTS
 
 ## Step 2: implement
 
-1. Implement only what was approved, by ID. Create no ADR or amendment that wasn't approved.
+1. Implement only what was approved, by ID. Create no ADR or amendment that wasn't approved, except one that records an explicit owner instruction (`record-decision`).
 2. If an assumption proves wrong or a decision turns out to be impossible, stop that part and report the evidence. Don't substitute your own choice.
 3. Verify with the `verify-change` skill.
 
