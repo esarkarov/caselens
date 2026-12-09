@@ -112,3 +112,7 @@ Only `catalog` has snapshots. For `contracts` and `renderer` this review is the 
 
 Both packages will snapshot the sorted export names of `src/index.ts`, so a removed or renamed export fails `pnpm test`; additions still need the review above.
 Not in place yet: it is the first commit of the Phase 6 Gate A review ([roadmap](../architecture/architecture-migration-roadmap.md), M-7). Until then only `catalog` has snapshots.
+
+## Status note (2026-12-10): export snapshots in place
+
+The 2026-12-03 amendment is built (slice S2). `src/index.test.ts` in `contracts` and `renderer` snapshots the sorted names of every export of `src/index.ts`, type-only exports included, read with the TypeScript compiler. Any added, removed or renamed export fails `pnpm test` with a message pointing to this review. The first snapshot holds today's exports and no Phase 6 addition; the owner approves it, and every later one, by committing it.

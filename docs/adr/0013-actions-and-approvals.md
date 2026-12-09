@@ -153,3 +153,7 @@ Statuses: `404` for a hidden or foreign session or approval and an unknown surfa
 
 - The decision on an approval whose case closed after the request. Nothing in the product closes a case today.
 - Whether a refusal on a closed case writes an audit row.
+
+## Amendment (2026-12-10): Gate A list approved, with `case_closed`
+
+The owner approved the list under _Gate A approval_ as written, plus `case_closed` as a value of `ActionOffer.blocked` (S3); the export snapshots of `contracts` and `renderer` committed with slice S2 are the pre-Phase 6 baseline, and each slice adds its exports with a snapshot update the owner commits.

@@ -89,7 +89,7 @@ CI order: `pnpm format:check`, `lint`, `typecheck`, `test`, `check:boundaries`, 
 
 ## Gate A
 
-Before you change what `contracts`, `catalog` or `renderer` export, or a catalog snapshot: list the exports, get the owner's approval, only add, and record it (`gate-a-review` skill). Only the catalog is checked by a test.
+Before you change what `contracts`, `catalog` or `renderer` export, or a catalog snapshot: list the exports, get the owner's approval, only add, and record it (`gate-a-review` skill). Tests snapshot the catalog schemas and the export names of `contracts` and `renderer`.
 
 ## Read when the task needs it
 

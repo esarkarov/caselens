@@ -16,4 +16,4 @@ Before writing code:
 
 Frozen surface rules: a breaking component change means version `+ 1`, with the old one renderable for two catalog releases; a breaking envelope change means a new `schemaVersion`; a new component or prop needs an eval case that fails without it.
 
-Snapshots: a failing snapshot test is the gate working. Show the diff before regenerating, and regenerate only after approval. Locally Vitest writes a missing snapshot without asking, so check `git status` for new files under `__snapshots__` after tests. Only the catalog has snapshots: for `contracts` and `renderer` this review is the whole mechanism.
+Snapshots: a failing snapshot test is the gate working. Show the diff before regenerating, and regenerate only after approval. Locally Vitest writes a missing snapshot without asking, so check `git status` for new files under `__snapshots__` after tests. `contracts` and `renderer` snapshot their export names in `src/index.test.ts`: the snapshot catches a change, and this review approves it.

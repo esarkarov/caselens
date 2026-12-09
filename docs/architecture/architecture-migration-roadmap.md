@@ -1,6 +1,6 @@
 # CaseLens architecture migration roadmap
 
-- Date: 2026-12-03. Status: **decisions accepted by the owner on 2026-12-03** ([register](architecture-decision-register.md#owner-decisions-2026-12-03)). The records of M-0 are written. M-0, M-1, M-2, M-13 and the sweep fix of M-4 are done; the remaining steps start with Phase 6 or follow it.
+- Date: 2026-12-03. Status: **decisions accepted by the owner on 2026-12-03** ([register](architecture-decision-register.md#owner-decisions-2026-12-03)). The records of M-0 are written. M-0, M-1, M-2, M-7, M-8, M-13 and the sweep fix of M-4 are done; the remaining steps start with Phase 6 or follow it.
 - Evidence: [architecture assessment](architecture-assessment.md). Target: [target architecture](target-architecture.md). Decisions: [decision register](architecture-decision-register.md).
 - This version includes the challenge by the `software-architect` and `security-engineer` agents ([register, section E](architecture-decision-register.md#e-what-the-review-changed)). The before-Phase-6 set shrank from five code steps to two.
 
@@ -91,7 +91,7 @@ Nearly every slice changes in Phase 6, so a pre-Phase-6 reorganization would be 
 
 ### Phase 6 slices
 
-Decided by the owner on 2026-12-10 ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-phase-6-step-1-decisions-and-gate-a)). The order is by capability, so each journey lands with what it needs, and the agent offers actions only after the browser handles them. Sizes are S, M or L. None is built.
+Decided by the owner on 2026-12-10 ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-phase-6-step-1-decisions-and-gate-a)). The order is by capability, so each journey lands with what it needs, and the agent offers actions only after the browser handles them. Sizes are S, M or L. S1 and S2 are built.
 
 | Slice | Content                                                                                         | Steps      | Size | Needs  |
 | ----- | ----------------------------------------------------------------------------------------------- | ---------- | ---- | ------ |
@@ -198,10 +198,13 @@ Phase 6 feature code starts when M-0 is committed. The actions design is in [ADR
 | Acceptance   | Snapshots equal today's exports before any Phase 6 addition                                                                            |
 | Rollback     | Revert                                                                                                                                 |
 | Commit shape | `test(contracts): snapshot the public exports of contracts and renderer`                                                               |
+| Status       | Done in slice S2 ([ADR 0008 status note](../adr/0008-generative-ui-runtime.md#status-note-2026-12-10-export-snapshots-in-place))       |
 
 ### M-8 Better Auth mount allowlist (D-24)
 
 **S**, the first Phase 6 slice (S1). First an integration test that lists which `/api/v1/auth/*` endpoints answer with the current configuration; then an allowlist in `platform/auth/http.ts` for `POST sign-in/email` and `POST sign-out`; every other path answers `404`. Why it is first: [ADR 0007 status note](../adr/0007-phase-2-backend.md#status-note-2026-12-10). Tests: the inventory test, sign-in and sign-out e2e. Commit shape: `fix(api): expose only the auth endpoints the product uses`.
+
+Status: done in slice S1 ([ADR 0007 amendment](../adr/0007-phase-2-backend.md#amendment-2026-12-10-g1-observed-and-closed-by-s1)).
 
 ### M-9 Same `404` message in datasets (D-26)
 
