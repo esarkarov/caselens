@@ -1,6 +1,7 @@
 import type { Database } from '@caselens/db';
 import Fastify, { LogController, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 
+import { actionsRoutes } from './features/actions';
 import { casesRoutes } from './features/cases';
 import { datasetsRoutes } from './features/datasets';
 import {
@@ -66,7 +67,7 @@ export function buildApp({
   });
   app.addHook('onRequest', requireAllowedOrigin(appBaseUrl));
 
-  const { cases, sessions, datasets, policy, runs, surfaces, events } = runtime;
+  const { cases, sessions, datasets, policy, runs, surfaces, events, actions } = runtime;
   const snapshots = createSnapshotsService(database.db, { sessions, surfaces, runs, events });
   const gateway = createEventStreamGateway(
     {
@@ -125,6 +126,7 @@ export function buildApp({
       void scope.register(sessionsRoutes, { sessions });
       void scope.register(runsRoutes, { runs, sessions });
       void scope.register(snapshotsRoutes, { snapshots });
+      void scope.register(actionsRoutes, { actions });
       void scope.register(eventsRoutes, { gateway, auth: auth.port, sessions });
       done();
     },

@@ -18,6 +18,8 @@ export const unauthenticated = () =>
   new AppError('unauthenticated', 401, 'Authentication required');
 export const forbidden = (message = 'Not allowed for your role') =>
   new AppError('forbidden', 403, message);
+export const actionDenied = (reason: string) =>
+  new AppError('action_denied', 403, `The action was denied: ${reason}`);
 export const notFound = (what: string) => new AppError('not_found', 404, `${what} not found`);
 export const conflict = (message: string) => new AppError('conflict', 409, message);
 export const validationFailed = (message: string, issues: ErrorIssue[]) =>

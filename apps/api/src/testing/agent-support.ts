@@ -25,6 +25,7 @@ import {
 } from '@caselens/db';
 import { BUSINESS_DATA, ORGANIZATIONS, type FixtureBusinessData } from '@caselens/fixtures';
 
+import type { ActionExecutorPort } from '../features/actions';
 import { createAgentRuntime, type AgentRuntime } from '../runtime';
 import { createLogger } from '../platform/logging';
 import { createHarness, createTenant, type Harness, type Tenant } from './integration';
@@ -48,6 +49,7 @@ export interface RuntimeOptions {
   now?: () => Date;
   estimateCost?: (usage: RunUsage) => number | null;
   businessData?: Readonly<Record<string, FixtureBusinessData>>;
+  actionExecutor?: ActionExecutorPort;
 }
 
 export interface LogCapture {
@@ -151,6 +153,7 @@ export async function createAgentBed(): Promise<AgentBed> {
         },
         ...(options.estimateCost ? { estimateCost: options.estimateCost } : {}),
         ...(options.now ? { now: options.now } : {}),
+        ...(options.actionExecutor ? { actionExecutor: options.actionExecutor } : {}),
       });
     },
 

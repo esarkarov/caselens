@@ -1,9 +1,10 @@
 import type { Element } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { readOffer, validateOffer, type OrderFacts, type StoredOffer } from './registry';
+import type { CaseOrder } from '../cases';
+import { readOffer, validateOffer, type StoredOffer } from './registry';
 
-const order: OrderFacts = { orderRef: 'ORD-91C0D4', totalMinor: 5700, currency: 'USD' };
+const order: CaseOrder = { orderRef: 'ORD-91C0D4', totalMinor: 5700, currency: 'USD' };
 const refundArgs = { orderId: 'ORD-91C0D4', amountMinor: 5000, currency: 'USD' };
 
 const element = (type: string, props: Element['props'], v = 1): Element => ({

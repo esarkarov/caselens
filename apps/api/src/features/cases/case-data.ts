@@ -1,5 +1,5 @@
 import type { CaseDataPort } from '@caselens/agent';
-import type { DatasetColumn, JsonObject, TabularData } from '@caselens/contracts';
+import type { CurrencyCode, DatasetColumn, JsonObject, TabularData } from '@caselens/contracts';
 import type { Database } from '@caselens/db';
 import type { FixtureBusinessData } from '@caselens/fixtures';
 
@@ -44,10 +44,33 @@ const HISTORY_COLUMNS = columns('at', 'kind', 'ref', 'summary');
 const byTime = <T extends { at: string }>(items: readonly T[]): T[] =>
   [...items].sort((a, b) => a.at.localeCompare(b.at));
 
+/** What a refund is checked against: the order's total, shipping included, and its currency. */
+export interface CaseOrder {
+  readonly orderRef: string;
+  readonly totalMinor: number;
+  readonly currency: CurrencyCode;
+}
+
 export function createCaseDataSource(db: Database, deps: CaseDataSourceDeps) {
   const repository = createCasesRepository(db);
 
   return {
+    async findOrder(organizationId: string, orderRef: string): Promise<CaseOrder | null> {
+      const slug = await deps.resolveOrganizationSlug(organizationId);
+      const order =
+        slug === null ? undefined : deps.data[slug]?.orders.find((o) => o.orderRef === orderRef);
+      if (!order) return null;
+      const itemsMinor = order.items.reduce(
+        (sum, item) => sum + item.quantity * item.unitPriceMinor,
+        0,
+      );
+      return {
+        orderRef: order.orderRef,
+        totalMinor: itemsMinor + order.shippingFeeMinor,
+        currency: order.currency,
+      };
+    },
+
     forCase(organizationId: string, caseId: string): CaseDataPort {
       const load = async () => {
         const row = await repository.findById(organizationId, caseId);

@@ -2,6 +2,7 @@ import diagnostics from 'node:diagnostics_channel';
 
 import { createFakeRunner } from '@caselens/agent';
 import {
+  ActionResponse,
   Case,
   CaseSessionResponse,
   DatasetRowsPage,
@@ -12,14 +13,17 @@ import {
   PolicyVersionDetail,
   ReadyResponse,
   RunResponse,
+  SessionActionsResponse,
   SessionSnapshot,
   StartRunResponse,
 } from '@caselens/contracts';
+import { cases, eq } from '@caselens/db';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
 import { API_PREFIX } from '../platform/http';
+import { actionBody, offerSession, refundCard } from './action-support';
 import { createAgentBed, waitFor, type AgentBed } from './agent-support';
 import { question, serve, type Api } from './api-support';
 
@@ -74,6 +78,22 @@ async function postMessage({ bed, happy }: Fixture, times: 1 | 2) {
     return state?.activeRunId === null;
   });
   return times === 1 ? first : happy.post(url, cookie, body);
+}
+
+/** A tier1 refund above its 50.00 limit needs approval (202); a small tier2 one runs (200). */
+async function requestRefund({ bed, happy }: Fixture, role: 'tier1' | 'tier2') {
+  const card = refundCard(role === 'tier1' ? 5_001 : 100);
+  const { caseId, sessionId, rev } = await offerSession(bed, happy, 'HG-1002', { refund: card });
+  await bed.harness.database.db
+    .update(cases)
+    .set({ assigneeUserId: bed.tenant.users.tier1.id })
+    .where(eq(cases.id, caseId));
+  const response = await happy.post(
+    `${API_PREFIX}/sessions/${sessionId}/actions`,
+    await happy.cookie(role),
+    actionBody('refund', card, rev),
+  );
+  return { sessionId, response };
 }
 
 const CASES: Readonly<Record<string, ShapeCase>> = {
@@ -161,6 +181,24 @@ const CASES: Readonly<Record<string, ShapeCase>> = {
     sends: {
       200: (fixture) => postMessage(fixture, 2),
       202: (fixture) => postMessage(fixture, 1),
+    },
+  },
+  [`POST ${API_PREFIX}/sessions/:id/actions`]: {
+    schema: ActionResponse,
+    carries: ['action.id', 'action.requestedBy.name', 'action.args.orderId'],
+    sends: {
+      200: async (fixture) => (await requestRefund(fixture, 'tier2')).response,
+      202: async (fixture) => (await requestRefund(fixture, 'tier1')).response,
+    },
+  },
+  [`GET ${API_PREFIX}/sessions/:id/actions`]: {
+    schema: SessionActionsResponse,
+    carries: ['surfaceRev', 'offers.0.elementId', 'actions.0.requestedBy.userId'],
+    sends: {
+      200: async (fixture) => {
+        const { sessionId } = await requestRefund(fixture, 'tier1');
+        return read(`/sessions/${sessionId}/actions`)(fixture);
+      },
     },
   },
   [`POST ${API_PREFIX}/runs/:id/cancel`]: {

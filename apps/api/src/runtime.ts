@@ -13,6 +13,11 @@ import type { Logger } from 'pino';
 
 import type { Config } from './platform/config';
 
+import {
+  createActionsService,
+  createMockActionExecutor,
+  type ActionExecutorPort,
+} from './features/actions';
 import { createAuditService } from './features/audit';
 import { createCaseDataSource, createCasesService } from './features/cases';
 import { createDatasetsService } from './features/datasets';
@@ -32,6 +37,7 @@ export interface AgentRuntimeOptions {
   readonly estimateCost?: (usage: RunUsage) => number | null;
   readonly businessData?: Readonly<Record<string, FixtureBusinessData>>;
   readonly now?: () => Date;
+  readonly actionExecutor?: ActionExecutorPort;
 }
 
 export function createAgentRuntime(options: AgentRuntimeOptions) {
@@ -65,6 +71,17 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
     ...(options.estimateCost ? { estimateCost: options.estimateCost } : {}),
     ...(options.now ? { now: options.now } : {}),
   });
+  const actions = createActionsService(db, {
+    logger: options.logger,
+    sessions,
+    cases,
+    surfaces,
+    events,
+    audit,
+    policy,
+    caseData,
+    executor: options.actionExecutor ?? createMockActionExecutor(),
+  });
   return {
     cases,
     sessions,
@@ -76,6 +93,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
     surfaces,
     caseData,
     runs,
+    actions,
   };
 }
 

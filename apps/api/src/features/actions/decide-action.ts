@@ -1,6 +1,7 @@
 import type { CaseStatus, DenialReason, Role, RoleLimits } from '@caselens/contracts';
 
-import { validateOffer, type OrderFacts, type StoredOffer, type ValidatedAction } from './registry';
+import type { CaseOrder } from '../cases';
+import { validateOffer, type StoredOffer, type ValidatedAction } from './registry';
 
 const APPROVER_ROLES = ['tier2', 'manager'] as const;
 
@@ -10,7 +11,7 @@ export interface DecisionInput {
   readonly caseStatus: CaseStatus;
   readonly role: Role;
   readonly offer: StoredOffer;
-  readonly order: OrderFacts | null;
+  readonly order: CaseOrder | null;
   /** Live and executed refunds on the same order, this request excluded. */
   readonly committedRefundMinor: number;
   readonly limits: RoleLimits;

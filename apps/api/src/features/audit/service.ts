@@ -3,7 +3,7 @@ import type { Database, Executor } from '@caselens/db';
 import { z } from 'zod';
 
 import { parseInput } from '../../platform/http';
-import { insertAuditEntry } from './repository';
+import { hasAuditEntry, insertAuditEntry } from './repository';
 
 const AuditEntryInput = z.object({
   actorUserId: z.string().min(1),
@@ -17,7 +17,7 @@ const AuditEntryInput = z.object({
 export type AuditEntryInput = z.input<typeof AuditEntryInput>;
 
 export function createAuditService(db: Database) {
-  return {
+  const service = {
     async append(
       organizationId: string,
       input: AuditEntryInput,
@@ -37,7 +37,24 @@ export function createAuditService(db: Database) {
       });
       return { id };
     },
+
+    /** Appends a refusal once per actor, subject and `details.reason` (ADR 0013, audit of refusals). */
+    async appendOnce(
+      organizationId: string,
+      input: AuditEntryInput & { details: { reason: string } },
+      executor: Executor = db,
+    ): Promise<void> {
+      const seen = await hasAuditEntry(executor, organizationId, {
+        actorUserId: input.actorUserId,
+        type: input.type,
+        subjectType: input.subjectType,
+        subjectId: input.subjectId,
+        reason: input.details.reason,
+      });
+      if (!seen) await service.append(organizationId, input, executor);
+    },
   };
+  return service;
 }
 
 export type AuditService = ReturnType<typeof createAuditService>;

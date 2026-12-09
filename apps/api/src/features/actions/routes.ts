@@ -1,0 +1,36 @@
+import {
+  ActionRequest,
+  ActionResponse,
+  SessionActionsResponse,
+  SessionParams,
+} from '@caselens/contracts';
+import type { FastifyPluginCallback } from 'fastify';
+
+import { principalOf } from '../../platform/auth';
+import { parseInput } from '../../platform/http';
+import type { ActionsService } from './service';
+
+export interface ActionsRoutesOptions {
+  actions: Pick<ActionsService, 'requestAction' | 'listSessionActions'>;
+}
+
+export const actionsRoutes: FastifyPluginCallback<ActionsRoutesOptions> = (
+  app,
+  { actions },
+  done,
+) => {
+  app.post('/sessions/:id/actions', async (request, reply) => {
+    const { id } = parseInput(SessionParams, request.params, 'params');
+    const body = parseInput(ActionRequest, request.body, 'body');
+    const result = await actions.requestAction(principalOf(request), id, body, request.id);
+    void reply.status(result.status);
+    return ActionResponse.parse({ action: result.action });
+  });
+
+  app.get('/sessions/:id/actions', async (request) => {
+    const { id } = parseInput(SessionParams, request.params, 'params');
+    return SessionActionsResponse.parse(await actions.listSessionActions(principalOf(request), id));
+  });
+
+  done();
+};

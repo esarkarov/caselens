@@ -4,23 +4,18 @@ import {
   CURRENCY_MINOR_DIGITS,
   type ActionId,
   type BoundedJsonObject,
-  type CurrencyCode,
   type DenialReason,
   type Element,
 } from '@caselens/contracts';
 import type { z } from 'zod';
+
+import type { CaseOrder } from '../cases';
 
 export interface StoredOffer {
   readonly component: 'ApprovalCard' | 'DraftEditor';
   readonly channel: 'email' | 'chat' | 'note' | null;
   readonly actionId: ActionId;
   readonly args: BoundedJsonObject;
-}
-
-export interface OrderFacts {
-  readonly orderRef: string;
-  readonly totalMinor: number;
-  readonly currency: CurrencyCode;
 }
 
 type ArgsOf<A extends ActionId> = z.output<(typeof ACTION_ARGS)[A]>;
@@ -76,7 +71,7 @@ function isSupported(offer: StoredOffer): boolean {
 const formatMinor = (amountMinor: number): string =>
   (amountMinor / 10 ** CURRENCY_MINOR_DIGITS).toFixed(CURRENCY_MINOR_DIGITS);
 
-export function validateOffer(offer: StoredOffer, order: OrderFacts | null): Validation {
+export function validateOffer(offer: StoredOffer, order: CaseOrder | null): Validation {
   if (!isSupported(offer)) return { ok: false, reason: 'unsupported_offer' };
   const invalid = { ok: false, reason: 'invalid_arguments' } as const;
 

@@ -9,7 +9,7 @@ import { buildApp, type AppDeps } from '../app';
 import type { AppendServerEventInput } from '../features/events';
 import { createLogger } from '../platform/logging';
 import type { AgentRuntime } from '../runtime';
-import type { AgentBed, LogCapture } from './agent-support';
+import type { AgentBed, LogCapture, RuntimeOptions } from './agent-support';
 import { signIn, type Tenant } from './integration';
 import { silentEventFeed } from './unit-deps';
 
@@ -33,6 +33,7 @@ export interface Api {
 
 export interface ApiOptions extends Partial<Omit<AppDeps, 'logger' | 'runtime'>> {
   readonly logs?: LogCapture;
+  readonly runtimeOptions?: RuntimeOptions;
 }
 
 export async function serve(
@@ -40,8 +41,8 @@ export async function serve(
   runner: AgentRunner,
   options: ApiOptions = {},
 ): Promise<Api> {
-  const { logs, ...overrides } = options;
-  const runtime = bed.runtime(runner, {}, logs);
+  const { logs, runtimeOptions = {}, ...overrides } = options;
+  const runtime = bed.runtime(runner, runtimeOptions, logs);
   const app = buildApp({
     logger: createLogger({ log: { level: logs ? 'info' : 'silent' } }, logs?.stream),
     database: bed.harness.database,

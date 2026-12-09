@@ -1,0 +1,111 @@
+import { randomUUID } from 'node:crypto';
+
+import { catalog } from '@caselens/catalog';
+import { SCHEMA_VERSION, type JsonObject } from '@caselens/contracts';
+
+import type { ActionExecution, ActionExecutorPort, ExecutionOutcome } from '../features/actions';
+import type { AgentBed } from './agent-support';
+import type { Api } from './api-support';
+import type { Tenant } from './integration';
+
+export const SURFACE_ID = 'case-view';
+
+export interface Card {
+  readonly type: 'ApprovalCard' | 'DraftEditor';
+  readonly props: JsonObject;
+}
+
+export const refundCard = (
+  amountMinor: number,
+  orderId = 'ORD-91C0D4',
+  currency = 'USD',
+): Card => ({
+  type: 'ApprovalCard',
+  props: {
+    title: 'Refund the order',
+    rationale: 'The item arrived damaged.',
+    action: { actionId: 'issueRefund', args: { orderId, amountMinor, currency } },
+  },
+});
+
+export const draftCard = (channel: string, actionId: string, body: string): Card => ({
+  type: 'DraftEditor',
+  props: { title: 'Draft', channel, action: { actionId, args: { body } } },
+});
+
+/** Publishes a surface whose root lists `cards` by element id, and returns its revision. */
+export async function publishOffers(
+  api: Api,
+  organizationId: string,
+  sessionId: string,
+  cards: Readonly<Record<string, Card>>,
+): Promise<number> {
+  const result = await api.runtime.surfaces.publishSurface(
+    { organizationId, sessionId },
+    {
+      schemaVersion: SCHEMA_VERSION,
+      catalogVersion: catalog.version,
+      surfaceId: SURFACE_ID,
+      rev: 0,
+      root: 'root',
+      elements: {
+        root: { id: 'root', type: 'Stack', props: {}, children: Object.keys(cards) },
+        ...Object.fromEntries(Object.entries(cards).map(([id, card]) => [id, { id, ...card }])),
+      },
+      state: {},
+    },
+  );
+  if (!result.ok) throw new Error(`surface rejected: ${JSON.stringify(result.issues)}`);
+  return result.rev;
+}
+
+export interface OfferSession {
+  readonly caseId: string;
+  readonly sessionId: string;
+  readonly rev: number;
+}
+
+export async function offerSession(
+  bed: AgentBed,
+  api: Api,
+  base: string,
+  cards: Readonly<Record<string, Card>>,
+  tenant: Tenant = bed.tenant,
+): Promise<OfferSession> {
+  const { caseId, sessionId } = await bed.newCase(base, tenant);
+  const rev = await publishOffers(api, tenant.organizationId, sessionId, cards);
+  return { caseId, sessionId, rev };
+}
+
+export const actionBody = (elementId: string, card: Card, surfaceRev: number) => ({
+  idempotencyKey: randomUUID(),
+  surfaceId: SURFACE_ID,
+  elementId,
+  args: (card.props.action as { args: JsonObject }).args,
+  surfaceRev,
+});
+
+const done = (execution: ActionExecution): Promise<ExecutionOutcome> =>
+  Promise.resolve({ outcome: 'done', result: { reference: execution.idempotencyKey } });
+
+/** An executor port that records every call and answers as the test last told it to. */
+export function scriptedExecutor() {
+  const calls: ActionExecution[] = [];
+  let answer = done;
+  const port: ActionExecutorPort = {
+    execute(execution) {
+      calls.push(execution);
+      return answer(execution);
+    },
+  };
+  return {
+    calls,
+    port,
+    answerWith(next: (execution: ActionExecution) => Promise<ExecutionOutcome>) {
+      answer = next;
+    },
+    reset() {
+      answer = done;
+    },
+  };
+}
