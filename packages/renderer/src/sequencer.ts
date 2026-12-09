@@ -68,8 +68,16 @@ export interface SessionSequencer {
   ) => () => void;
 }
 
-type RunEvent = Exclude<ServerEvent, { type: 'surface.snapshot' | 'surface.patch' }>;
+type RunEvent = Exclude<
+  ServerEvent,
+  { type: 'surface.snapshot' | 'surface.patch' | 'action.result' }
+>;
 type Run = NonNullable<SessionState['run']>;
+
+const isRunEvent = (event: ServerEvent): event is RunEvent =>
+  event.type !== 'surface.snapshot' &&
+  event.type !== 'surface.patch' &&
+  event.type !== 'action.result';
 
 const EMPTY: SessionState = { lastSeq: 0, run: null, phases: [], tools: [], texts: [] };
 
@@ -158,10 +166,7 @@ function applyRunEvent(state: SessionState, seq: number, event: RunEvent): Sessi
 
 function fromSnapshot(snapshot: SessionSnapshot): SessionState {
   const replayed = snapshot.activity.reduce(
-    (state, { seq, event }) =>
-      event.type === 'surface.snapshot' || event.type === 'surface.patch'
-        ? state
-        : applyRunEvent(state, seq, event),
+    (state, { seq, event }) => (isRunEvent(event) ? applyRunEvent(state, seq, event) : state),
     EMPTY,
   );
   const { run } = snapshot;
@@ -252,14 +257,14 @@ export function createSessionSequencer({
             fail({ kind: 'invalid_event', seq });
             return;
           }
-          if (event.type === 'surface.snapshot' || event.type === 'surface.patch') {
+          if (isRunEvent(event)) {
+            set(applyRunEvent(state, seq, event));
+          } else {
             if (!applySurface(event)) {
               fail({ kind: 'surface', seq });
               return;
             }
             set({ ...state, lastSeq: seq });
-          } else {
-            set(applyRunEvent(state, seq, event));
           }
           observer.onEvent?.(event);
         };

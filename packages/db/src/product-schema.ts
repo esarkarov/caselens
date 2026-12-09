@@ -1,7 +1,11 @@
 import type {
+  ActionId,
+  ActionStatus,
   CaseStatus,
+  CurrencyCode,
   CaseType,
   DatasetColumn,
+  DenialReason,
   JsonObject,
   MessageRole,
   PolicyLimits,
@@ -372,6 +376,54 @@ export const toolExecutions = pgTable(
   ],
 );
 
+export const actions = pgTable(
+  'actions',
+  {
+    id: text('id').primaryKey(),
+    organizationId: organizationId(),
+    sessionId: text('session_id').notNull(),
+    surfaceElementId: text('surface_element_id').notNull(),
+    actionId: text('action_id').$type<ActionId>().notNull(),
+    args: jsonb('args').$type<JsonObject>().notNull(),
+    argsHash: text('args_hash').notNull(),
+    requestHash: text('request_hash').notNull(),
+    summary: text('summary'),
+    targetRef: text('target_ref'),
+    amountMinor: bigint('amount_minor', { mode: 'number' }),
+    currency: text('currency').$type<CurrencyCode>(),
+    requestedBy: text('requested_by')
+      .notNull()
+      .references(() => user.id),
+    status: text('status').$type<ActionStatus>().notNull(),
+    attempt: integer('attempt').notNull().default(1),
+    denialReason: text('denial_reason').$type<DenialReason>(),
+    decisionReason: text('decision_reason'),
+    idempotencyKey: text('idempotency_key').notNull(),
+    result: jsonb('result').$type<JsonObject>(),
+    executedAt: timestamp('executed_at', { withTimezone: true, precision: 3 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'actions_session_fk',
+      columns: [t.organizationId, t.sessionId],
+      foreignColumns: [sessions.organizationId, sessions.id],
+    }),
+    unique('actions_organization_id_uq').on(t.organizationId, t.id),
+    unique('actions_session_idempotency_uq').on(t.organizationId, t.sessionId, t.idempotencyKey),
+    uniqueIndex('actions_one_live_offer_uq')
+      .on(t.organizationId, t.sessionId, t.actionId, t.argsHash)
+      .where(sql`${t.status} in ('executing', 'pending_approval', 'executed')`),
+    index('actions_organization_session_created_idx').on(
+      t.organizationId,
+      t.sessionId,
+      t.createdAt,
+    ),
+    index('actions_organization_target_idx').on(t.organizationId, t.targetRef),
+  ],
+);
+
 export const productSchema = {
   organizationSettings,
   cases,
@@ -386,6 +438,7 @@ export const productSchema = {
   messages,
   surfaces,
   toolExecutions,
+  actions,
 };
 
 export const AUDIT_LOG_TABLE = 'audit_log';

@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
-import { DatasetId, RunId } from './ids';
+import { ActionStatus } from './actions';
+import { ActionRecordId, DatasetId, RunId } from './ids';
+import { ActionId } from './interactions';
 import { RunErrorCode, RunPhase, ToolName } from './runs';
-import { Surface, SurfacePatch } from './surface';
+import { ElementId, Surface, SurfacePatch } from './surface';
 
 const Rev = z.number().int().nonnegative();
 const ToolCallId = z.string().min(1).max(128);
@@ -53,6 +55,12 @@ export const EVENT_PAYLOADS = {
   'run.finished': RunFinishedPayload,
   'run.error': RunErrorPayload,
   'run.cancelled': RunCancelledPayload,
+  'action.result': z.strictObject({
+    actionRecordId: ActionRecordId,
+    elementId: ElementId,
+    actionId: ActionId,
+    status: ActionStatus,
+  }),
 } as const;
 
 export type ServerEventType = keyof typeof EVENT_PAYLOADS;
@@ -72,5 +80,6 @@ export const ServerEvent = z.discriminatedUnion('type', [
   eventOf('run.finished'),
   eventOf('run.error'),
   eventOf('run.cancelled'),
+  eventOf('action.result'),
 ]);
 export type ServerEvent = z.infer<typeof ServerEvent>;

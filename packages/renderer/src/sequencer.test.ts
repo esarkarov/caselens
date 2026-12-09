@@ -67,6 +67,15 @@ const interrupted: ServerEvent = {
   payload: { runId, code: 'interrupted', message: 'The run was interrupted.' },
 };
 const finished: ServerEvent = { type: 'run.finished', payload: { runId, status: 'awaiting_user' } };
+const actionResult: ServerEvent = {
+  type: 'action.result',
+  payload: {
+    actionRecordId: newId('actionRecord'),
+    elementId: 'refund',
+    actionId: 'issueRefund',
+    status: 'executed',
+  },
+};
 
 function setup() {
   const store = createSurfaceStore();
@@ -278,6 +287,41 @@ describe('createSessionSequencer', () => {
     play(started, event);
 
     expect(sequencer.get().run?.status).toBe(status);
+  });
+
+  it('applies an action result without touching the run or the surface', () => {
+    const { sequencer, store, play, problems, seen } = setup();
+    play(started, text('Refund proposed.'), published, finished);
+    const before = sequencer.get();
+
+    play(actionResult);
+
+    expect(problems).toEqual([]);
+    expect(seen.at(-1)).toBe('action.result');
+    expect(sequencer.get()).toEqual({ ...before, lastSeq: 5 });
+    expect(store.get()?.rev).toBe(3);
+  });
+
+  it('keeps the run of a snapshot whose history holds an action result', () => {
+    const { sequencer } = setup();
+
+    sequencer.reset(
+      snapshotOf({
+        seq: 3,
+        run: runRow('gathering'),
+        activity: [
+          { seq: 1, event: started },
+          { seq: 2, event: phase('gathering', 'Gathering case facts') },
+          { seq: 3, event: actionResult },
+        ],
+      }),
+    );
+
+    expect(sequencer.get()).toMatchObject({
+      lastSeq: 3,
+      run: { id: runId, status: 'gathering' },
+      phases: [{ seq: 2, label: 'Gathering case facts' }],
+    });
   });
 
   it('removes its listeners when detached', () => {

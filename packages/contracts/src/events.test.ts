@@ -14,6 +14,7 @@ import {
 
 const runId = newId('run');
 const datasetId = newId('dataset');
+const actionRecordId = newId('actionRecord');
 
 describe('run ids', () => {
   it('uses the run_ prefix and rejects other prefixes', () => {
@@ -45,6 +46,15 @@ describe('ServerEvent', () => {
       { type: 'run.finished', payload: { runId, status: 'awaiting_user' } },
       { type: 'run.error', payload: { runId, code: 'surface_invalid', message: 'Gave up' } },
       { type: 'run.cancelled', payload: { runId } },
+      {
+        type: 'action.result',
+        payload: {
+          actionRecordId,
+          elementId: 'refund',
+          actionId: 'issueRefund',
+          status: 'executed',
+        },
+      },
     ];
     for (const sample of samples) {
       expect(ServerEvent.safeParse(sample).success, sample.type).toBe(true);
@@ -52,7 +62,7 @@ describe('ServerEvent', () => {
   });
 
   it('rejects unknown types, unknown keys and unstable error codes', () => {
-    expect(ServerEvent.safeParse({ type: 'action.result', payload: {} }).success).toBe(false);
+    expect(ServerEvent.safeParse({ type: 'approval.updated', payload: {} }).success).toBe(false);
     expect(
       ServerEvent.safeParse({ type: 'run.started', payload: { runId, extra: 1 } }).success,
     ).toBe(false);
@@ -62,9 +72,30 @@ describe('ServerEvent', () => {
     ).toBe(false);
   });
 
+  it('carries no free text and no unknown status in an action result', () => {
+    const payload = {
+      actionRecordId,
+      elementId: 'refund',
+      actionId: 'issueRefund',
+      status: 'executed',
+    };
+    expect(ServerEvent.safeParse({ type: 'action.result', payload }).success).toBe(true);
+    for (const changed of [
+      { ...payload, message: 'Refunded' },
+      { ...payload, status: 'done' },
+      { ...payload, actionRecordId: runId },
+      { ...payload, actionId: 'deleteCustomer' },
+    ]) {
+      expect(ServerEvent.safeParse({ type: 'action.result', payload: changed }).success).toBe(
+        false,
+      );
+    }
+  });
+
   it('has one payload schema per event type', () => {
     expect(Object.keys(EVENT_PAYLOADS).sort()).toEqual(
       [
+        'action.result',
         'run.cancelled',
         'run.error',
         'run.finished',

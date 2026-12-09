@@ -10,6 +10,7 @@ export const ErrorCode = z.enum([
   'validation_failed',
   'internal_error',
   'service_unavailable',
+  'action_denied',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
