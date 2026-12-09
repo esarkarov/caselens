@@ -2,7 +2,10 @@
 
 Action proposals, human approval and server-side execution via ActionExecutorPort.
 
-Not implemented yet (target: Phase 6). Design: [ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md).
+Design: [ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md). Built so far, as pure functions with colocated tests and no route or caller yet:
+
+- `registry.ts` — reads the offer of a stored `ApprovalCard` or `DraftEditor`, refuses offers a card may not make (a reply or note only from a draft editor of the matching channel), parses the arguments strictly, checks a refund against the case's order and currency, and writes the effect summary.
+- `decide-action.ts` — `decideAction`: `blocked` on a closed case, `denied` with a `DenialReason`, `pending_approval` with the lowest approver role, or `execute`. Refunds are cumulative per order against the role limit and the order total.
 
 Planned files (vertical slice):
 
