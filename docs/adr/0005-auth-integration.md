@@ -23,3 +23,7 @@ We need cookie sessions under the same-origin `/api` prefix, organizations (tena
 
 `/api/v1/auth/*` will serve only the Better Auth endpoints the product uses; every other path answers `404`.
 Not enforced yet: the mount forwards every `GET` and `POST`. An inventory test and the allowlist come before member management ([roadmap](../architecture/architecture-migration-roadmap.md), M-8).
+
+## Amendment (2026-12-10): the mount is an allowlist
+
+The catch-all route is gone. The mount is now an allowlist of two routes, `POST /api/v1/auth/sign-in/email` and `POST /api/v1/auth/sign-out`; every other path answers `404` without reaching Better Auth. This enforces the 2026-12-03 amendment ([ADR 0007 amendment](0007-phase-2-backend.md#amendment-2026-12-10-g1-observed-and-closed-by-s1), slice S1). A new endpoint is added to the list in `platform/auth/http.ts` only when the product calls it.

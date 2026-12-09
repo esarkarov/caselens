@@ -20,19 +20,19 @@ Fastify HTTP API — the server half of the modular monolith.
 
 Routes (all under `/api/v1`; everything except `healthz`, `readyz` and `auth/*` requires a session cookie):
 
-| Route                                       | Who                                                                  |
-| ------------------------------------------- | -------------------------------------------------------------------- |
-| `GET /healthz`, `GET /readyz`               | public                                                               |
-| `GET, POST /auth/*`                         | Better Auth (sign-in, sign-out, session); public sign-up is disabled |
-| `GET /me`                                   | any member                                                           |
-| `GET /cases`, `GET /cases/:caseId`          | `tier1` (own assigned cases), `tier2`, `manager`; `admin` gets 403   |
-| `GET /sessions/:id/datasets/:dsId`          | same visibility as the session's case                                |
-| `POST /cases/:caseId/session`               | same visibility as the case                                          |
-| `GET /sessions/:id/snapshot`                | same visibility as the session's case                                |
-| `GET /sessions/:id/events` (SSE)            | same visibility; four open streams per user                          |
-| `POST /sessions/:id/messages`               | same visibility                                                      |
-| `POST /runs/:id/cancel`, `.../retry`        | same visibility                                                      |
-| `GET /policies`, `GET /policies/:versionId` | any member                                                           |
+| Route                                             | Who                                                                |
+| ------------------------------------------------- | ------------------------------------------------------------------ |
+| `GET /healthz`, `GET /readyz`                     | public                                                             |
+| `POST /auth/sign-in/email`, `POST /auth/sign-out` | Better Auth; every other `/auth/*` path answers `404`              |
+| `GET /me`                                         | any member                                                         |
+| `GET /cases`, `GET /cases/:caseId`                | `tier1` (own assigned cases), `tier2`, `manager`; `admin` gets 403 |
+| `GET /sessions/:id/datasets/:dsId`                | same visibility as the session's case                              |
+| `POST /cases/:caseId/session`                     | same visibility as the case                                        |
+| `GET /sessions/:id/snapshot`                      | same visibility as the session's case                              |
+| `GET /sessions/:id/events` (SSE)                  | same visibility; four open streams per user                        |
+| `POST /sessions/:id/messages`                     | same visibility                                                    |
+| `POST /runs/:id/cancel`, `.../retry`              | same visibility                                                    |
+| `GET /policies`, `GET /policies/:versionId`       | any member                                                         |
 
 A mutating request under `/api`, sign-in and sign-out included, gets `403` unless its `Origin` is `APP_BASE_URL`; one without an `Origin` is refused too.
 
