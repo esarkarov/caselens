@@ -16,17 +16,17 @@ export interface AuthRoutesOptions {
   appBaseUrl: string;
 }
 
+const AUTH_ENDPOINTS = ['/sign-in/email', '/sign-out'] as const;
+
 export const authRoutes: FastifyPluginCallback<AuthRoutesOptions> = (app, options, done) => {
-  app.route({
-    method: ['GET', 'POST'],
-    url: `${AUTH_BASE_PATH}/*`,
-    async handler(request, reply) {
-      const hasBody = request.method !== 'GET' && request.body !== undefined;
+  for (const endpoint of AUTH_ENDPOINTS) {
+    const path = `${AUTH_BASE_PATH}${endpoint}`;
+    app.post(path, async (request, reply) => {
       const response = await options.auth.handler(
-        new Request(new URL(request.url, options.appBaseUrl), {
-          method: request.method,
+        new Request(new URL(path, options.appBaseUrl), {
+          method: 'POST',
           headers: fromNodeHeaders(request.headers),
-          ...(hasBody ? { body: JSON.stringify(request.body) } : {}),
+          ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
         }),
       );
       void reply.status(response.status);
@@ -36,8 +36,8 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesOptions> = (app, option
       const cookies = response.headers.getSetCookie();
       if (cookies.length > 0) void reply.header('set-cookie', cookies);
       return reply.send(response.body ? await response.text() : null);
-    },
-  });
+    });
+  }
   done();
 };
 
