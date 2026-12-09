@@ -11,7 +11,7 @@ import {
   type RunStatus,
   type RunUsage,
 } from '@caselens/contracts';
-import type { Database, Executor } from '@caselens/db';
+import { isUniqueViolation, type Database, type Executor } from '@caselens/db';
 import type { Logger } from 'pino';
 import { z } from 'zod';
 
@@ -27,12 +27,7 @@ import type { SessionsService } from '../sessions';
 import type { SurfacesService } from '../surfaces';
 import { startRunExecutor, type RunContext, type RunEnv, type RunExecutor } from './executor';
 import { ERROR_MESSAGES, PHASE_LABELS } from './messages';
-import {
-  createRunsRepository,
-  isUniqueViolation,
-  type MessageRow,
-  type RunRow,
-} from './repository';
+import { createRunsRepository, type MessageRow, type RunRow } from './repository';
 
 const ACTIVE_RUN_CONSTRAINT = 'runs_one_active_per_session_uq';
 const CLIENT_MSG_CONSTRAINT = 'messages_session_client_msg_uq';

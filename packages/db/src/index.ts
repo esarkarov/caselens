@@ -27,4 +27,5 @@ export {
   type Executor,
   type Transaction,
 } from './client';
+export { isUniqueViolation } from './errors';
 export * from './product-schema';

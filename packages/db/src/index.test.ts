@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { MIGRATIONS_FOLDER, PACKAGE_NAME, parseAppRole, schema } from './index';
+import { MIGRATIONS_FOLDER, PACKAGE_NAME, isUniqueViolation, parseAppRole, schema } from './index';
 
 const ADMIN = 'postgres://owner:owner-password-123@127.0.0.1:5432/caselens';
 
@@ -59,5 +59,35 @@ describe('parseAppRole', () => {
     ['another database', 'postgres://caselens_app:another-password-1@h/other', /same database/],
   ])('rejects %s', (_label, url, message) => {
     expect(() => parseAppRole(url, ADMIN)).toThrow(message);
+  });
+});
+
+describe('isUniqueViolation', () => {
+  const violation = (constraint: string) =>
+    Object.assign(new Error('duplicate key value'), { code: '23505', constraint });
+
+  it('names the constraint, also through a wrapping cause', () => {
+    expect(
+      isUniqueViolation(violation('actions_one_live_offer_uq'), 'actions_one_live_offer_uq'),
+    ).toBe(true);
+    expect(
+      isUniqueViolation(
+        new Error('query failed', { cause: violation('actions_one_live_offer_uq') }),
+        'actions_one_live_offer_uq',
+      ),
+    ).toBe(true);
+  });
+
+  it('is false for another constraint, another code or a non-error', () => {
+    expect(
+      isUniqueViolation(violation('runs_one_active_per_session_uq'), 'actions_one_live_offer_uq'),
+    ).toBe(false);
+    expect(
+      isUniqueViolation(
+        Object.assign(new Error('x'), { code: '23503', constraint: 'actions_session_fk' }),
+        'actions_session_fk',
+      ),
+    ).toBe(false);
+    expect(isUniqueViolation('23505', 'actions_one_live_offer_uq')).toBe(false);
   });
 });

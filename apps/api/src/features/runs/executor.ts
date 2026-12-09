@@ -25,6 +25,7 @@ import {
 import type { Database, Transaction } from '@caselens/db';
 import type { Logger } from 'pino';
 
+import { hashJson } from '../../platform/hashing';
 import type { AuditService } from '../audit';
 import type { CaseDataSource } from '../cases';
 import type { DatasetsService } from '../datasets';
@@ -33,7 +34,7 @@ import type { PolicyService } from '../policy';
 import type { SessionsService } from '../sessions';
 import type { SurfacesService } from '../surfaces';
 import { ERROR_MESSAGES, FALLBACK_SURFACE_ID, PHASE_LABELS } from './messages';
-import { hashArgs, summarizeArgs } from './redact';
+import { summarizeArgs } from './redact';
 import type { RunRow, createRunsRepository } from './repository';
 
 export interface RunEnv {
@@ -210,7 +211,7 @@ export function startRunExecutor(
   const hooks: AgentHooks = {
     async onToolStarted(event) {
       pending.set(event.toolCallId, {
-        argsHash: hashArgs(event.args),
+        argsHash: hashJson(event.args),
         argsSummary: summarizeArgs(event.args),
       });
       let decision: ToolDecision = { allowed: true };
@@ -258,7 +259,7 @@ export function startRunExecutor(
             runId: ctx.runId,
             toolCallId: event.toolCallId,
             toolName: event.tool,
-            argsHash: recorded?.argsHash ?? hashArgs(undefined),
+            argsHash: recorded?.argsHash ?? hashJson(undefined),
             argsSummary: recorded?.argsSummary ?? {},
             status: event.ok ? 'ok' : 'error',
             datasetId: event.datasetId ?? null,

@@ -1,30 +1,4 @@
-import { createHash } from 'node:crypto';
-
 import type { JsonObject } from '@caselens/contracts';
-
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (typeof value === 'object' && value !== null) {
-    return Object.fromEntries(
-      Object.entries(value)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([key, entry]) => [key, canonical(entry)]),
-    );
-  }
-  return value;
-}
-
-export function hashArgs(args: unknown): string {
-  let serialized: string | undefined;
-  try {
-    serialized = JSON.stringify(canonical(args));
-  } catch {
-    serialized = undefined;
-  }
-  return createHash('sha256')
-    .update(serialized ?? 'unserializable')
-    .digest('hex');
-}
 
 function describe(value: unknown): string {
   if (typeof value === 'string') return `string(${String(value.length)})`;
