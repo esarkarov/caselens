@@ -12,6 +12,7 @@ Fastify HTTP API — the server half of the modular monolith.
 | `src/platform/auth`         | Better Auth (the only importer), `AuthPort`, the principal `preHandler`, and the `/api/v1/auth/*` mount                                                       |
 | `src/platform/errors`       | Central error handler, `AppError` and the `{ error: { code, message, requestId, issues? } }` envelope (codes from contracts)                                  |
 | `src/platform/http`         | `GET /api/v1/healthz`, `GET /api/v1/readyz`, `GET /api/v1/me`; Zod input parsing and opaque cursors                                                           |
+| `src/platform/hashing`      | `hashJson`: SHA-256 of a JSON value with sorted object keys (tool and action arguments)                                                                       |
 | `src/platform/logging`      | Pino logger, request-id generation, redaction                                                                                                                 |
 | `src/platform/{db,tracing}` | README-only (database wiring lives in `main.ts`; tracing deferred)                                                                                            |
 | `src/features/*`            | Vertical slices: `cases`, `policy`, `datasets`, `sessions`, `runs`, `events`, `snapshots` (with routes); `organizations`, `audit`, `surfaces` (services only) |
@@ -32,6 +33,7 @@ Routes (all under `/api/v1`; everything except `healthz`, `readyz` and `auth/*` 
 | `GET /sessions/:id/events` (SSE)                  | same visibility; four open streams per user                        |
 | `POST /sessions/:id/messages`                     | same visibility                                                    |
 | `POST /runs/:id/cancel`, `.../retry`              | same visibility                                                    |
+| `POST /sessions/:id/actions`, `GET .../actions`   | same visibility; offers are read from the stored surface           |
 | `GET /policies`, `GET /policies/:versionId`       | any member                                                         |
 
 A mutating request under `/api`, sign-in and sign-out included, gets `403` unless its `Origin` is `APP_BASE_URL`; one without an `Origin` is refused too.

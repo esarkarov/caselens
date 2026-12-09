@@ -157,3 +157,43 @@ Statuses: `404` for a hidden or foreign session or approval and an unknown surfa
 ## Amendment (2026-12-10): Gate A list approved, with `case_closed`
 
 The owner approved the list under _Gate A approval_ as written, plus `case_closed` as a value of `ActionOffer.blocked` (S3); the export snapshots of `contracts` and `renderer` committed with slice S2 are the pre-Phase 6 baseline, and each slice adds its exports with a snapshot update the owner commits.
+
+## Amendment (2026-12-10): slice S3 built, executor outcomes and what is enforced
+
+The owner approved S3 and the decisions below on 2026-12-10. Code: `apps/api/src/features/actions`; tests: `actions.int.test.ts`, the response-shape suite and the colocated rule tests.
+
+### Executor
+
+- The port (`executor.ts`) receives the organization, the validated stored arguments and the action row's id as its key, never the client's key. The only implementation is a mock that always reports done.
+- **Outcomes.** Done records `executed` and answers `200`. Definitely no effect records `failed` and answers `200`. Unknown, a throw included, leaves the row `executing` and answers `202`; the row then blocks an identical action and counts toward the refund sum. No recovery sweep exists.
+- **The two transactions.** The first decides and writes the row. The executor runs outside both. The second writes only `WHERE status = 'executing' AND attempt = n`, appends `action.result`, patches the card and audits; a second recorder of the same row writes nothing.
+- **The card.** It is replaced by a server-written `Text` only on `executed`, and only if it still shows the offer. A failed card stays, so the definite failure can be retried. A patch that fails is logged, and the result is kept.
+
+### Enforced now
+
+- The request check order of _Server-bound requests (D-23)_. The stored arguments are compared by a canonical SHA-256, and only they are executed.
+- Idempotency per organization, session and key: a replay by another actor or with another request hash answers `409`.
+- The repeat rule (`actions_one_live_offer_uq`), the closed-case `409` and the card-to-action rule.
+- Cumulative refunds per order under the order lock ([ADR 0011 amendment](0011-sse-gateway.md#amendment-2026-12-10-order-lock-for-refunds)).
+- The audit of refusals.
+
+### Audit types
+
+| Type                               | When                                                                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `action.requested`                 | The action is accepted for execution.                                                                                                      |
+| `action.executed`, `action.failed` | The second transaction records the outcome.                                                                                                |
+| `action.denied`                    | Every denial; each one also records an action row.                                                                                         |
+| `approval.requested`               | The action needs approval. Its details hold the required role, the committed refund sum and the policy version and limits at request time. |
+| `action.not_offered`               | Reasons `unknown_surface`, `unknown_element`, `differing_arguments` or `replay_mismatch`. One row per actor, subject and reason.           |
+
+### Departures and interim states (owner-approved)
+
+- **Refund currency.** It is checked against the currency of the case's order, not "the currency of the organization": no organization currency exists. Policy limits are still compared in minor units.
+- **`approval` stays `null`.** A `pending_approval` action has no approval in S3; S4 adds the approvals table and swaps in the exported approval schemas.
+- **Where `action.result` lives.** It is added to `EVENT_PAYLOADS` and `ServerEvent`. `EVENT_ROUTES` lists interaction routes and is unchanged.
+
+### Known limits
+
+- Two identical refusals at the same moment can write two audit rows; the once-per-reason check is not atomic. Rate limits stay in Phase 7.
+- Approvals, expiry, requester rejection, interactions and the web actions panel are S4 to S6.

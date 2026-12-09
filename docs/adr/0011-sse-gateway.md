@@ -126,3 +126,13 @@ The API is one process (PRD 5). The stream cap, run cancellation, the run execut
 - `sessions.inLockedTransaction` now opens every session-writing transaction and takes the lock first.
 - A text test (`apps/api/src/features/sessions/lock.test.ts`) keeps feature transactions inside it.
 - A mutating `/api` request without an `Origin` header, the auth mount included, is now rejected with `403` (M-13, `532639b`). This supersedes "A request without an `Origin` header is allowed" under _Origin check_ and "Before actions ship" in the amendment above.
+
+## Amendment (2026-12-10): order lock for refunds
+
+The owner approved this on 2026-12-10 with slice S3 ([ADR 0013 amendment](0013-actions-and-approvals.md#amendment-2026-12-10-slice-s3-built-executor-outcomes-and-what-is-enforced)).
+
+- **What it serializes.** Two cases can name one order, so the session lock does not serialize refunds on that order. A refund request therefore takes a transaction-scoped advisory lock: `pg_advisory_xact_lock(hashtext(organization), hashtext(order))`.
+- **Lock order.** It is taken **after** the session lock, inside the first action transaction (`sessions.inLockedTransaction`). That transaction then reads the order's committed refund sum, decides and writes the row.
+- **No deadlock.** No transaction takes a session lock while holding an order lock. The second action transaction takes only the session lock.
+- **Hash collisions** only make unrelated orders wait for each other.
+- **Test.** `actions.int.test.ts` sends two refunds on one order from two sessions at the same time, and only one passes the cumulative limit. With the lock removed, both executed.
