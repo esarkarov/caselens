@@ -89,9 +89,44 @@ Nearly every slice changes in Phase 6, so a pre-Phase-6 reorganization would be 
 
 ## 4. Steps alongside Phase 6
 
+### Phase 6 slices
+
+Decided by the owner on 2026-12-10 ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-phase-6-step-1-decisions-and-gate-a)). The order is by capability, so each journey lands with what it needs, and the agent offers actions only after the browser handles them. Sizes are S, M or L. None is built.
+
+| Slice | Content                                                                                         | Steps      | Size | Needs  |
+| ----- | ----------------------------------------------------------------------------------------------- | ---------- | ---- | ------ |
+| S1    | Auth mount allowlist: sign-in and sign-out only, with a test that first shows today's endpoints | M-8        | S    | -      |
+| S2    | Export snapshots for `contracts` and `renderer`                                                 | M-7        | S    | -      |
+| S3    | Actions: contracts and sequencer, schema, registry, `decideAction`, mock executor, routes       | M-10       | L    | S2     |
+| S4    | Approvals, expiry sweep, member reads through `AuthPort`, runtime wiring                        | M-10, M-11 | M    | S3     |
+| S5    | Rest of the runs step, then agent interactions and requester rejection                          | M-4        | M    | S3     |
+| S6    | Web shell, `shared/ui`, navigation by role, both dispatch routes, effect summary, actions panel | M-5        | M    | S3, S5 |
+| S7    | Agent offers actions and forms; journeys 1, 3 and 4                                             | -          | M    | S6     |
+| S8    | Approvals screen; journey 2 and keyboard-only approval                                          | -          | M    | S4, S7 |
+| S9    | Session log, audit reads, replay; journey 5                                                     | -          | L    | S4, S7 |
+| S10a  | Usage                                                                                           | -          | S    | -      |
+| S10b  | Members and roles                                                                               | -          | M    | S1, S4 |
+| S10c  | Policies screen and case filters                                                                | M-6        | S    | -      |
+| S11   | Final verification: negative requests, all journeys, mutation proofs, documents                 | -          | S    | all    |
+
+- M-3 goes with the first slice that changes one of its four services, M-9 with the first that changes `datasets`.
+- The tests listed under M-10 are split between S3 and S4; its five journeys are spread over S7 to S9.
+- The journeys run in their own Playwright project on a reset database, because the run tests use every Harbor case.
+- Journey 5 opens a closed case, on which a new action request is refused, so S9 has to prepare that case's history in the end-to-end database.
+
+### Phase 6 departures from the PRD
+
+| PRD                                             | Departure                                                                                       |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 8.3: retry an interrupted or failed run         | Only an interrupted run is retried                                                              |
+| 3.5 and 8.3: `admin` may replay                 | `admin` is refused the replay and never sees case content                                       |
+| 3.2: edit-then-reapprove proposals are post-MVP | The MVP offers edit, request a revision, send the new draft; 3.3 and 10.1 require draft editing |
+
+The reasons and the other departures are in [ADR 0013](../adr/0013-actions-and-approvals.md).
+
 ### Gate P6
 
-Phase 6 feature code starts when M-0 is committed. The actions design is in [ADR 0013](../adr/0013-actions-and-approvals.md). The Gate A list for Phase 6 is approved through the `gate-a-review` skill.
+Phase 6 feature code starts when M-0 is committed. The actions design is in [ADR 0013](../adr/0013-actions-and-approvals.md). The Gate A list for Phase 6 was approved on 2026-12-10 ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-phase-6-step-1-decisions-and-gate-a)).
 
 ### M-3 Services stop loading Better Auth (D-05, D-06)
 
@@ -166,7 +201,7 @@ Phase 6 feature code starts when M-0 is committed. The actions design is in [ADR
 
 ### M-8 Better Auth mount allowlist (D-24)
 
-**S**, before the members work. First an integration test that lists which `/api/v1/auth/*` endpoints answer with the current configuration; then an allowlist in `platform/auth/http.ts` for the endpoints the web client uses; every other path answers `404`. Tests: the inventory test, sign-in and sign-out e2e. Commit shape: `fix(api): expose only the auth endpoints the product uses`.
+**S**, the first Phase 6 slice (S1). First an integration test that lists which `/api/v1/auth/*` endpoints answer with the current configuration; then an allowlist in `platform/auth/http.ts` for `POST sign-in/email` and `POST sign-out`; every other path answers `404`. Why it is first: [ADR 0007 status note](../adr/0007-phase-2-backend.md#status-note-2026-12-10). Tests: the inventory test, sign-in and sign-out e2e. Commit shape: `fix(api): expose only the auth endpoints the product uses`.
 
 ### M-9 Same `404` message in datasets (D-26)
 

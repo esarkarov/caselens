@@ -88,3 +88,9 @@ The rule under _Data layer_ stands: every repository function takes `organizatio
 
 - Per-run error handling in the stale-run sweep is built; the M-4 line under _Amendment (2026-12-03)_ listed it as not built.
 - The rest of M-4 (narrowed run commands, explicit sweep scope) is still to do ([roadmap](../architecture/architecture-migration-roadmap.md), M-4).
+
+## Status note (2026-12-10)
+
+- _Hardening of library defaults_ says that none of the four roles holds Better Auth organization-management permissions. The configuration is as described, but it does not have that effect for `admin`, which is also `creatorRole`: in better-auth 1.7.29, `update-member-role` grants the creator role every permission. An organization `admin` can therefore change member roles through the mount, with no audit row, to `owner`, `member` or several roles at once included; such an account then resolves to no principal. Separately, any member can call `list-members` and `leave` (the last `admin` is refused).
+- Verified by reading the installed library and `platform/auth`; not exercised against a running API. [Spike C](../spikes/c-better-auth.md) recorded a successful role update by the creator, with different role permissions.
+- Decided, not built: only sign-in and sign-out stay open on the mount ([ADR 0013](0013-actions-and-approvals.md#amendment-2026-12-10-phase-6-step-1-decisions-and-gate-a), [roadmap](../architecture/architecture-migration-roadmap.md#phase-6-slices), slice S1).

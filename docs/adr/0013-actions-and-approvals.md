@@ -57,3 +57,99 @@ This replaces the register's D-23 proposal to send neither `surfaceId` nor `args
 
 - Enforced: _Origin (D-25)_, by M-13 (`532639b` `fix: reject mutating requests without an origin`); its CSRF token stays in Phase 7. _Case visibility (D-16)_ is enforced for cases, as in ADR 0007.
 - Not enforced, because the actions slice is not built: _Placement (D-08)_, _Idempotency (D-14)_, _Execution (D-15)_, _Server-bound requests (D-23)_, _Executor input_, _Targets and effects (D-23)_, _Approvals (D-17, D-23)_, _Sweeps (D-15)_ and _Approval queue (D-18)_.
+
+## Amendment (2026-12-10): Phase 6 Step 1 decisions and Gate A
+
+The owner decided the questions raised by the Phase 6 audit. Nothing here is built, and nothing enforces it yet: each rule arrives with the tests of the slice that builds it ([slice plan](../architecture/architecture-migration-roadmap.md#phase-6-slices)).
+
+### Readers
+
+This closes the point under _Not decided_.
+
+| What                             | Who                                                      |
+| -------------------------------- | -------------------------------------------------------- |
+| Replay (the session log)         | `manager`; `tier1` and `tier2` for cases they can see    |
+| Audit entries of one case        | The same as replay                                       |
+| The organization-wide audit list | `manager` and `admin`                                    |
+| Usage                            | `tier1` and `tier2` their own; `manager` and `admin` all |
+
+`admin` never sees case content, in the audit list included, and is refused replay.
+
+### Requests
+
+- **Repeating an action.** An identical action (same session, action and arguments) is refused while one is `executing`, `pending_approval` or `executed`. After `rejected`, `expired`, `denied` or `failed` it is allowed again, as a new action row. The idempotency rule under _Idempotency (D-14)_ is unchanged.
+- **Refund limit.** It is cumulative per order: the `executed`, `executing` and unexpired pending refunds plus the new one are held to the role limit and to the order total. Refunds in fixture history don't count.
+- **Which card offers what.** `sendReply` and `addNote` are accepted only from a `DraftEditor`: channel `note` with `addNote`, `email` or `chat` with `sendReply`. The server refuses other offers.
+- **Closed cases.** A new action request on a closed case answers `409`. A repeat of a stored key still returns the stored result. Runs are not restricted, and a `resolved` case is not closed. The PRD does not say that a refund may follow a close.
+
+### Execution and approval
+
+- **Executor outcome.** Done records `executed`. Definitely no effect records `failed`. Unknown, a throw or a timeout included, leaves the row `executing`, so it still blocks an identical action and counts toward the refund sum. This refines _Execution (D-15)_.
+- **Expiry** is tested with `statement_timestamp()`, not `now()`, which is the start of the transaction. This replaces `now()` under _Approvals (D-17, D-23)_.
+- **Requester reject.** A reason is required. The rejection and the feedback run commit together; while a run is active the request answers `409` and nothing is saved.
+- **Approver reject.** It starts no run. The next run in the session is told, as untrusted data.
+- **Approval lifetime** is a column of the organization settings, 24 hours by default, with no export and no screen.
+- **Expiry audit row.** Its actor is the system, so `audit_log.actor_user_id` becomes nullable.
+
+### Audit of refusals
+
+- **An audit row:** a denial on a stored offer, which also records an action row; an offer that does not exist on a visible session (unknown surface or element, differing arguments, a replay that does not match); a refused approval; a requester who is no longer authorized at execution.
+- **Logged only:** an invalid request, no session, a refused origin, an `admin` on a case route, a hidden or foreign `404`, a stale `surfaceRev`, a decision on an approval that is not pending.
+- Refusals that record no action row write one audit row per actor, offer and reason. A denied action requested again with a new key is a new action row with its own audit row.
+- Rate limits stay in Phase 7, and so does the sign-in audit of PRD 9.4.
+
+### Screens and members
+
+- **Draft editing** stays: edit, request a revision, send the new draft. Edited text is never sent directly.
+- **Retry** covers `interrupted` runs only, as in [ADR 0011](0011-sse-gateway.md). The fallback notice is reworded to match.
+- **Members:** the four roles only; no invitation or removal; nobody changes their own role; the last `admin` is protected (`409`); a change takes effect on the next request; pending approvals are checked again at execution.
+- **Journeys:** withholding sensitive fields (journey 3) is scripted in the fake agent with an eval case. There is no sensitivity model, no case change and no new fixture data.
+- **Freshness:** the approval queue polls every 10 seconds while visible; the workspace reads the snapshot every 5 seconds while an action is pending or executing.
+- **Assignee filter:** an "assigned to me" toggle, so member names stay with `admin`.
+- **Auth mount:** only `POST /api/v1/auth/sign-in/email` and `POST /api/v1/auth/sign-out` stay open, before any other slice ([ADR 0007](0007-phase-2-backend.md#status-note-2026-12-10)).
+
+### Departures from the PRD
+
+- PRD 8.3 allows a retry of an interrupted or failed run; only an interrupted one can be retried.
+- PRD 3.5 and 8.3 give `admin` the replay; it is refused.
+- PRD 3.2 lists edit-then-reapprove proposals as post-MVP; the MVP offers edit, revision, send, because 3.3 and 10.1 require draft editing.
+- PRD 3.5 gives `tier2` the "Team" audit and usage; there is no team model, so replay and audit follow case visibility and usage is their own.
+
+### Gate A approval
+
+Approved by the owner on 2026-12-10 under the [ADR 0008 review](0008-generative-ui-runtime.md#additive-exports-review-step). All additions are to `contracts`; `catalog` is unchanged and `renderer` gets no new export. Each slice adds only its part.
+
+| Slice | Export                                                                                   | Shape                                                                                                                                                                                                                                                                     |
+| ----- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S3    | `ID_PREFIXES.actionRecord`, `ActionRecordId`                                             | prefix `act`                                                                                                                                                                                                                                                              |
+| S3    | `ActionStatus`                                                                           | `executing`, `pending_approval`, `executed`, `denied`, `rejected`, `expired`, `failed`                                                                                                                                                                                    |
+| S3    | `ACTION_ARGS`                                                                            | strict, no transforms: `issueRefund` `{orderId, amountMinor > 0, currency}`; `sendReply` `{body ≤ 4000}`; `escalateCase` `{reason ≤ 600}`; `addNote` `{body ≤ 4000}`                                                                                                      |
+| S3    | `DenialReason`                                                                           | `invalid_arguments`, `unsupported_offer`, `unknown_target`, `currency_mismatch`, `exceeds_refundable`, `exceeds_every_limit`, `requester_not_authorized`                                                                                                                  |
+| S3    | `PersonRef`                                                                              | `{userId, name}`                                                                                                                                                                                                                                                          |
+| S3    | `ActionRequest`                                                                          | strict `{idempotencyKey, surfaceId, elementId, args, surfaceRev}`                                                                                                                                                                                                         |
+| S3    | `ActionRecord`                                                                           | `{id, sessionId, elementId, actionId, args, status, summary, requestedBy, createdAt, executedAt, denialReason, decisionReason, approval}`; no key, hash, attempt or raw result. `approval`: `{id, requiredRole, status, expiresAt, decidedBy, decidedAt, reason}` or null |
+| S3    | `ActionResponse`                                                                         | `{action}`                                                                                                                                                                                                                                                                |
+| S3    | `ActionOffer`                                                                            | `{elementId, actionId, args, summary, requiredRole, blocked}`; `blocked` is a `DenialReason`, `already_requested` or null                                                                                                                                                 |
+| S3    | `SessionActionsResponse`                                                                 | `{surfaceRev, offers, actions}`                                                                                                                                                                                                                                           |
+| S3    | `ErrorCode` member `action_denied`                                                       | status `403`                                                                                                                                                                                                                                                              |
+| S3    | event `action.result`                                                                    | strict `{actionRecordId, elementId, actionId, status}`                                                                                                                                                                                                                    |
+| S4    | `ID_PREFIXES.approval`, `ApprovalId`                                                     | prefix `apr`                                                                                                                                                                                                                                                              |
+| S4    | `ApprovalStatus`                                                                         | `pending`, `approved`, `rejected`, `expired`                                                                                                                                                                                                                              |
+| S4    | event `approval.updated`                                                                 | strict `{approvalId, actionRecordId, status}`                                                                                                                                                                                                                             |
+| S4    | `ListApprovalsQuery`, `ApprovalItem`, `ListApprovalsResponse`                            | page query with `status`, default `pending`; `{caseId, caseRef, action}`; a page of them                                                                                                                                                                                  |
+| S4    | `ApprovalParams`, `ApprovalDecisionRequest`                                              | `{approvalId}`; `approve` with an optional reason, `reject` with a required one, `≤ 500`                                                                                                                                                                                  |
+| S9    | `LogQuery`, `LogEntry`, `LogResponse`                                                    | `{after, limit ≤ 200}`; a sequenced event with `createdAt`; `{entries, nextAfter}`                                                                                                                                                                                        |
+| S9    | `ListAuditQuery`, `AuditEntry`, `ListAuditResponse`                                      | filters `type`, `actor`, `sessionId`, `from`, `to`; `{id, createdAt, type, actor, subjectType, subjectId, sessionId, caseId, requestId, details}`, `details` projected per type                                                                                           |
+| S10   | `UsageQuery`, `UsageRow`, `UsageResponse`                                                | `from`, `to`; `{userId, name, day, runs, inputTokens, outputTokens, costMicros}`                                                                                                                                                                                          |
+| S10   | `Member`, `ListMembersResponse`, `MemberParams`, `UpdateMemberRequest`, `MemberResponse` | `{id, userId, name, email, role}`; the update is a strict `{role}`                                                                                                                                                                                                        |
+
+Reused: `Interaction`, `StartRunResponse` (the answer to an interaction), `SessionParams`, the paging helpers, `SequencedEvent` and the existing error codes.
+
+Consumer search for the new union and enum members: `packages/renderer/src/sequencer.ts` handles every event type and `packages/contracts/src/events.test.ts` lists them exactly; both change with the events. No consumer found handles `ErrorCode` or the id prefixes exhaustively.
+
+Statuses: `404` for a hidden or foreign session or approval and an unknown surface or element; `400 validation_failed` for differing arguments or bad input; `409 conflict` for a stale `surfaceRev`, a key reused by another actor or request, a blocked repeat, a closed case, an approval that is expired or decided, an active run, a change of one's own role or of the last `admin`; `403 action_denied` for a refusal by rules or limits, self-approval or a low approver limit; `403 forbidden` for a role that may not use the route; `200` when settled and `202` while pending or executing; `200` with the record `denied` when an approval finds that the requester or the rules no longer allow the action.
+
+### Not decided
+
+- The decision on an approval whose case closed after the request. Nothing in the product closes a case today.
+- Whether a refusal on a closed case writes an audit row.
