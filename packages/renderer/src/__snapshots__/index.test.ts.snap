@@ -1,0 +1,31 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`@caselens/renderer public entry > changes its exports only through a Gate A review 1`] = `
+[
+  "EventSourceLike",
+  "NodeProps",
+  "PACKAGE_NAME",
+  "PatchError",
+  "PropsOf",
+  "Registry",
+  "RegistryEntry",
+  "RendererHost",
+  "RevMismatchError",
+  "SequencerProblem",
+  "SessionSequencer",
+  "SessionState",
+  "SurfaceRenderer",
+  "SurfaceRendererProps",
+  "SurfaceStore",
+  "SurfaceValidationError",
+  "UnsupportedReason",
+  "UnsupportedReport",
+  "catalogRegistry",
+  "createRegistry",
+  "createSessionSequencer",
+  "createSurfaceStore",
+  "formatMoney",
+  "register",
+  "safeHref",
+]
+`;

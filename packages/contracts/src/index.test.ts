@@ -1,3 +1,4 @@
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -13,9 +14,41 @@ import {
   newId,
 } from './index';
 
+function publicExportNames(indexTestFile: string | undefined): string[] {
+  if (!indexTestFile) throw new Error('Call publicExportNames from a running test');
+  const entry = indexTestFile.replace(/index\.test\.ts$/, 'index.ts');
+  const configPath = ts.findConfigFile(entry.replace(/index\.ts$/, ''), (path) =>
+    ts.sys.fileExists(path),
+  );
+  if (!configPath) throw new Error(`No tsconfig.json above ${entry}`);
+  const read = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
+  if (read.error) throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, '\n'));
+  const { options } = ts.parseJsonConfigFileContent(
+    read.config,
+    ts.sys,
+    configPath.replace(/tsconfig\.json$/, ''),
+  );
+  const program = ts.createProgram([entry], { ...options, noEmit: true });
+  const source = program.getSourceFile(entry);
+  const checker = program.getTypeChecker();
+  const module = source && checker.getSymbolAtLocation(source);
+  if (!module) throw new Error(`No module found at ${entry}`);
+  return checker
+    .getExportsOfModule(module)
+    .map((symbol) => symbol.name)
+    .toSorted();
+}
+
 describe('@caselens/contracts public entry', () => {
   it('exposes its package marker', () => {
     expect(PACKAGE_NAME).toBe('@caselens/contracts');
+  });
+
+  it('changes its exports only through a Gate A review', () => {
+    expect(
+      publicExportNames(expect.getState().testPath),
+      'Every added, removed or renamed export needs the owner-approved Gate A review of ADR 0008; the owner commits the updated snapshot',
+    ).toMatchSnapshot();
   });
 });
 
