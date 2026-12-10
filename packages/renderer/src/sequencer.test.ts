@@ -76,6 +76,14 @@ const actionResult: ServerEvent = {
     status: 'executed',
   },
 };
+const approvalUpdated: ServerEvent = {
+  type: 'approval.updated',
+  payload: {
+    approvalId: newId('approval'),
+    actionRecordId: newId('actionRecord'),
+    status: 'rejected',
+  },
+};
 
 function setup() {
   const store = createSurfaceStore();
@@ -313,6 +321,41 @@ describe('createSessionSequencer', () => {
           { seq: 1, event: started },
           { seq: 2, event: phase('gathering', 'Gathering case facts') },
           { seq: 3, event: actionResult },
+        ],
+      }),
+    );
+
+    expect(sequencer.get()).toMatchObject({
+      lastSeq: 3,
+      run: { id: runId, status: 'gathering' },
+      phases: [{ seq: 2, label: 'Gathering case facts' }],
+    });
+  });
+
+  it('applies an approval update without touching the run or the surface', () => {
+    const { sequencer, store, play, problems, seen } = setup();
+    play(started, text('Refund proposed.'), published, finished);
+    const before = sequencer.get();
+
+    play(approvalUpdated);
+
+    expect(problems).toEqual([]);
+    expect(seen.at(-1)).toBe('approval.updated');
+    expect(sequencer.get()).toEqual({ ...before, lastSeq: 5 });
+    expect(store.get()?.rev).toBe(3);
+  });
+
+  it('keeps the run of a snapshot whose history holds an approval update', () => {
+    const { sequencer } = setup();
+
+    sequencer.reset(
+      snapshotOf({
+        seq: 3,
+        run: runRow('gathering'),
+        activity: [
+          { seq: 1, event: started },
+          { seq: 2, event: phase('gathering', 'Gathering case facts') },
+          { seq: 3, event: approvalUpdated },
         ],
       }),
     );

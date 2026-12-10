@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { ActionStatus } from './actions';
-import { ActionRecordId, DatasetId, RunId } from './ids';
+import { ActionStatus, ApprovalStatus } from './actions';
+import { ActionRecordId, ApprovalId, DatasetId, RunId } from './ids';
 import { ActionId } from './interactions';
 import { RunErrorCode, RunPhase, ToolName } from './runs';
 import { ElementId, Surface, SurfacePatch } from './surface';
@@ -61,6 +61,11 @@ export const EVENT_PAYLOADS = {
     actionId: ActionId,
     status: ActionStatus,
   }),
+  'approval.updated': z.strictObject({
+    approvalId: ApprovalId,
+    actionRecordId: ActionRecordId,
+    status: ApprovalStatus,
+  }),
 } as const;
 
 export type ServerEventType = keyof typeof EVENT_PAYLOADS;
@@ -81,5 +86,6 @@ export const ServerEvent = z.discriminatedUnion('type', [
   eventOf('run.error'),
   eventOf('run.cancelled'),
   eventOf('action.result'),
+  eventOf('approval.updated'),
 ]);
 export type ServerEvent = z.infer<typeof ServerEvent>;

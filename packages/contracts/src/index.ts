@@ -1,6 +1,7 @@
 export const PACKAGE_NAME = '@caselens/contracts';
 
 export * from './actions';
+export * from './approvals';
 export * from './cases';
 export * from './datasets';
 export * from './errors';

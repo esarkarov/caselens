@@ -11,6 +11,7 @@ export const ID_PREFIXES = {
   message: 'msg',
   toolExecution: 'tex',
   actionRecord: 'act',
+  approval: 'apr',
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;
@@ -35,6 +36,7 @@ export const RunId = prefixedId('run');
 export const MessageId = prefixedId('message');
 export const ToolExecutionId = prefixedId('toolExecution');
 export const ActionRecordId = prefixedId('actionRecord');
+export const ApprovalId = prefixedId('approval');
 
 export const UserId = z.string().min(1).max(128);
 export const OrganizationId = z.string().min(1).max(128);

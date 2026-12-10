@@ -10,7 +10,7 @@ Single source of truth for cross-boundary shapes. Every shared type is inferred 
 - **Runs (Phase 4):** `RunStatus`, `AgentPhase`, `RunPhase`, `RunErrorCode`, `RunBudgets`, `ToolName` and `PHASE_TOOLS`, `ReadToolResult` (with `READ_PREVIEW_MAX_ROWS`), `SurfaceToolResult`/`SurfaceIssue`, and the event payload schemas with the `ServerEvent` union (`run.started`, `run.phase`, `text.delta`, `tool.started`, `tool.finished`, `surface.snapshot`, `surface.patch`, `run.finished`, `run.error`, `run.cancelled`).
 - **Sessions and runs (Phase 5):** `Session`, `SessionParams`, `CaseSessionResponse`, `Run`, `RunParams`, `RunResponse`, `StartRunRequest`, `StartRunResponse`, `Message`, `SessionSnapshot`, `SequencedEvent`, `EventSeq` and `EventStreamQuery` ([ADR 0011](../../docs/adr/0011-sse-gateway.md)).
 - **Actions (Phase 6, S3):** `ActionRecordId` (prefix `act`), `ActionStatus`, `ACTION_ARGS` (strict argument schemas per action), `DenialReason`, `PersonRef`, `ActionRequest`, `ActionRecord`, `ActionResponse`, `ActionOffer`, `SessionActionsResponse`, the `action_denied` error code and the `action.result` event ([ADR 0013](../../docs/adr/0013-actions-and-approvals.md#gate-a-approval)).
-- **Not yet:** the `approval.updated` event and the approval schemas (S4).
+- **Approvals (Phase 6, S4):** `ApprovalId` (prefix `apr`), `ApprovalStatus`, `ListApprovalsQuery` (status `pending` by default), `ApprovalItem`, `ListApprovalsResponse`, `ApprovalParams`, `ApprovalDecisionRequest` (`approve` with an optional reason, `reject` with a required one, at most 500 characters) and the `approval.updated` event. `ActionRecord.approval` uses `ApprovalId` and `ApprovalStatus`.
 
 ## Money
 

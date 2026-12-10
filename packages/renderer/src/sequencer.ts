@@ -70,14 +70,15 @@ export interface SessionSequencer {
 
 type RunEvent = Exclude<
   ServerEvent,
-  { type: 'surface.snapshot' | 'surface.patch' | 'action.result' }
+  { type: 'surface.snapshot' | 'surface.patch' | 'action.result' | 'approval.updated' }
 >;
 type Run = NonNullable<SessionState['run']>;
 
 const isRunEvent = (event: ServerEvent): event is RunEvent =>
   event.type !== 'surface.snapshot' &&
   event.type !== 'surface.patch' &&
-  event.type !== 'action.result';
+  event.type !== 'action.result' &&
+  event.type !== 'approval.updated';
 
 const EMPTY: SessionState = { lastSeq: 0, run: null, phases: [], tools: [], texts: [] };
 

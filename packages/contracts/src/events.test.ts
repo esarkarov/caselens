@@ -15,6 +15,7 @@ import {
 const runId = newId('run');
 const datasetId = newId('dataset');
 const actionRecordId = newId('actionRecord');
+const approvalId = newId('approval');
 
 describe('run ids', () => {
   it('uses the run_ prefix and rejects other prefixes', () => {
@@ -55,6 +56,10 @@ describe('ServerEvent', () => {
           status: 'executed',
         },
       },
+      {
+        type: 'approval.updated',
+        payload: { approvalId, actionRecordId, status: 'approved' },
+      },
     ];
     for (const sample of samples) {
       expect(ServerEvent.safeParse(sample).success, sample.type).toBe(true);
@@ -62,7 +67,7 @@ describe('ServerEvent', () => {
   });
 
   it('rejects unknown types, unknown keys and unstable error codes', () => {
-    expect(ServerEvent.safeParse({ type: 'approval.updated', payload: {} }).success).toBe(false);
+    expect(ServerEvent.safeParse({ type: 'approval.requested', payload: {} }).success).toBe(false);
     expect(
       ServerEvent.safeParse({ type: 'run.started', payload: { runId, extra: 1 } }).success,
     ).toBe(false);
@@ -92,10 +97,26 @@ describe('ServerEvent', () => {
     }
   });
 
+  it('carries no free text and no unknown status in an approval update', () => {
+    const payload = { approvalId, actionRecordId, status: 'expired' };
+    expect(ServerEvent.safeParse({ type: 'approval.updated', payload }).success).toBe(true);
+    for (const changed of [
+      { ...payload, reason: 'Too late' },
+      { ...payload, status: 'pending_approval' },
+      { ...payload, approvalId: actionRecordId },
+      { ...payload, decidedBy: 'user_1' },
+    ]) {
+      expect(ServerEvent.safeParse({ type: 'approval.updated', payload: changed }).success).toBe(
+        false,
+      );
+    }
+  });
+
   it('has one payload schema per event type', () => {
     expect(Object.keys(EVENT_PAYLOADS).sort()).toEqual(
       [
         'action.result',
+        'approval.updated',
         'run.cancelled',
         'run.error',
         'run.finished',

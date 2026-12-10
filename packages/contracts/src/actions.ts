@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { ActionRecordId, SessionId, UserId } from './ids';
+import { ActionRecordId, ApprovalId, SessionId, UserId } from './ids';
 import { ActionId } from './interactions';
 import { CurrencyCode } from './money';
 import { Role } from './roles';
@@ -16,6 +16,9 @@ export const ActionStatus = z.enum([
   'failed',
 ]);
 export type ActionStatus = z.infer<typeof ActionStatus>;
+
+export const ApprovalStatus = z.enum(['pending', 'approved', 'rejected', 'expired']);
+export type ApprovalStatus = z.infer<typeof ApprovalStatus>;
 
 export const ACTION_ARGS = {
   issueRefund: z.strictObject({
@@ -55,9 +58,9 @@ const Summary = z.string().max(500);
 const Reason = z.string().max(500);
 
 const ApprovalOfAction = z.object({
-  id: z.string().regex(/^apr_[0-9a-f]{32}$/),
+  id: ApprovalId,
   requiredRole: Role,
-  status: z.enum(['pending', 'approved', 'rejected', 'expired']),
+  status: ApprovalStatus,
   expiresAt: z.iso.datetime(),
   decidedBy: PersonRef.nullable(),
   decidedAt: z.iso.datetime().nullable(),
