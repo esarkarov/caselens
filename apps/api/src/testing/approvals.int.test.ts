@@ -376,7 +376,7 @@ describe('approvals: queue, decisions and expiry', () => {
       ]);
     });
 
-    it('refuses an approver whose limit is below the cumulative amount', async () => {
+    it('refuses an approval by an approver whose limit is below the cumulative amount', async () => {
       const { sessionId, action, approvalId } = await pendingRefund({
         orderRef: takeOrder('big'),
         amountMinor: 60_000,
@@ -385,12 +385,9 @@ describe('approvals: queue, decisions and expiry', () => {
       const calls = executor.calls.length;
 
       const low = await decide('tier2', approvalId, { decision: 'approve' });
-      const lowReject = await decide('tier2', approvalId, { decision: 'reject', reason: 'No' });
 
-      for (const response of [low, lowReject]) {
-        expect(response.statusCode, response.body).toBe(403);
-        expect(response.json()).toMatchObject({ error: { code: 'action_denied' } });
-      }
+      expect(low.statusCode, low.body).toBe(403);
+      expect(low.json()).toMatchObject({ error: { code: 'action_denied' } });
       expect(executor.calls).toHaveLength(calls);
       const refusals = (await auditOf(sessionId)).filter((row) => row.type === 'approval.refused');
       expect(refusals.map((row) => row.details)).toEqual([
@@ -452,6 +449,57 @@ describe('approvals: queue, decisions and expiry', () => {
   });
 
   describe('reject', () => {
+    // ADR 0013 S5 amendment: the approver's limit applies to approve only.
+    it('lets an approver below the limit reject, and starts no run', async () => {
+      const { sessionId, action, approvalId } = await pendingRefund({
+        orderRef: takeOrder('big'),
+        amountMinor: 60_000,
+      });
+      expect(action.approval?.requiredRole).toBe('manager');
+      const calls = executor.calls.length;
+
+      const response = await decide('tier2', approvalId, { decision: 'reject', reason: 'No' });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(recordOf(response)).toMatchObject({
+        status: 'rejected',
+        approval: { status: 'rejected', decidedBy: { userId: bed.tenant.users.tier2.id } },
+      });
+      expect(executor.calls).toHaveLength(calls);
+      expect(await db().select().from(runs).where(eq(runs.sessionId, sessionId))).toEqual([]);
+      expect(await typesOf(sessionId)).toEqual(['approval.requested', 'approval.rejected']);
+    });
+
+    it('refuses the requester rejecting on the approver path, even after a promotion', async () => {
+      const promote = (role: Role) =>
+        db()
+          .update(member)
+          .set({ role })
+          .where(
+            and(
+              eq(member.organizationId, promoted.organizationId),
+              eq(member.userId, promoted.users.tier1.id),
+            ),
+          );
+      await promote('tier1');
+      const { sessionId, action, approvalId } = await pendingRefund({ tenant: promoted });
+      await promote('manager');
+
+      const response = await decide(
+        'tier1',
+        approvalId,
+        { decision: 'reject', reason: 'Mine' },
+        promoted,
+      );
+
+      expect(response.statusCode, response.body).toBe(403);
+      expect(response.json()).toMatchObject({
+        error: { code: 'action_denied', message: 'The action was denied: self_approval' },
+      });
+      expect((await rowsOf(action.id)).action?.status).toBe('pending_approval');
+      expect(await typesOf(sessionId)).toEqual(['approval.requested', 'approval.refused']);
+    });
+
     it('by an approver records the rejection and starts no run', async () => {
       const { sessionId, action, approvalId } = await pendingRefund();
       const calls = executor.calls.length;

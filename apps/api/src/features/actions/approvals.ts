@@ -1,7 +1,9 @@
 import type {
+  ActionId,
   ApprovalDecisionRequest,
   Case,
   DenialReason,
+  JsonObject,
   ListApprovalsQuery,
   ListApprovalsResponse,
   Principal,
@@ -13,6 +15,7 @@ import { z } from 'zod';
 
 import type { AuthPort } from '../../platform/auth';
 import { AppError, actionDenied, conflict, forbidden, notFound } from '../../platform/errors';
+import { hashJson } from '../../platform/hashing';
 import { decodeCursor, encodeCursor, parseInput } from '../../platform/http';
 import { describeFailure } from '../../platform/logging';
 import type { AuditService } from '../audit';
@@ -22,12 +25,13 @@ import type { PolicyService } from '../policy';
 import type { SessionsService } from '../sessions';
 import type { ApprovalKey, ApprovalsRepository } from './approval-repository';
 import { NO_LIMITS, canDecideApproval, decideAction, isApproverRole } from './decide-action';
-import { toRecord, type ActionResult } from './records';
+import { toDecisionNote, toRecord, type ActionResult, type DecisionNote } from './records';
 import type { StoredOffer, ValidatedAction } from './registry';
 import type { ActionsRepository, StoredAction } from './repository';
 
 const EXPIRY_BATCH = 100;
 const EXPIRY_REQUEST_ID = 'approval-expiry';
+const RECENT_DECISIONS = 5;
 
 const ApprovalCursor = z.object({ createdAt: z.iso.datetime(), id: z.string().min(1) });
 const RequesterReason = z.string().trim().min(1).max(500);
@@ -190,6 +194,54 @@ export function createApprovalCommands(db: Database, deps: ApprovalDeps, shared:
 
   const expireAllApprovals = (): Promise<number> => expire();
 
+  /**
+   * The requester withdraws their own pending request with a reason. It writes inside the
+   * caller's transaction, which must hold the session lock; the caller also starts the
+   * feedback run in it, or refuses while a run is active (slice S5).
+   */
+  const rejectOwnRequest = async (
+    tx: Transaction,
+    principal: Principal,
+    input: { sessionId: string; actionRecordId: string; reason: string; requestId: string },
+  ): Promise<StoredAction> => {
+    const { organizationId } = principal;
+    const reason = parseInput(RequesterReason, input.reason, 'body');
+    const stored = await repository.findById(tx, organizationId, input.actionRecordId);
+    if (!stored || stored.row.sessionId !== input.sessionId) throw notFound('Action');
+    if (stored.row.requestedBy !== principal.userId) {
+      throw forbidden('Only the requester can withdraw this request');
+    }
+    const { approval } = stored;
+    if (!approval) throw conflict('This action is not pending approval');
+    const rejected = await approvalsRepository.decide(
+      tx,
+      organizationId,
+      keyOf(stored, approval.id),
+      {
+        approval: { status: 'rejected', decidedBy: principal.userId, reason: null },
+        action: { status: 'rejected', decisionReason: reason },
+      },
+    );
+    if (!rejected) throw conflict('This approval is no longer pending');
+    await announce(tx, stored, approval.id, 'rejected');
+    await deps.audit.append(
+      organizationId,
+      {
+        actorUserId: principal.userId,
+        type: 'action.rejected',
+        subjectType: 'action',
+        subjectId: stored.row.id,
+        sessionId: stored.row.sessionId,
+        requestId: input.requestId,
+        details: { actionId: stored.row.actionId, approvalId: approval.id, by: 'requester' },
+      },
+      tx,
+    );
+    const updated = await repository.findById(tx, organizationId, stored.row.id);
+    if (!updated) throw notFound('Action');
+    return updated;
+  };
+
   return {
     async listApprovals(
       principal: Principal,
@@ -285,7 +337,10 @@ export function createApprovalCommands(db: Database, deps: ApprovalDeps, shared:
               ? 0
               : await repository.sumCommittedRefunds(tx, organizationId, orderRef, row.id);
           const totalMinor = committedRefundMinor + (row.amountMinor ?? 0);
-          if (!canDecideApproval(principal.role, limits, totalMinor)) {
+          if (
+            request.decision === 'approve' &&
+            !canDecideApproval(principal.role, limits, totalMinor)
+          ) {
             return { kind: 'refused', reason: 'approver_limit' };
           }
           const audited = {
@@ -395,52 +450,53 @@ export function createApprovalCommands(db: Database, deps: ApprovalDeps, shared:
       }
     },
 
+    rejectOwnRequest,
+
     /**
-     * The requester withdraws their own pending request with a reason. It writes inside the
-     * caller's transaction, which must hold the session lock; the caller also starts the
-     * feedback run in it, or refuses while a run is active (slice S5).
+     * The pending request behind a card's offer, for its requester only. Nothing pending answers
+     * `409` (logged); anyone else is refused and audited once.
      */
-    async rejectOwnRequest(
-      tx: Transaction,
+    async findOwnPendingRequest(
       principal: Principal,
-      input: { sessionId: string; actionRecordId: string; reason: string; requestId: string },
-    ): Promise<StoredAction> {
+      input: { sessionId: string; actionId: ActionId; args: JsonObject; requestId: string },
+    ): Promise<string> {
       const { organizationId } = principal;
-      const reason = parseInput(RequesterReason, input.reason, 'body');
-      const stored = await repository.findById(tx, organizationId, input.actionRecordId);
-      if (!stored || stored.row.sessionId !== input.sessionId) throw notFound('Action');
+      const stored = await repository.findPendingByOffer(db, organizationId, input.sessionId, {
+        actionId: input.actionId,
+        argsHash: hashJson(input.args),
+      });
+      if (!stored?.approval) {
+        deps.logger.info(
+          { requestId: input.requestId, organizationId, sessionId: input.sessionId },
+          'requester reject refused: nothing pending',
+        );
+        throw conflict('This action is not pending approval');
+      }
       if (stored.row.requestedBy !== principal.userId) {
+        await deps.audit.appendOnce(organizationId, {
+          actorUserId: principal.userId,
+          type: 'approval.refused',
+          subjectType: 'approval',
+          subjectId: stored.approval.id,
+          sessionId: input.sessionId,
+          requestId: input.requestId,
+          details: { reason: 'not_requester', decision: 'reject', actionId: input.actionId },
+        });
         throw forbidden('Only the requester can withdraw this request');
       }
-      const { approval } = stored;
-      if (!approval) throw conflict('This action is not pending approval');
-      const rejected = await approvalsRepository.decide(
-        tx,
-        organizationId,
-        keyOf(stored, approval.id),
-        {
-          approval: { status: 'rejected', decidedBy: principal.userId, reason: null },
-          action: { status: 'rejected', decisionReason: reason },
-        },
+      return stored.row.id;
+    },
+
+    /** The session's most recent rejections, each with who decided and their role now. */
+    async listRecentDecisions(organizationId: string, sessionId: string): Promise<DecisionNote[]> {
+      const rows = await repository.listRejected(db, organizationId, sessionId, RECENT_DECISIONS);
+      return Promise.all(
+        rows.map(async (stored) => {
+          const decider = stored.approval?.decidedBy ?? stored.row.requestedBy;
+          const member = await deps.members.findMember(organizationId, decider);
+          return toDecisionNote(stored, member?.role ?? null);
+        }),
       );
-      if (!rejected) throw conflict('This approval is no longer pending');
-      await announce(tx, stored, approval.id, 'rejected');
-      await deps.audit.append(
-        organizationId,
-        {
-          actorUserId: principal.userId,
-          type: 'action.rejected',
-          subjectType: 'action',
-          subjectId: stored.row.id,
-          sessionId: stored.row.sessionId,
-          requestId: input.requestId,
-          details: { actionId: stored.row.actionId, approvalId: approval.id, by: 'requester' },
-        },
-        tx,
-      );
-      const updated = await repository.findById(tx, organizationId, stored.row.id);
-      if (!updated) throw notFound('Action');
-      return updated;
     },
 
     /** Expires one organization's overdue approvals; for tests and scoped maintenance. */
