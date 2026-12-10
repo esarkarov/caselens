@@ -32,6 +32,7 @@ Routes (all under `/api/v1`; everything except `healthz`, `readyz` and `auth/*` 
 | `GET /sessions/:id/snapshot`                             | same visibility as the session's case                                    |
 | `GET /sessions/:id/events` (SSE)                         | same visibility; four open streams per user                              |
 | `POST /sessions/:id/messages`                            | same visibility                                                          |
+| `POST /sessions/:id/interactions`                        | same visibility; agent-routed events of the stored surface only          |
 | `POST /runs/:id/cancel`, `.../retry`                     | same visibility                                                          |
 | `POST /sessions/:id/actions`, `GET .../actions`          | same visibility; offers are read from the stored surface                 |
 | `GET /approvals`, `POST /approvals/:approvalId/decision` | `tier2`, `manager`; `tier1` and `admin` get 403; never one's own request |

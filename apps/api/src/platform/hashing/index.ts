@@ -12,11 +12,16 @@ function canonical(value: unknown): unknown {
   return value;
 }
 
+/** JSON with object keys sorted at every depth, so a value read back from `jsonb` serializes alike. */
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(canonical(value));
+}
+
 /** SHA-256 of the JSON value with its object keys sorted, so key order does not change it. */
 export function hashJson(value: unknown): string {
   let serialized: string | undefined;
   try {
-    serialized = JSON.stringify(canonical(value));
+    serialized = canonicalJson(value);
   } catch {
     serialized = undefined;
   }

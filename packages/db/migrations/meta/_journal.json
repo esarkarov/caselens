@@ -43,6 +43,13 @@
       "when": 1796854684359,
       "tag": "0005_pending_approvals",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796931653927,
+      "tag": "0006_messages_interaction",
+      "breakpoints": true
     }
   ]
 }

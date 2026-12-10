@@ -236,6 +236,7 @@ export function createRunsRepository() {
         role: MessageRole;
         content: string;
         clientMsgId: string | null;
+        interaction: JsonObject | null;
       },
     ): Promise<void> {
       await executor.insert(messages).values({ ...message, organizationId });

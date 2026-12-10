@@ -26,7 +26,7 @@ export const orderLike = (orderRef: string, unitPriceMinor = 5200) => {
 };
 
 export interface Card {
-  readonly type: 'ApprovalCard' | 'DraftEditor';
+  readonly type: 'ApprovalCard' | 'DraftEditor' | 'Form';
   readonly props: JsonObject;
 }
 
@@ -46,6 +46,32 @@ export const refundCard = (
 export const draftCard = (channel: string, actionId: string, body: string): Card => ({
   type: 'DraftEditor',
   props: { title: 'Draft', channel, action: { actionId, args: { body } } },
+});
+
+export const formCard = (): Card => ({
+  type: 'Form',
+  props: {
+    title: 'Missing facts',
+    statePath: '/answers',
+    fields: [{ kind: 'text', name: 'note', label: 'What happened?', required: true }],
+  },
+});
+
+/** An agent-routed interaction with a fresh client event id. */
+export const interactionBody = (
+  elementId: string,
+  event: string,
+  payload: JsonObject,
+  rev: number,
+  route = 'agent',
+) => ({
+  surfaceId: SURFACE_ID,
+  rev,
+  elementId,
+  event,
+  route,
+  payload,
+  clientEventId: randomUUID(),
 });
 
 /** Publishes a surface whose root lists `cards` by element id, and returns its revision. */

@@ -116,6 +116,46 @@ export function createActionsRepository() {
       return found;
     },
 
+    /** The request still pending approval for this offer of the session, if any. */
+    async findPendingByOffer(
+      executor: Executor,
+      organizationId: string,
+      sessionId: string,
+      offer: { actionId: ActionId; argsHash: string },
+    ): Promise<StoredAction | undefined> {
+      const [found] = await selectStored(executor)
+        .where(
+          and(
+            eq(actions.organizationId, organizationId),
+            eq(actions.sessionId, sessionId),
+            eq(actions.actionId, offer.actionId),
+            eq(actions.argsHash, offer.argsHash),
+            eq(actions.status, 'pending_approval'),
+          ),
+        )
+        .limit(1);
+      return found;
+    },
+
+    /** The session's rejected actions, the most recently decided first. */
+    listRejected(
+      executor: Executor,
+      organizationId: string,
+      sessionId: string,
+      limit: number,
+    ): Promise<StoredAction[]> {
+      return selectStored(executor)
+        .where(
+          and(
+            eq(actions.organizationId, organizationId),
+            eq(actions.sessionId, sessionId),
+            eq(actions.status, 'rejected'),
+          ),
+        )
+        .orderBy(sql`${approvals.decidedAt} desc nulls last`, desc(actions.id))
+        .limit(limit);
+    },
+
     listForSession(
       executor: Executor,
       organizationId: string,

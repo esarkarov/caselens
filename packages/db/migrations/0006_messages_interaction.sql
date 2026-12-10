@@ -1,0 +1,2 @@
+ALTER TABLE "messages" ADD COLUMN "interaction" jsonb;--> statement-breakpoint
+ALTER TABLE "messages" ADD CONSTRAINT "messages_interaction_size_ck" CHECK (octet_length("messages"."interaction"::text) <= 65536);

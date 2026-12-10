@@ -464,5 +464,14 @@ describe('migration 0001 (runs, messages, surfaces, tool executions)', () => {
       }
       expect(granted('audit_log').sort()).toEqual(['INSERT', 'SELECT']);
     });
+
+    it('bounds the interaction stored with a message (migration 0006)', async () => {
+      const found = await handle.db.execute<{ definition: string }>(sql`
+        select pg_get_constraintdef(oid) as definition from pg_constraint
+        where conname = 'messages_interaction_size_ck'`);
+      expect(found.rows).toEqual([
+        { definition: 'CHECK ((octet_length((interaction)::text) <= 65536))' },
+      ]);
+    });
   });
 });

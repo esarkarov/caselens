@@ -27,6 +27,8 @@ import { API_PREFIX } from '../platform/http';
 import {
   HARBOR,
   actionBody,
+  formCard,
+  interactionBody,
   offerSession,
   orderLike,
   publishOffers,
@@ -85,6 +87,22 @@ async function postMessage({ bed, happy }: Fixture, times: 1 | 2) {
   const cookie = await happy.cookie('tier2');
   const url = `${API_PREFIX}/sessions/${sessionId}/messages`;
   const body = question();
+  const first = await happy.post(url, cookie, body);
+  await waitFor(async () => {
+    const state = await happy.runtime.runs.readStreamState(bed.tenant.organizationId, sessionId);
+    return state?.activeRunId === null;
+  });
+  return times === 1 ? first : happy.post(url, cookie, body);
+}
+
+async function postInteraction({ bed, happy }: Fixture, times: 1 | 2) {
+  const { sessionId } = await bed.newCase('HG-1001');
+  const rev = await publishOffers(happy, bed.tenant.organizationId, sessionId, {
+    form: formCard(),
+  });
+  const cookie = await happy.cookie('tier2');
+  const url = `${API_PREFIX}/sessions/${sessionId}/interactions`;
+  const body = interactionBody('form', 'submit', { note: 'Left at the door' }, rev);
   const first = await happy.post(url, cookie, body);
   await waitFor(async () => {
     const state = await happy.runtime.runs.readStreamState(bed.tenant.organizationId, sessionId);
@@ -224,6 +242,14 @@ const CASES: Readonly<Record<string, ShapeCase>> = {
     sends: {
       200: (fixture) => postMessage(fixture, 2),
       202: (fixture) => postMessage(fixture, 1),
+    },
+  },
+  [`POST ${API_PREFIX}/sessions/:id/interactions`]: {
+    schema: StartRunResponse,
+    carries: ['run.id', 'messageId'],
+    sends: {
+      200: (fixture) => postInteraction(fixture, 2),
+      202: (fixture) => postInteraction(fixture, 1),
     },
   },
   [`POST ${API_PREFIX}/sessions/:id/actions`]: {

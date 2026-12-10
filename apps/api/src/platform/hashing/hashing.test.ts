@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { hashJson } from './index';
+import { canonicalJson, hashJson } from './index';
 
 describe('hashJson', () => {
   it('ignores object key order, at every depth', () => {
@@ -18,5 +18,14 @@ describe('hashJson', () => {
 
   it('is a SHA-256 hex digest', () => {
     expect(hashJson({})).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('canonicalJson', () => {
+  it('serializes a value alike whatever its key order, at every depth', () => {
+    const value = { b: { y: 1, x: [{ q: 1, p: 2 }] }, a: 'v' };
+
+    expect(canonicalJson({ a: 'v', b: { x: [{ p: 2, q: 1 }], y: 1 } })).toBe(canonicalJson(value));
+    expect(JSON.parse(canonicalJson(value))).toEqual(value);
   });
 });

@@ -21,6 +21,7 @@ import type {
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  check,
   foreignKey,
   index,
   integer,
@@ -307,9 +308,11 @@ export const messages = pgTable(
     role: text('role').$type<MessageRole>().notNull(),
     content: text('content').notNull(),
     clientMsgId: text('client_msg_id'),
+    interaction: jsonb('interaction').$type<JsonObject>(),
     createdAt: createdAt(),
   },
   (t) => [
+    check('messages_interaction_size_ck', sql`octet_length(${t.interaction}::text) <= 65536`),
     foreignKey({
       name: 'messages_session_fk',
       columns: [t.organizationId, t.sessionId],

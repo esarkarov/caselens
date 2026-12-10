@@ -57,23 +57,6 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
     data: options.businessData ?? BUSINESS_DATA,
     resolveOrganizationSlug: (organizationId) => organizations.getSlug(organizationId),
   });
-  const runs = createRunsService(db, {
-    logger: options.logger,
-    runner: options.runner,
-    sessions,
-    cases,
-    organizations,
-    policy,
-    events,
-    surfaces,
-    datasets,
-    audit,
-    caseData,
-    heartbeatIntervalMs: options.heartbeatIntervalMs,
-    staleAfterMs: options.staleAfterMs,
-    ...(options.estimateCost ? { estimateCost: options.estimateCost } : {}),
-    ...(options.now ? { now: options.now } : {}),
-  });
   const actions = createActionsService(db, {
     logger: options.logger,
     sessions,
@@ -86,6 +69,24 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
     organizations,
     members: options.members,
     executor: options.actionExecutor ?? createMockActionExecutor(),
+  });
+  const runs = createRunsService(db, {
+    logger: options.logger,
+    runner: options.runner,
+    sessions,
+    actions,
+    cases,
+    organizations,
+    policy,
+    events,
+    surfaces,
+    datasets,
+    audit,
+    caseData,
+    heartbeatIntervalMs: options.heartbeatIntervalMs,
+    staleAfterMs: options.staleAfterMs,
+    ...(options.estimateCost ? { estimateCost: options.estimateCost } : {}),
+    ...(options.now ? { now: options.now } : {}),
   });
   return {
     cases,

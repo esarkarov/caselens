@@ -5,5 +5,5 @@ export {
   type ExecutionOutcome,
 } from './executor';
 export { actionsRoutes, type ActionsRoutesOptions } from './routes';
-export type { ActionResult } from './records';
+export type { ActionResult, DecisionNote } from './records';
 export { createActionsService, type ActionsService } from './service';

@@ -4,6 +4,7 @@ import {
   type AgentPorts,
   type AgentRunner,
   type AgentSession,
+  type DataBlock,
   type PriorDataset,
   type ToolDecision,
 } from '@caselens/agent';
@@ -64,6 +65,7 @@ export interface RunContext {
   readonly requestId: string;
   readonly caseSummary: CaseSummary;
   readonly userMessage: string;
+  readonly dataBlocks: readonly DataBlock[];
   readonly budgets: RunBudgets;
   readonly policyVersionId: string | null;
   readonly priorDatasets: readonly PriorDataset[];
@@ -409,6 +411,7 @@ export function startRunExecutor(
     const session = env.runner.createSession({
       caseSummary: ctx.caseSummary,
       userMessage: ctx.userMessage,
+      dataBlocks: ctx.dataBlocks,
       priorDatasets: ctx.priorDatasets,
       ports,
       hooks,
@@ -477,6 +480,7 @@ export function startRunExecutor(
             role: 'agent',
             content: state.finalText,
             clientMsgId: null,
+            interaction: null,
           });
         }
         if (ending.to === 'awaiting_user') {
