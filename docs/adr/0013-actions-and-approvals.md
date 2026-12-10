@@ -197,3 +197,39 @@ The owner approved S3 and the decisions below on 2026-12-10. Code: `apps/api/src
 
 - Two identical refusals at the same moment can write two audit rows; the once-per-reason check is not atomic. Rate limits stay in Phase 7.
 - Approvals, expiry, requester rejection, interactions and the web actions panel are S4 to S6.
+
+## Amendment (2026-12-10): slice S4 built, approvals and expiry
+
+Built from the design above; awaiting the owner's review of the change. Code: `apps/api/src/features/actions` (`approvals.ts`, `approval-repository.ts`, `records.ts`), `AuthPort.findMember`, migrations `0004_approvals` and `0005_pending_approvals`; tests: `approvals.int.test.ts`, `expiry-sweep.test.ts`, the response-shape suite, the migration suite and the colocated rule tests. The S4 rows of _Gate A approval_ are added to `contracts`, and `ActionRecord.approval` now uses `ApprovalId` and `ApprovalStatus`; the interim `approval: null` under _Departures and interim states_ of the S3 amendment ends.
+
+### Enforced now
+
+- **One approval per action** (`approvals_organization_action_uq`), opened in the request transaction with `expires_at = statement_timestamp()` plus the organization's `approval_ttl_ms`, 24 hours by default.
+- **Routes.** `GET /api/v1/approvals` (oldest first, `status` defaulting to `pending`) and `POST /api/v1/approvals/:approvalId/decision`, for `tier2` and `manager`; `tier1` and `admin` get `403 forbidden`. A missing, foreign or hidden approval answers the same `404`.
+- **Self-approval.** The stored requester is compared with the approver's principal, so a requester promoted since the request is still refused (`403 action_denied`, `self_approval`).
+- **The decision** is one conditional update under the session lock: the approval only while `pending` and `expires_at > statement_timestamp()`, then the action only while `pending_approval`. A second decider or a decision after `expires_at`, swept or not, answers `409` and is logged only.
+- **The approver's limit.** Under the order lock, the committed refund sum of the order (this action excluded) plus this refund is held to the approver's limit in the active policy; above it, `403 action_denied` (`approver_limit`).
+- **The requester at execution.** On approve, the requester's current role is read through `AuthPort.findMember` and their visibility of the case checked again; `decideAction` then runs with that role and the active policy. A requester who left, lost every product role or can no longer see the case is `requester_not_authorized`, which answers `200` with the record `denied`. Otherwise the shared S3 executor path runs.
+- **Expiry sweep.** See the [ADR 0007 status note](0007-phase-2-backend.md#status-note-2026-12-10-the-approval-expiry-sweep-is-built).
+- **Events and audit.** Every transition appends `approval.updated` in its transaction. Audit types `approval.approved` (with the committed sum and the policy at decision time), `approval.rejected`, `approval.expired` (actor `null`, request id `approval-expiry`), `approval.refused` (once per actor, approval and reason) and `action.rejected` (`by: requester`). A denial at approval also writes `action.denied` with `stage: approval`.
+
+### Decisions as built
+
+- **Pending actions from S3.** Migration `0005` gives every action left `pending_approval` an approval: the required role from its `approval.requested` audit row (`manager` when that row says anything other than `tier2`), `expires_at` = the action's creation time plus the lifetime. Those already past it are expired by the first sweep.
+- **Denied at approval.** The approval records `approved` (the approver said yes) and the action `denied`, with the reason.
+- **The approver's limit** applies to reject as well as approve, so an approver can't decide a refund above their limit either way.
+- **The queue** shows every approval of the organization in that status, not only those within the caller's limit.
+- **A case closed after the request** answers `409`, logged only, for both decisions. This settles the first point under _Not decided_ of the Phase 6 Step 1 amendment for now; nothing in the product closes a case yet.
+- **Requester reject.** Only the transition is built: `rejectOwnRequest` runs inside a caller's locked transaction, checks the requester, stores the reason on the action and audits. Its route, the active-run `409` and the feedback run are S5.
+- **Approver reject** records the rows only. Telling the next run needs the decided-actions read of S5.
+
+### Departures
+
+- The approval lifetime is read before the request transaction, as are the requester's role, the order and the policy before a decision; the decision itself is held by the conditional update and the order lock.
+- The `approval.requested` audit details are unchanged from S3.
+
+### Known limits
+
+- An approval past `expires_at` that the sweep has not reached yet still counts toward the order's refund sum and still blocks an identical request, for up to one sweep interval (60 seconds).
+- The sweep's restriction rests on call sites and a text guard, as for the stale-run reaper.
+- No web screen yet (S8). A recovery sweep for rows left `executing` is still deferred.

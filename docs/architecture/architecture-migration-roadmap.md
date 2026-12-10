@@ -91,7 +91,7 @@ Nearly every slice changes in Phase 6, so a pre-Phase-6 reorganization would be 
 
 ### Phase 6 slices
 
-Decided by the owner on 2026-12-10 ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-phase-6-step-1-decisions-and-gate-a)). The order is by capability, so each journey lands with what it needs, and the agent offers actions only after the browser handles them. Sizes are S, M or L. S1, S2 and S3 are built ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-slice-s3-built-executor-outcomes-and-what-is-enforced)).
+Decided by the owner on 2026-12-10 ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-phase-6-step-1-decisions-and-gate-a)). The order is by capability, so each journey lands with what it needs, and the agent offers actions only after the browser handles them. Sizes are S, M or L. S1, S2 and S3 are built ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-slice-s3-built-executor-outcomes-and-what-is-enforced)), and so is S4 ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-slice-s4-built-approvals-and-expiry)).
 
 | Slice | Content                                                                                         | Steps      | Size | Needs  |
 | ----- | ----------------------------------------------------------------------------------------------- | ---------- | ---- | ------ |
@@ -223,6 +223,8 @@ Phase 6 feature work, listed for sequencing. **L**: new tables, migrations, cont
 ### M-11 Leftover wiring (D-21)
 
 **S.** Remove `PACKAGE_NAME` imports from `main.ts` and from `app/page.tsx` when each next changes. `app/page.test.tsx` is checked for the footer. Commit shape: `chore(api): drop phase 1 package wiring logs`.
+
+Status: the `main.ts` part is done in slice S4; `app/page.tsx` is still to do.
 
 ## 5. After Phase 6
 

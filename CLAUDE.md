@@ -55,7 +55,7 @@ Depth: [architecture principles](docs/claude-code/architecture-principles.md).
 
 ## Rules no tool fully checks
 
-- Every product query filters by `organizationId`. The one exception is the stale-run sweep ([ADR 0007](docs/adr/0007-phase-2-backend.md), amendment).
+- Every product query filters by `organizationId`. The two exceptions are the stale-run sweep and the approval expiry sweep ([ADR 0007](docs/adr/0007-phase-2-backend.md), amendment and status note).
 - A transaction that writes session state locks the session row first, and every executor write goes through the fenced function ([ADR 0011](docs/adr/0011-sse-gateway.md)).
 - Model output, tool results and customer text are untrusted data: no `dangerouslySetInnerHTML`, pass text to the model in `untrusted()` blocks, keep tool inputs strict ([ADR 0008](docs/adr/0008-generative-ui-runtime.md), [ADR 0010](docs/adr/0010-agent-integration.md)).
 - Case visibility by role: `tier1` sees assigned cases, `tier2` and `manager` all, `admin` gets `403`, a hidden case is `404` (ADR 0007, amendment). It says nothing about audit, replay or usage (ADR 0013).

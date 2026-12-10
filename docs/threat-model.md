@@ -78,6 +78,14 @@
 - **Superseded executors (implemented, tested):** an executor that is alive but has lost its run (reaped, retried or cancelled elsewhere) can no longer write: each write checks, under the session lock, that the run is active and at the executor's attempt ([ADR 0011](adr/0011-sse-gateway.md#executor-fencing)).
 - **Event streams (implemented, tested):** see the SSE row above. Residual risks: the revocation window of one keepalive interval; no limit across users beyond four streams each; no rate limiting on opening streams or starting runs (Phase 7).
 
+## Phase 6 additions
+
+- **Self-approval and stale authority (implemented, tested):** an approval is refused to its requester by comparing the stored requester with the approver, so a promotion does not help. Approving re-reads the requester's current role and case visibility and runs the rules again under the active policy; a requester who lost either gets a `denied` record and nothing executes ([ADR 0013](adr/0013-actions-and-approvals.md#amendment-2026-12-10-slice-s4-built-approvals-and-expiry)).
+- **Approval races and expiry (implemented, tested):** a decision is one conditional update under the session lock, valid only while the approval is pending and before `expires_at` by database time, so two approvers can't both win and an expired approval can't be approved before the sweep runs. The approver's limit is checked against the order's cumulative refunds under the order lock.
+- **Cross-tenant sweep (implemented, tested):** the expiry sweep is the second query that reads across organizations. It returns ids only, writes each row in its organization's locked transaction, is started only from `main.ts` and is guarded by a text test and a two-organization test ([ADR 0007](adr/0007-phase-2-backend.md#status-note-2026-12-10-the-approval-expiry-sweep-is-built)).
+- **Responses (implemented, tested):** approval routes answer only the contract shapes; no organization id, idempotency key or hash leaves the server, checked by the response-shape suite.
+- **Residual risks:** the sweep's call-site restriction is a text search; an expired but unswept refund counts toward the order sum for up to a minute; there is still no rate limit on decisions (Phase 7).
+
 ## Open items for Phase 7
 
 STRIDE pass per trust boundary, abuse cases for each action type, data-retention and PII handling, a production proxy and TLS review, an incident-response runbook, and a penetration test.
