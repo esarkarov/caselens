@@ -109,3 +109,12 @@ The second cross-organization query allowed under _Amendment (2026-12-03)_ is bu
 - **Writes stay scoped:** each approval found gets its own `sessions.inLockedTransaction` with its `organizationId`, which marks the approval and the action `expired` only if the approval is still pending and past `expires_at`, appends `approval.updated` and writes the audit row with a null actor. A row that fails is logged with its ids and an error code, and the sweep goes on.
 - **Checked by:** `apps/api/src/features/actions/expiry-sweep.test.ts`, a text guard on which files may name `findExpiredApprovals`, `expireAllApprovals`, `expireApprovalsInOrganization` and `startExpirySweep`, and that `routes.ts` names no expiry; `apps/api/src/testing/approvals.int.test.ts` runs a scoped and an unscoped sweep over two organizations and a sweep whose first row fails.
 - **Limits:** as for `findStale`, the restriction rests on call sites and a text search; the routes receive the whole actions service.
+
+## Status note (2026-12-10): M-4 complete, the sweep scope is explicit
+
+Slice S5 finished M-4 ([ADR 0013 S5 amendment](0013-actions-and-approvals.md#amendment-2026-12-10-slice-s5-built-interactions-and-the-requester-reject)). This narrows _Who sweeps every organization_ of _Amendment (2026-12-02)_; the query `findStale` is unchanged.
+
+- `reapStaleRuns(scope?)` is gone. `reapAll()` sweeps every organization and is called only by the timer that `startReaper` starts from `main.ts`. `reapInOrganization(organizationId)` takes a required organization, so a forgotten argument no longer means every tenant; the tests use it.
+- The run routes receive only `startRun`, `startInteraction`, `cancelRun` and `retryRun` by type, so a route cannot name the sweep.
+- **Checked by:** `apps/api/src/features/runs/reaper.test.ts`, a text guard on which production files may name `findStale`, `reapAll`, `reapInOrganization` and `startReaper`, that none names `reapStaleRuns`, and that `routes.ts` names no reaper; `apps/api/src/testing/reaper-scope.int.test.ts`, a scoped and an unscoped sweep over two organizations and a sweep whose first run fails.
+- **Limits:** as before, the restriction rests on call sites and a text search.

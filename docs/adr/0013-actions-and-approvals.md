@@ -233,3 +233,38 @@ Built from the design above; awaiting the owner's review of the change. Code: `a
 - An approval past `expires_at` that the sweep has not reached yet still counts toward the order's refund sum and still blocks an identical request, for up to one sweep interval (60 seconds).
 - The sweep's restriction rests on call sites and a text guard, as for the stale-run reaper.
 - No web screen yet (S8). A recovery sweep for rows left `executing` is still deferred.
+
+## Amendment (2026-12-10): slice S5 built, interactions and the requester reject
+
+Built from the design above; awaiting the owner's review of the change. Code: `apps/api/src/features/runs` (`interactions.ts`, `service.ts`, `routes.ts`), `apps/api/src/features/actions` (`approvals.ts`, `records.ts`, `repository.ts`), `platform/hashing` (`canonicalJson`), migration `0006_messages_interaction`, and the labeled data blocks of `packages/agent` ([ADR 0010 amendment](0010-agent-integration.md#amendment-2026-12-10-labeled-data-blocks-in-the-session-input)). Tests: `interactions.int.test.ts`, `approvals.int.test.ts`, the response-shape and migration suites, `runs/interactions.test.ts`, `runs/reaper.test.ts` and the agent's `prompts.test.ts` and `sdk-runner.test.ts`. No export of `contracts`, `catalog` or `renderer` was added.
+
+### Enforced now
+
+- **M-4.** The run routes receive only `startRun`, `startInteraction`, `cancelRun` and `retryRun` by type. The stale-run sweep is `reapAll()`, called only by the reaper timer, and `reapInOrganization(organizationId)`; no call without an explicit scope remains ([ADR 0007 status note](0007-phase-2-backend.md#status-note-2026-12-10-m-4-complete-the-sweep-scope-is-explicit)). `Session` and `RunSummary` are the `contracts` types extended with the row fields they add (D-20).
+- **`POST /api/v1/sessions/:id/interactions`.** The body is the existing `Interaction`; the answer is `StartRunResponse`, `202` for a new run and `200` for a replay. In order: the session must be visible (hidden or foreign `404`, `admin` `403`); a repeated `clientEventId` returns the stored run, as a repeated `clientMsgId` does for a message; the stored surface (`404`), its revision (`409`), the element (`404`); the event must be one the catalog declares for that component with the `agent` route, and the payload must be what the stored props accept (`400 validation_failed`); an active run answers `409` and nothing is stored; then the run starts through the same admission, transaction, budgets and fencing as a message.
+- **Model input.** Interaction values are never message `content`. The content is a fixed server sentence per event ("The reviewer submitted a form.", and so on); the values are stored in `messages.interaction` (`jsonb`, at most 65,536 bytes by a check constraint, at most 16,000 characters by the service) and reach the model only in an `interaction` data block. A retry rebuilds the same block from the stored message, serialised with sorted keys, because `jsonb` does not keep key order.
+- **Requester reject (decision 10).** It is the `reject` event of the `ApprovalCard` that offered the request, sent to the interactions route with `{ actionId, reason }`; the reason is required (1 to 500 characters after trimming). The server finds the request pending for that card's offer and compares its stored requester with the principal, never a request field: anyone else gets `403` and an `approval.refused` audit row (`not_requester`), once per actor, approval and reason. Nothing pending answers `409`; a closed case answers `409` and is only logged; a hidden or foreign session answers `404`. Under the session lock, an active run answers `409`; otherwise `rejectOwnRequest` (action `rejected` with the reason, approval `rejected`, `approval.updated`, audit `action.rejected`) and the feedback run commit in one transaction, so either both are saved or neither.
+- **Approver reject (decision 11).** It starts no run. Every later run of the session is given the session's five most recent rejections, newest first, as `decision_note` data blocks: the action and its server-written summary, whether the approver or the requester rejected it, that person's name and current role, the decision time and, for a requester's rejection, the reason. All of it is read from the `actions`, `approvals` and `user` rows, scoped by organization and session, never from the model.
+
+### Change of a judgment call: who may reject
+
+_Decisions as built_ of the S4 amendment applied the approver's limit to reject as well as approve, so a `tier2` approver below the limit could neither approve nor reject an item the queue shows them. The owner changed this: the limit applies to approve only, and any approver (`tier2` or `manager`) who can see the case may reject. Self-approval is still refused for both decisions, so a requester cannot reject through the approver route (`403 action_denied`, `self_approval`) and uses the requester reject above. The S4 test that encoded the old rule now covers approve only, and two tests cover the new rule.
+
+### Departures and judgment calls
+
+- **The requester's reject has no route of its own.** The Phase 6 Step 1 report places it on the interactions route as the card's agent-routed `reject` (G6, G14, the status table), which needs no `contracts` export. The renderer still sends `{ actionId }` without a reason, so its reject answers `400` until S6 adds the reason field.
+- **A reject with nothing pending answers `409`.** Declining a proposal that was never requested, or one already decided, records nothing. A rejection is a decision on a request.
+- **Interaction replay follows the message pattern.** A repeated `clientEventId` returns the stored run whoever sends it and whatever it carries; the Step 1 report's `409` for another actor or payload is built for neither messages nor interactions. Messages and interactions share the `messages_session_client_msg_uq` key space.
+- **"The next run is told"** is built as every later run being given the five most recent rejections, so a run that follows one which was not told still is; a retry reads them again.
+- **The role in a decision note** is the person's role when the run starts. The role at decision time is not stored.
+- **A stale revision answers `409`,** as listed in the Step 1 status table, though the S5 task's check order does not name it.
+
+### Known limits
+
+- The active-run check of the requester reject is backed by `runs_one_active_per_session_uq` in the same transaction. Removing the explicit check alone still saves nothing; the test fails only when the rejection is moved out of the run's transaction.
+- The requester comparison runs twice: before the transaction, audited, and again in `rejectOwnRequest` under the lock. Without the first, a non-requester still gets `403`, but no audit row.
+- A `rowSelect` index is bounded (at most 100,000) but not checked against the dataset's row count.
+- A form whose values exceed 16,000 characters as JSON answers `400`; twelve 2,000-character fields can.
+- The system prompt still tells the model not to use `ApprovalCard`, `DraftEditor` or `Form`, so with a real model, interactions come only from surfaces published some other way until S7.
+- The fallback notice still says "You can retry the run" (`packages/catalog/src/fallback.ts`, line 57). `catalog` was out of scope for S5; the proposed wording waits for the Gate A review.
+- Found, not changed: `platform/hashing` sorts object keys with `localeCompare`, so `hashJson`, and the stored argument and request hashes, depend on the process locale.

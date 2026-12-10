@@ -1,6 +1,6 @@
 # CaseLens architecture migration roadmap
 
-- Date: 2026-12-03. Status: **decisions accepted by the owner on 2026-12-03** ([register](architecture-decision-register.md#owner-decisions-2026-12-03)). The records of M-0 are written. M-0, M-1, M-2, M-7, M-8, M-13 and the sweep fix of M-4 are done; the remaining steps start with Phase 6 or follow it.
+- Date: 2026-12-03. Status: **decisions accepted by the owner on 2026-12-03** ([register](architecture-decision-register.md#owner-decisions-2026-12-03)). The records of M-0 are written. M-0, M-1, M-2, M-4, M-7, M-8 and M-13 are done (M-4 with slice S5); the remaining steps start with Phase 6 or follow it.
 - Evidence: [architecture assessment](architecture-assessment.md). Target: [target architecture](target-architecture.md). Decisions: [decision register](architecture-decision-register.md).
 - This version includes the challenge by the `software-architect` and `security-engineer` agents ([register, section E](architecture-decision-register.md#e-what-the-review-changed)). The before-Phase-6 set shrank from five code steps to two.
 
@@ -91,7 +91,7 @@ Nearly every slice changes in Phase 6, so a pre-Phase-6 reorganization would be 
 
 ### Phase 6 slices
 
-Decided by the owner on 2026-12-10 ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-phase-6-step-1-decisions-and-gate-a)). The order is by capability, so each journey lands with what it needs, and the agent offers actions only after the browser handles them. Sizes are S, M or L. S1, S2 and S3 are built ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-slice-s3-built-executor-outcomes-and-what-is-enforced)), and so is S4 ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-slice-s4-built-approvals-and-expiry)).
+Decided by the owner on 2026-12-10 ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-phase-6-step-1-decisions-and-gate-a)). The order is by capability, so each journey lands with what it needs, and the agent offers actions only after the browser handles them. Sizes are S, M or L. S1, S2 and S3 are built ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-slice-s3-built-executor-outcomes-and-what-is-enforced)), and so are S4 ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-slice-s4-built-approvals-and-expiry)) and S5 ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-10-slice-s5-built-interactions-and-the-requester-reject)).
 
 | Slice | Content                                                                                         | Steps      | Size | Needs  |
 | ----- | ----------------------------------------------------------------------------------------------- | ---------- | ---- | ------ |
@@ -155,7 +155,7 @@ Phase 6 feature code starts when M-0 is committed. The actions design is in [ADR
 | Acceptance   | Routes cannot name the sweep by type; no sweep call without an explicit scope; one failing run no longer ends a sweep; no other behaviour change before the interactions commit                                                                                                                                                                                          |
 | Rollback     | Revert the refactor commit independently of the interactions commit                                                                                                                                                                                                                                                                                                      |
 | Commit shape | `refactor(api): narrow run commands and make the sweep scope explicit`, `fix(api): skip a run that fails to be reaped`, then `feat(api): …` for interactions                                                                                                                                                                                                             |
-| Status       | Per-run error handling only is done: `7ae243b` `fix: keep sweeping stale runs after one run fails`. Not done: the narrowed run commands, the explicit sweep scope, deriving `RunSummary` (D-20) and the interactions route                                                                                                                                               |
+| Status       | Done. Per-run error handling: `7ae243b`. Slice S5: the narrowed run commands, `reapAll` and `reapInOrganization`, `Session` and `RunSummary` derived (D-20), the interactions route; see the ADR 0007 status note of 2026-12-10                                                                                                                                          |
 
 ### M-5 Web `shared/ui` (D-09)
 
