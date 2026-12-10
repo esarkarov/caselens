@@ -1,7 +1,7 @@
 import type { IncomingHttpHeaders } from 'node:http';
 
 import { Role, type Organization, type Principal } from '@caselens/contracts';
-import { and, authSchema, eq, member, organization, type Database } from '@caselens/db';
+import { and, authSchema, eq, member, organization, user, type Database } from '@caselens/db';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { fromNodeHeaders } from 'better-auth/node';
@@ -11,9 +11,17 @@ import { defaultStatements } from 'better-auth/plugins/organization/access';
 
 export const AUTH_BASE_PATH = '/api/v1/auth';
 
+export interface OrganizationMember {
+  readonly userId: string;
+  readonly name: string;
+  readonly role: Role;
+}
+
 export interface AuthPort {
   resolvePrincipal(request: { headers: IncomingHttpHeaders }): Promise<Principal | null>;
   getOrganization(organizationId: string): Promise<Organization | null>;
+  /** The member's current name and role; `null` when absent or holding no product role. */
+  findMember(organizationId: string, userId: string): Promise<OrganizationMember | null>;
 }
 
 export interface AuthAdmin {
@@ -107,6 +115,18 @@ export function createAuth(options: AuthOptions): AuthModule {
         .where(eq(organization.id, organizationId))
         .limit(1);
       return found ?? null;
+    },
+
+    async findMember(organizationId, userId) {
+      const [found] = await db
+        .select({ userId: member.userId, name: user.name, role: member.role })
+        .from(member)
+        .innerJoin(user, eq(user.id, member.userId))
+        .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
+        .limit(1);
+      const role = Role.safeParse(found?.role);
+      if (!found || !role.success) return null;
+      return { userId: found.userId, name: found.name, role: role.data };
     },
   };
 

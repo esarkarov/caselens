@@ -1,13 +1,19 @@
-import type { ActionId, ActionStatus } from '@caselens/contracts';
+import type { ActionId, ActionStatus, ApprovalStatus } from '@caselens/contracts';
 import {
   actions,
+  alias,
   and,
+  approvals,
+  asc,
+  cases,
   desc,
   eq,
   inArray,
+  sessions,
   sql,
   user,
   type Executor,
+  type SQL,
   type Transaction,
 } from '@caselens/db';
 
@@ -16,10 +22,18 @@ export type ActionInsert = Omit<
   typeof actions.$inferInsert,
   'organizationId' | 'createdAt' | 'updatedAt'
 >;
+export type ApprovalRow = typeof approvals.$inferSelect;
 
 export interface StoredAction {
   readonly row: ActionRow;
   readonly requesterName: string;
+  readonly approval: ApprovalRow | null;
+  readonly deciderName: string | null;
+}
+
+export interface QueuedApproval extends StoredAction {
+  readonly caseId: string;
+  readonly caseRef: string;
 }
 
 /** An identical action in one of these statuses blocks a new one (`actions_one_live_offer_uq`). */
@@ -32,12 +46,28 @@ export const LIVE_STATUSES = [
 export const LIVE_OFFER_CONSTRAINT = 'actions_one_live_offer_uq';
 export const IDEMPOTENCY_CONSTRAINT = 'actions_session_idempotency_uq';
 
+const decider = alias(user, 'decider');
+
+const storedColumns = {
+  row: actions,
+  requesterName: user.name,
+  approval: approvals,
+  deciderName: decider.name,
+};
+
+const approvalOfAction = and(
+  eq(approvals.organizationId, actions.organizationId),
+  eq(approvals.actionRecordId, actions.id),
+);
+
 export function createActionsRepository() {
   const selectStored = (executor: Executor) =>
     executor
-      .select({ row: actions, requesterName: user.name })
+      .select(storedColumns)
       .from(actions)
-      .innerJoin(user, eq(user.id, actions.requestedBy));
+      .innerJoin(user, eq(user.id, actions.requestedBy))
+      .leftJoin(approvals, approvalOfAction)
+      .leftJoin(decider, eq(decider.id, approvals.decidedBy));
 
   return {
     async findByKey(
@@ -69,6 +99,23 @@ export function createActionsRepository() {
       return found;
     },
 
+    async findByApprovalId(
+      executor: Executor,
+      organizationId: string,
+      approvalId: string,
+    ): Promise<StoredAction | undefined> {
+      const [found] = await selectStored(executor)
+        .where(
+          and(
+            eq(actions.organizationId, organizationId),
+            eq(approvals.organizationId, organizationId),
+            eq(approvals.id, approvalId),
+          ),
+        )
+        .limit(1);
+      return found;
+    },
+
     listForSession(
       executor: Executor,
       organizationId: string,
@@ -79,6 +126,49 @@ export function createActionsRepository() {
         .where(and(eq(actions.organizationId, organizationId), eq(actions.sessionId, sessionId)))
         .orderBy(desc(actions.createdAt), desc(actions.id))
         .limit(limit);
+    },
+
+    /** The approval queue of one organization, oldest first, with the case of each request. */
+    async listApprovals(
+      executor: Executor,
+      organizationId: string,
+      filter: {
+        status: ApprovalStatus;
+        after?: { createdAt: Date; id: string } | undefined;
+        limit: number;
+      },
+    ): Promise<QueuedApproval[]> {
+      const conditions: SQL[] = [
+        eq(approvals.organizationId, organizationId),
+        eq(approvals.status, filter.status),
+        eq(actions.organizationId, organizationId),
+      ];
+      if (filter.after) {
+        conditions.push(
+          sql`(${approvals.createdAt}, ${approvals.id}) > (${filter.after.createdAt}, ${filter.after.id})`,
+        );
+      }
+      const rows = await executor
+        .select({ ...storedColumns, caseId: cases.id, caseRef: cases.externalRef })
+        .from(approvals)
+        .innerJoin(actions, approvalOfAction)
+        .innerJoin(user, eq(user.id, actions.requestedBy))
+        .leftJoin(decider, eq(decider.id, approvals.decidedBy))
+        .innerJoin(
+          sessions,
+          and(
+            eq(sessions.organizationId, actions.organizationId),
+            eq(sessions.id, actions.sessionId),
+          ),
+        )
+        .innerJoin(
+          cases,
+          and(eq(cases.organizationId, sessions.organizationId), eq(cases.id, sessions.caseId)),
+        )
+        .where(and(...conditions))
+        .orderBy(asc(approvals.createdAt), asc(approvals.id))
+        .limit(filter.limit);
+      return rows;
     },
 
     async listLive(
@@ -109,6 +199,7 @@ export function createActionsRepository() {
       executor: Executor,
       organizationId: string,
       orderRef: string,
+      excludedActionId?: string,
     ): Promise<number> {
       const [row] = await executor
         .select({ total: sql<string>`coalesce(sum(${actions.amountMinor}), 0)` })
@@ -119,6 +210,7 @@ export function createActionsRepository() {
             eq(actions.actionId, 'issueRefund'),
             eq(actions.targetRef, orderRef),
             inArray(actions.status, [...LIVE_STATUSES]),
+            excludedActionId === undefined ? undefined : sql`${actions.id} <> ${excludedActionId}`,
           ),
         );
       return Number(row?.total ?? 0);

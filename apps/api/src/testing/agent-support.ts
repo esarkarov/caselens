@@ -128,6 +128,7 @@ export async function createAgentBed(): Promise<AgentBed> {
     db: harness.database.db,
     logger: createLogger({ log: { level: 'silent' } }),
     runner: probeRunner,
+    members: harness.auth.port,
     heartbeatIntervalMs: 60_000,
     staleAfterMs: 120_000,
   });
@@ -146,6 +147,7 @@ export async function createAgentBed(): Promise<AgentBed> {
         db,
         logger: createLogger({ log: { level: 'info' } }, logs?.stream),
         runner,
+        members: harness.auth.port,
         heartbeatIntervalMs: options.heartbeatIntervalMs ?? 200,
         staleAfterMs: options.staleAfterMs ?? 30_000,
         businessData: options.businessData ?? {

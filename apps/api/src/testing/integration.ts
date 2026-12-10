@@ -66,6 +66,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       db: database.db,
       logger,
       runner,
+      members: auth.port,
       heartbeatIntervalMs: 200,
       staleAfterMs: 30_000,
     });

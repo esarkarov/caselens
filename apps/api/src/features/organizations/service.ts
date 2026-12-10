@@ -3,6 +3,8 @@ import type { Database } from '@caselens/db';
 
 import { createOrganizationsRepository } from './repository';
 
+const DEFAULT_APPROVAL_TTL_MS = 24 * 60 * 60 * 1000;
+
 export function createOrganizationsService(db: Database) {
   const repository = createOrganizationsRepository(db);
 
@@ -22,6 +24,13 @@ export function createOrganizationsService(db: Database) {
         repairAttempts: row.repairAttempts,
         retentionDays: row.retentionDays,
       };
+    },
+
+    /** How long an approval request stays open; not part of the settings contract. */
+    async getApprovalTtlMs(organizationId: string): Promise<number> {
+      return (
+        (await repository.findSettings(organizationId))?.approvalTtlMs ?? DEFAULT_APPROVAL_TTL_MS
+      );
     },
   };
 }

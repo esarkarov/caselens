@@ -1,8 +1,4 @@
-import { PACKAGE_NAME as AGENT_PACKAGE } from '@caselens/agent';
-import { PACKAGE_NAME as CATALOG_PACKAGE } from '@caselens/catalog';
-import { PACKAGE_NAME as CONTRACTS_PACKAGE } from '@caselens/contracts';
-import { PACKAGE_NAME as DB_PACKAGE, createDatabase } from '@caselens/db';
-import { PACKAGE_NAME as FIXTURES_PACKAGE } from '@caselens/fixtures';
+import { createDatabase } from '@caselens/db';
 
 import { buildApp } from './app';
 import { createDatabaseEventFeed } from './features/events';
@@ -12,13 +8,7 @@ import { ConfigError, loadConfig } from './platform/config';
 import { createLogger } from './platform/logging';
 import { installProcessHandlers, startServer } from './server';
 
-const LINKED_PACKAGES = [
-  AGENT_PACKAGE,
-  CATALOG_PACKAGE,
-  CONTRACTS_PACKAGE,
-  DB_PACKAGE,
-  FIXTURES_PACKAGE,
-];
+const APPROVAL_EXPIRY_INTERVAL_MS = 60_000;
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -37,11 +27,12 @@ async function main(): Promise<void> {
     db: database.db,
     logger,
     runner: createRunner(config.agent),
+    members: auth.port,
     estimateCost: createCostEstimator(config.agent),
     heartbeatIntervalMs: config.runs.heartbeatIntervalMs,
     staleAfterMs: config.runs.staleAfterMs,
   });
-  const { runs } = runtime;
+  const { runs, actions } = runtime;
   const app = buildApp({
     logger,
     database,
@@ -55,11 +46,21 @@ async function main(): Promise<void> {
     app,
     config,
     logger,
-    hooks: [{ name: 'database', close: () => database.close() }],
+    hooks: [
+      { name: 'database', close: () => database.close() },
+      {
+        name: 'approval expiry',
+        close: () => {
+          actions.stopExpirySweep();
+          return Promise.resolve();
+        },
+      },
+    ],
   });
   runs.startReaper(config.runs.reaperIntervalMs);
+  actions.startExpirySweep(APPROVAL_EXPIRY_INTERVAL_MS);
   installProcessHandlers(process, server, logger);
-  logger.info({ address: server.address, packages: LINKED_PACKAGES }, 'api ready');
+  logger.info({ address: server.address }, 'api ready');
 }
 
 main().catch((error: unknown) => {

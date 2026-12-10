@@ -6,6 +6,7 @@ import { and, asc, cases, createDatabase, eq, events, member } from '@caselens/d
 import type { Logger } from 'pino';
 
 import type { RunSummary } from '../features/runs';
+import { createAuth } from '../platform/auth';
 import { ConfigError, type Config } from '../platform/config';
 import { createAgentRuntime, createCostEstimator } from '../runtime';
 
@@ -45,10 +46,16 @@ export async function runSeededCase(options: {
     if (!chosen) throw new ConfigError(`No member can see case ${externalRef}.`);
     const principal: Principal = { ...chosen, organizationId: found.organizationId };
 
+    const auth = createAuth({
+      db,
+      secret: config.auth.secret,
+      appBaseUrl: config.auth.appBaseUrl,
+    });
     const runtime = createAgentRuntime({
       db,
       logger,
       runner,
+      members: auth.port,
       estimateCost: createCostEstimator(config.agent),
       heartbeatIntervalMs: config.runs.heartbeatIntervalMs,
       staleAfterMs: config.runs.staleAfterMs,

@@ -5,5 +5,6 @@ export {
   type AuthModule,
   type AuthOptions,
   type AuthPort,
+  type OrganizationMember,
 } from './better-auth';
 export { authRoutes, authenticate, principalOf, type AuthRoutesOptions } from './http';

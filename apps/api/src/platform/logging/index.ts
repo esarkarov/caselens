@@ -29,6 +29,16 @@ export function createLogger(config: Pick<Config, 'log'>, destination?: Destinat
   return destination ? pino(options, destination) : pino(options);
 }
 
+/** The innermost cause only: Drizzle's wrapper repeats the query's parameters in its message. */
+export function describeFailure(error: unknown): { errorCode: string } | { errorMessage: string } {
+  let cause = error;
+  while (cause instanceof Error && cause.cause instanceof Error) cause = cause.cause;
+  if (!(cause instanceof Error)) return { errorMessage: 'unknown error' };
+  return 'code' in cause && typeof cause.code === 'string'
+    ? { errorCode: cause.code }
+    : { errorMessage: cause.message };
+}
+
 export function generateRequestId(req: Pick<IncomingMessage, 'headers'>): string {
   const inbound = req.headers[REQUEST_ID_HEADER];
   return typeof inbound === 'string' && SAFE_REQUEST_ID.test(inbound) ? inbound : randomUUID();

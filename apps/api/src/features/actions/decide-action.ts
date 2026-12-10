@@ -5,7 +5,17 @@ import { validateOffer, type StoredOffer, type ValidatedAction } from './registr
 
 const APPROVER_ROLES = ['tier2', 'manager'] as const;
 
+/** The limits used while an organization has no active policy: nothing is allowed. */
+export const NO_LIMITS: RoleLimits = { tier1: 0, tier2: 0, manager: 0, admin: 0 };
+
 export type ApproverRole = (typeof APPROVER_ROLES)[number];
+
+export const isApproverRole = (role: Role): role is ApproverRole =>
+  (APPROVER_ROLES as readonly Role[]).includes(role);
+
+/** An approver decides only a request whose cumulative refund total their own limit covers. */
+export const canDecideApproval = (role: Role, limits: RoleLimits, totalMinor: number): boolean =>
+  isApproverRole(role) && totalMinor <= limits[role];
 
 export interface DecisionInput {
   readonly caseStatus: CaseStatus;

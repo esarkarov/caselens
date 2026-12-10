@@ -1,11 +1,8 @@
 import {
-  ACTION_ARGS,
   newId,
   type ActionOffer,
-  type ActionRecord,
   type ActionRequest,
   type ActionStatus,
-  type JsonObject,
   type Principal,
   type RoleLimits,
   type SessionActionsResponse,
@@ -13,8 +10,8 @@ import {
 } from '@caselens/contracts';
 import { isUniqueViolation, type Database, type Transaction } from '@caselens/db';
 import type { Logger } from 'pino';
-import type { z } from 'zod';
 
+import type { AuthPort } from '../../platform/auth';
 import {
   actionDenied,
   conflict,
@@ -26,11 +23,15 @@ import { hashJson } from '../../platform/hashing';
 import type { AuditEntryInput, AuditService } from '../audit';
 import type { CaseDataSource, CasesService } from '../cases';
 import type { EventsService } from '../events';
+import type { OrganizationsService } from '../organizations';
 import type { PolicyService } from '../policy';
 import type { SessionsService } from '../sessions';
 import type { SurfacesService } from '../surfaces';
-import { decideAction, type Decision } from './decide-action';
+import { createApprovalsRepository } from './approval-repository';
+import { createApprovalCommands } from './approvals';
+import { NO_LIMITS, decideAction, type Decision } from './decide-action';
 import type { ActionExecutorPort, ExecutionOutcome } from './executor';
+import { answerStatus, toRecord, type ActionResult } from './records';
 import { readOffer, type StoredOffer, type ValidatedAction } from './registry';
 import {
   IDEMPOTENCY_CONSTRAINT,
@@ -40,7 +41,6 @@ import {
 } from './repository';
 
 const MAX_LISTED_ACTIONS = 50;
-const NO_LIMITS: RoleLimits = { tier1: 0, tier2: 0, manager: 0, admin: 0 };
 
 export interface ActionsServiceDeps {
   readonly logger: Logger;
@@ -51,39 +51,9 @@ export interface ActionsServiceDeps {
   readonly audit: Pick<AuditService, 'append' | 'appendOnce'>;
   readonly policy: Pick<PolicyService, 'getActiveVersion'>;
   readonly caseData: Pick<CaseDataSource, 'findOrder'>;
+  readonly organizations: Pick<OrganizationsService, 'getApprovalTtlMs'>;
+  readonly members: Pick<AuthPort, 'findMember'>;
   readonly executor: ActionExecutorPort;
-}
-
-export interface ActionResult {
-  readonly status: 200 | 202;
-  readonly action: ActionRecord;
-}
-
-const answerStatus = (status: ActionStatus): 200 | 202 =>
-  status === 'executing' || status === 'pending_approval' ? 202 : 200;
-
-function projectArgs(actionId: StoredAction['row']['actionId'], args: unknown): JsonObject {
-  const schema: z.ZodType<JsonObject> = ACTION_ARGS[actionId];
-  const parsed = schema.safeParse(args);
-  return parsed.success ? parsed.data : {};
-}
-
-function toRecord({ row, requesterName }: StoredAction): ActionRecord {
-  return {
-    id: row.id,
-    sessionId: row.sessionId,
-    elementId: row.surfaceElementId,
-    actionId: row.actionId,
-    args: projectArgs(row.actionId, row.args),
-    status: row.status,
-    summary: row.summary,
-    requestedBy: { userId: row.requestedBy, name: requesterName },
-    createdAt: row.createdAt.toISOString(),
-    executedAt: row.executedAt?.toISOString() ?? null,
-    denialReason: row.denialReason,
-    decisionReason: row.decisionReason,
-    approval: null,
-  };
 }
 
 function offerAt(surface: Surface | null, elementId: string): StoredOffer | null {
@@ -101,6 +71,7 @@ const statusOf = (decision: Exclude<Decision, { outcome: 'blocked' }>): ActionSt
 
 export function createActionsService(db: Database, deps: ActionsServiceDeps) {
   const repository = createActionsRepository();
+  const approvalsRepository = createApprovalsRepository();
 
   const load = async (organizationId: string, id: string): Promise<StoredAction> => {
     const stored = await repository.findById(db, organizationId, id);
@@ -290,6 +261,12 @@ export function createActionsService(db: Database, deps: ActionsServiceDeps) {
 
   return {
     settle,
+    ...createApprovalCommands(db, deps, {
+      repository,
+      approvalsRepository,
+      load,
+      execute,
+    }),
 
     async requestAction(
       principal: Principal,
@@ -352,6 +329,7 @@ export function createActionsService(db: Database, deps: ActionsServiceDeps) {
           : await deps.caseData.findOrder(organizationId, found.orderRef);
       const policy = await deps.policy.getActiveVersion(organizationId);
       const limits = policy?.limits.refundApprovalLimitMinor ?? NO_LIMITS;
+      const approvalTtlMs = await deps.organizations.getApprovalTtlMs(organizationId);
       const id = newId('actionRecord');
 
       let decided;
@@ -409,6 +387,14 @@ export function createActionsService(db: Database, deps: ActionsServiceDeps) {
               denialReason: decision.outcome === 'denied' ? decision.reason : null,
               idempotencyKey: request.idempotencyKey,
             });
+            if (decision.outcome === 'pending_approval') {
+              await approvalsRepository.insert(tx, organizationId, {
+                id: newId('approval'),
+                actionRecordId: id,
+                requiredRole: decision.requiredRole,
+                ttlMs: approvalTtlMs,
+              });
+            }
             await deps.audit.append(
               organizationId,
               auditOfDecision(decision, {

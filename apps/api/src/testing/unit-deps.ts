@@ -15,6 +15,12 @@ export function fakeAuthPort(principal: Principal | null = null): AuthPort {
     resolvePrincipal: () => Promise.resolve(principal),
     getOrganization: (organizationId) =>
       Promise.resolve({ id: organizationId, name: 'Test Org', slug: 'test-org' }),
+    findMember: (organizationId, userId) =>
+      Promise.resolve(
+        principal?.organizationId === organizationId && principal.userId === userId
+          ? { userId, name: 'Test User', role: principal.role }
+          : null,
+      ),
   };
 }
 
@@ -31,6 +37,7 @@ export function unitTestDeps(overrides: Partial<AppDeps> = {}): AppDeps {
       db: database.db,
       logger,
       runner: createFakeRunner(),
+      members: fakeAuthPort(),
       heartbeatIntervalMs: 60_000,
       staleAfterMs: 120_000,
     }),

@@ -2,46 +2,47 @@
 
 Fastify HTTP API — the server half of the modular monolith.
 
-| Path                        | Role                                                                                                                                                          |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/main.ts`               | Process entry and composition root: config, logger, database handle, Better Auth, `buildApp`, listen, signal/crash handlers                                   |
-| `src/app.ts`                | `buildApp(deps)` — side-effect free; creates the snapshots service and the event gateway, registers hooks and routes                                          |
-| `src/runtime.ts`            | `createAgentRuntime` — wires the feature services, the agent ports and the run orchestrator; `buildApp` receives it                                           |
-| `src/server.ts`             | `startServer` and graceful shutdown (`ShutdownHook`s run in reverse order, bounded by `SHUTDOWN_TIMEOUT_MS`; closes the pool)                                 |
-| `src/platform/config`       | The **only** place that reads environment variables (Zod-validated, fail-fast)                                                                                |
-| `src/platform/auth`         | Better Auth (the only importer), `AuthPort`, the principal `preHandler`, and the `/api/v1/auth/*` mount                                                       |
-| `src/platform/errors`       | Central error handler, `AppError` and the `{ error: { code, message, requestId, issues? } }` envelope (codes from contracts)                                  |
-| `src/platform/http`         | `GET /api/v1/healthz`, `GET /api/v1/readyz`, `GET /api/v1/me`; Zod input parsing and opaque cursors                                                           |
-| `src/platform/hashing`      | `hashJson`: SHA-256 of a JSON value with sorted object keys (tool and action arguments)                                                                       |
-| `src/platform/logging`      | Pino logger, request-id generation, redaction                                                                                                                 |
-| `src/platform/{db,tracing}` | README-only (database wiring lives in `main.ts`; tracing deferred)                                                                                            |
-| `src/features/*`            | Vertical slices: `cases`, `policy`, `datasets`, `sessions`, `runs`, `events`, `snapshots` (with routes); `organizations`, `audit`, `surfaces` (services only) |
-| `src/scripts`               | `db:migrate`, `db:seed`, `db:reset`, `agent:run-fake`                                                                                                         |
-| `src/testing`               | Unit-test fakes, integration harness and the `*.int.test.ts` suites                                                                                           |
+| Path                        | Role                                                                                                                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/main.ts`               | Process entry and composition root: config, logger, database handle, Better Auth, `buildApp`, listen, signal/crash handlers                                              |
+| `src/app.ts`                | `buildApp(deps)` — side-effect free; creates the snapshots service and the event gateway, registers hooks and routes                                                     |
+| `src/runtime.ts`            | `createAgentRuntime` — wires the feature services, the agent ports and the run orchestrator; `buildApp` receives it                                                      |
+| `src/server.ts`             | `startServer` and graceful shutdown (`ShutdownHook`s run in reverse order, bounded by `SHUTDOWN_TIMEOUT_MS`; closes the pool)                                            |
+| `src/platform/config`       | The **only** place that reads environment variables (Zod-validated, fail-fast)                                                                                           |
+| `src/platform/auth`         | Better Auth (the only importer), `AuthPort`, the principal `preHandler`, and the `/api/v1/auth/*` mount                                                                  |
+| `src/platform/errors`       | Central error handler, `AppError` and the `{ error: { code, message, requestId, issues? } }` envelope (codes from contracts)                                             |
+| `src/platform/http`         | `GET /api/v1/healthz`, `GET /api/v1/readyz`, `GET /api/v1/me`; Zod input parsing and opaque cursors                                                                      |
+| `src/platform/hashing`      | `hashJson`: SHA-256 of a JSON value with sorted object keys (tool and action arguments)                                                                                  |
+| `src/platform/logging`      | Pino logger, request-id generation, redaction, `describeFailure` (the innermost error code of a failure, for logs)                                                       |
+| `src/platform/{db,tracing}` | README-only (database wiring lives in `main.ts`; tracing deferred)                                                                                                       |
+| `src/features/*`            | Vertical slices: `cases`, `policy`, `datasets`, `sessions`, `runs`, `events`, `snapshots`, `actions` (with routes); `organizations`, `audit`, `surfaces` (services only) |
+| `src/scripts`               | `db:migrate`, `db:seed`, `db:reset`, `agent:run-fake`                                                                                                                    |
+| `src/testing`               | Unit-test fakes, integration harness and the `*.int.test.ts` suites                                                                                                      |
 
 Routes (all under `/api/v1`; everything except `healthz`, `readyz` and `auth/*` requires a session cookie):
 
-| Route                                             | Who                                                                |
-| ------------------------------------------------- | ------------------------------------------------------------------ |
-| `GET /healthz`, `GET /readyz`                     | public                                                             |
-| `POST /auth/sign-in/email`, `POST /auth/sign-out` | Better Auth; every other `/auth/*` path answers `404`              |
-| `GET /me`                                         | any member                                                         |
-| `GET /cases`, `GET /cases/:caseId`                | `tier1` (own assigned cases), `tier2`, `manager`; `admin` gets 403 |
-| `GET /sessions/:id/datasets/:dsId`                | same visibility as the session's case                              |
-| `POST /cases/:caseId/session`                     | same visibility as the case                                        |
-| `GET /sessions/:id/snapshot`                      | same visibility as the session's case                              |
-| `GET /sessions/:id/events` (SSE)                  | same visibility; four open streams per user                        |
-| `POST /sessions/:id/messages`                     | same visibility                                                    |
-| `POST /runs/:id/cancel`, `.../retry`              | same visibility                                                    |
-| `POST /sessions/:id/actions`, `GET .../actions`   | same visibility; offers are read from the stored surface           |
-| `GET /policies`, `GET /policies/:versionId`       | any member                                                         |
+| Route                                                    | Who                                                                      |
+| -------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `GET /healthz`, `GET /readyz`                            | public                                                                   |
+| `POST /auth/sign-in/email`, `POST /auth/sign-out`        | Better Auth; every other `/auth/*` path answers `404`                    |
+| `GET /me`                                                | any member                                                               |
+| `GET /cases`, `GET /cases/:caseId`                       | `tier1` (own assigned cases), `tier2`, `manager`; `admin` gets 403       |
+| `GET /sessions/:id/datasets/:dsId`                       | same visibility as the session's case                                    |
+| `POST /cases/:caseId/session`                            | same visibility as the case                                              |
+| `GET /sessions/:id/snapshot`                             | same visibility as the session's case                                    |
+| `GET /sessions/:id/events` (SSE)                         | same visibility; four open streams per user                              |
+| `POST /sessions/:id/messages`                            | same visibility                                                          |
+| `POST /runs/:id/cancel`, `.../retry`                     | same visibility                                                          |
+| `POST /sessions/:id/actions`, `GET .../actions`          | same visibility; offers are read from the stored surface                 |
+| `GET /approvals`, `POST /approvals/:approvalId/decision` | `tier2`, `manager`; `tier1` and `admin` get 403; never one's own request |
+| `GET /policies`, `GET /policies/:versionId`              | any member                                                               |
 
 A mutating request under `/api`, sign-in and sign-out included, gets `403` unless its `Origin` is `APP_BASE_URL`; one without an `Origin` is refused too.
 
-Agent runs: the `runs` feature drives them; `pnpm agent:run-fake <caseExternalRef> [scenario]` still works from the command line. A stale-run reaper starts with the API (`RUN_*` variables in `.env.example`). `AGENT_RUNNER` selects the fake (default) or SDK runner. Routes and the event stream: [ADR 0011](../../docs/adr/0011-sse-gateway.md).
+Agent runs: the `runs` feature drives them; `pnpm agent:run-fake <caseExternalRef> [scenario]` still works from the command line. A stale-run reaper starts with the API (`RUN_*` variables in `.env.example`), and so does the approval expiry sweep, once a minute. `AGENT_RUNNER` selects the fake (default) or SDK runner. Routes and the event stream: [ADR 0011](../../docs/adr/0011-sse-gateway.md).
 
 Scripts: `pnpm dev` (tsx watch), `pnpm build` (tsup → `dist/main.js`, workspace packages bundled), `pnpm start`, `pnpm test` (unit, no database), `pnpm test:integration` (needs PostgreSQL), `pnpm db:migrate`, `pnpm db:seed`, `pnpm db:reset`, `pnpm typecheck`, `pnpm lint`.
 
-Error codes are the stable lowercase strings in `ErrorCode` (`@caselens/contracts`): `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `conflict`, `too_many_requests`, `validation_failed`, `internal_error`, `service_unavailable`. `issues` appears on validation failures.
+Error codes are the stable lowercase strings in `ErrorCode` (`@caselens/contracts`): `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `conflict`, `too_many_requests`, `validation_failed`, `internal_error`, `service_unavailable`, `action_denied`. `issues` appears on validation failures.
 
 Design decisions: [ADR 0007](../../docs/adr/0007-phase-2-backend.md).

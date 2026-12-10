@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { catalog } from '@caselens/catalog';
 import { SCHEMA_VERSION, type JsonObject } from '@caselens/contracts';
+import { BUSINESS_DATA, type FixtureBusinessData } from '@caselens/fixtures';
 
 import type { ActionExecution, ActionExecutorPort, ExecutionOutcome } from '../features/actions';
 import type { AgentBed } from './agent-support';
@@ -9,6 +10,20 @@ import type { Api } from './api-support';
 import type { Tenant } from './integration';
 
 export const SURFACE_ID = 'case-view';
+
+export const HARBOR = BUSINESS_DATA['harbor-goods'] as FixtureBusinessData;
+export const HG_1002_ORDER = 'ORD-91C0D4';
+
+/** A copy of the HG-1002 order (5700 in all) under another reference, so tests don't share sums. */
+export const orderLike = (orderRef: string, unitPriceMinor = 5200) => {
+  const template = HARBOR.orders.find((order) => order.orderRef === HG_1002_ORDER);
+  if (!template) throw new Error('HG-1002 order missing from the fixtures');
+  return {
+    ...template,
+    orderRef,
+    items: template.items.map((item) => ({ ...item, unitPriceMinor })),
+  };
+};
 
 export interface Card {
   readonly type: 'ApprovalCard' | 'DraftEditor';

@@ -1,15 +1,17 @@
 import { createFakeRunner } from '@caselens/agent';
 import { ActionResponse, SessionActionsResponse, type Role } from '@caselens/contracts';
 import { actions, and, asc, auditLog, cases, eq, events, sql, surfaces } from '@caselens/db';
-import { BUSINESS_DATA, type FixtureBusinessData } from '@caselens/fixtures';
+import type { FixtureBusinessData } from '@caselens/fixtures';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { API_PREFIX } from '../platform/http';
 import {
+  HARBOR,
   actionBody,
   draftCard,
   offerSession,
+  orderLike,
   publishOffers,
   refundCard,
   scriptedExecutor,
@@ -19,20 +21,6 @@ import { createAgentBed, waitFor, type AgentBed } from './agent-support';
 import { serve, type Api } from './api-support';
 import { insertActivePolicy } from './fixtures';
 import { createTenant, type Tenant } from './integration';
-
-const HARBOR = BUSINESS_DATA['harbor-goods'] as FixtureBusinessData;
-const HG_1002_ORDER = 'ORD-91C0D4';
-
-/** A copy of the HG-1002 order (5700 in all) under another reference, so tests don't share sums. */
-const orderLike = (orderRef: string, unitPriceMinor = 5200) => {
-  const template = HARBOR.orders.find((order) => order.orderRef === HG_1002_ORDER);
-  if (!template) throw new Error('HG-1002 order missing from the fixtures');
-  return {
-    ...template,
-    orderRef,
-    items: template.items.map((item) => ({ ...item, unitPriceMinor })),
-  };
-};
 
 const SERVER_ONLY = [
   'organizationId',
@@ -356,7 +344,7 @@ describe('POST and GET /sessions/:id/actions', () => {
       expect(second.statusCode, second.body).toBe(202);
       expect(ActionResponse.parse(second.json()).action).toMatchObject({
         status: 'pending_approval',
-        approval: null,
+        approval: { requiredRole: 'tier2', status: 'pending', decidedBy: null, decidedAt: null },
       });
       const requested = (await auditOf(sessionId)).find(
         (entry) => entry.type === 'approval.requested',

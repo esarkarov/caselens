@@ -11,6 +11,7 @@ import type { Database } from '@caselens/db';
 import { BUSINESS_DATA, type FixtureBusinessData } from '@caselens/fixtures';
 import type { Logger } from 'pino';
 
+import type { AuthPort } from './platform/auth';
 import type { Config } from './platform/config';
 
 import {
@@ -32,6 +33,8 @@ export interface AgentRuntimeOptions {
   readonly db: Database;
   readonly logger: Logger;
   readonly runner: AgentRunner;
+  /** The read-only member lookup of `platform/auth`; approvals re-check the requester with it. */
+  readonly members: Pick<AuthPort, 'findMember'>;
   readonly heartbeatIntervalMs: number;
   readonly staleAfterMs: number;
   readonly estimateCost?: (usage: RunUsage) => number | null;
@@ -80,6 +83,8 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
     audit,
     policy,
     caseData,
+    organizations,
+    members: options.members,
     executor: options.actionExecutor ?? createMockActionExecutor(),
   });
   return {

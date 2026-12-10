@@ -1,7 +1,12 @@
 import type { RoleLimits } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { decideAction, type DecisionInput } from './decide-action';
+import {
+  canDecideApproval,
+  decideAction,
+  isApproverRole,
+  type DecisionInput,
+} from './decide-action';
 import type { StoredOffer } from './registry';
 
 const limits: RoleLimits = { tier1: 5_000, tier2: 50_000, manager: 500_000, admin: 0 };
@@ -139,5 +144,21 @@ describe('decideAction', () => {
       reason: 'case_closed',
     });
     expect(decideAction(input({ caseStatus: 'resolved' })).outcome).toBe('execute');
+  });
+});
+
+describe('canDecideApproval', () => {
+  it.each([
+    ['tier2', 50_000, true],
+    ['tier2', 50_001, false],
+    ['manager', 500_000, true],
+    ['manager', 500_001, false],
+  ] as const)('lets %s decide a total of %i: %s', (role, total, allowed) => {
+    expect(canDecideApproval(role, limits, total)).toBe(allowed);
+  });
+
+  it.each(['tier1', 'admin'] as const)('never lets %s decide, whatever the amount', (role) => {
+    expect(canDecideApproval(role, { ...limits, [role]: 1_000_000 }, 1)).toBe(false);
+    expect(isApproverRole(role)).toBe(false);
   });
 });

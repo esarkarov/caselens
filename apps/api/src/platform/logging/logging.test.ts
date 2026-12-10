@@ -3,7 +3,7 @@ import { Writable } from 'node:stream';
 
 import { describe, expect, it } from 'vitest';
 
-import { createLogger, generateRequestId } from './index';
+import { createLogger, describeFailure, generateRequestId } from './index';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -25,6 +25,22 @@ describe('generateRequestId', () => {
 
   it('generates a UUID when no id is supplied', () => {
     expect(generateRequestId(requestWith({}))).toMatch(UUID);
+  });
+});
+
+describe('describeFailure', () => {
+  it('keeps only the innermost code, never the wrapping message with query parameters', () => {
+    const wrapped = new Error('Failed query: insert, params: customer text', {
+      cause: Object.assign(new Error('could not write'), { code: 'XX000' }),
+    });
+    expect(describeFailure(wrapped)).toEqual({ errorCode: 'XX000' });
+  });
+
+  it('falls back to the innermost message, or to a fixed text for a non-error', () => {
+    expect(describeFailure(new Error('outer', { cause: new Error('inner') }))).toEqual({
+      errorMessage: 'inner',
+    });
+    expect(describeFailure('boom')).toEqual({ errorMessage: 'unknown error' });
   });
 });
 

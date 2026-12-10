@@ -312,6 +312,7 @@ describe('session lock order', () => {
       db: database.db,
       logger: createLogger({ log: { level: 'error' } }, logs.stream),
       runner: createFakeRunner({ scenario: 'stall' }),
+      members: bed.harness.auth.port,
       heartbeatIntervalMs: 60_000,
       staleAfterMs: 120_000,
     });

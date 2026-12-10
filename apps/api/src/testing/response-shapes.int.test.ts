@@ -7,6 +7,7 @@ import {
   CaseSessionResponse,
   DatasetRowsPage,
   HealthResponse,
+  ListApprovalsResponse,
   ListCasesResponse,
   ListPoliciesResponse,
   MeResponse,
@@ -23,7 +24,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
 import { API_PREFIX } from '../platform/http';
-import { actionBody, offerSession, refundCard } from './action-support';
+import {
+  HARBOR,
+  actionBody,
+  offerSession,
+  orderLike,
+  publishOffers,
+  refundCard,
+} from './action-support';
 import { createAgentBed, waitFor, type AgentBed } from './agent-support';
 import { question, serve, type Api } from './api-support';
 
@@ -31,7 +39,12 @@ interface Fixture {
   readonly bed: AgentBed;
   readonly happy: Api;
   readonly stalled: Api;
+  /** Its executor never knows the outcome, so an approved action stays `executing` (202). */
+  readonly uncertain: Api;
 }
+
+const SHAPE_ORDERS = Array.from({ length: 6 }, (_v, index) => `ORD-SHAPE-${String(index)}`);
+let shapeOrders = 0;
 
 type Send = (fixture: Fixture) => Promise<LightMyRequestResponse>;
 
@@ -94,6 +107,36 @@ async function requestRefund({ bed, happy }: Fixture, role: 'tier1' | 'tier2') {
     actionBody('refund', card, rev),
   );
   return { sessionId, response };
+}
+
+/** A tier1 refund of a whole order of its own (57.00) waits for a tier2 approval. */
+async function pendingApproval({ bed }: Fixture, api: Api): Promise<string> {
+  const orderRef = SHAPE_ORDERS[shapeOrders];
+  shapeOrders += 1;
+  if (!orderRef) throw new Error('No shape order left');
+  const card = refundCard(5_700, orderRef);
+  const { caseId, sessionId } = await bed.newCase('HG-1002');
+  await bed.harness.database.db
+    .update(cases)
+    .set({ orderRef, assigneeUserId: bed.tenant.users.tier1.id })
+    .where(eq(cases.id, caseId));
+  const rev = await publishOffers(api, bed.tenant.organizationId, sessionId, { refund: card });
+  const response = await api.post(
+    `${API_PREFIX}/sessions/${sessionId}/actions`,
+    await api.cookie('tier1'),
+    actionBody('refund', card, rev),
+  );
+  const approvalId = ActionResponse.parse(response.json()).action.approval?.id;
+  if (!approvalId) throw new Error(`No approval: ${response.body}`);
+  return approvalId;
+}
+
+async function approve(fixture: Fixture, api: Api) {
+  const approvalId = await pendingApproval(fixture, api);
+  return api.post(`${API_PREFIX}/approvals/${approvalId}/decision`, await api.cookie('tier2'), {
+    decision: 'approve',
+    reason: 'Within policy',
+  });
 }
 
 const CASES: Readonly<Record<string, ShapeCase>> = {
@@ -201,6 +244,24 @@ const CASES: Readonly<Record<string, ShapeCase>> = {
       },
     },
   },
+  [`GET ${API_PREFIX}/approvals`]: {
+    schema: ListApprovalsResponse,
+    carries: ['items.0.caseRef', 'items.0.action.approval.expiresAt', 'nextCursor'],
+    sends: {
+      200: async (fixture) => {
+        await pendingApproval(fixture, fixture.happy);
+        return read('/approvals')(fixture);
+      },
+    },
+  },
+  [`POST ${API_PREFIX}/approvals/:approvalId/decision`]: {
+    schema: ActionResponse,
+    carries: ['action.approval.decidedBy.name', 'action.approval.reason', 'action.args.orderId'],
+    sends: {
+      200: (fixture) => approve(fixture, fixture.happy),
+      202: (fixture) => approve(fixture, fixture.uncertain),
+    },
+  },
   [`POST ${API_PREFIX}/runs/:id/cancel`]: {
     schema: RunResponse,
     carries: ['run.id'],
@@ -260,15 +321,30 @@ describe('response shapes of every route (D-03)', () => {
 
   beforeAll(async () => {
     const bed = await createAgentBed();
-    const { built: happy, routes } = await recordingRoutes(() => serve(bed, createFakeRunner()));
+    const businessData = {
+      [bed.slug]: {
+        ...HARBOR,
+        orders: [...HARBOR.orders, ...SHAPE_ORDERS.map((ref) => orderLike(ref))],
+      },
+    };
+    const { built: happy, routes } = await recordingRoutes(() =>
+      serve(bed, createFakeRunner(), { runtimeOptions: { businessData } }),
+    );
     const stalled = await serve(bed, createFakeRunner({ scenario: 'stall' }));
-    fixture = { bed, happy, stalled };
+    const uncertain = await serve(bed, createFakeRunner(), {
+      runtimeOptions: {
+        businessData,
+        actionExecutor: { execute: () => Promise.resolve({ outcome: 'unknown' }) },
+      },
+    });
+    fixture = { bed, happy, stalled, uncertain };
     registered = routes;
   });
 
   afterAll(async () => {
     await fixture.happy.close();
     await fixture.stalled.close();
+    await fixture.uncertain.close();
     await fixture.bed.close();
   });
 

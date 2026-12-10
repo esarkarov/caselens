@@ -17,6 +17,7 @@ import { z } from 'zod';
 
 import { AppError, conflict, notFound, serviceUnavailable } from '../../platform/errors';
 import { parseInput } from '../../platform/http';
+import { describeFailure } from '../../platform/logging';
 import type { AuditService } from '../audit';
 import type { CaseDataSource, CasesService } from '../cases';
 import type { DatasetsService } from '../datasets';
@@ -99,16 +100,6 @@ export function toRunSummary(row: RunRow): RunSummary {
     startedAt: row.startedAt.toISOString(),
     finishedAt: row.finishedAt?.toISOString() ?? null,
   };
-}
-
-/** The innermost cause only: Drizzle's wrapper repeats the query's parameters in its message. */
-function failureOf(error: unknown): { errorCode: string } | { errorMessage: string } {
-  let cause = error;
-  while (cause instanceof Error && cause.cause instanceof Error) cause = cause.cause;
-  if (!(cause instanceof Error)) return { errorMessage: 'unknown error' };
-  return 'code' in cause && typeof cause.code === 'string'
-    ? { errorCode: cause.code }
-    : { errorMessage: cause.message };
 }
 
 export function createRunsService(db: Database, deps: RunsDeps) {
@@ -276,7 +267,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
           }
         }
       } catch (error) {
-        runLog(candidate, 'reaper').error(failureOf(error), 'stale run could not be reaped');
+        runLog(candidate, 'reaper').error(describeFailure(error), 'stale run could not be reaped');
       }
     }
     return reaped;
