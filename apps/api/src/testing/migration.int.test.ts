@@ -332,6 +332,117 @@ describe('migration 0001 (runs, messages, surfaces, tool executions)', () => {
     });
   });
 
+  describe('migrations 0004 and 0005 on a database with S3 pending actions', () => {
+    it('gives every pending action an approval that expires by its creation and the lifetime', async () => {
+      await resetDatabase(adminUrl);
+      const previous = migrationsUpTo(3);
+      try {
+        await runMigrations(adminUrl, previous.folder);
+      } finally {
+        previous.dispose();
+      }
+      const auth = createAuth({
+        db: handle.db,
+        secret: config.auth.secret,
+        appBaseUrl: config.auth.appBaseUrl,
+      });
+      const userId = await auth.admin.ensureUser({
+        email: 'pending@it.example',
+        password: 'migration-test-password',
+        name: 'Pending',
+      });
+      const organizationId = await auth.admin.ensureOrganization({
+        slug: 'pending',
+        name: 'Pending',
+        creatorUserId: userId,
+      });
+      const caseId = newId('case');
+      const sessionId = newId('session');
+      await handle.db.insert(cases).values({
+        id: caseId,
+        organizationId,
+        externalRef: 'MIG-PENDING',
+        type: 'damaged_item',
+        status: 'open',
+        orderRef: 'ORD-MIG',
+        customerRef: 'CUS-MIG',
+        subject: 'Existing case',
+      });
+      await handle.db
+        .insert(sessions)
+        .values({ id: sessionId, organizationId, caseId, status: 'active', createdBy: userId });
+      const insertAction = async (status: string, amountMinor: number, hoursAgo: number) => {
+        const id = newId('actionRecord');
+        await handle.db.execute(sql`
+          insert into actions (id, organization_id, session_id, surface_element_id, action_id, args,
+            args_hash, request_hash, summary, target_ref, amount_minor, currency, requested_by,
+            status, idempotency_key, created_at)
+          values (${id}, ${organizationId}, ${sessionId}, 'refund', 'issueRefund',
+            ${JSON.stringify({ orderId: 'ORD-MIG', amountMinor, currency: 'USD' })}::jsonb,
+            ${globalThis.crypto.randomUUID()}, ${globalThis.crypto.randomUUID()}, 'Refund',
+            'ORD-MIG', ${amountMinor}, 'USD', ${userId}, ${status},
+            ${globalThis.crypto.randomUUID()},
+            statement_timestamp() - ${hoursAgo} * interval '1 hour')`);
+        return id;
+      };
+      const recent = await insertAction('pending_approval', 5_700, 1);
+      const old = await insertAction('pending_approval', 5_600, 72);
+      const executed = await insertAction('executed', 100, 2);
+      await handle.db.execute(sql`
+        insert into audit_log (id, organization_id, session_id, actor_user_id, type, subject_type,
+          subject_id, details, request_id)
+        values (${newId('audit')}, ${organizationId}, ${sessionId}, ${userId}, 'approval.requested',
+          'action', ${recent}, ${JSON.stringify({ requiredRole: 'tier2' })}::jsonb, 'req-mig')`);
+
+      await runMigrations(adminUrl);
+
+      const { rows } = await handle.db.execute<{
+        action_record_id: string;
+        required_role: string;
+        status: string;
+        lifetime_ms: string;
+        id: string;
+      }>(sql`
+        select action_record_id, required_role, status, id,
+          (extract(epoch from (expires_at - created_at)) * 1000)::bigint::text as lifetime_ms
+        from approvals where organization_id = ${organizationId}`);
+      const byAction = new Map(rows.map((row) => [row.action_record_id, row]));
+      expect(byAction.get(recent)).toMatchObject({
+        required_role: 'tier2',
+        status: 'pending',
+        lifetime_ms: '86400000',
+      });
+      expect(byAction.get(old)).toMatchObject({
+        required_role: 'manager',
+        status: 'pending',
+        lifetime_ms: '86400000',
+      });
+      expect(byAction.has(executed)).toBe(false);
+      for (const row of rows) expect(row.id).toMatch(/^apr_[0-9a-f]{32}$/);
+      const orphans = await handle.db.execute<{ count: string }>(sql`
+        select count(*)::text as count from actions a
+        where a.status = 'pending_approval' and not exists (
+          select 1 from approvals p
+          where p.organization_id = a.organization_id and p.action_record_id = a.id)`);
+      expect(orphans.rows).toEqual([{ count: '0' }]);
+      const expired = await handle.db.execute<{ action_record_id: string }>(sql`
+        select action_record_id from approvals
+        where status = 'pending' and expires_at <= statement_timestamp()`);
+      expect(expired.rows.map((row) => row.action_record_id)).toEqual([old]);
+    });
+
+    it('makes the audit actor optional for system rows', async () => {
+      const [organization] = (
+        await handle.db.execute<{ id: string }>(sql`select id from organization limit 1`)
+      ).rows;
+      await handle.db.execute(sql`
+        insert into audit_log (id, organization_id, actor_user_id, type, subject_type, subject_id,
+          details, request_id)
+        values (${newId('audit')}, ${organization?.id ?? ''}, null, 'approval.expired', 'approval',
+          ${newId('approval')}, '{}'::jsonb, 'approval-expiry')`);
+    });
+  });
+
   describe('from an empty database', () => {
     it('applies every migration and lets the application role use the new tables', async () => {
       await resetDatabase(adminUrl);

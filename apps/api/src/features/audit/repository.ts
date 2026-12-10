@@ -13,7 +13,8 @@ export async function insertAuditEntry(
 export async function hasAuditEntry(
   executor: Executor,
   organizationId: string,
-  entry: Pick<AuditInsert, 'actorUserId' | 'type' | 'subjectType' | 'subjectId'> & {
+  entry: Pick<AuditInsert, 'type' | 'subjectType' | 'subjectId'> & {
+    actorUserId: string;
     reason: string;
   },
 ): Promise<boolean> {

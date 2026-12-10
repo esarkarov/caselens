@@ -16,6 +16,7 @@ describe('@caselens/db public entry', () => {
       [
         'account',
         'actions',
+        'approvals',
         'auditLog',
         'cases',
         'datasetRows',

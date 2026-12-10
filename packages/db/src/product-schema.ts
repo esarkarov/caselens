@@ -1,6 +1,7 @@
 import type {
   ActionId,
   ActionStatus,
+  ApprovalStatus,
   CaseStatus,
   CurrencyCode,
   CaseType,
@@ -10,6 +11,7 @@ import type {
   MessageRole,
   PolicyLimits,
   PolicyStatus,
+  Role,
   RunBudgets,
   RunErrorCode,
   RunPhase,
@@ -53,6 +55,7 @@ export const organizationSettings = pgTable('organization_settings', {
   runTimeoutMs: integer('run_timeout_ms').notNull(),
   repairAttempts: integer('repair_attempts').notNull(),
   retentionDays: integer('retention_days').notNull(),
+  approvalTtlMs: integer('approval_ttl_ms').notNull().default(86_400_000),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -229,9 +232,7 @@ export const auditLog = pgTable(
     id: text('id').primaryKey(),
     organizationId: organizationId(),
     sessionId: text('session_id'),
-    actorUserId: text('actor_user_id')
-      .notNull()
-      .references(() => user.id),
+    actorUserId: text('actor_user_id').references(() => user.id),
     type: text('type').notNull(),
     subjectType: text('subject_type').notNull(),
     subjectId: text('subject_id').notNull(),
@@ -424,6 +425,38 @@ export const actions = pgTable(
   ],
 );
 
+export const approvals = pgTable(
+  'approvals',
+  {
+    id: text('id').primaryKey(),
+    organizationId: organizationId(),
+    actionRecordId: text('action_record_id').notNull(),
+    requiredRole: text('required_role').$type<Role>().notNull(),
+    status: text('status').$type<ApprovalStatus>().notNull(),
+    decidedBy: text('decided_by').references(() => user.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true, precision: 3 }),
+    reason: text('reason'),
+    expiresAt: timestamp('expires_at', { withTimezone: true, precision: 3 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'approvals_action_fk',
+      columns: [t.organizationId, t.actionRecordId],
+      foreignColumns: [actions.organizationId, actions.id],
+    }),
+    unique('approvals_organization_id_uq').on(t.organizationId, t.id),
+    unique('approvals_organization_action_uq').on(t.organizationId, t.actionRecordId),
+    index('approvals_organization_status_created_idx').on(
+      t.organizationId,
+      t.status,
+      t.createdAt,
+      t.id,
+    ),
+    index('approvals_organization_status_expires_idx').on(t.organizationId, t.status, t.expiresAt),
+  ],
+);
+
 export const productSchema = {
   organizationSettings,
   cases,
@@ -439,6 +472,7 @@ export const productSchema = {
   surfaces,
   toolExecutions,
   actions,
+  approvals,
 };
 
 export const AUDIT_LOG_TABLE = 'audit_log';

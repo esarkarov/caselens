@@ -6,7 +6,8 @@ import { parseInput } from '../../platform/http';
 import { hasAuditEntry, insertAuditEntry } from './repository';
 
 const AuditEntryInput = z.object({
-  actorUserId: z.string().min(1),
+  /** `null` when the system acted, such as the approval expiry sweep. */
+  actorUserId: z.string().min(1).nullable(),
   type: z.string().min(1),
   subjectType: z.string().min(1),
   subjectId: z.string().min(1),
@@ -41,7 +42,7 @@ export function createAuditService(db: Database) {
     /** Appends a refusal once per actor, subject and `details.reason` (ADR 0013, audit of refusals). */
     async appendOnce(
       organizationId: string,
-      input: AuditEntryInput & { details: { reason: string } },
+      input: AuditEntryInput & { actorUserId: string; details: { reason: string } },
       executor: Executor = db,
     ): Promise<void> {
       const seen = await hasAuditEntry(executor, organizationId, {
