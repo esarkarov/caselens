@@ -268,3 +268,5 @@ _Decisions as built_ of the S4 amendment applied the approver's limit to reject 
 - The system prompt still tells the model not to use `ApprovalCard`, `DraftEditor` or `Form`, so with a real model, interactions come only from surfaces published some other way until S7.
 - The fallback notice still says "You can retry the run" (`packages/catalog/src/fallback.ts`, line 57). `catalog` was out of scope for S5; the proposed wording waits for the Gate A review.
 - Found, not changed: `platform/hashing` sorts object keys with `localeCompare`, so `hashJson`, and the stored argument and request hashes, depend on the process locale.
+
+**Status (2026-12-11):** committed as `f268359`, `15011ce`, `e4008ff`, `1cf99c7` and `e66de05`. A follow-up sorts the keys in `platform/hashing` by UTF-16 code unit, so the locale limit above no longer holds; hashes of objects whose keys are all lower-case ASCII letters are unchanged.

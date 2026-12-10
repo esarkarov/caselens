@@ -118,3 +118,4 @@ Slice S5 finished M-4 ([ADR 0013 S5 amendment](0013-actions-and-approvals.md#ame
 - The run routes receive only `startRun`, `startInteraction`, `cancelRun` and `retryRun` by type, so a route cannot name the sweep.
 - **Checked by:** `apps/api/src/features/runs/reaper.test.ts`, a text guard on which production files may name `findStale`, `reapAll`, `reapInOrganization` and `startReaper`, that none names `reapStaleRuns`, and that `routes.ts` names no reaper; `apps/api/src/testing/reaper-scope.int.test.ts`, a scoped and an unscoped sweep over two organizations and a sweep whose first run fails.
 - **Limits:** as before, the restriction rests on call sites and a text search.
+- **Addendum (2026-12-11):** `app.ts` still receives the whole runs service, for `readStreamState`, the snapshots service and `shutdown`; only the routes are narrowed.
