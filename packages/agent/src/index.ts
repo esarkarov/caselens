@@ -11,6 +11,8 @@ export {
 } from './model';
 export {
   EXAMPLE_SURFACE,
+  MAX_DATA_BLOCKS,
+  MAX_DATA_BLOCK_CHARS,
   UNTRUSTED_CLOSE,
   UNTRUSTED_OPEN,
   buildCaseMessage,
@@ -38,13 +40,15 @@ export type {
   StoreDatasetInput,
   SurfacePort,
 } from './ports';
-export { AgentRunError } from './runner';
+export { AgentRunError, DATA_BLOCK_NAMES } from './runner';
 export type {
   AgentHooks,
   AgentRunErrorCode,
   AgentRunner,
   AgentSession,
   AgentSessionInput,
+  DataBlock,
+  DataBlockName,
   PhaseOutcome,
   PhaseRequest,
   PhaseStop,

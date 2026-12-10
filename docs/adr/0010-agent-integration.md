@@ -60,3 +60,15 @@ Checked against the installed types and reference docs, not memory. In use: `str
 - A hung provider call is bounded by the wall-clock budget and by cancel, not by a per-call timeout.
 - Parallel tool calls in one model step run concurrently; their events are serialised per run, so `seq` stays gap-free but the order of calls inside one step isn't fixed.
 - Daily run caps, the spend ceiling, the kill switch, rate limits and OpenTelemetry stay in Phase 7.
+
+## Amendment (2026-12-10): labeled data blocks in the session input
+
+The S5 task forbade any change inside `packages/agent` until the agent work of slice S7. Interaction values, a requester's rejection reason and the note about a rejected action had to reach the model as labeled data, and the only channel was `AgentSessionInput.userMessage`, which `buildCaseMessage` escapes into `<reviewer_request>`. The owner overrode that constraint for this mechanism only, with these conditions; the rest of S7 is unchanged.
+
+- `AgentSessionInput` gains one optional list, `dataBlocks`, of `{ name, data }`. `name` is one of `DATA_BLOCK_NAMES` (`interaction`, `decision_note`), fixed in `runner.ts`; it never comes from a request, a user or the model.
+- `buildCaseMessage` renders each block with `untrusted(name, data)` after the case summary and the case subject and before `<reviewer_request>`. `untrusted()` escapes `&`, `<` and `>`, so text such as `</reviewer_request>` or `</untrusted_data>` stays inside its block.
+- Bounds: `untrusted()` has no size rule, so this adds one. A block's data is truncated to `MAX_DATA_BLOCK_CHARS` (16,000 characters) before escaping, and only the first `MAX_DATA_BLOCKS` (8) blocks are rendered.
+- With no blocks, the case message is byte-identical to the one before.
+- Nothing else changed: no prompt wording, no tool and no runner behaviour. The SDK runner passes the list to `buildCaseMessage`, and the fake runner receives it in its input without using it.
+- Checked by `prompts.test.ts` (closing tags and instruction-like text stay inside the block, truncation and the block limit, byte-identical output without blocks) and `sdk-runner.test.ts` (the scripted model's prompt holds the labeled block, and `<reviewer_request>` does not). The API side is recorded in the S5 amendment of [ADR 0013](0013-actions-and-approvals.md).
+- Limit: the system prompt still tells the model not to use `ApprovalCard`, `DraftEditor` or `Form`, so until S7 changes the prompt, a real model is not offered those components and an interaction can come only from a surface published by other means.

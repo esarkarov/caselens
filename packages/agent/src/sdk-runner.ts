@@ -54,7 +54,10 @@ class SdkSession implements AgentSession {
     private readonly options: SdkRunnerOptions,
   ) {
     this.messages = [
-      { role: 'user', content: buildCaseMessage(input.caseSummary, input.userMessage) },
+      {
+        role: 'user',
+        content: buildCaseMessage(input.caseSummary, input.userMessage, input.dataBlocks),
+      },
     ];
     this.toolbox = createToolbox({ ports: input.ports, hooks: input.hooks, signal: input.signal });
   }

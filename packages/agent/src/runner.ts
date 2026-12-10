@@ -58,9 +58,20 @@ export interface PriorDataset {
   readonly result: ReadToolResult;
 }
 
+/** The only labels a server-written data block may carry; nothing from a request or the model. */
+export const DATA_BLOCK_NAMES = ['interaction', 'decision_note'] as const;
+export type DataBlockName = (typeof DATA_BLOCK_NAMES)[number];
+
+export interface DataBlock {
+  readonly name: DataBlockName;
+  readonly data: string;
+}
+
 export interface AgentSessionInput {
   readonly caseSummary: CaseSummary;
   readonly userMessage: string;
+  /** Server-written context, each rendered in its own labeled untrusted block. */
+  readonly dataBlocks?: readonly DataBlock[];
   readonly priorDatasets: readonly PriorDataset[];
   readonly ports: AgentPorts;
   readonly hooks: AgentHooks;

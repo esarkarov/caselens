@@ -7,7 +7,7 @@ import {
   type SurfaceIssue,
 } from '@caselens/contracts';
 
-import type { PriorDataset } from './runner';
+import type { DataBlock, PriorDataset } from './runner';
 
 export const UNTRUSTED_OPEN = '<untrusted_data';
 export const UNTRUSTED_CLOSE = '</untrusted_data>';
@@ -19,6 +19,12 @@ export function untrusted(name: string, text: string): string {
   const label = name.replaceAll(/[^A-Za-z0-9_.-]/g, '_').slice(0, 64);
   return `${UNTRUSTED_OPEN} name="${label}">\n${escapeData(text)}\n${UNTRUSTED_CLOSE}`;
 }
+
+export const MAX_DATA_BLOCKS = 8;
+export const MAX_DATA_BLOCK_CHARS = 16_000;
+
+const dataBlock = (block: DataBlock): string =>
+  untrusted(block.name, block.data.slice(0, MAX_DATA_BLOCK_CHARS));
 
 export const EXAMPLE_SURFACE = {
   schemaVersion: 1,
@@ -89,7 +95,11 @@ export function buildSystemPrompt(): string {
   return cachedSystem;
 }
 
-export function buildCaseMessage(summary: CaseSummary, userMessage: string): string {
+export function buildCaseMessage(
+  summary: CaseSummary,
+  userMessage: string,
+  dataBlocks: readonly DataBlock[] = [],
+): string {
   return [
     '<case_summary>',
     `reference: ${summary.externalRef}`,
@@ -99,6 +109,7 @@ export function buildCaseMessage(summary: CaseSummary, userMessage: string): str
     `order: ${summary.orderRef ?? 'none'}`,
     '</case_summary>',
     untrusted('case_subject', summary.subject),
+    ...dataBlocks.slice(0, MAX_DATA_BLOCKS).map(dataBlock),
     '<reviewer_request>',
     escapeData(userMessage),
     '</reviewer_request>',
