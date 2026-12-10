@@ -1,37 +1,50 @@
-import type { AgentRunner } from '@caselens/agent';
+import type { AgentRunner, DataBlock } from '@caselens/agent';
+import { getElement } from '@caselens/catalog';
 import {
   ACTIVE_RUN_STATUSES,
   CaseSummary,
   newId,
+  type Case,
+  type Interaction,
+  type JsonObject,
   type Message,
   type Principal,
+  type Run,
   type RunBudgets,
-  type RunErrorCode,
-  type RunPhase,
   type RunStatus,
   type RunUsage,
 } from '@caselens/contracts';
-import { isUniqueViolation, type Database, type Executor } from '@caselens/db';
+import { isUniqueViolation, type Database, type Executor, type Transaction } from '@caselens/db';
 import type { Logger } from 'pino';
 import { z } from 'zod';
 
-import { AppError, conflict, notFound, serviceUnavailable } from '../../platform/errors';
+import {
+  AppError,
+  conflict,
+  notFound,
+  serviceUnavailable,
+  validationFailed,
+} from '../../platform/errors';
+import { canonicalJson } from '../../platform/hashing';
 import { parseInput } from '../../platform/http';
 import { describeFailure } from '../../platform/logging';
+import type { ActionsService, DecisionNote } from '../actions';
 import type { AuditService } from '../audit';
 import type { CaseDataSource, CasesService } from '../cases';
 import type { DatasetsService } from '../datasets';
 import type { EventsService } from '../events';
 import type { OrganizationsService } from '../organizations';
 import type { PolicyService } from '../policy';
-import type { SessionsService } from '../sessions';
+import type { Session, SessionsService } from '../sessions';
 import type { SurfacesService } from '../surfaces';
 import { startRunExecutor, type RunContext, type RunEnv, type RunExecutor } from './executor';
+import { readInteraction, type StoredInteraction } from './interactions';
 import { ERROR_MESSAGES, PHASE_LABELS } from './messages';
 import { createRunsRepository, type MessageRow, type RunRow } from './repository';
 
 const ACTIVE_RUN_CONSTRAINT = 'runs_one_active_per_session_uq';
 const CLIENT_MSG_CONSTRAINT = 'messages_session_client_msg_uq';
+const ACTIVE_RUN_MESSAGE = 'A run is already active for this session';
 const REAP_BATCH = 50;
 const SNAPSHOT_MESSAGES = 200;
 
@@ -43,20 +56,21 @@ const StartRunInput = z.strictObject({
 });
 export type StartRunInput = z.input<typeof StartRunInput>;
 
-export interface RunSummary {
-  readonly id: string;
-  readonly sessionId: string;
-  readonly status: RunStatus;
-  readonly phase: RunPhase | null;
-  readonly model: string;
-  readonly policyVersionId: string | null;
-  readonly budgets: RunBudgets;
-  readonly inputTokens: number;
-  readonly outputTokens: number;
-  readonly costMicros: number | null;
-  readonly errorCode: RunErrorCode | null;
-  readonly startedAt: string;
-  readonly finishedAt: string | null;
+export type RunSummary = Readonly<
+  Run &
+    Pick<
+      RunRow,
+      'model' | 'policyVersionId' | 'budgets' | 'inputTokens' | 'outputTokens' | 'costMicros'
+    >
+>;
+
+interface Admission {
+  readonly content: string;
+  readonly clientMsgId: string;
+  readonly requestId: string;
+  readonly interaction: StoredInteraction | null;
+  /** Writes under the session lock once no run is active, in the run's own transaction. */
+  readonly beforeRun?: (tx: Transaction) => Promise<void>;
 }
 
 export interface RunHandle {
@@ -70,6 +84,10 @@ export interface RunsDeps {
   readonly logger: Logger;
   readonly runner: AgentRunner;
   readonly sessions: Pick<SessionsService, 'getSessionForOrg' | 'inLockedTransaction'>;
+  readonly actions: Pick<
+    ActionsService,
+    'findOwnPendingRequest' | 'rejectOwnRequest' | 'listRecentDecisions'
+  >;
   readonly cases: Pick<CasesService, 'getVisible'>;
   readonly organizations: Pick<OrganizationsService, 'getSettings'>;
   readonly policy: Pick<PolicyService, 'getActiveVersion' | 'searchClauses'>;
@@ -219,10 +237,9 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       sessionId: run.sessionId,
     });
 
-  /** The process reaper sweeps every organization; a caller may narrow it to one. */
-  const reapStaleRuns = async (scope: { organizationId?: string } = {}): Promise<number> => {
+  const reap = async (organizationId?: string): Promise<number> => {
     const cutoff = new Date(now().getTime() - deps.staleAfterMs);
-    const stale = await repository.findStale(db, cutoff, REAP_BATCH, scope.organizationId);
+    const stale = await repository.findStale(db, cutoff, REAP_BATCH, organizationId);
     let reaped = 0;
     for (const candidate of stale) {
       try {
@@ -273,15 +290,27 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     return reaped;
   };
 
-  const startRun = async (principal: Principal, rawInput: StartRunInput): Promise<RunHandle> => {
-    const input = parseInput(StartRunInput, rawInput, 'body');
+  /** Every organization: the process reaper only (ADR 0007 amendment). */
+  const reapAll = (): Promise<number> => reap();
+
+  const blocksFor = (
+    interaction: JsonObject | null,
+    notes: readonly DecisionNote[],
+  ): DataBlock[] => [
+    ...(interaction === null
+      ? []
+      : [{ name: 'interaction' as const, data: canonicalJson(interaction) }]),
+    ...notes.map((note) => ({ name: 'decision_note' as const, data: canonicalJson(note) })),
+  ];
+
+  /** Admits a run for a message or an interaction: one locked transaction, then the executor. */
+  const launch = async (
+    principal: Principal,
+    session: Session,
+    found: Case,
+    admission: Admission,
+  ): Promise<RunHandle> => {
     const { organizationId } = principal;
-    const session = await deps.sessions.getSessionForOrg(organizationId, input.sessionId);
-    const found = await deps.cases.getVisible(principal, session.caseId);
-
-    const earlier = await findDuplicate(organizationId, session.id, input.clientMsgId);
-    if (earlier) return earlier;
-
     const settings = await deps.organizations.getSettings(organizationId);
     const policyVersion = await deps.policy.getActiveVersion(organizationId);
     const budgets: RunBudgets = {
@@ -297,14 +326,21 @@ export function createRunsService(db: Database, deps: RunsDeps) {
 
     try {
       await deps.sessions.inLockedTransaction(organizationId, session.id, async (tx) => {
+        if (admission.beforeRun) {
+          if (await repository.findActive(tx, organizationId, session.id)) {
+            throw conflict(ACTIVE_RUN_MESSAGE);
+          }
+          await admission.beforeRun(tx);
+        }
         await repository.insertMessage(tx, organizationId, {
           id: messageId,
           sessionId: session.id,
           runId: null,
           authorUserId: principal.userId,
           role: 'user',
-          content: input.content,
-          clientMsgId: input.clientMsgId,
+          content: admission.content,
+          clientMsgId: admission.clientMsgId,
+          interaction: admission.interaction,
         });
         await repository.insertRun(tx, organizationId, {
           id: runId,
@@ -331,18 +367,16 @@ export function createRunsService(db: Database, deps: RunsDeps) {
             subjectType: 'run',
             subjectId: runId,
             sessionId: session.id,
-            requestId: input.requestId,
+            requestId: admission.requestId,
             details: { model: deps.runner.model, caseId: session.caseId },
           },
           tx,
         );
       });
     } catch (error) {
-      if (isUniqueViolation(error, ACTIVE_RUN_CONSTRAINT)) {
-        throw conflict('A run is already active for this session');
-      }
+      if (isUniqueViolation(error, ACTIVE_RUN_CONSTRAINT)) throw conflict(ACTIVE_RUN_MESSAGE);
       if (isUniqueViolation(error, CLIENT_MSG_CONSTRAINT)) {
-        const concurrent = await findDuplicate(organizationId, session.id, input.clientMsgId);
+        const concurrent = await findDuplicate(organizationId, session.id, admission.clientMsgId);
         if (concurrent) return concurrent;
       }
       throw error;
@@ -350,6 +384,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
 
     const row = await repository.find(db, organizationId, runId);
     if (!row) throw notFound('Run');
+    const notes = await deps.actions.listRecentDecisions(organizationId, session.id);
     const context: RunContext = {
       organizationId,
       sessionId: session.id,
@@ -357,18 +392,96 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       runId,
       attempt: row.attempt,
       userId: principal.userId,
-      requestId: input.requestId,
+      requestId: admission.requestId,
       caseSummary: CaseSummary.parse(found),
-      userMessage: input.content,
+      userMessage: admission.content,
+      dataBlocks: blocksFor(admission.interaction, notes),
       budgets,
       policyVersionId: policyVersion?.id ?? null,
       priorDatasets: [],
       baseUsage: { inputTokens: 0, outputTokens: 0 },
-      log: runLog(row, input.requestId),
+      log: runLog(row, admission.requestId),
     };
     context.log.info('run started');
     const done = track(runId, startRunExecutor(env, context, { enterGathering: true }));
     return { run: toRunSummary(row), messageId, duplicate: false, done };
+  };
+
+  const startRun = async (principal: Principal, rawInput: StartRunInput): Promise<RunHandle> => {
+    const input = parseInput(StartRunInput, rawInput, 'body');
+    const { organizationId } = principal;
+    const session = await deps.sessions.getSessionForOrg(organizationId, input.sessionId);
+    const found = await deps.cases.getVisible(principal, session.caseId);
+
+    const earlier = await findDuplicate(organizationId, session.id, input.clientMsgId);
+    if (earlier) return earlier;
+
+    return launch(principal, session, found, {
+      content: input.content,
+      clientMsgId: input.clientMsgId,
+      requestId: input.requestId,
+      interaction: null,
+    });
+  };
+
+  /**
+   * An agent-routed interaction on the stored surface (ADR 0013, S5). Its values are stored apart
+   * from the message text and reach the model only in a labeled data block. A card's reject is the
+   * requester withdrawing their pending request: saved with the feedback run, or not at all.
+   */
+  const startInteraction = async (
+    principal: Principal,
+    input: { sessionId: string; interaction: Interaction; requestId: string },
+  ): Promise<RunHandle> => {
+    const { organizationId } = principal;
+    const request = input.interaction;
+    const session = await deps.sessions.getSessionForOrg(organizationId, input.sessionId);
+    const found = await deps.cases.getVisible(principal, session.caseId);
+
+    const earlier = await findDuplicate(organizationId, session.id, request.clientEventId);
+    if (earlier) return earlier;
+
+    const surface = await deps.surfaces.getCurrent(organizationId, session.id);
+    if (!surface || surface.surfaceId !== request.surfaceId) throw notFound('Surface');
+    if (surface.rev !== request.rev) throw conflict('The surface has changed');
+    const element = getElement(surface, request.elementId);
+    if (!element) throw notFound('Element');
+    const read = readInteraction(element, request);
+    if (!read.ok) throw validationFailed('Invalid request body', read.issues);
+
+    const { rejected } = read;
+    let beforeRun: Admission['beforeRun'];
+    if (rejected) {
+      if (found.status === 'closed') {
+        deps.logger.info(
+          { requestId: input.requestId, organizationId, sessionId: session.id },
+          'requester reject refused: the case is closed',
+        );
+        throw conflict('The case is closed');
+      }
+      const actionRecordId = await deps.actions.findOwnPendingRequest(principal, {
+        sessionId: session.id,
+        actionId: rejected.actionId,
+        args: rejected.args,
+        requestId: input.requestId,
+      });
+      beforeRun = async (tx) => {
+        await deps.actions.rejectOwnRequest(tx, principal, {
+          sessionId: session.id,
+          actionRecordId,
+          reason: rejected.reason,
+          requestId: input.requestId,
+        });
+      };
+    }
+
+    return launch(principal, session, found, {
+      content: read.content,
+      clientMsgId: request.clientEventId,
+      requestId: input.requestId,
+      interaction: read.interaction,
+      ...(beforeRun ? { beforeRun } : {}),
+    });
   };
 
   const retryRun = async (
@@ -380,6 +493,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     if (run.status !== 'interrupted') throw conflict('Only an interrupted run can be retried');
 
     const userMessage = await repository.findUserMessageForRun(db, run.organizationId, run.id);
+    const notes = await deps.actions.listRecentDecisions(run.organizationId, run.sessionId);
     const priorDatasets = await deps.datasets.listForRun(run.organizationId, run.sessionId, run.id);
 
     let resumed: RunRow | undefined;
@@ -422,9 +536,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
         },
       );
     } catch (error) {
-      if (isUniqueViolation(error, ACTIVE_RUN_CONSTRAINT)) {
-        throw conflict('A run is already active for this session');
-      }
+      if (isUniqueViolation(error, ACTIVE_RUN_CONSTRAINT)) throw conflict(ACTIVE_RUN_MESSAGE);
       throw error;
     }
     if (!resumed) throw conflict('Only an interrupted run can be retried');
@@ -439,6 +551,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       requestId,
       caseSummary: summary,
       userMessage: userMessage?.content ?? '',
+      dataBlocks: blocksFor(userMessage?.interaction ?? null, notes),
       budgets: run.budgets,
       policyVersionId: run.policyVersionId,
       priorDatasets,
@@ -458,6 +571,11 @@ export function createRunsService(db: Database, deps: RunsDeps) {
   return {
     startRun: (principal: Principal, input: StartRunInput): Promise<RunHandle> =>
       admit(() => startRun(principal, input)),
+
+    startInteraction: (
+      principal: Principal,
+      input: { sessionId: string; interaction: Interaction; requestId: string },
+    ): Promise<RunHandle> => admit(() => startInteraction(principal, input)),
 
     async cancelRun(principal: Principal, runId: string, requestId: string): Promise<RunSummary> {
       const { run } = await loadVisibleRun(principal, runId);
@@ -514,12 +632,15 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     retryRun: (principal: Principal, runId: string, requestId: string): Promise<RunHandle> =>
       admit(() => retryRun(principal, runId, requestId)),
 
-    reapStaleRuns,
+    reapAll,
+
+    /** Reaps one organization's stale runs; for tests and scoped maintenance. */
+    reapInOrganization: (organizationId: string): Promise<number> => reap(organizationId),
 
     startReaper(intervalMs: number): void {
       if (reaperTimer) return;
       const tick = () => {
-        reapStaleRuns().catch((err: unknown) => {
+        reapAll().catch((err: unknown) => {
           deps.logger.error({ err }, 'run reaper failed');
         });
       };

@@ -68,7 +68,7 @@ describe('stale-run sweep across organizations (ADR 0007 amendment)', () => {
     const own = await plant(bed.tenant, LONG_AGO);
     const other = await plant(neighbour, LONG_AGO);
 
-    await reaper().runs.reapStaleRuns({ organizationId: bed.tenant.organizationId });
+    await reaper().runs.reapInOrganization(bed.tenant.organizationId);
 
     expect(await statusOf(own.runId, own.sessionId)).toBe('interrupted');
     expect(await statusOf(other.runId, other.sessionId)).toBe('gathering');
@@ -79,7 +79,7 @@ describe('stale-run sweep across organizations (ADR 0007 amendment)', () => {
     const stale = [await plant(bed.tenant, LONG_AGO), await plant(neighbour, LONG_AGO)];
     const fresh = await plant(neighbour, new Date());
 
-    await reaper().runs.reapStaleRuns();
+    await reaper().runs.reapAll();
 
     for (const planted of stale) {
       expect(await statusOf(planted.runId, planted.sessionId)).toBe('interrupted');
@@ -116,7 +116,7 @@ describe('stale-run sweep across organizations (ADR 0007 amendment)', () => {
       now: () => THE_DAY_AFTER,
     });
 
-    await expect(sweeper.reapStaleRuns()).resolves.toBe(1);
+    await expect(sweeper.reapAll()).resolves.toBe(1);
 
     expect(await statusOf(healthy.runId, healthy.sessionId)).toBe('interrupted');
     expect(await statusOf(broken.runId, broken.sessionId)).toBe('gathering');
@@ -129,7 +129,7 @@ describe('stale-run sweep across organizations (ADR 0007 amendment)', () => {
     });
     expect(JSON.stringify(logs.lines)).not.toContain('customer text');
 
-    await reaper().runs.reapStaleRuns({ organizationId: broken.organizationId });
+    await reaper().runs.reapInOrganization(broken.organizationId);
     expect(await statusOf(broken.runId, broken.sessionId)).toBe('interrupted');
   });
 });

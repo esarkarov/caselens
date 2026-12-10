@@ -1,4 +1,5 @@
 import {
+  Interaction,
   RunParams,
   RunResponse,
   SessionParams,
@@ -13,7 +14,7 @@ import type { SessionsService } from '../sessions';
 import type { RunsService } from './service';
 
 export interface RunsRoutesOptions {
-  runs: RunsService;
+  runs: Pick<RunsService, 'startRun' | 'startInteraction' | 'cancelRun' | 'retryRun'>;
   sessions: Pick<SessionsService, 'getVisibleSession'>;
 }
 
@@ -31,6 +32,24 @@ export const runsRoutes: FastifyPluginCallback<RunsRoutesOptions> = (
       sessionId: id,
       content: body.content,
       clientMsgId: body.clientMsgId,
+      requestId: request.id,
+    });
+    void reply.status(handle.duplicate ? 200 : 202);
+    return StartRunResponse.parse({
+      run: handle.run,
+      messageId: handle.messageId,
+      duplicate: handle.duplicate,
+    });
+  });
+
+  app.post('/sessions/:id/interactions', async (request, reply) => {
+    const { id } = parseInput(SessionParams, request.params, 'params');
+    const body = parseInput(Interaction, request.body, 'body');
+    const principal = principalOf(request);
+    await sessions.getVisibleSession(principal, id);
+    const handle = await runs.startInteraction(principal, {
+      sessionId: id,
+      interaction: body,
       requestId: request.id,
     });
     void reply.status(handle.duplicate ? 200 : 202);

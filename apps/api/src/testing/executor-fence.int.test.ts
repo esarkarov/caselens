@@ -145,8 +145,7 @@ describe('executor fencing', () => {
       now: () => new Date(Date.now() + 10 * 60_000),
     });
 
-  const reap = (on: AgentRuntime) =>
-    on.runs.reapStaleRuns({ organizationId: bed.tenant.organizationId });
+  const reap = (on: AgentRuntime) => on.runs.reapInOrganization(bed.tenant.organizationId);
 
   const TAKEOVERS = {
     reaped: async (runId: string) => {

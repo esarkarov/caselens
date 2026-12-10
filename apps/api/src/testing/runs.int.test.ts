@@ -464,8 +464,7 @@ describe('agent runs with the fake runner', () => {
 
   describe('recovery', () => {
     const farFuture = () => new Date(Date.now() + 10 * 60_000);
-    const reapTenant = (on: AgentRuntime) =>
-      on.runs.reapStaleRuns({ organizationId: bed.tenant.organizationId });
+    const reapTenant = (on: AgentRuntime) => on.runs.reapInOrganization(bed.tenant.organizationId);
 
     it('marks a run with a stale heartbeat interrupted, retries it from stored datasets, and rejects a concurrent start', async () => {
       const principal = bed.principal('tier2');

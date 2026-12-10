@@ -104,9 +104,16 @@ describe('run reaper timer', () => {
 describe('the cross-organization sweep', () => {
   it.each([
     ['findStale', ['features/runs/repository.ts', 'features/runs/service.ts']],
-    ['reapStaleRuns', ['features/runs/service.ts']],
+    ['reapAll', ['features/runs/service.ts']],
+    ['reapInOrganization', ['features/runs/service.ts']],
+    ['reapStaleRuns', []],
     ['startReaper', ['features/runs/service.ts', 'main.ts']],
   ])('keeps %s on the system path', (name, allowed) => {
     expect(filesNaming(name)).toEqual(allowed);
+  });
+
+  it('is not offered to the routes by type', () => {
+    const routes = productionSources.find(({ file }) => file === 'features/runs/routes.ts');
+    expect(routes?.text).not.toMatch(/reap|Reaper/i);
   });
 });

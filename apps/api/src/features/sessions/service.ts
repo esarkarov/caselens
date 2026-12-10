@@ -1,18 +1,11 @@
-import { newId, type Principal } from '@caselens/contracts';
+import { newId, type Principal, type Session as SessionView } from '@caselens/contracts';
 import type { Database, Executor, Transaction } from '@caselens/db';
 
 import { AppError, notFound } from '../../platform/errors';
 import type { CasesService } from '../cases';
 import { createSessionsRepository, type SessionRow } from './repository';
 
-export interface Session {
-  id: string;
-  organizationId: string;
-  caseId: string;
-  status: SessionRow['status'];
-  lastSeq: number;
-  createdBy: string;
-}
+export type Session = SessionView & Pick<SessionRow, 'organizationId' | 'createdBy'>;
 
 function toSession(row: SessionRow): Session {
   return {
