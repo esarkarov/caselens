@@ -1,0 +1,9 @@
+# Web feature: navigation
+
+The signed-in shell's navigation, built from the principal (`GET /api/v1/me`).
+
+- `links.ts` — every route the shell links to, with the roles that can use it. A route is listed only once it exists; each later slice adds its own entry.
+- `components/app-navigation.tsx` — the links for the signed-in role, the organization and the role. Signed out, or while `/me` fails, it shows nothing: the page explains its own state.
+- `queries.ts` — the `/me` query and its key.
+
+There is no sign-out control yet.
