@@ -1,12 +1,17 @@
 # Web feature: workspace
 
-The investigation workspace: run controls, live activity and the agent-built case view ([ADR 0012](../../../../../docs/adr/0012-browser-session-stream.md)).
+The investigation workspace: run controls, live activity, the agent-built case view and the session's actions ([ADR 0012](../../../../../docs/adr/0012-browser-session-stream.md), [ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md)).
 
-- `session-stream.ts` — the connection state machine (no React): open, close, backoff, resync from the snapshot.
-- `use-session-stream.ts` — binds it, the renderer's sequencer and surface store, and the snapshot query to React.
-- `use-renderer-host.ts` — dataset pages, policy clauses and the not-yet-available actions.
-- `queries.ts` — query keys, the session and snapshot queries and the command mutations.
-- `components/` — the case workspace, run controls and run activity.
+- `session-stream.ts` — the connection state machine (no React): open, close, backoff, resync from the snapshot. It reports every applied event to `onEvent`.
+- `use-session-stream.ts` — binds it, the renderer's sequencer and surface store, and the snapshot query to React. `action.result` and `approval.updated` refresh the actions read.
+- `use-workspace-commands.ts` — what the case view dispatches. `action` routes go to `POST /sessions/:id/actions` with `{idempotencyKey, surfaceId, elementId, args, surfaceRev}` read from the stored surface; `agent` routes go to `POST /sessions/:id/interactions` with the renderer's `Interaction`. A click gets a new idempotency key (`crypto.randomUUID()`), the same key while it is retried after no answer, and a new one after any answer. After every answer the case view is mounted again, so a card shows only what the server says, and focus moves to the answer.
+- `command-outcome.ts` — maps each answer to plain words. Only `executed` is shown as done; `202` is in progress; `403 action_denied` gives the denial reason; a `409` is explained from a fresh read (stale card, already requested, closed case, reused key). An offer the server denied, refused or lists as blocked is not sent again, and its `ApprovalCard` gets no effect summary, so it cannot be approved.
+- `use-renderer-host.ts` — the renderer host: dataset pages, policy clauses and the commands above. `describeAction` returns the server-written summary of an offer that is not blocked, or null.
+- `action-queries.ts` — `GET /sessions/:id/actions`, polled every 5 seconds only while a request is `executing` or `pending_approval`, and the action request.
+- `queries.ts` — query keys, the session and snapshot queries, the run commands and the interaction request.
+- `components/` — the case workspace, run controls, run activity and the actions panel: the session's offers and requests as the server records them, with server-written summaries, statuses and reasons. Nothing on the agent's surface feeds it.
 - `fake-event-source.ts` — the test double for `EventSource`.
 
-The model never emits React or HTML: only validated catalog data reaches the renderer.
+The model never emits React or HTML: only validated catalog data reaches the renderer. Server and model text is rendered as text; links go through the renderer's `safeHref`, and the web app allows no external link host.
+
+Known limit: the `ApprovalCard` reject sends `{ actionId }` without the reason the interactions route requires, so it answers `400`; the reason field is a renderer change that waits for the owner.

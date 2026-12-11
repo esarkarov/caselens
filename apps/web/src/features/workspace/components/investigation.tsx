@@ -3,11 +3,14 @@
 import type { SessionSnapshot } from '@caselens/contracts';
 import { SurfaceRenderer } from '@caselens/renderer';
 import Link from 'next/link';
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 
+import { useSessionActions } from '../action-queries';
 import type { Connection } from '../session-stream';
 import { useRendererHost } from '../use-renderer-host';
 import { useSessionStream } from '../use-session-stream';
+import { useWorkspaceCommands } from '../use-workspace-commands';
+import { ActionsPanel } from './actions-panel';
 import { RunActivity } from './run-activity';
 import { RunControls } from './run-controls';
 
@@ -27,9 +30,24 @@ export interface InvestigationProps {
 
 export function Investigation({ sessionId, snapshot }: InvestigationProps) {
   const { store, session, status, commanded } = useSessionStream(sessionId, snapshot);
-  const { host, notice } = useRendererHost(sessionId);
+  const { commands, notice, generation, retryable, sending, retry } = useWorkspaceCommands(
+    sessionId,
+    store,
+    commanded,
+  );
+  const host = useRendererHost(sessionId, commands);
   const hasSurface = useCallback(() => store.get() !== null, [store]);
   const published = useSyncExternalStore(store.subscribe, hasSurface, hasSurface);
+
+  // A request settling changes the case view too, and an idle stream does not carry it.
+  const actions = useSessionActions(sessionId);
+  const statuses = actions.data?.actions.map((record) => `${record.id}:${record.status}`).join();
+  const seen = useRef(statuses);
+  useEffect(() => {
+    if (statuses === undefined) return;
+    if (seen.current !== undefined && seen.current !== statuses) commanded();
+    seen.current = statuses;
+  }, [statuses, commanded]);
 
   return (
     <div
@@ -71,18 +89,20 @@ export function Investigation({ sessionId, snapshot }: InvestigationProps) {
             </ul>
           </section>
         )}
+        <ActionsPanel
+          sessionId={sessionId}
+          notice={notice}
+          retryable={retryable}
+          sending={sending}
+          onRetry={retry}
+        />
       </section>
       <section aria-labelledby="view-heading" className="flex min-w-0 flex-col gap-4">
         <h2 id="view-heading" className="text-lg font-semibold">
           Case view
         </h2>
-        {notice === null ? null : (
-          <p role="alert" className="text-sm text-slate-700">
-            {notice}
-          </p>
-        )}
         {published ? (
-          <SurfaceRenderer store={store} host={host} />
+          <SurfaceRenderer key={generation} store={store} host={host} />
         ) : (
           <p className="text-sm text-slate-700">No case view yet.</p>
         )}

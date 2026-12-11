@@ -1,0 +1,209 @@
+import {
+  ActionRef,
+  DenialReason,
+  ErrorEnvelope,
+  type ActionOffer,
+  type ActionRecord,
+  type ActionRequest,
+  type Interaction,
+  type SessionActionsResponse,
+  type SessionSnapshot,
+  type Surface,
+} from '@caselens/contracts';
+
+import { ApiError } from '@/shared/api-client';
+
+import { canonicalJson } from './canonical-json';
+import { isActiveRun } from './session-stream';
+
+export type OfferBlock = NonNullable<ActionOffer['blocked']> | 'answered';
+
+export type Outcome =
+  | { readonly kind: 'executed' }
+  | { readonly kind: 'failed' }
+  | { readonly kind: 'pending_approval' }
+  | { readonly kind: 'executing' }
+  | { readonly kind: 'not_executed'; readonly status: 'rejected' | 'expired' }
+  | { readonly kind: 'denied'; readonly reason: DenialReason | null }
+  | { readonly kind: 'blocked'; readonly reason: OfferBlock }
+  | { readonly kind: 'stale' }
+  | { readonly kind: 'taken' }
+  | { readonly kind: 'closed' }
+  | { readonly kind: 'key_reused' }
+  | { readonly kind: 'gone' }
+  | { readonly kind: 'changed' }
+  | { readonly kind: 'forbidden' }
+  | { readonly kind: 'signed_out' }
+  | { readonly kind: 'unreached' }
+  | { readonly kind: 'busy' }
+  | { readonly kind: 'agent_started' }
+  | { readonly kind: 'agent_busy' }
+  | { readonly kind: 'agent_refused' }
+  | { readonly kind: 'agent_invalid' };
+
+export type Tone = 'success' | 'progress' | 'problem';
+
+export const DENIAL_WORDS: Readonly<Record<DenialReason, string>> = {
+  invalid_arguments: 'the proposed values are not valid',
+  unsupported_offer: 'this card may not offer this action',
+  unknown_target: 'the order or customer of this case could not be found',
+  currency_mismatch: 'the currency does not match the order',
+  exceeds_refundable: 'the amount is more than can still be refunded on this order',
+  exceeds_every_limit: 'the amount is above every approval limit',
+  requester_not_authorized: 'the requester may no longer do this',
+};
+
+export const BLOCK_WORDS: Readonly<Record<OfferBlock, string>> = {
+  ...DENIAL_WORDS,
+  already_requested: 'it was already requested',
+  case_closed: 'the case is closed',
+  answered: 'the server already answered this proposal',
+};
+
+export function describeOutcome(outcome: Outcome): string {
+  switch (outcome.kind) {
+    case 'executed':
+      return 'Done. The server ran the action.';
+    case 'failed':
+      return 'The action failed and changed nothing. You can try it again.';
+    case 'pending_approval':
+      return 'Waiting for approval. Nothing has run yet.';
+    case 'executing':
+      return 'In progress. The result is not known yet.';
+    case 'not_executed':
+      return `Not done: this request was ${outcome.status}.`;
+    case 'denied':
+      return outcome.reason === null
+        ? 'Not done: the server denied this action.'
+        : `Not done: the server denied this action because ${DENIAL_WORDS[outcome.reason]}.`;
+    case 'blocked':
+      return `Not sent: ${BLOCK_WORDS[outcome.reason]}.`;
+    case 'stale':
+      return 'Not done: the card changed since you saw it. Review the updated view.';
+    case 'taken':
+      return 'Not done: this action was already requested.';
+    case 'closed':
+      return 'Not done: the case is closed.';
+    case 'key_reused':
+      return 'Not done: the server refused a repeated request. Try again.';
+    case 'gone':
+      return 'Not done: this proposal no longer exists.';
+    case 'changed':
+      return 'Not done: the proposed values changed. Review the updated view.';
+    case 'forbidden':
+      return 'Not done: your role cannot do this.';
+    case 'signed_out':
+      return 'Not done: you are signed out.';
+    case 'unreached':
+      return 'No answer from the server, so nothing is shown as done. Retry sends the same request again.';
+    case 'busy':
+      return 'Not sent: wait for the answer to the previous request.';
+    case 'agent_started':
+      return 'Sent to the agent. It is working on it.';
+    case 'agent_busy':
+      return 'Not sent: the agent is still working. Try again when the run ends.';
+    case 'agent_refused':
+      return 'Not sent: nothing is pending for this card, or the case is closed.';
+    case 'agent_invalid':
+      return 'Not sent: the agent route did not accept these values.';
+  }
+}
+
+export function toneOf(outcome: Outcome): Tone {
+  if (outcome.kind === 'executed') return 'success';
+  return outcome.kind === 'pending_approval' ||
+    outcome.kind === 'executing' ||
+    outcome.kind === 'agent_started'
+    ? 'progress'
+    : 'problem';
+}
+
+/** Only an answer that may never have reached the server keeps the request for a retry. */
+export const isTerminal = (outcome: Outcome): boolean => outcome.kind !== 'unreached';
+
+/** After these answers the proposal on screen may not be sent again. */
+export const settlesOffer = (outcome: Outcome): boolean =>
+  outcome.kind === 'denied' ||
+  outcome.kind === 'not_executed' ||
+  outcome.kind === 'taken' ||
+  outcome.kind === 'closed' ||
+  outcome.kind === 'gone' ||
+  outcome.kind === 'changed' ||
+  outcome.kind === 'forbidden';
+
+export function recordOutcome(record: ActionRecord): Outcome {
+  switch (record.status) {
+    case 'executed':
+    case 'failed':
+    case 'pending_approval':
+    case 'executing':
+      return { kind: record.status };
+    case 'denied':
+      return { kind: 'denied', reason: record.denialReason };
+    case 'rejected':
+    case 'expired':
+      return { kind: 'not_executed', status: record.status };
+  }
+}
+
+const DENIAL_PREFIX = 'The action was denied: ';
+
+function denialReasonOf(error: ApiError): DenialReason | null {
+  const envelope = ErrorEnvelope.safeParse(error.body);
+  if (!envelope.success) return null;
+  const { message } = envelope.data.error;
+  if (!message.startsWith(DENIAL_PREFIX)) return null;
+  const reason = DenialReason.safeParse(message.slice(DENIAL_PREFIX.length));
+  return reason.success ? reason.data : null;
+}
+
+/** Maps a failed command; a `409` needs a fresh read of the session to say what changed. */
+export function errorOutcome(error: unknown, route: 'action' | 'agent'): Outcome | 'conflict' {
+  if (!(error instanceof ApiError)) return { kind: 'unreached' };
+  switch (error.status) {
+    case 401:
+      return { kind: 'signed_out' };
+    case 403:
+      return error.code === 'action_denied'
+        ? { kind: 'denied', reason: denialReasonOf(error) }
+        : { kind: 'forbidden' };
+    case 404:
+      return { kind: 'gone' };
+    case 400:
+      return route === 'action' ? { kind: 'changed' } : { kind: 'agent_invalid' };
+    case 409:
+      return 'conflict';
+    default:
+      return { kind: 'unreached' };
+  }
+}
+
+export function actionConflict(body: ActionRequest, fresh: SessionActionsResponse): Outcome {
+  if (fresh.surfaceRev !== body.surfaceRev) return { kind: 'stale' };
+  const offer = fresh.offers.find((candidate) => candidate.elementId === body.elementId);
+  if (offer?.blocked === 'case_closed') return { kind: 'closed' };
+  if (offer?.blocked === 'already_requested') return { kind: 'taken' };
+  return { kind: 'key_reused' };
+}
+
+export function interactionConflict(interaction: Interaction, fresh: SessionSnapshot): Outcome {
+  const { surface } = fresh;
+  if (surface?.surfaceId !== interaction.surfaceId || surface.rev !== interaction.rev) {
+    return { kind: 'stale' };
+  }
+  return isActiveRun(fresh.run?.status) ? { kind: 'agent_busy' } : { kind: 'agent_refused' };
+}
+
+/** The action a card on the stored surface offers, read from its props. */
+export function offerAt(surface: Surface | null, elementId: string): ActionRef | null {
+  if (surface === null || !Object.hasOwn(surface.elements, elementId)) return null;
+  const props = surface.elements[elementId]?.props;
+  const action = ActionRef.safeParse(props === undefined ? undefined : props['action']);
+  return action.success ? action.data : null;
+}
+
+export const sameOffer = (a: ActionRef, b: ActionRef): boolean =>
+  a.actionId === b.actionId && canonicalJson(a.args) === canonicalJson(b.args);
+
+export const offerKeyOf = (surface: Surface, offer: ActionRef): string =>
+  `${surface.surfaceId}\u0000${String(surface.rev)}\u0000${offer.actionId}\u0000${canonicalJson(offer.args)}`;

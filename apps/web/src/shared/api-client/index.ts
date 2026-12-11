@@ -143,12 +143,8 @@ export function apiSend<T>(
   path: ApiPath,
   body: unknown,
   schema: ResponseSchema<T>,
-  idempotencyKey?: string,
 ): Promise<T> {
   const headers = new Headers();
-  if (idempotencyKey !== undefined) {
-    headers.set('idempotency-key', idempotencyKey);
-  }
   const init: RequestInit = { method, headers };
   if (body !== undefined) {
     headers.set('content-type', 'application/json');

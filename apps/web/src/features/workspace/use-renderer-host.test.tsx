@@ -1,6 +1,6 @@
 import { newId, type Interaction } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -31,9 +31,14 @@ function bodyFor(path: string): unknown {
   return { datasetId, columns: [], rowCount: 0, items: [], nextCursor: null };
 }
 
+const commands = {
+  dispatch: vi.fn<(interaction: Interaction) => void>(),
+  describeAction: vi.fn(() => Promise.resolve('Refund 57.00 EUR on order 1002')),
+};
+
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return renderHook(() => useRendererHost(sessionId), {
+  return renderHook(() => useRendererHost(sessionId, commands), {
     wrapper: ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     ),
@@ -47,7 +52,7 @@ const interaction = (route: Interaction['route']): Interaction => ({
   event: 'submit',
   route,
   payload: {},
-  clientEventId: '8d0c3f4e-9a7e-4f59-9b0e-5d3a1c2b4e6f',
+  clientEventId: globalThis.crypto.randomUUID(),
 });
 
 describe('useRendererHost', () => {
@@ -74,8 +79,8 @@ describe('useRendererHost', () => {
   it('pages datasets of this session', async () => {
     const { result } = setup();
 
-    await result.current.host.loadDatasetPage(datasetId, null, 10);
-    await result.current.host.loadDatasetPage(datasetId, 'c+/=', 10);
+    await result.current.loadDatasetPage(datasetId, null, 10);
+    await result.current.loadDatasetPage(datasetId, 'c+/=', 10);
 
     const base = `/api/v1/sessions/${sessionId}/datasets/${datasetId}`;
     expect(requested).toEqual([`${base}?limit=10`, `${base}?limit=10&cursor=c%2B%2F%3D`]);
@@ -84,10 +89,8 @@ describe('useRendererHost', () => {
   it('finds a cited clause, looking at the active version first', async () => {
     const { result } = setup();
 
-    await expect(result.current.host.resolvePolicyClause(clauseId)).resolves.toEqual(clause);
-    await expect(
-      result.current.host.resolvePolicyClause(newId('policyClause')),
-    ).resolves.toBeNull();
+    await expect(result.current.resolvePolicyClause(clauseId)).resolves.toEqual(clause);
+    await expect(result.current.resolvePolicyClause(newId('policyClause'))).resolves.toBeNull();
 
     expect(requested.slice(0, 3)).toEqual([
       '/api/v1/policies',
@@ -96,21 +99,16 @@ describe('useRendererHost', () => {
     ]);
   });
 
-  it('says that agent and action events are not available yet, and offers no effect summary', async () => {
+  it('hands interactions and effect summaries to the workspace commands', async () => {
     const { result } = setup();
+    const sent = interaction('agent');
 
-    act(() => {
-      result.current.host.dispatch(interaction('data'));
-    });
-    expect(result.current.notice).toBeNull();
-    act(() => {
-      result.current.host.dispatch(interaction('agent'));
-    });
+    result.current.dispatch(sent);
+    const summary = await result.current.describeAction({ actionId: 'addNote', args: {} });
 
-    expect(result.current.notice).toBe('This action is not available yet.');
-    await expect(
-      result.current.host.describeAction({ actionId: 'addNote', args: {} }),
-    ).resolves.toBeNull();
+    expect(commands.dispatch).toHaveBeenCalledWith(sent);
+    expect(summary).toBe('Refund 57.00 EUR on order 1002');
+    expect(commands.describeAction).toHaveBeenCalledWith({ actionId: 'addNote', args: {} });
     expect(requested).toEqual([]);
   });
 });

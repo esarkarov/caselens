@@ -1,0 +1,758 @@
+import {
+  ActionRequest,
+  Interaction,
+  newId,
+  type ActionRecord,
+  type ActionStatus,
+  type SessionActionsResponse,
+  type SessionSnapshot,
+  type Surface,
+} from '@caselens/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { POLL_INTERVAL_MS } from '../action-queries';
+import { FakeEventSource, sessionId, snapshot } from '../fake-event-source';
+import { ActionsPanel } from './actions-panel';
+import { Investigation } from './investigation';
+
+type Answer = readonly [number, unknown];
+
+interface Sent {
+  readonly method: string;
+  readonly path: string;
+  readonly headers: Headers;
+  readonly body: unknown;
+}
+
+const SURFACE_ID = 'case-view';
+const REFUND = {
+  actionId: 'issueRefund',
+  args: { orderId: 'HG-1002', amountMinor: 5700, currency: 'EUR' },
+} as const;
+const REPLY_BODY = 'We refunded the order in full.';
+const REFUND_SUMMARY = 'Refund 57.00 EUR on order HG-1002';
+const REPLY_SUMMARY = 'Send this email reply to the customer';
+const RATIONALE = 'The parcel arrived nine days late.';
+
+const sent: Sent[] = [];
+const server: {
+  snapshot: SessionSnapshot;
+  actions: SessionActionsResponse;
+  onAction: (body: unknown) => Answer | Promise<Answer>;
+  onInteraction: (body: unknown) => Answer;
+} = {
+  snapshot: snapshot(0),
+  actions: { surfaceRev: null, offers: [], actions: [] },
+  onAction: () => [500, {}],
+  onInteraction: () => [500, {}],
+};
+
+function surface(rev: number, replyBody = REPLY_BODY): Surface {
+  return {
+    schemaVersion: 1,
+    catalogVersion: '2026.12',
+    surfaceId: SURFACE_ID,
+    rev,
+    root: 'root',
+    elements: {
+      root: {
+        id: 'root',
+        type: 'Stack',
+        v: 1,
+        props: {},
+        children: ['refund', 'reply', 'facts', 'links'],
+      },
+      refund: {
+        id: 'refund',
+        type: 'ApprovalCard',
+        v: 1,
+        props: { title: 'Refund the order', rationale: RATIONALE, action: REFUND },
+      },
+      reply: {
+        id: 'reply',
+        type: 'DraftEditor',
+        v: 1,
+        props: {
+          title: 'Reply',
+          channel: 'email',
+          action: { actionId: 'sendReply', args: { body: replyBody } },
+        },
+      },
+      facts: {
+        id: 'facts',
+        type: 'Form',
+        v: 1,
+        props: {
+          title: 'Missing facts',
+          statePath: '/facts',
+          fields: [{ kind: 'text', name: 'trackingNumber', label: 'Tracking number' }],
+          submitLabel: 'Send answers',
+        },
+      },
+      links: {
+        id: 'links',
+        type: 'KeyValueList',
+        v: 1,
+        props: {
+          items: [
+            {
+              label: 'Carrier page',
+              value: { kind: 'link', text: 'Track parcel', href: 'https://carrier.example/t' },
+            },
+          ],
+        },
+      },
+    },
+    state: {},
+  };
+}
+
+function offers(
+  rev: number,
+  blocked: SessionActionsResponse['offers'][number]['blocked'] = null,
+  replyBody = REPLY_BODY,
+): SessionActionsResponse {
+  return {
+    surfaceRev: rev,
+    offers: [
+      {
+        elementId: 'refund',
+        ...REFUND,
+        summary: REFUND_SUMMARY,
+        requiredRole: null,
+        blocked,
+      },
+      {
+        elementId: 'reply',
+        actionId: 'sendReply',
+        args: { body: replyBody },
+        summary: REPLY_SUMMARY,
+        requiredRole: null,
+        blocked,
+      },
+    ],
+    actions: [],
+  };
+}
+
+function record(status: ActionStatus, patch: Partial<ActionRecord> = {}): ActionRecord {
+  return {
+    id: newId('actionRecord'),
+    sessionId,
+    elementId: 'refund',
+    ...REFUND,
+    status,
+    summary: REFUND_SUMMARY,
+    requestedBy: { userId: globalThis.crypto.randomUUID(), name: 'Tess Tier' },
+    createdAt: '2026-12-11T09:00:00.000Z',
+    executedAt: status === 'executed' ? '2026-12-11T09:00:01.000Z' : null,
+    denialReason: null,
+    decisionReason: null,
+    approval: null,
+    ...patch,
+  };
+}
+
+const refused = (status: number, code: string, message = 'Refused'): Answer => [
+  status,
+  { error: { code, message, requestId: 'r' } },
+];
+
+const answered = (status: ActionStatus): Answer => [
+  status === 'executing' || status === 'pending_approval' ? 202 : 200,
+  { action: record(status) },
+];
+
+const started = (): Answer => [
+  202,
+  {
+    run: {
+      id: newId('run'),
+      sessionId,
+      status: 'queued',
+      phase: null,
+      errorCode: null,
+      startedAt: '2026-12-11T09:00:00.000Z',
+      finishedAt: null,
+    },
+    messageId: newId('message'),
+    duplicate: false,
+  },
+];
+
+function show(rev = 1) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  server.snapshot = snapshot(1, null, { surface: surface(rev) });
+  render(
+    <QueryClientProvider client={client}>
+      <Investigation sessionId={sessionId} snapshot={server.snapshot} />
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+const posted = (suffix: string) =>
+  sent.filter((request) => request.method === 'POST' && request.path.endsWith(suffix));
+const actionBodies = () => posted('/actions').map((request) => ActionRequest.parse(request.body));
+const reads = () =>
+  sent.filter((request) => request.method === 'GET' && request.path.endsWith('/actions'));
+const result = () => screen.getByRole('status', { name: 'Action result' });
+const panel = () => screen.getByRole('region', { name: 'Actions' });
+
+async function approve(user: ReturnType<typeof userEvent.setup>) {
+  const button = await screen.findByRole('button', { name: 'Approve' });
+  await waitFor(() => {
+    expect(button).toBeEnabled();
+  });
+  await user.click(button);
+}
+
+async function sendDraft(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Send for approval' }));
+}
+
+async function announced(text: string) {
+  await waitFor(() => {
+    expect(result()).toHaveTextContent(text);
+  });
+}
+
+describe('workspace actions', () => {
+  beforeEach(() => {
+    sent.length = 0;
+    FakeEventSource.instances = [];
+    server.actions = offers(1);
+    server.onAction = () => [500, {}];
+    server.onInteraction = () => [500, {}];
+    vi.stubGlobal('EventSource', FakeEventSource);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        const text = await request.text();
+        const path = new URL(request.url).pathname;
+        const body = text === '' ? null : (JSON.parse(text) as unknown);
+        sent.push({ method: request.method, path, headers: request.headers, body });
+        let answer: Answer;
+        if (request.method === 'POST' && path.endsWith('/actions')) {
+          answer = await server.onAction(body);
+        } else if (request.method === 'POST' && path.endsWith('/interactions')) {
+          answer = server.onInteraction(body);
+        } else if (path.endsWith('/actions')) {
+          answer = [200, server.actions];
+        } else {
+          answer = [200, server.snapshot];
+        }
+        const [status, payload] = answer;
+        return new Response(JSON.stringify(payload), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('requests an action with the strict body taken from the stored surface', async () => {
+    const user = show();
+    server.onAction = () => answered('executed');
+
+    await approve(user);
+
+    await announced('Done. The server ran the action.');
+    const [request] = posted('/actions');
+    expect(request?.path).toBe(`/api/v1/sessions/${sessionId}/actions`);
+    expect(request?.headers.has('idempotency-key')).toBe(false);
+    const body = ActionRequest.parse(request?.body);
+    expect(Object.keys(request?.body ?? {}).sort()).toEqual([
+      'args',
+      'elementId',
+      'idempotencyKey',
+      'surfaceId',
+      'surfaceRev',
+    ]);
+    expect(body).toEqual({
+      idempotencyKey: body.idempotencyKey,
+      surfaceId: SURFACE_ID,
+      elementId: 'refund',
+      args: REFUND.args,
+      surfaceRev: 1,
+    });
+    expect(posted('/interactions')).toEqual([]);
+  });
+
+  it.each([
+    ['pending_approval', 'Waiting for approval. Nothing has run yet.'],
+    ['executing', 'In progress. The result is not known yet.'],
+    ['failed', 'The action failed and changed nothing.'],
+    ['rejected', 'Not done: this request was rejected.'],
+    ['expired', 'Not done: this request was expired.'],
+  ] as const)('says what a %s answer means and never claims success', async (status, text) => {
+    const user = show();
+    server.onAction = () => answered(status);
+
+    await approve(user);
+
+    await announced(text);
+    expect(result()).not.toHaveTextContent(/done\./i);
+  });
+
+  it.each([
+    [
+      '403 with a denial reason',
+      () => refused(403, 'action_denied', 'The action was denied: exceeds_every_limit'),
+      'Not done: the server denied this action because the amount is above every approval limit.',
+    ],
+    [
+      '403 with an unknown reason',
+      () => refused(403, 'action_denied', 'The action was denied: something new'),
+      'Not done: the server denied this action.',
+    ],
+    ['403 for the role', () => refused(403, 'forbidden'), 'Not done: your role cannot do this.'],
+    [
+      '409 for a stale revision',
+      () => {
+        server.actions = offers(2);
+        return refused(409, 'conflict');
+      },
+      'Not done: the card changed since you saw it.',
+    ],
+    [
+      '409 for an offer already taken',
+      () => {
+        server.actions = offers(1, 'already_requested');
+        return refused(409, 'conflict');
+      },
+      'Not done: this action was already requested.',
+    ],
+    [
+      '409 for a closed case',
+      () => {
+        server.actions = offers(1, 'case_closed');
+        return refused(409, 'conflict');
+      },
+      'Not done: the case is closed.',
+    ],
+    [
+      '409 for a reused key',
+      () => refused(409, 'conflict'),
+      'Not done: the server refused a repeated request.',
+    ],
+    ['404', () => refused(404, 'not_found'), 'Not done: this proposal no longer exists.'],
+    [
+      '400',
+      () => refused(400, 'validation_failed'),
+      'Not done: the proposed values changed. Review the updated view.',
+    ],
+    ['401', () => refused(401, 'unauthenticated'), 'Not done: you are signed out.'],
+  ] as const)('explains a %s without claiming success', async (_, answer, text) => {
+    const user = show();
+    server.onAction = answer;
+
+    await approve(user);
+
+    await announced(text);
+    expect(result()).not.toHaveTextContent(/done\./i);
+    expect(posted('/actions')).toHaveLength(1);
+  });
+
+  it('keeps a denied offer from being sent again', async () => {
+    const user = show();
+    server.onAction = () => refused(403, 'action_denied', 'The action was denied: unknown_target');
+
+    await sendDraft(user);
+    await announced('could not be found');
+    await sendDraft(user);
+
+    await announced('Not sent: the server already answered this proposal.');
+    expect(posted('/actions')).toHaveLength(1);
+  });
+
+  it('disables approval of a denied offer once the server answered', async () => {
+    const user = show();
+    server.onAction = () => refused(403, 'action_denied', 'The action was denied: unknown_target');
+
+    await approve(user);
+    await announced('could not be found');
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    });
+    expect(screen.getByText(/Effect summary unavailable/)).toBeInTheDocument();
+  });
+
+  it('keeps an offer the requester rejected from being approved', async () => {
+    const user = show();
+    server.onInteraction = started;
+    const approveButton = await screen.findByRole('button', { name: 'Approve' });
+    await waitFor(() => {
+      expect(approveButton).toBeEnabled();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Reject' }));
+
+    await announced('Sent to the agent.');
+    expect(Interaction.parse(posted('/interactions')[0]?.body)).toMatchObject({
+      elementId: 'refund',
+      event: 'reject',
+      route: 'agent',
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    });
+    expect(posted('/actions')).toEqual([]);
+  });
+
+  it('offers nothing for an offer the server lists as taken', async () => {
+    server.actions = offers(1, 'already_requested');
+    const user = show();
+
+    expect(
+      await within(panel()).findAllByText('Not available: it was already requested'),
+    ).toHaveLength(2);
+    await waitFor(() => {
+      expect(screen.getByText(/Effect summary unavailable/)).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    await sendDraft(user);
+
+    await announced('Not sent: it was already requested.');
+    expect(posted('/actions')).toEqual([]);
+  });
+
+  it('resends the same key while a click is retried and uses a new one after an answer', async () => {
+    const user = show();
+    const answers: (() => Answer | Promise<Answer>)[] = [
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      () => refused(503, 'service_unavailable'),
+      () => answered('failed'),
+      () => answered('failed'),
+    ];
+    server.onAction = () => answers.shift()?.() ?? [500, {}];
+
+    await sendDraft(user);
+    await announced('No answer from the server, so nothing is shown as done.');
+    await user.click(screen.getByRole('button', { name: 'Retry the request' }));
+    await waitFor(() => {
+      expect(posted('/actions')).toHaveLength(2);
+    });
+    await announced('No answer from the server');
+    await sendDraft(user);
+    await announced('The action failed and changed nothing.');
+    expect(screen.queryByRole('button', { name: 'Retry the request' })).toBeNull();
+    await sendDraft(user);
+    await waitFor(() => {
+      expect(posted('/actions')).toHaveLength(4);
+    });
+
+    const keys = actionBodies().map((body) => body.idempotencyKey);
+    expect(new Set(keys.slice(0, 3)).size).toBe(1);
+    expect(keys[3]).not.toBe(keys[0]);
+  });
+
+  it('is used with the keyboard alone and moves focus to the answer', async () => {
+    const user = show();
+    server.onAction = () => answered('pending_approval');
+    const approveButton = await screen.findByRole('button', { name: 'Approve' });
+    await waitFor(() => {
+      expect(approveButton).toBeEnabled();
+    });
+
+    approveButton.focus();
+    await user.keyboard('{Enter}');
+
+    await announced('Waiting for approval.');
+    expect(result()).toHaveFocus();
+    server.onAction = () => Promise.reject(new TypeError('Failed to fetch'));
+    await sendDraft(user);
+    await announced('No answer from the server');
+    expect(result()).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Retry the request' })).toHaveFocus();
+  });
+
+  it('lists the session’s requests with server-written text only', async () => {
+    server.actions = {
+      ...offers(1),
+      actions: [
+        record('denied', {
+          summary: '<img src=x onerror=alert(1)> refund',
+          denialReason: 'exceeds_refundable',
+        }),
+        record('rejected', {
+          decisionReason: 'Customer withdrew the claim.',
+          approval: {
+            id: newId('approval'),
+            requiredRole: 'manager',
+            status: 'rejected',
+            expiresAt: '2026-12-12T09:00:00.000Z',
+            decidedBy: null,
+            decidedAt: null,
+            reason: null,
+          },
+        }),
+      ],
+    };
+    show();
+
+    const requests = await within(panel()).findByRole('list', { name: 'Requests' });
+    expect(requests).toHaveTextContent('<img src=x onerror=alert(1)> refund');
+    expect(requests).toHaveTextContent('Status: Denied');
+    expect(requests).toHaveTextContent(
+      'Reason: the amount is more than can still be refunded on this order',
+    );
+    expect(requests).toHaveTextContent('Rejected by the requester: Customer withdrew the claim.');
+    expect(requests).toHaveTextContent('Approval by a manager: rejected');
+    expect(requests.querySelector('img')).toBeNull();
+    expect(within(panel()).getByRole('list', { name: 'Proposed actions' })).toHaveTextContent(
+      REFUND_SUMMARY,
+    );
+    expect(panel()).not.toHaveTextContent(RATIONALE);
+  });
+
+  it('refreshes the panel when the stream reports a result', async () => {
+    server.snapshot = snapshot(1, 'gathering', { surface: surface(1) });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <Investigation sessionId={sessionId} snapshot={server.snapshot} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => {
+      expect(reads().length).toBeGreaterThan(0);
+    });
+    const before = reads().length;
+    server.actions = { ...offers(1), actions: [record('executed')] };
+
+    act(() => {
+      FakeEventSource.instances[0]?.send(2, {
+        type: 'action.result',
+        payload: {
+          actionRecordId: newId('actionRecord'),
+          elementId: 'refund',
+          actionId: 'issueRefund',
+          status: 'executed',
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(reads().length).toBe(before + 1);
+    });
+    expect(await within(panel()).findByText('Done')).toBeInTheDocument();
+  });
+
+  it('keeps model links behind the allowed hosts', async () => {
+    show();
+
+    expect(await screen.findByText('Track parcel')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Track parcel' })).toBeNull();
+    expect(screen.getByText('(link removed)')).toBeInTheDocument();
+  });
+});
+
+describe('draft editor and missing facts', () => {
+  beforeEach(() => {
+    sent.length = 0;
+    FakeEventSource.instances = [];
+    server.actions = offers(1);
+    vi.stubGlobal('EventSource', FakeEventSource);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        const text = await request.text();
+        const path = new URL(request.url).pathname;
+        const body = text === '' ? null : (JSON.parse(text) as unknown);
+        sent.push({ method: request.method, path, headers: request.headers, body });
+        const [status, payload] =
+          request.method === 'POST' && path.endsWith('/actions')
+            ? await server.onAction(body)
+            : request.method === 'POST'
+              ? server.onInteraction(body)
+              : path.endsWith('/actions')
+                ? [200, server.actions]
+                : [200, server.snapshot];
+        return new Response(JSON.stringify(payload), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('edits, asks the agent for a revision, then sends the revised draft', async () => {
+    const user = show();
+    const revised = 'We refunded the order in full, including shipping.';
+    server.onInteraction = () => {
+      server.snapshot = snapshot(2, 'queued', { surface: surface(1) });
+      return started();
+    };
+    server.onAction = () => answered('pending_approval');
+
+    const field = await screen.findByLabelText('Draft text');
+    await user.clear(field);
+    await user.type(field, revised);
+    expect(screen.getByRole('button', { name: 'Send for approval' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Request revision' }));
+
+    await announced('Sent to the agent. It is working on it.');
+    const [revision] = posted('/interactions');
+    expect(revision?.path).toBe(`/api/v1/sessions/${sessionId}/interactions`);
+    expect(Interaction.parse(revision?.body)).toMatchObject({
+      surfaceId: SURFACE_ID,
+      rev: 1,
+      elementId: 'reply',
+      event: 'revise',
+      route: 'agent',
+      payload: { body: revised },
+    });
+    expect(posted('/actions')).toEqual([]);
+
+    await waitFor(() => {
+      expect(FakeEventSource.instances).toHaveLength(1);
+    });
+    server.actions = offers(2, null, revised);
+    act(() => {
+      FakeEventSource.instances[0]?.send(2, {
+        type: 'surface.snapshot',
+        payload: { rev: 2, surface: surface(2, revised) },
+      });
+    });
+    expect(await screen.findByLabelText('Draft text')).toHaveValue(revised);
+    await sendDraft(user);
+
+    await announced('Waiting for approval.');
+    expect(actionBodies()).toEqual([
+      expect.objectContaining({ elementId: 'reply', args: { body: revised }, surfaceRev: 2 }),
+    ]);
+  });
+
+  it('sends the missing facts to the agent', async () => {
+    const user = show();
+    server.onInteraction = started;
+
+    await user.type(await screen.findByLabelText('Tracking number'), 'TRK-1');
+    await user.click(screen.getByRole('button', { name: 'Send answers' }));
+
+    await announced('Sent to the agent.');
+    const [submitted] = posted('/interactions');
+    expect(Interaction.parse(submitted?.body)).toMatchObject({
+      elementId: 'facts',
+      event: 'submit',
+      route: 'agent',
+      payload: { trackingNumber: 'TRK-1' },
+    });
+  });
+
+  it.each([
+    [
+      'a changed view',
+      () => {
+        server.snapshot = snapshot(2, null, { surface: surface(2) });
+        return refused(409, 'conflict');
+      },
+      'Not done: the card changed since you saw it.',
+    ],
+    [
+      'an active run',
+      () => {
+        server.snapshot = snapshot(2, 'gathering', { surface: surface(1) });
+        return refused(409, 'conflict');
+      },
+      'Not sent: the agent is still working.',
+    ],
+    [
+      'refused values',
+      () => refused(400, 'validation_failed'),
+      'Not sent: the agent route did not',
+    ],
+  ] as const)('explains %s', async (_, answer, text) => {
+    const user = show();
+    server.onInteraction = answer;
+
+    await user.type(await screen.findByLabelText('Tracking number'), 'TRK-1');
+    await user.click(screen.getByRole('button', { name: 'Send answers' }));
+
+    await announced(text);
+  });
+});
+
+describe('ActionsPanel polling', () => {
+  beforeEach(() => {
+    sent.length = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((request: Request) => {
+        sent.push({
+          method: request.method,
+          path: new URL(request.url).pathname,
+          headers: request.headers,
+          body: null,
+        });
+        return Promise.resolve(
+          new Response(JSON.stringify(server.actions), {
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  async function readsAfter(intervals: number) {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ActionsPanel
+          sessionId={sessionId}
+          notice={null}
+          retryable={false}
+          sending={false}
+          onRetry={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => {
+      expect(reads()).toHaveLength(1);
+    });
+    for (let index = 0; index < intervals; index++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+      });
+    }
+    return reads().length;
+  }
+
+  it.each(['pending_approval', 'executing'] as const)(
+    'reads again every 5 seconds while a request is %s',
+    async (status) => {
+      server.actions = { ...offers(1), actions: [record('executed'), record(status)] };
+
+      await expect(readsAfter(2)).resolves.toBe(3);
+    },
+  );
+
+  it('does not poll once every request has settled', async () => {
+    server.actions = {
+      ...offers(1),
+      actions: [record('executed'), record('denied'), record('failed')],
+    };
+
+    await expect(readsAfter(3)).resolves.toBe(1);
+  });
+});

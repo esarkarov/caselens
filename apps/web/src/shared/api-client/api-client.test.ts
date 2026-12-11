@@ -311,11 +311,11 @@ describe('apiGet', () => {
 });
 
 describe('apiSend', () => {
-  it('sends a JSON body with the idempotency key', async () => {
+  it('sends a JSON body and no idempotency header', async () => {
     const fetchMock = stubFetch(jsonResponse(200, { status: 'ok' }));
 
     await expect(
-      apiSend('POST', '/auth/sign-out', { reason: 'test' }, HealthResponse, 'idem_123'),
+      apiSend('POST', '/auth/sign-out', { reason: 'test' }, HealthResponse),
     ).resolves.toEqual({ status: 'ok' });
 
     const request = requestOf(fetchMock);
@@ -324,7 +324,7 @@ describe('apiSend', () => {
     expect(request.credentials).toBe('same-origin');
     await expect(request.text()).resolves.toBe('{"reason":"test"}');
     expect(request.headers.get('content-type')).toBe('application/json');
-    expect(request.headers.get('idempotency-key')).toBe('idem_123');
+    expect(request.headers.has('idempotency-key')).toBe(false);
     expect(request.headers.get('accept')).toBe('application/json');
   });
 

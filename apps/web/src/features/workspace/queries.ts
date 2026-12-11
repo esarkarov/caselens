@@ -6,6 +6,7 @@ import {
   RunResponse,
   SessionSnapshot,
   StartRunResponse,
+  type Interaction,
   type PolicyClause,
   type StartRunRequest,
 } from '@caselens/contracts';
@@ -53,6 +54,14 @@ export const useStartRun = (sessionId: string) =>
         StartRunResponse,
       ),
   });
+
+export const sendInteraction = (sessionId: string, interaction: Interaction) =>
+  apiSend(
+    'POST',
+    `/sessions/${encodeURIComponent(sessionId)}/interactions`,
+    interaction,
+    StartRunResponse,
+  );
 
 export const useCancelRun = () =>
   useMutation({

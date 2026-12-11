@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ApiContractError, ApiError } from '@/shared/api-client';
 import { openEventSource } from '@/shared/sse/open-event-source';
 
+import { actionKeys } from './action-queries';
 import { snapshotQuery, workspaceKeys } from './queries';
 import { createSessionStream, type SessionStreamDeps } from './session-stream';
 
@@ -44,6 +45,11 @@ export function useSessionStream(sessionId: string, snapshot: SessionSnapshot) {
           return client.query({ ...snapshotQuery(sessionId), staleTime: 0 });
         },
         classify,
+        onEvent: (event) => {
+          if (event.type === 'action.result' || event.type === 'approval.updated') {
+            void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
+          }
+        },
       }),
     };
   });

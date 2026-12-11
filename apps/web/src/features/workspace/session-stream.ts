@@ -21,6 +21,8 @@ export interface SessionStreamDeps {
   readonly loadSnapshot: () => Promise<SessionSnapshot>;
   /** Tells errors that retrying cannot fix from those it can. */
   readonly classify: (error: unknown) => 'signed_out' | 'unavailable' | 'retry';
+  /** Every event the sequencer applied, after it applied it. */
+  readonly onEvent?: (event: ServerEvent) => void;
 }
 
 export interface SessionStream {
@@ -117,6 +119,7 @@ export function createSessionStream(deps: SessionStreamDeps): SessionStream {
       onEvent: (event) => {
         delays = 0;
         fruitless = 0;
+        deps.onEvent?.(event);
         if (!settles(event)) return;
         // Nothing more is coming for this run, so don't wait for the server to say so.
         interrupt();

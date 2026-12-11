@@ -2,29 +2,26 @@
 
 import type { RendererHost } from '@caselens/renderer';
 import { useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 import { findPolicyClause, loadDatasetPage } from './queries';
 
 const NO_LINK_HOSTS: ReadonlySet<string> = new Set();
 
-export function useRendererHost(sessionId: string) {
+export type HostCommands = Pick<RendererHost, 'dispatch' | 'describeAction'>;
+
+export function useRendererHost(sessionId: string, commands: HostCommands): RendererHost {
   const client = useQueryClient();
-  const [notice, setNotice] = useState<string | null>(null);
-  const host = useMemo<RendererHost>(
+  return useMemo<RendererHost>(
     () => ({
-      // Paging goes through loadDatasetPage. Agent and action events arrive with Phase 6.
-      dispatch: (interaction) => {
-        if (interaction.route !== 'data') setNotice('This action is not available yet.');
-      },
+      dispatch: commands.dispatch,
       loadDatasetPage: (datasetId, cursor, limit) =>
         loadDatasetPage(client, sessionId, datasetId, cursor, limit),
       resolvePolicyClause: (clauseId) => findPolicyClause(client, clauseId),
-      describeAction: () => Promise.resolve(null),
+      describeAction: commands.describeAction,
       allowedLinkHosts: NO_LINK_HOSTS,
       onUnsupported: () => undefined,
     }),
-    [client, sessionId],
+    [client, sessionId, commands],
   );
-  return { host, notice };
 }
