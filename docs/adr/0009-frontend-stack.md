@@ -132,3 +132,12 @@ A web feature keeps its query keys, options, hooks and mutations in `queries.ts`
 
 Commands carry idempotency keys as contracts body fields ([ADR 0013](0013-actions-and-approvals.md)), so the `idempotencyKey` parameter of `apiSend` and its header are removed when actions are wired.
 Until then both exist, and the API ignores the header.
+
+## Status note (2026-12-11): slice S6, the shell and `shared/ui`
+
+Built in slice S6; awaiting the owner's review of the change.
+
+- **Leaves the deferred table:** `shared/ui` (`button.tsx`, whose `asChild` uses the Radix `Slot` of the recorded `radix-ui` 1.8.1, and `request-problem.tsx`, moved from `features/auth`), and `error.tsx` and `not-found.tsx` at the root of `app/`. Both show generic text only. No package was added. `loading.tsx` stays deferred: no segment needs it yet.
+- **The `idempotency-key` header is gone.** `apiSend` has no `idempotencyKey` parameter; an action request carries `idempotencyKey` in its body, as the amendment of 2026-12-03 says.
+- **Shell.** The `(app)` route group has a layout, a Server Component. The role-dependent part of its navigation is a small client component that reads `/me` with TanStack Query, because the role is server data and Server Components fetch nothing here. It lists only routes that exist and that the role can use: today `Cases` for `tier1`, `tier2` and `manager`, nothing for `admin`. There is still no sign-out control.
+- `web-layout-no-api-client` is unchanged and passes: the root layout imports neither the navigation nor `shared/ui`.

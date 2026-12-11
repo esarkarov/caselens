@@ -270,3 +270,28 @@ _Decisions as built_ of the S4 amendment applied the approver's limit to reject 
 - Found, not changed: `platform/hashing` sorts object keys with `localeCompare`, so `hashJson`, and the stored argument and request hashes, depend on the process locale.
 
 **Status (2026-12-11):** committed as `f268359`, `15011ce`, `e4008ff`, `1cf99c7` and `e66de05`. A follow-up sorts the keys in `platform/hashing` by UTF-16 code unit, so the locale limit above no longer holds; hashes of objects whose keys are all lower-case ASCII letters are unchanged.
+
+## Amendment (2026-12-11): slice S6 built, the web side of actions
+
+Built from the design above; awaiting the owner's review of the change. Web only: no change to `apps/api`, `contracts`, `catalog`, `renderer` or `agent`, and no export added. Code: `apps/web/src/features/workspace` (`use-workspace-commands.ts`, `command-outcome.ts`, `action-queries.ts`, `components/actions-panel.tsx`); tests: `actions-panel.test.tsx` and the existing workspace tests. The shell and `shared/ui` are in the [ADR 0009 status note](0009-frontend-stack.md#status-note-2026-12-11-slice-s6-the-shell-and-sharedui).
+
+### Built
+
+- **Dispatch.** An `action` route sends `POST /sessions/:id/actions` with the strict `ActionRequest`: `surfaceId`, `surfaceRev`, `elementId` and the offer's `args` are read from the stored surface on screen, never from the event payload. An `agent` route sends the renderer's `Interaction` to `POST /sessions/:id/interactions`. A `data` route stays local.
+- **Idempotency key.** `crypto.randomUUID()` per click. While the server has not answered (a network failure, a `5xx`, a `429` or an unreadable body), the request is kept and the same key is sent again, by "Retry the request" or by clicking the same card. After any answer the key is dropped. An agent event retried the same way keeps its `clientEventId`.
+- **No false success.** Only a record `executed` is shown as done. `failed` says nothing changed; `202` says waiting for approval or in progress; `403 action_denied` names the denial reason in words; `403 forbidden`, `404`, `400` and `401` each have their own sentence. After every answer the surface renderer is mounted again, so a card shows only what the server says, and focus moves to the answer, a `status` region in the actions panel.
+- **Blocked offers.** An offer the server denied, refused (`404`, `400`, `403`) or reports taken, closed, rejected or expired is not sent again for that surface revision, and its `ApprovalCard` gets no effect summary, so it cannot be approved. `describeAction` returns the summary only for an offer of the current revision that `GET /sessions/:id/actions` lists with `blocked: null`.
+- **Actions panel.** It lists the session's offers and records from `GET /sessions/:id/actions`: server-written summary, status, requester, denial reason, the requester's rejection reason and the approval state. Nothing on the agent's surface feeds it. It refreshes on `action.result` and `approval.updated` from the stream and polls every 5 seconds only while a record is `executing` or `pending_approval`. When a record's status changes, the snapshot is read again.
+
+### Judgment calls
+
+- **A `409` is explained from a fresh read,** not from the error message: a different `surfaceRev` means the card changed; `blocked: case_closed` the closed case; `already_requested` an offer already taken; anything else a refused repeat. For an interaction, the fresh snapshot tells a changed view from an active run; the rest is "nothing is pending, or the case is closed".
+- **The denial reason** of a `403 action_denied` is read from the envelope message (`The action was denied: <reason>`) and accepted only if it is a `DenialReason`; otherwise the notice gives no reason. The panel shows the reason from the typed record.
+- **Freshness.** The workspace polls the actions read every 5 seconds while something is pending or executing, and reads the snapshot when a status changes, rather than reading the snapshot itself every 5 seconds.
+- **Rejected offers.** The server allows an identical request again after `rejected`, `expired`, `denied` or `failed` (_Requests_ above). The web refuses it for the same surface revision after `rejected`, `expired` and `denied`; a new revision is offered again. `failed` stays sendable, as the S3 amendment keeps the card.
+
+### Known limits
+
+- **The requester's reject still answers `400`.** The `ApprovalCard` sends `{ actionId }` without the reason the interactions route requires. The reason field is a renderer change, which slice S6 was not allowed to make; it waits for the owner.
+- **The draft editor's send button stays enabled** after its offer is blocked: the renderer decides that button. The web refuses the click and says why; only the `ApprovalCard` can be disabled from the host, through `describeAction`.
+- The renderer's card texts ("Approval sent", "Sent for approval", "Your answers were sent to the agent") still appear between the click and the answer; the remount replaces them with the server's answer.
