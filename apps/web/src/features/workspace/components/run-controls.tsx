@@ -4,6 +4,7 @@ import type { SessionState } from '@caselens/renderer';
 import { useId, useRef, useState, type SubmitEvent } from 'react';
 
 import { ApiError } from '@/shared/api-client';
+import { Button } from '@/shared/ui/button';
 
 import { useCancelRun, useRetryRun, useStartRun } from '../queries';
 import { isActiveRun } from '../session-stream';
@@ -20,11 +21,6 @@ const STATUS_LABELS: Readonly<Record<NonNullable<SessionState['run']>['status'],
   cancelled: 'Cancelled',
   interrupted: 'Interrupted',
 };
-
-const PRIMARY =
-  'rounded-md bg-teal-800 px-4 py-2 text-sm font-medium text-white hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800 disabled:cursor-not-allowed disabled:bg-slate-500';
-const SECONDARY =
-  'rounded-md border border-slate-400 px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800 disabled:cursor-not-allowed disabled:text-slate-500';
 
 const describe = (error: unknown): string => {
   if (error instanceof ApiError && error.code === 'conflict') {
@@ -93,9 +89,7 @@ export function RunControls({ sessionId, run, onCommand }: RunControlsProps) {
       {(active || interrupted) && run !== null ? (
         <div className="flex flex-wrap gap-2">
           {interrupted ? (
-            <button
-              type="button"
-              className={PRIMARY}
+            <Button
               disabled={retry.isPending}
               onClick={() => {
                 reset();
@@ -103,11 +97,10 @@ export function RunControls({ sessionId, run, onCommand }: RunControlsProps) {
               }}
             >
               Retry run
-            </button>
+            </Button>
           ) : null}
-          <button
-            type="button"
-            className={SECONDARY}
+          <Button
+            variant="secondary"
             disabled={cancel.isPending}
             onClick={() => {
               reset();
@@ -115,7 +108,7 @@ export function RunControls({ sessionId, run, onCommand }: RunControlsProps) {
             }}
           >
             Cancel run
-          </button>
+          </Button>
         </div>
       ) : null}
       {active ? null : (
@@ -133,13 +126,13 @@ export function RunControls({ sessionId, run, onCommand }: RunControlsProps) {
               setQuestion(event.target.value);
             }}
           />
-          <button
+          <Button
             type="submit"
-            className={`${PRIMARY} self-start`}
+            className="self-start"
             disabled={start.isPending || question.trim() === ''}
           >
             Investigate
-          </button>
+          </Button>
         </form>
       )}
       {failure ? (

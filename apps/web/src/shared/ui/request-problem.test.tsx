@@ -1,0 +1,53 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { ApiError } from '@/shared/api-client';
+
+import { RequestProblem } from './request-problem';
+
+const envelope = (code: string) => ({
+  error: { code, message: 'Internal detail that must stay hidden', requestId: 'req-visible-no' },
+});
+
+describe('RequestProblem', () => {
+  it('offers a sign-in link when the session has ended', () => {
+    render(<RequestProblem error={new ApiError(401, envelope('unauthenticated'))} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('You are signed out. Sign in');
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
+  });
+
+  it.each([
+    [400, 'bad_request', 'That page does not exist.'],
+    [403, 'forbidden', 'Your role has no access to this.'],
+    [404, 'not_found', 'That page does not exist.'],
+    [500, 'internal_error', 'Something went wrong. Reload the page to try again.'],
+    [503, 'service_unavailable', 'Something went wrong. Reload the page to try again.'],
+  ])('explains a %i in plain words', (status, code, text) => {
+    render(<RequestProblem error={new ApiError(status, envelope(code))} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(text);
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it.each([
+    ['a network failure', new TypeError('Failed to fetch')],
+    ['a thrown string', 'boom'],
+    ['nothing', undefined],
+  ])('falls back to a generic message for %s', (_, error) => {
+    render(<RequestProblem error={error} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Something went wrong. Reload the page to try again.',
+    );
+  });
+
+  it('shows no message, code or request id from the server', () => {
+    render(<RequestProblem error={new ApiError(500, envelope('internal_error'))} />);
+
+    const text = screen.getByRole('alert').textContent;
+    expect(text).not.toContain('Internal detail');
+    expect(text).not.toContain('internal_error');
+    expect(text).not.toContain('req-visible-no');
+  });
+});

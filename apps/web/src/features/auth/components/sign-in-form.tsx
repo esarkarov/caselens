@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useId, useState, type SubmitEvent } from 'react';
 
 import { ApiError } from '@/shared/api-client';
+import { Button } from '@/shared/ui/button';
 
 import { useSignIn } from '../queries';
 
@@ -61,13 +62,9 @@ export function SignInForm() {
           setPassword(event.target.value);
         }}
       />
-      <button
-        type="submit"
-        disabled={signIn.isPending}
-        className="rounded-md bg-teal-800 px-4 py-2 text-sm font-medium text-white hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800 disabled:bg-slate-500"
-      >
+      <Button type="submit" disabled={signIn.isPending}>
         Sign in
-      </button>
+      </Button>
       {signIn.error ? (
         <p role="alert" className="text-sm text-red-800">
           {rejected ? 'The email or password is incorrect.' : 'Sign-in failed. Try again.'}

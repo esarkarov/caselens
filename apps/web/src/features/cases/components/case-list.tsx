@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 
-import { RequestProblem } from '@/features/auth';
+import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { useCases } from '../queries';
 

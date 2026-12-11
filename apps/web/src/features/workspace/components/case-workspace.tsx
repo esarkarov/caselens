@@ -3,8 +3,8 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 
-import { RequestProblem } from '@/features/auth';
 import { useCase } from '@/features/cases';
+import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { sessionQuery, snapshotQuery } from '../queries';
 import { Investigation } from './investigation';
