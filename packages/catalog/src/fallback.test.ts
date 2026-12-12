@@ -24,6 +24,15 @@ describe('buildFallbackSurface', () => {
     });
   });
 
+  it('does not promise a retry, which covers interrupted runs only', () => {
+    const surface = buildFallbackSurface(summary, { surfaceId: 'ses_fallback' });
+    const notice = surface.elements['notice-text']?.props.text;
+    expect(notice).toBe(
+      'The assistant could not build a tailored view for this case. The case facts are below. You can ask the assistant again with a new message, or continue manually.',
+    );
+    expect(notice).not.toMatch(/retry/i);
+  });
+
   it('clips long values, handles empty strings and omits a missing order', () => {
     const surface = buildFallbackSurface(
       { ...summary, subject: 'x'.repeat(5000), customerRef: '  ', orderRef: null },

@@ -54,7 +54,7 @@ export function buildFallbackSurface(input: CaseSummary, options: FallbackOption
         id: 'notice-text',
         type: 'Text',
         props: {
-          text: 'The assistant could not build a tailored view for this case. The case facts are below. You can retry the run or continue manually.',
+          text: 'The assistant could not build a tailored view for this case. The case facts are below. You can ask the assistant again with a new message, or continue manually.',
         },
       },
       facts: { id: 'facts', type: 'KeyValueList', props: { title: 'Case facts', items: facts } },

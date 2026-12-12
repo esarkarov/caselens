@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -79,6 +79,9 @@ describe('action components', () => {
     const revise = screen.getByRole('button', { name: 'Request revision' });
     expect(editor).toHaveValue('Hello, we refunded the shipping fee.');
     expect(revise).toBeDisabled();
+    await waitFor(() => {
+      expect(send).toBeEnabled();
+    });
 
     await user.click(editor);
     await user.keyboard(' Sorry!');
@@ -110,7 +113,9 @@ describe('action components', () => {
       });
     });
     expect(editor).toHaveValue('Hello, we refunded the shipping fee. Sorry!');
-    expect(send).toBeEnabled();
+    await waitFor(() => {
+      expect(send).toBeEnabled();
+    });
     send.focus();
     await user.keyboard('{Enter}');
 
@@ -131,5 +136,39 @@ describe('action components', () => {
       ],
     ]);
     await expectNoSeriousA11yViolations(container);
+  });
+
+  it('DraftEditor shows the server summary and lets the host keep sending disabled', async () => {
+    const draft = single('DraftEditor', {
+      title: 'Reply to customer',
+      channel: 'note',
+      action: { actionId: 'sendReply', args: { body: 'Internal: refund approved.' } },
+    });
+    const described = renderSurface(draft, {
+      host: createHost({
+        describeAction: () => Promise.resolve('Send this reply to the customer by email'),
+      }),
+    });
+    const send = () => screen.getByRole('button', { name: 'Send for approval' });
+    expect(send()).toBeDisabled();
+    expect(await screen.findByText('Send this reply to the customer by email')).toBeInTheDocument();
+    expect(send()).toBeEnabled();
+    expect(send()).toHaveAccessibleDescription('Send this reply to the customer by email');
+    described.unmount();
+
+    const user = userEvent.setup();
+    const host = createHost({ describeAction: () => Promise.resolve(null) });
+    const unavailable = renderSurface(draft, { host });
+    expect(await screen.findByText(/Effect summary unavailable/)).toBeInTheDocument();
+    expect(send()).toBeDisabled();
+    await user.click(send());
+    expect(host.dispatched).toEqual([]);
+    unavailable.unmount();
+
+    renderSurface(draft, {
+      host: createHost({ describeAction: () => Promise.reject(new Error('down')) }),
+    });
+    expect(await screen.findByText(/Effect summary unavailable/)).toBeInTheDocument();
+    expect(send()).toBeDisabled();
   });
 });

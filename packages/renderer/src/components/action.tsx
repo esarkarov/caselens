@@ -89,8 +89,13 @@ export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
 const CHANNEL = { email: 'Email', chat: 'Chat', note: 'Internal note' } as const;
 
 export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.DraftEditor>>) {
+  const { describeAction } = useHost();
   const baseId = useId();
-  const body = props.action.args.body;
+  const { action } = props;
+  const body = action.args.body;
+  const load = useCallback(() => describeAction(action), [describeAction, action]);
+  const summary = useAsync(load);
+  const summaryText = summary.status === 'success' ? summary.value : null;
   const [draft, setDraft] = useState<{ readonly base: string; readonly text: string } | null>(null);
   const [sent, setSent] = useState<{
     readonly base: string;
@@ -109,6 +114,23 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
         {props.title}
       </h3>
       <p className="text-sm text-slate-700">Channel: {CHANNEL[props.channel]}</p>
+      <div className="flex flex-col gap-1 text-sm">
+        <p className="font-medium text-slate-900">Effect summary (written by the server)</p>
+        <p
+          id={`${baseId}-summary`}
+          aria-busy={summary.status === 'loading'}
+          className="text-slate-900"
+        >
+          {summary.status === 'loading' && 'Loading the effect summary…'}
+          {summary.status !== 'loading' &&
+            (summaryText ?? (
+              <span className="font-medium text-red-800">
+                Effect summary unavailable. Sending stays disabled until the server can describe
+                this draft.
+              </span>
+            ))}
+        </p>
+      </div>
       <label htmlFor={`${baseId}-text`} className="text-sm font-medium text-slate-900">
         Draft text
       </label>
@@ -143,10 +165,11 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
         <button
           type="button"
           className={BUTTON.primary}
-          disabled={edited || status === 'send'}
+          disabled={edited || status === 'send' || summaryText === null}
+          aria-describedby={`${baseId}-summary`}
           onClick={() => {
             setSent({ base: body, kind: 'send' });
-            emit('send', { actionId: props.action.actionId, args: { body } });
+            emit('send', { actionId: action.actionId, args: { body } });
           }}
         >
           Send for approval
