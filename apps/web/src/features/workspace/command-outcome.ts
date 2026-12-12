@@ -39,7 +39,11 @@ export type Outcome =
   | { readonly kind: 'agent_started' }
   | { readonly kind: 'agent_busy' }
   | { readonly kind: 'agent_refused' }
-  | { readonly kind: 'agent_invalid' };
+  | { readonly kind: 'agent_invalid' }
+  | { readonly kind: 'reject_recorded' }
+  | { readonly kind: 'reject_busy' }
+  | { readonly kind: 'reject_forbidden' }
+  | { readonly kind: 'reject_cancelled' };
 
 export type Tone = 'success' | 'progress' | 'problem';
 
@@ -106,6 +110,14 @@ export function describeOutcome(outcome: Outcome): string {
       return 'Not sent: nothing is pending for this card, or the case is closed.';
     case 'agent_invalid':
       return 'Not sent: the agent route did not accept these values.';
+    case 'reject_recorded':
+      return 'Rejected. Nothing ran, and the agent was told your reason.';
+    case 'reject_busy':
+      return 'Not saved: the agent is still working, so the rejection was not recorded. Try again when the run ends.';
+    case 'reject_forbidden':
+      return 'Not done: only the person who requested it can reject this request here.';
+    case 'reject_cancelled':
+      return 'Rejection cancelled. Nothing was sent.';
   }
 }
 
@@ -113,7 +125,8 @@ export function toneOf(outcome: Outcome): Tone {
   if (outcome.kind === 'executed') return 'success';
   return outcome.kind === 'pending_approval' ||
     outcome.kind === 'executing' ||
-    outcome.kind === 'agent_started'
+    outcome.kind === 'agent_started' ||
+    outcome.kind === 'reject_recorded'
     ? 'progress'
     : 'problem';
 }
@@ -193,6 +206,15 @@ export function interactionConflict(interaction: Interaction, fresh: SessionSnap
   }
   return isActiveRun(fresh.run?.status) ? { kind: 'agent_busy' } : { kind: 'agent_refused' };
 }
+
+/** The requester's reject has its own words for the answers that differ from other agent events. */
+const REJECT_WORDING: Partial<Readonly<Record<Outcome['kind'], Outcome>>> = {
+  agent_started: { kind: 'reject_recorded' },
+  agent_busy: { kind: 'reject_busy' },
+  forbidden: { kind: 'reject_forbidden' },
+};
+
+export const rejectOutcome = (outcome: Outcome): Outcome => REJECT_WORDING[outcome.kind] ?? outcome;
 
 /** The action a card on the stored surface offers, read from its props. */
 export function offerAt(surface: Surface | null, elementId: string): ActionRef | null {

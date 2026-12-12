@@ -11,6 +11,7 @@ import { useRendererHost } from '../use-renderer-host';
 import { useSessionStream } from '../use-session-stream';
 import { useWorkspaceCommands } from '../use-workspace-commands';
 import { ActionsPanel } from './actions-panel';
+import { RejectDialog } from './reject-dialog';
 import { RunActivity } from './run-activity';
 import { RunControls } from './run-controls';
 
@@ -30,11 +31,8 @@ export interface InvestigationProps {
 
 export function Investigation({ sessionId, snapshot }: InvestigationProps) {
   const { store, session, status, commanded } = useSessionStream(sessionId, snapshot);
-  const { commands, notice, generation, retryable, sending, retry } = useWorkspaceCommands(
-    sessionId,
-    store,
-    commanded,
-  );
+  const { commands, notice, generation, retryable, sending, retry, rejecting } =
+    useWorkspaceCommands(sessionId, store, commanded);
   const host = useRendererHost(sessionId, commands);
   const hasSurface = useCallback(() => store.get() !== null, [store]);
   const published = useSyncExternalStore(store.subscribe, hasSurface, hasSurface);
@@ -95,6 +93,12 @@ export function Investigation({ sessionId, snapshot }: InvestigationProps) {
           retryable={retryable}
           sending={sending}
           onRetry={retry}
+          onReject={rejecting.requestReject}
+        />
+        <RejectDialog
+          rejection={rejecting.rejection}
+          onConfirm={rejecting.confirmReject}
+          onCancel={rejecting.cancelReject}
         />
       </section>
       <section aria-labelledby="view-heading" className="flex min-w-0 flex-col gap-4">

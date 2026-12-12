@@ -1,6 +1,6 @@
 'use client';
 
-import type { ActionRef, ActionRequest, Interaction } from '@caselens/contracts';
+import type { ActionRecord, ActionRef, ActionRequest, Interaction } from '@caselens/contracts';
 import type { SurfaceStore } from '@caselens/renderer';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -15,6 +15,7 @@ import {
   offerAt,
   offerKeyOf,
   recordOutcome,
+  rejectOutcome,
   sameOffer,
   settlesOffer,
   type OfferBlock,
@@ -29,6 +30,13 @@ type Pending =
       readonly interaction: Interaction;
       readonly offerKey: string | null;
     };
+
+/** A reject waiting for its reason, from the card's event or from the actions panel. */
+export interface PendingRejection {
+  readonly interaction: Interaction;
+  readonly source: 'card' | 'panel';
+  readonly summary: string | null;
+}
 
 export interface CommandNotice {
   /** Grows with every notice, so the same outcome twice is still announced. */
@@ -63,6 +71,7 @@ export function useWorkspaceCommands(
   const [generation, setGeneration] = useState(0);
   const [retryable, setRetryable] = useState(false);
   const [sending, setSending] = useState(false);
+  const [rejection, setRejection] = useState<PendingRejection | null>(null);
   const pending = useRef<Pending | null>(null);
   const answered = useRef(new Set<string>());
   const busy = useRef(false);
@@ -105,14 +114,24 @@ export function useWorkspaceCommands(
     [client, freshActions, sessionId],
   );
 
+  const answerOf = useCallback(
+    async (request: Pending): Promise<Outcome> => {
+      const outcome = await outcomeOf(request);
+      return request.route === 'agent' && request.interaction.event === 'reject'
+        ? rejectOutcome(outcome)
+        : outcome;
+    },
+    [outcomeOf],
+  );
+
   const send = useCallback(
     async (request: Pending) => {
       busy.current = true;
       setSending(true);
       pending.current = request;
-      const outcome = await outcomeOf(request);
+      const outcome = await answerOf(request);
       if (isTerminal(outcome)) pending.current = null;
-      const rejected = request.route === 'agent' && outcome.kind === 'agent_started';
+      const rejected = request.route === 'agent' && outcome.kind === 'reject_recorded';
       if ((settlesOffer(outcome) || rejected) && request.offerKey !== null) {
         answered.current.add(request.offerKey);
       }
@@ -123,7 +142,16 @@ export function useWorkspaceCommands(
       busy.current = false;
       setSending(false);
     },
-    [announce, client, commanded, outcomeOf, sessionId],
+    [announce, answerOf, client, commanded, sessionId],
+  );
+
+  /** The server-written summary the last read lists for the card's offer, if any. */
+  const knownSummary = useCallback(
+    (elementId: string): string | null => {
+      const known = client.getQueryData(sessionActionsQuery(sessionId).queryKey);
+      return known?.offers.find((offer) => offer.elementId === elementId)?.summary ?? null;
+    },
+    [client, sessionId],
   );
 
   /** A block the last read of the session's actions shows for this card, if it still applies. */
@@ -150,6 +178,11 @@ export function useWorkspaceCommands(
       const surface = store.get();
       const offer = offerAt(surface, interaction.elementId);
       const offerKey = surface !== null && offer !== null ? offerKeyOf(surface, offer) : null;
+
+      if (interaction.route === 'agent' && interaction.event === 'reject') {
+        setRejection({ interaction, source: 'card', summary: knownSummary(interaction.elementId) });
+        return;
+      }
 
       if (interaction.route === 'agent') {
         const previous = pending.current;
@@ -187,8 +220,72 @@ export function useWorkspaceCommands(
           : globalThis.crypto.randomUUID();
       void send({ route: 'action', body: { idempotencyKey, ...draft }, offerKey });
     },
-    [announce, knownBlock, send, store],
+    [announce, knownBlock, knownSummary, send, store],
   );
+
+  /** The actions panel's reject of a request waiting for approval, sent as its card's event. */
+  const requestReject = useCallback(
+    (record: ActionRecord) => {
+      if (busy.current) {
+        announce({ kind: 'busy' });
+        return;
+      }
+      const surface = store.get();
+      if (surface === null || offerAt(surface, record.elementId) === null) {
+        announce({ kind: 'gone' });
+        return;
+      }
+      setRejection({
+        interaction: {
+          surfaceId: surface.surfaceId,
+          rev: surface.rev,
+          elementId: record.elementId,
+          event: 'reject',
+          route: 'agent',
+          payload: { actionId: record.actionId },
+          clientEventId: globalThis.crypto.randomUUID(),
+        },
+        source: 'panel',
+        summary: record.summary,
+      });
+    },
+    [announce, store],
+  );
+
+  const confirmReject = useCallback(
+    (reason: string) => {
+      if (rejection === null || busy.current) return;
+      setRejection(null);
+      const surface = store.get();
+      const offer = offerAt(surface, rejection.interaction.elementId);
+      if (surface === null || offer === null) {
+        announce({ kind: 'gone' });
+        return;
+      }
+      const interaction: Interaction = {
+        ...rejection.interaction,
+        payload: { actionId: offer.actionId, reason: reason.trim() },
+      };
+      const previous = pending.current;
+      const retried =
+        previous?.route === 'agent' && sameInteraction(previous.interaction, interaction);
+      void send({
+        route: 'agent',
+        interaction: retried
+          ? { ...interaction, clientEventId: previous.interaction.clientEventId }
+          : interaction,
+        offerKey: offerKeyOf(surface, offer),
+      });
+    },
+    [announce, rejection, send, store],
+  );
+
+  const cancelReject = useCallback(() => {
+    if (rejection === null) return;
+    setRejection(null);
+    // The card already shows its own "sent" text; a fresh mount and the notice say otherwise.
+    if (rejection.source === 'card') announce({ kind: 'reject_cancelled' });
+  }, [announce, rejection]);
 
   const retry = useCallback(() => {
     const request = pending.current;
@@ -210,5 +307,10 @@ export function useWorkspaceCommands(
 
   const commands = useMemo(() => ({ dispatch, describeAction }), [dispatch, describeAction]);
 
-  return { commands, notice, generation, retryable, sending, retry };
+  const rejecting = useMemo(
+    () => ({ rejection, requestReject, confirmReject, cancelReject }),
+    [rejection, requestReject, confirmReject, cancelReject],
+  );
+
+  return { commands, notice, generation, retryable, sending, retry, rejecting };
 }

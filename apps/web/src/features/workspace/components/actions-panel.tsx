@@ -71,7 +71,10 @@ function OfferItem({ offer }: Readonly<{ offer: ActionOffer }>) {
   );
 }
 
-function RecordItem({ record }: Readonly<{ record: ActionRecord }>) {
+function RecordItem({
+  record,
+  onReject,
+}: Readonly<{ record: ActionRecord; onReject: (record: ActionRecord) => void }>) {
   const { approval } = record;
   return (
     <li className="flex flex-col gap-1 py-2" data-status={record.status}>
@@ -97,6 +100,17 @@ function RecordItem({ record }: Readonly<{ record: ActionRecord }>) {
       {approval?.reason == null ? null : (
         <span className="break-words text-slate-700">Approver&apos;s note: {approval.reason}</span>
       )}
+      {record.status === 'pending_approval' ? (
+        <Button
+          variant="secondary"
+          className="self-start"
+          onClick={() => {
+            onReject(record);
+          }}
+        >
+          Reject this request
+        </Button>
+      ) : null}
     </li>
   );
 }
@@ -107,6 +121,8 @@ export interface ActionsPanelProps {
   readonly retryable: boolean;
   readonly sending: boolean;
   readonly onRetry: () => void;
+  /** Rejects a request waiting for approval; the server allows only its requester. */
+  readonly onReject: (record: ActionRecord) => void;
 }
 
 /**
@@ -119,6 +135,7 @@ export function ActionsPanel({
   retryable,
   sending,
   onRetry,
+  onReject,
 }: ActionsPanelProps) {
   const actions = useSessionActions(sessionId);
   const headingId = useId();
@@ -176,7 +193,7 @@ export function ActionsPanel({
           ) : (
             <ul aria-label="Requests" className="flex flex-col divide-y divide-slate-200">
               {data.actions.map((record) => (
-                <RecordItem key={record.id} record={record} />
+                <RecordItem key={record.id} record={record} onReject={onReject} />
               ))}
             </ul>
           )}
