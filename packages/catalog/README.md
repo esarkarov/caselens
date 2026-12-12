@@ -16,7 +16,7 @@ The closed, versioned catalog of the 16 surface components the agent may compose
 
 `Unsupported` is not a catalog component. It is the fallback `@caselens/renderer` shows for unknown `type@v`, invalid props or render errors, so the model never sees it.
 
-`Metric` measures only `{ kind: 'count' }`, the dataset's server-side row count. A browser component sees one page and can't aggregate the whole set. `ApprovalCard` props are unchanged, but the renderer shows a server-written effect summary (`describeAction`) next to the model's rationale ([ADR 0008](../../docs/adr/0008-generative-ui-runtime.md)).
+`Metric` measures only `{ kind: 'count' }`, the dataset's server-side row count. A browser component sees one page and can't aggregate the whole set. `ApprovalCard` and `DraftEditor` props are unchanged, but the renderer shows a server-written effect summary (`describeAction`) next to the model's rationale ([ADR 0008](../../docs/adr/0008-generative-ui-runtime.md)).
 
 ## Freezing
 

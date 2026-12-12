@@ -116,3 +116,11 @@ Not in place yet: it is the first commit of the Phase 6 Gate A review ([roadmap]
 ## Status note (2026-12-10): export snapshots in place
 
 The 2026-12-03 amendment is built (slice S2). `src/index.test.ts` in `contracts` and `renderer` snapshots the sorted names of every export of `src/index.ts`, type-only exports included, read with the TypeScript compiler. Any added, removed or renamed export fails `pnpm test` with a message pointing to this review. The first snapshot holds today's exports and no Phase 6 addition; the owner approves it, and every later one, by committing it.
+
+## Status note (2026-12-12): Gate A review in slice S7, behaviour and text only
+
+Reviewed in Phase 6 slice S7. No export, catalog prop or JSON Schema changed, and no snapshot file changed.
+
+- **The `DraftEditor` send button** now follows the host's `describeAction`, the callback the `ApprovalCard` already used. The editor shows "Effect summary (written by the server)"; while no summary is available, or when the host answers `null` or fails, Send stays disabled and the editor says so. The web app returns `null` for an offer the server lists as blocked, so a refused draft can't be sent again from the editor.
+- **The fallback notice** (`packages/catalog/src/fallback.ts`) no longer promises a retry, which covers interrupted runs only. It now says "You can ask the assistant again with a new message, or continue manually."
+- The owner approves both by committing them.

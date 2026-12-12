@@ -295,3 +295,26 @@ Built from the design above; awaiting the owner's review of the change. Web only
 - **The requester's reject still answers `400`.** The `ApprovalCard` sends `{ actionId }` without the reason the interactions route requires. The reason field is a renderer change, which slice S6 was not allowed to make; it waits for the owner.
 - **The draft editor's send button stays enabled** after its offer is blocked: the renderer decides that button. The web refuses the click and says why; only the `ApprovalCard` can be disabled from the host, through `describeAction`.
 - The renderer's card texts ("Approval sent", "Sent for approval", "Your answers were sent to the agent") still appear between the click and the answer; the remount replaces them with the server's answer.
+
+## Amendment (2026-12-12): slice S7 built, agent proposals, the requester reject and journeys 1, 3 and 4
+
+Built from the S7 task; awaiting the owner's review. No change to `apps/api`, `contracts` or the CI workflow, and no export added. The agent side is in the [ADR 0010 amendment](0010-agent-integration.md#amendment-2026-12-12-the-agent-proposes-actions-and-forms-phase-6-slice-s7), the Gate A result in the [ADR 0008 status note](0008-generative-ui-runtime.md#status-note-2026-12-12-gate-a-review-in-slice-s7-behaviour-and-text-only).
+
+### Built
+
+- **Requester reject with a reason (web).** The card's reject event and a "Reject this request" button on each `pending_approval` record of the actions panel open a dialog (`components/reject-dialog.tsx`, Radix). The reason is required, trimmed and at most 500 characters, as the contract says; a blank reason sends nothing. Escape or Cancel sends nothing and says so. The request is `{ actionId, reason }` through the interactions route. Answers: `200` "Rejected. Nothing ran, and the agent was told your reason."; `409` with an active run "Not saved: the agent is still working…"; `403` only the requester may reject; `404` and other `409`s as in S6. Focus goes to the answer, or back to the panel button after a cancel. This resolves the S6 limit "the requester's reject still answers `400`".
+- **Draft editor.** It shows the server-written summary and keeps Send disabled for a blocked offer (ADR 0008 status note). This resolves the S6 limit on its send button.
+- **Journeys 1, 3 and 4** (`tests/e2e/src/journeys.spec.ts`, Playwright project `journeys`): against the built API with the fake runner, signing in through the sign-in form. Journey 1 (tier 1, late delivery): the run's phases and tools, the timeline, a refund within the limit approved, a draft edited, revised by the agent and sent. Journey 3 (tier 2, account access): an escalation approved and a reply sent that holds no security detail. Journey 4 (manager, missing facts): a form answered, the same surface re-planned, an internal note sent. Each checks the screen and the action records from `GET /sessions/:id/actions` (status, arguments, summary, requester, `executedAt`).
+- **Reset between journeys.** The harness has a `reset` control that stops the API, resets the database with `apps/api/src/scripts/db-reset.ts` (no shell) and starts it again. Before any reset it refuses a host that is not this machine (`127.0.0.1`, `localhost`, `[::1]`) or a database name that does not end in `_e2e`, for both URLs Playwright describes; the refusal is a `403` and nothing is truncated.
+
+### Judgment calls
+
+- The panel shows the reject button on every `pending_approval` record; the server refuses anyone but the requester with `403`.
+- Journey 4 proposes an internal note after the form, so the journey ends with a recorded action.
+- The journeys are not keyboard-only; keyboard use of the dialog is covered by component tests, and keyboard-only approval is journey 2 (S8).
+
+### Known limits
+
+- **No audit-row assertion in the journeys.** There is no audit read before S9, and reading the database from `tests/e2e` would need an `apps/api` script, a new dependency or a boundary exception. The journeys check the action records through the API instead. Options: a test-only audit script run by the harness with the same target check, `pg` in `tests/e2e`, or S9's audit read.
+- **The escalation summary hides the reason.** The server writes "Escalate this case", so the approver does not see the reason in the server's words. Proposal: include the reason in the registry summary (an `apps/api` change).
+- A `409` on a reject that is not an active run says that nothing is pending or the case is closed, without telling which.

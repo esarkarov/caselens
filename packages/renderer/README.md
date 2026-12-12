@@ -36,7 +36,7 @@ Stack, Grid, Card, Tabs (Radix), Heading, Text, Badge, KeyValueList, PolicyCitat
 - Data components load pages through the host and show their own loading, error and empty states. Sorting is local, and paging emits a `data` event.
 - Metric shows the dataset's server-side row count.
 - Form and FilterBar write to `surface.state` at `statePath` and emit `submit`/`apply`.
-- ApprovalCard and DraftEditor only emit events. ApprovalCard stays disabled without a server summary. DraftEditor sends only unedited text; edits go back to the agent as `revise`.
+- ApprovalCard and DraftEditor only emit events. ApprovalCard and DraftEditor stay disabled without a server summary, which both show. DraftEditor sends only unedited text; edits go back to the agent as `revise`.
 
 Model text is only ever a React text child. Classes come from enumerated tokens. Tailwind sees these files through `@source` in `apps/web/src/app/globals.css`. Formatting uses `en-US` and `UTC`.
 

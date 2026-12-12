@@ -14,4 +14,4 @@ The investigation workspace: run controls, live activity, the agent-built case v
 
 The model never emits React or HTML: only validated catalog data reaches the renderer. Server and model text is rendered as text; links go through the renderer's `safeHref`, and the web app allows no external link host.
 
-Known limit: the `ApprovalCard` reject sends `{ actionId }` without the reason the interactions route requires, so it answers `400`; the reason field is a renderer change that waits for the owner.
+A reject, from the `ApprovalCard` or from the actions panel's "Reject this request", opens `components/reject-dialog.tsx`, which asks for a required reason (at most 500 characters) and sends `{ actionId, reason }` through the interactions route; Escape cancels and sends nothing. The `DraftEditor` also takes its effect summary from `describeAction`, so a blocked draft can't be sent.
