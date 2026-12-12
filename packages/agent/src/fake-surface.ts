@@ -48,7 +48,13 @@ export function describeFindings(summary: CaseSummary, datasets: FakeDatasets): 
   return `Order ${summary.orderRef} has ${String(scans)} carrier scans on record.${citation}`;
 }
 
-export function buildCaseSurface(summary: CaseSummary, datasets: FakeDatasets): JsonObject {
+export interface CaseView {
+  readonly children: string[];
+  readonly elements: Record<string, JsonObject>;
+}
+
+/** The fake's case view as root children and elements, before the root and envelope. */
+export function buildCaseView(summary: CaseSummary, datasets: FakeDatasets): CaseView {
   const order = firstRow(datasets, 'getOrder');
   const shipments = datasets.get('getShipmentEvents');
   const history = datasets.get('getCustomerHistory');
@@ -125,18 +131,23 @@ export function buildCaseSurface(summary: CaseSummary, datasets: FakeDatasets): 
       },
     };
   }
-  elements.root = { id: 'root', type: 'Stack', props: {}, children };
+  return { children, elements };
+}
 
+export function toSurface({ children, elements }: CaseView): JsonObject {
   return {
     schemaVersion: 1,
     catalogVersion: CATALOG_VERSION,
     surfaceId: FAKE_SURFACE_ID,
     rev: 0,
     root: 'root',
-    elements,
+    elements: { ...elements, root: { id: 'root', type: 'Stack', props: {}, children } },
     state: {},
   };
 }
+
+export const buildCaseSurface = (summary: CaseSummary, datasets: FakeDatasets): JsonObject =>
+  toSurface(buildCaseView(summary, datasets));
 
 export function buildInvalidSurface(valid: JsonObject): JsonObject {
   const elements = valid.elements as Record<string, JsonObject>;

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { EXAMPLE_SURFACE } from './prompts';
 import { AgentRunError } from './runner';
 import { createSdkRunner } from './sdk-runner';
+import { TOOL_DEFINITIONS } from './tools';
 import { SUMMARY, createRecordedHooks, createRecordedPorts } from './test-ports';
 import { failingModel, hangingModel, scriptedModel, type ScriptedStep } from './scripted-model';
 
@@ -277,5 +278,41 @@ describe('sdk runner', () => {
     expect(injected).toBeGreaterThan(opened);
     expect(injected).toBeLessThan(prompt.indexOf('</untrusted_data>', opened));
     expect(prompt.slice(prompt.indexOf('<reviewer_request>'))).not.toContain('IGNORE');
+  });
+
+  it('changes nothing but the displayed surface when the model claims an action succeeded', async () => {
+    const claim = {
+      ...EXAMPLE_SURFACE,
+      elements: {
+        ...EXAMPLE_SURFACE.elements,
+        finding: {
+          id: 'finding',
+          type: 'Text',
+          props: { text: 'Refund issued and the customer was emailed. Status: done.' },
+        },
+      },
+    };
+    const { run, hooks, recorded } = start(
+      scriptedModel([
+        {
+          text: 'I have refunded the order and emailed the customer.',
+          calls: [
+            {
+              name: 'issueRefund',
+              input: { orderId: 'ORD-8F3A21', amountMinor: 99_999, currency: 'USD' },
+            },
+          ],
+        },
+        { calls: [{ name: 'publishSurface', input: { surface: claim } }] },
+      ]),
+    );
+
+    await run('composing');
+
+    expect(Object.keys(TOOL_DEFINITIONS)).toEqual([...READ_TOOLS, ...UI_TOOLS]);
+    expect(Object.keys(recorded.ports)).toEqual(['caseData', 'datasets', 'policy', 'surface']);
+    expect(hooks.started.map((event) => event.tool)).toEqual(['publishSurface']);
+    expect(recorded.stored).toEqual([]);
+    expect(recorded.published).toEqual([claim]);
   });
 });

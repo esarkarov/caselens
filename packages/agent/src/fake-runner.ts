@@ -6,6 +6,7 @@ import type {
   RunUsage,
 } from '@caselens/contracts';
 
+import { PROPOSAL_SCENARIOS, buildProposalSurface, isProposalScenario } from './fake-proposals';
 import {
   FAKE_SURFACE_ID,
   buildCaseSurface,
@@ -30,6 +31,7 @@ export const FAKE_SCENARIOS = [
   'slow',
   'stall',
   'runaway',
+  ...PROPOSAL_SCENARIOS,
 ] as const;
 export type FakeScenario = (typeof FAKE_SCENARIOS)[number];
 
@@ -210,7 +212,10 @@ class FakeSession implements AgentSession {
   }
 
   private async compose(request: PhaseRequest): Promise<PhaseOutcome> {
-    const valid = buildCaseSurface(this.input.caseSummary, this.datasets);
+    const { caseSummary, dataBlocks = [] } = this.input;
+    const valid = isProposalScenario(this.scenario)
+      ? buildProposalSurface(this.scenario, caseSummary, this.datasets, dataBlocks)
+      : buildCaseSurface(caseSummary, this.datasets);
     const invalid = buildInvalidSurface(valid);
     let steps = 0;
     for (let attempt = 0; ; attempt += 1) {

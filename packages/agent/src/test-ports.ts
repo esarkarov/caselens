@@ -48,7 +48,13 @@ export interface RecordedPorts {
   readonly stored: string[];
 }
 
-export function createRecordedPorts(): RecordedPorts {
+export interface PortData {
+  readonly rows?: Readonly<Record<string, readonly JsonObject[]>>;
+  readonly clauseKey?: string;
+}
+
+export function createRecordedPorts(data: PortData = {}): RecordedPorts {
+  const rows = { ...ROWS, ...data.rows };
   const published: unknown[] = [];
   const stored: string[] = [];
   let current: CurrentSurface | null = null;
@@ -58,10 +64,10 @@ export function createRecordedPorts(): RecordedPorts {
 
   const ports: AgentPorts = {
     caseData: {
-      getCase: () => Promise.resolve(table('getCase')),
-      getOrder: () => Promise.resolve(table('getOrder')),
-      getShipmentEvents: () => Promise.resolve(table('getShipmentEvents')),
-      getCustomerHistory: () => Promise.resolve(table('getCustomerHistory')),
+      getCase: () => Promise.resolve(table(rows, 'getCase')),
+      getOrder: () => Promise.resolve(table(rows, 'getOrder')),
+      getShipmentEvents: () => Promise.resolve(table(rows, 'getShipmentEvents')),
+      getCustomerHistory: () => Promise.resolve(table(rows, 'getCustomerHistory')),
     },
     datasets: {
       store: (input) => {
@@ -80,7 +86,7 @@ export function createRecordedPorts(): RecordedPorts {
         Promise.resolve([
           {
             clauseId: newId('policyClause'),
-            clauseKey: 'LD-1',
+            clauseKey: data.clauseKey ?? 'LD-1',
             title: 'Late delivery refund',
             text: 'Synthetic clause text.',
           },
@@ -105,8 +111,8 @@ export function createRecordedPorts(): RecordedPorts {
   return { ports, published, stored };
 }
 
-function table(tool: string) {
-  const rows = [...(ROWS[tool] ?? [])];
+function table(source: Readonly<Record<string, readonly JsonObject[]>>, tool: string) {
+  const rows = [...(source[tool] ?? [])];
   const keys = Object.keys(rows[0] ?? {});
   return { columns: keys.map((key) => ({ key, label: key })), rows };
 }
