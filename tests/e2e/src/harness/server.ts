@@ -5,6 +5,7 @@
  *   browser -> next start -> this proxy -> API -> PostgreSQL
  *
  * It reads no environment variables itself; the API child inherits the ones Playwright set.
+ * Before any reset it checks the database target Playwright describes in its settings.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -17,6 +18,7 @@ interface Settings {
   readonly proxyPort: number;
   readonly apiPort: number;
   readonly scenarios: string;
+  readonly target: { readonly hosts: readonly string[]; readonly names: readonly string[] };
 }
 
 export interface StreamRecord {
@@ -43,6 +45,33 @@ const scenarioFile = path.join(mkdtempSync(path.join(tmpdir(), 'caselens-e2e-'))
 function runToCompletion(args: readonly string[]): void {
   const result = spawnSync(process.execPath, args, { cwd: API_DIR, stdio: 'inherit' });
   if (result.status !== 0) throw new Error(`harness step failed: node ${args.join(' ')}`);
+}
+
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost', '[::1]']);
+const E2E_DATABASE_NAME = /^[a-z0-9_]+_e2e$/;
+
+/**
+ * A reset drops every table, so it runs only against an e2e database on this machine. The
+ * targets are the hosts and names of the URLs Playwright gives the API child, without credentials.
+ */
+function refusalToReset(): string | null {
+  const { hosts, names } = settings.target;
+  if (hosts.length === 0 || names.length === 0) return 'no database target was given';
+  const remote = hosts.find((host) => !LOOPBACK_HOSTS.has(host));
+  if (remote !== undefined) return `the database host ${remote} is not this machine`;
+  const other = names.find((name) => !E2E_DATABASE_NAME.test(name));
+  if (other !== undefined) return `the database ${other} is not an e2e database`;
+  return null;
+}
+
+function resetDatabase(): void {
+  const refusal = refusalToReset();
+  if (refusal !== null) throw new Error(`harness: database reset refused: ${refusal}`);
+  runToCompletion([
+    '--env-file-if-exists=../../.env',
+    'node_modules/tsx/dist/cli.mjs',
+    'src/scripts/db-reset.ts',
+  ]);
 }
 
 let api: ChildProcess | undefined;
@@ -208,16 +237,25 @@ async function control(incoming: IncomingMessage, outgoing: ServerResponse): Pro
       answer({});
       return;
     }
+    case 'reset': {
+      const refusal = refusalToReset();
+      if (refusal !== null) {
+        answer({ refused: refusal }, 403);
+        return;
+      }
+      scenarios = url.searchParams.get('scenarios') ?? settings.scenarios;
+      await killApi();
+      resetDatabase();
+      await startApi();
+      answer({});
+      return;
+    }
     default:
       answer({}, 404);
   }
 }
 
-runToCompletion([
-  '--env-file-if-exists=../../.env',
-  'node_modules/tsx/dist/cli.mjs',
-  'src/scripts/db-reset.ts',
-]);
+resetDatabase();
 runToCompletion(['node_modules/tsup/dist/cli-default.js', '--out-dir', OUT_DIR]);
 
 const server = createServer((incoming, outgoing) => {

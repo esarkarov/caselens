@@ -26,8 +26,20 @@ function e2eDatabaseUrls(): Record<string, string> {
   );
 }
 
+const databaseUrls = e2eDatabaseUrls();
+const databaseTargets = Object.values(databaseUrls).map((value) => new URL(value));
+
+/** Where a harness reset would drop every table: hosts and names only, never credentials. */
 const harnessSettings = Buffer.from(
-  JSON.stringify({ proxyPort: PORTS.proxy, apiPort: PORTS.api, scenarios: SCENARIOS }),
+  JSON.stringify({
+    proxyPort: PORTS.proxy,
+    apiPort: PORTS.api,
+    scenarios: SCENARIOS,
+    target: {
+      hosts: databaseTargets.map((url) => url.hostname),
+      names: databaseTargets.map((url) => decodeURIComponent(url.pathname.slice(1))),
+    },
+  }),
 ).toString('base64url');
 
 export default defineConfig({
@@ -43,13 +55,21 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: /runs\.spec\.ts/,
+      testIgnore: /(runs|journeys)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], baseURL: WEB_URL },
     },
     {
       // One shared API that a test restarts, so these run one after another.
       name: 'runs',
       testMatch: /runs\.spec\.ts/,
+      fullyParallel: false,
+      use: { ...devices['Desktop Chrome'], baseURL: WEB_ORIGIN },
+    },
+    {
+      // The same harness, after the run tests: each journey resets the e2e database first.
+      name: 'journeys',
+      testMatch: /journeys\.spec\.ts/,
+      dependencies: ['runs'],
       fullyParallel: false,
       use: { ...devices['Desktop Chrome'], baseURL: WEB_ORIGIN },
     },
@@ -79,7 +99,7 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 120_000,
       env: {
-        ...e2eDatabaseUrls(),
+        ...databaseUrls,
         NODE_ENV: 'test',
         LOG_LEVEL: 'warn',
         API_PORT: String(PORTS.api),
