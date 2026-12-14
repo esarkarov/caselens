@@ -86,8 +86,19 @@ export async function applyAppRole(adminUrl: string, appUrl: string): Promise<vo
   });
 }
 
-export async function resetDatabase(adminUrl: string): Promise<void> {
+/**
+ * Drops every table. With `allowedName`, the connection that would drop them is asked first which
+ * database it is on, so a URL that differs from what the caller described changes nothing.
+ */
+export async function resetDatabase(adminUrl: string, allowedName?: RegExp): Promise<void> {
   await withClient(adminUrl, async (client) => {
+    if (allowedName) {
+      const { rows } = await client.query<{ name: string }>('select current_database() as name');
+      const name = rows[0]?.name ?? '';
+      if (!allowedName.test(name)) {
+        throw new Error(`Reset refused: the connection is to the database ${name}`);
+      }
+    }
     await client.query('drop schema if exists drizzle cascade');
     await client.query('drop schema if exists public cascade');
     await client.query('create schema public');

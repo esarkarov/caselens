@@ -5,7 +5,8 @@
  *   browser -> next start -> this proxy -> API -> PostgreSQL
  *
  * It reads no environment variables itself; the API child inherits the ones Playwright set.
- * Before any reset it checks the database target Playwright describes in its settings.
+ * Before any reset it checks the database target Playwright describes in its settings, and
+ * `e2e-reset.ts` checks the name again on the connection that drops the tables.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -64,13 +65,15 @@ function refusalToReset(): string | null {
   return null;
 }
 
-function resetDatabase(): void {
+/** With `history`, the seeded closed case gets a past that a test can replay. */
+function resetDatabase({ history }: { readonly history: boolean }): void {
   const refusal = refusalToReset();
   if (refusal !== null) throw new Error(`harness: database reset refused: ${refusal}`);
   runToCompletion([
     '--env-file-if-exists=../../.env',
     'node_modules/tsx/dist/cli.mjs',
-    'src/scripts/db-reset.ts',
+    'src/scripts/e2e-reset.ts',
+    ...(history ? ['--history'] : []),
   ]);
 }
 
@@ -245,7 +248,7 @@ async function control(incoming: IncomingMessage, outgoing: ServerResponse): Pro
       }
       scenarios = url.searchParams.get('scenarios') ?? settings.scenarios;
       await killApi();
-      resetDatabase();
+      resetDatabase({ history: url.searchParams.get('history') === 'true' });
       await startApi();
       answer({});
       return;
@@ -255,7 +258,7 @@ async function control(incoming: IncomingMessage, outgoing: ServerResponse): Pro
   }
 }
 
-resetDatabase();
+resetDatabase({ history: false });
 runToCompletion(['node_modules/tsup/dist/cli-default.js', '--out-dir', OUT_DIR]);
 
 const server = createServer((incoming, outgoing) => {

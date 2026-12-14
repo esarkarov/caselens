@@ -64,6 +64,7 @@ for (const [title, hosts, names, reason] of [
     expect(output).toContain('harness: database reset refused');
     expect(output).toContain(reason);
     expect(output).not.toContain('db:reset');
+    expect(output).not.toContain('e2e:reset');
     expect(output).not.toContain('harness step failed');
   });
 }
