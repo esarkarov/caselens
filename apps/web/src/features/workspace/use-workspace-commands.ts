@@ -35,6 +35,8 @@ type Pending =
 export interface PendingRejection {
   readonly interaction: Interaction;
   readonly source: 'card' | 'panel';
+  /** The action the person chose to reject; a card that offers another one by now is not it. */
+  readonly offer: ActionRef;
   readonly summary: string | null;
 }
 
@@ -180,7 +182,16 @@ export function useWorkspaceCommands(
       const offerKey = surface !== null && offer !== null ? offerKeyOf(surface, offer) : null;
 
       if (interaction.route === 'agent' && interaction.event === 'reject') {
-        setRejection({ interaction, source: 'card', summary: knownSummary(interaction.elementId) });
+        if (offer === null) {
+          announce({ kind: 'gone' });
+          return;
+        }
+        setRejection({
+          interaction,
+          source: 'card',
+          offer,
+          summary: knownSummary(interaction.elementId),
+        });
         return;
       }
 
@@ -193,7 +204,7 @@ export function useWorkspaceCommands(
           interaction: retried
             ? { ...interaction, clientEventId: previous.interaction.clientEventId }
             : interaction,
-          offerKey: interaction.event === 'reject' ? offerKey : null,
+          offerKey: null,
         });
         return;
       }
@@ -223,6 +234,13 @@ export function useWorkspaceCommands(
     [announce, knownBlock, knownSummary, send, store],
   );
 
+  /** The card offers something else than what the person chose to reject, so nothing is sent. */
+  const refuseChanged = useCallback(() => {
+    void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
+    commanded();
+    announce({ kind: 'stale' });
+  }, [announce, client, commanded, sessionId]);
+
   /** The actions panel's reject of a request waiting for approval, sent as its card's event. */
   const requestReject = useCallback(
     (record: ActionRecord) => {
@@ -231,8 +249,13 @@ export function useWorkspaceCommands(
         return;
       }
       const surface = store.get();
-      if (surface === null || offerAt(surface, record.elementId) === null) {
+      const offer = offerAt(surface, record.elementId);
+      if (surface === null || offer === null) {
         announce({ kind: 'gone' });
+        return;
+      }
+      if (!sameOffer(offer, record)) {
+        refuseChanged();
         return;
       }
       setRejection({
@@ -246,10 +269,11 @@ export function useWorkspaceCommands(
           clientEventId: globalThis.crypto.randomUUID(),
         },
         source: 'panel',
+        offer: { actionId: record.actionId, args: record.args },
         summary: record.summary,
       });
     },
-    [announce, store],
+    [announce, refuseChanged, store],
   );
 
   const confirmReject = useCallback(
@@ -260,6 +284,10 @@ export function useWorkspaceCommands(
       const offer = offerAt(surface, rejection.interaction.elementId);
       if (surface === null || offer === null) {
         announce({ kind: 'gone' });
+        return;
+      }
+      if (!sameOffer(offer, rejection.offer)) {
+        refuseChanged();
         return;
       }
       const interaction: Interaction = {
@@ -277,7 +305,7 @@ export function useWorkspaceCommands(
         offerKey: offerKeyOf(surface, offer),
       });
     },
-    [announce, rejection, send, store],
+    [announce, refuseChanged, rejection, send, store],
   );
 
   const cancelReject = useCallback(() => {

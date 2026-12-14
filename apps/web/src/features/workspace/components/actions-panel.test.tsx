@@ -859,6 +859,65 @@ describe('draft editor and missing facts', () => {
       });
     });
 
+    const replanned = (rev: number, amountMinor: number): Surface => {
+      const view = surface(rev);
+      const action = { ...REFUND, args: { ...REFUND.args, amountMinor } };
+      if (view.elements.refund) view.elements.refund.props.action = action;
+      return view;
+    };
+
+    it.each(['card', 'panel'] as const)(
+      'sends nothing when the offer changed while the dialog from the %s was open',
+      async (source) => {
+        server.actions = pending();
+        const view = surface(1);
+        const user = show(1, view);
+        server.snapshot = snapshot(1, 'gathering', { surface: view });
+        server.onInteraction = started;
+        await user.type(await screen.findByLabelText('Tracking number'), 'TRK-1');
+        await user.click(screen.getByRole('button', { name: 'Send answers' }));
+        await waitFor(() => {
+          expect(FakeEventSource.instances).toHaveLength(1);
+        });
+        await announced('Sent to the agent.');
+        const before = posted('/interactions').length;
+        const opener =
+          source === 'card'
+            ? screen.getByRole('button', { name: 'Reject' })
+            : await within(panel()).findByRole('button', { name: 'Reject this request' });
+        await user.click(opener);
+        expect(
+          within(dialog()).getByText(/Refund 57\.00 EUR on order HG-1002/),
+        ).toBeInTheDocument();
+
+        act(() => {
+          FakeEventSource.instances[0]?.send(2, {
+            type: 'surface.snapshot',
+            payload: { rev: 2, surface: replanned(2, 4200) },
+          });
+        });
+        await giveReason(user, 'Too much');
+
+        await announced('Not done: the card changed since you saw it.');
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(posted('/interactions')).toHaveLength(before);
+        await waitFor(() => {
+          expect(result()).toHaveFocus();
+        });
+      },
+    );
+
+    it('does not open the dialog for a request whose card now offers something else', async () => {
+      server.actions = pending();
+      const user = show(2, replanned(2, 4200));
+
+      await user.click(await within(panel()).findByRole('button', { name: 'Reject this request' }));
+
+      await announced('Not done: the card changed since you saw it.');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(posted('/interactions')).toEqual([]);
+    });
+
     it('is used from the panel with the keyboard alone, and Escape returns to its button', async () => {
       server.actions = pending();
       const user = show();
