@@ -1,7 +1,11 @@
 # Web feature: approvals
 
-Human approval of proposed actions.
+The queue where `tier2` and `manager` decide requests above the requester's limit ([ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md)). The UI only submits a decision; the server authorizes it and runs the action.
 
-Not implemented yet (target: Phase 6). Planned files: `components/` (kebab-case `.tsx`, PascalCase exports), `queries.ts` (query-key factory, query options and TanStack Query hooks over `shared/api-client`), `index.ts` (public surface, the only file other code imports, as `@/features/<name>`), colocated `*.test.tsx`. Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).
+- `queries.ts` — the pending approvals, read every 10 seconds while the page is visible, the decision request, and the two reads that explain a `409`.
+- `use-approval-decision.ts` — sends one decision at a time, announces the answer and reads the queue again.
+- `decision-outcome.ts` — maps each answer to plain words. Only a record `executed` is shown as run.
+- `refund-request.ts` — the order and amount of a stored refund.
+- `components/` — the queue with its two dialogs, and a row. A row shows server-stored fields and the server-written summary, never text the model wrote.
 
-The UI only submits approval intents; execution happens on the server.
+Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).
