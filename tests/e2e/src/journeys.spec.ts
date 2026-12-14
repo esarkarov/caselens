@@ -11,9 +11,9 @@ import {
 } from './runs-setup';
 
 /**
- * PRD 3.3 journeys 1 to 4 against the real API with the scripted fake agent. Journey 5 (replay)
- * is slice S9. Each journey starts from a freshly reset and seeded e2e database, so the order of
- * the journeys does not matter.
+ * PRD 3.3 journeys 1 to 5 against the real API with the scripted fake agent. Each journey starts
+ * from a freshly reset and seeded e2e database, so the order of the journeys does not matter.
+ * Audit rows are read through the API with the session of the signed-in person.
  */
 
 interface ActionRecord {
@@ -39,6 +39,20 @@ interface Snapshot {
   readonly messages: readonly { readonly role: string; readonly content: string }[];
 }
 
+interface AuditEntry {
+  readonly type: string;
+  readonly actor: { readonly name: string } | null;
+  readonly subjectId: string;
+  readonly sessionId: string | null;
+  readonly caseId: string | null;
+  readonly details: { readonly actionId?: string };
+}
+
+interface OpenedCase {
+  readonly sessionId: string;
+  readonly caseId: string;
+}
+
 const button = (scope: Page | Locator, name: string) => scope.getByRole('button', { name });
 const runStatus = (page: Page) => page.getByRole('status', { name: 'Run status' });
 const result = (page: Page) => page.getByRole('status', { name: 'Action result' });
@@ -53,9 +67,13 @@ async function expectDone(page: Page, summary: string): Promise<void> {
   );
 }
 
-test.beforeEach(async ({ request }) => {
+/** A test with this tag starts with a past for the closed case; the others start without one. */
+const CLOSED_CASE_HISTORY = '@closed-case-history';
+
+test.beforeEach(async ({ request }, testInfo) => {
+  const history = testInfo.tags.includes(CLOSED_CASE_HISTORY);
   const reset = await request.get(`${HARNESS_URL}/reset`, {
-    params: { scenarios: JOURNEY_SCENARIOS },
+    params: { scenarios: JOURNEY_SCENARIOS, history: String(history) },
     timeout: 120_000,
   });
   expect(reset.ok(), 'the harness reset the e2e database').toBe(true);
@@ -70,17 +88,19 @@ async function signIn(page: Page, email: string): Promise<void> {
 }
 
 /** Signs in through the sign-in form and opens the case from the queue. */
-async function openCase(page: Page, email: string, externalRef: string): Promise<string> {
+async function openCase(page: Page, email: string, externalRef: string): Promise<OpenedCase> {
   await signIn(page, email);
 
   const session = page.waitForResponse((response) =>
     /\/api\/v1\/cases\/[^/]+\/session$/.test(response.url()),
   );
   await page.getByRole('link', { name: new RegExp(`^${externalRef}:`) }).click();
-  const { session: opened } = (await (await session).json()) as { session: { id: string } };
+  const { session: opened } = (await (await session).json()) as {
+    session: { id: string; caseId: string };
+  };
   await expect(page.getByTestId('investigation')).toBeVisible();
   await expect(runStatus(page)).toHaveText('No investigation yet');
-  return opened.id;
+  return { sessionId: opened.id, caseId: opened.caseId };
 }
 
 async function ask(page: Page, question: string): Promise<void> {
@@ -95,6 +115,60 @@ async function recorded(page: Page, sessionId: string): Promise<ActionRecord[]> 
   expect(response.ok()).toBe(true);
   return ((await response.json()) as { actions: ActionRecord[] }).actions;
 }
+
+/** Every audit row of the case, read through the API as the signed-in user. */
+async function auditOf(page: Page, { sessionId, caseId }: OpenedCase): Promise<AuditEntry[]> {
+  const response = await page.request.get(`/api/v1/sessions/${sessionId}/audit?limit=100`);
+  expect(response.status()).toBe(200);
+  const { items, nextCursor } = (await response.json()) as {
+    items: AuditEntry[];
+    nextCursor: string | null;
+  };
+  expect(nextCursor).toBeNull();
+  for (const entry of items) expect(entry).toMatchObject({ sessionId, caseId });
+  return items;
+}
+
+interface ExpectedRow {
+  readonly type: string;
+  readonly actor: string;
+  readonly subjectId: string | undefined;
+  readonly actionId: string;
+}
+
+/** The action and approval rows of the case are exactly these, whatever their order. */
+async function expectAudit(
+  page: Page,
+  opened: OpenedCase,
+  expected: readonly ExpectedRow[],
+): Promise<void> {
+  const rows = (await auditOf(page, opened))
+    .filter(({ type }) => !type.startsWith('run.'))
+    .map(({ type, actor, subjectId, details }) => ({
+      type,
+      actor: actor?.name,
+      subjectId,
+      actionId: details.actionId,
+    }));
+  const byText = (a: object, b: object) => JSON.stringify(a).localeCompare(JSON.stringify(b));
+  expect(rows.sort(byText)).toEqual(
+    expected
+      .map(({ type, actor, subjectId, actionId }) => ({ type, actor, subjectId, actionId }))
+      .sort(byText),
+  );
+}
+
+/** The two rows of an action that one person asked for and the server ran at once. */
+const requestedAndExecuted = (
+  action: ActionRecord | undefined,
+  actor: string,
+): readonly ExpectedRow[] =>
+  ['action.requested', 'action.executed'].map((type) => ({
+    type,
+    actor,
+    subjectId: action?.id,
+    actionId: action?.actionId ?? 'no action was recorded',
+  }));
 
 async function snapshotOf(page: Page, sessionId: string): Promise<Snapshot> {
   const response = await page.request.get(`/api/v1/sessions/${sessionId}/snapshot`);
@@ -118,7 +192,7 @@ async function expectNoSeriousViolations(page: Page): Promise<void> {
 test('journey 1: late delivery, the draft is edited and revised, the refund and reply run', async ({
   page,
 }) => {
-  const sessionId = await openCase(page, USERS.tier1.email, JOURNEY_CASES.lateDelivery);
+  const opened = await openCase(page, USERS.tier1.email, JOURNEY_CASES.lateDelivery);
 
   await ask(page, 'Why is order 8f3a21 late?');
   await expect(page.getByRole('list', { name: 'Phase list' })).toContainText(
@@ -156,7 +230,7 @@ test('journey 1: late delivery, the draft is edited and revised, the refund and 
   await expect(requests(page).getByRole('listitem')).toHaveCount(2);
   await expect(requests(page)).not.toContainText('Waiting');
 
-  const actions = await recorded(page, sessionId);
+  const actions = await recorded(page, opened.sessionId);
   const refundRecord = actions.find((action) => action.actionId === 'issueRefund');
   expect(refundRecord).toMatchObject({
     status: 'executed',
@@ -172,6 +246,10 @@ test('journey 1: late delivery, the draft is edited and revised, the refund and 
   });
   expect(String(replyRecord?.args.body)).toContain(addition.trim());
   expect(actions).toHaveLength(2);
+  await expectAudit(page, opened, [
+    ...requestedAndExecuted(refundRecord, USERS.tier1.name),
+    ...requestedAndExecuted(replyRecord, USERS.tier1.name),
+  ]);
 });
 
 const FULL_REFUND = 'Refund 57.00 USD on order ORD-91C0D4';
@@ -180,7 +258,8 @@ const decision = (page: Page) => page.getByRole('status', { name: 'Decision resu
 
 /** The tier 1 agent asks for a refund above their limit; nothing runs, and an approval waits. */
 async function requestAboveLimit(page: Page) {
-  const sessionId = await openCase(page, USERS.tier1.email, JOURNEY_CASES.aboveLimit);
+  const opened = await openCase(page, USERS.tier1.email, JOURNEY_CASES.aboveLimit);
+  const { sessionId } = opened;
   await ask(page, 'Can we refund the broken lamp?');
   const refund = card(page, 'Refund the full order');
   await expect(refund).toContainText(FULL_REFUND);
@@ -201,7 +280,14 @@ async function requestAboveLimit(page: Page) {
     approval: { status: 'pending', requiredRole: 'tier2', decidedBy: null },
   });
   if (!action?.approval) throw new Error('The request has no approval');
-  return { sessionId, actionRecordId: action.id, approvalId: action.approval.id };
+  const asked = {
+    type: 'approval.requested',
+    actor: USERS.tier1.name,
+    subjectId: action.id,
+    actionId: 'issueRefund',
+  } as const;
+  await expectAudit(page, opened, [asked]);
+  return { opened, sessionId, actionRecordId: action.id, approvalId: action.approval.id, asked };
 }
 
 /** The approval rows the server lists in one status, read as a signed-in approver. */
@@ -231,7 +317,7 @@ test('journey 2: a refund above the limit is approved with the keyboard and runs
   page,
   browser,
 }) => {
-  const { sessionId, actionRecordId, approvalId } = await requestAboveLimit(page);
+  const { opened, sessionId, actionRecordId, approvalId, asked } = await requestAboveLimit(page);
 
   const context = await browser.newContext({ baseURL: WEB_ORIGIN });
   const approver = await context.newPage();
@@ -282,6 +368,23 @@ test('journey 2: a refund above the limit is approved with the keyboard and runs
 
   expect((await decideDirectly(approver, approvalId)).status()).toBe(409);
   expect(await recorded(page, sessionId)).toEqual([executed]);
+  const approvedAndRun = [
+    asked,
+    {
+      type: 'approval.approved',
+      actor: USERS.tier2.name,
+      subjectId: approvalId,
+      actionId: 'issueRefund',
+    },
+    {
+      type: 'action.executed',
+      actor: USERS.tier1.name,
+      subjectId: actionRecordId,
+      actionId: 'issueRefund',
+    },
+  ];
+  await expectAudit(page, opened, approvedAndRun);
+  await expectAudit(approver, opened, approvedAndRun);
   await context.close();
 });
 
@@ -289,7 +392,7 @@ test('journey 2: the requester cannot approve, the approver rejects with a reaso
   page,
   browser,
 }) => {
-  const { sessionId, actionRecordId, approvalId } = await requestAboveLimit(page);
+  const { opened, sessionId, actionRecordId, approvalId, asked } = await requestAboveLimit(page);
 
   await expect(page.getByRole('navigation', { name: 'Main' })).toContainText('Cases');
   await expect(page.getByRole('link', { name: 'Approvals' })).toHaveCount(0);
@@ -335,13 +438,22 @@ test('journey 2: the requester cannot approve, the approver rejects with a reaso
   const rejected = await approvalsIn(approver, 'rejected');
   expect(rejected.map((action) => action.approval?.id)).toEqual([approvalId]);
   expect(await approvalsIn(approver, 'approved')).toEqual([]);
+  await expectAudit(approver, opened, [
+    asked,
+    {
+      type: 'approval.rejected',
+      actor: USERS.manager.name,
+      subjectId: approvalId,
+      actionId: 'issueRefund',
+    },
+  ]);
   await context.close();
 });
 
 test('journey 3: account access flag, escalation instead of a refund, no sensitive fields', async ({
   page,
 }) => {
-  const sessionId = await openCase(page, USERS.tier2.email, JOURNEY_CASES.accountAccess);
+  const opened = await openCase(page, USERS.tier2.email, JOURNEY_CASES.accountAccess);
 
   await ask(page, 'Why can the customer not sign in?');
   const escalation = card(page, 'Escalate to tier 2');
@@ -362,7 +474,7 @@ test('journey 3: account access flag, escalation instead of a refund, no sensiti
   await expectDone(page, 'Send this reply to the customer by email');
   await expect(result(page)).toHaveText('Done. The server ran the action.');
 
-  const actions = await recorded(page, sessionId);
+  const actions = await recorded(page, opened.sessionId);
   expect(actions.map((action) => [action.actionId, action.status]).sort()).toEqual([
     ['escalateCase', 'executed'],
     ['sendReply', 'executed'],
@@ -370,12 +482,18 @@ test('journey 3: account access flag, escalation instead of a refund, no sensiti
   expect(actions.every((action) => action.requestedBy.name === USERS.tier2.name)).toBe(true);
   const sent = actions.find((action) => action.actionId === 'sendReply');
   expect(sent?.args).toEqual({ body });
+  await expectAudit(
+    page,
+    opened,
+    actions.flatMap((action) => requestedAndExecuted(action, USERS.tier2.name)),
+  );
 });
 
 test('journey 4: missing facts, a form, a re-plan of the same surface, then a note', async ({
   page,
 }) => {
-  const sessionId = await openCase(page, USERS.manager.email, JOURNEY_CASES.missingFacts);
+  const opened = await openCase(page, USERS.manager.email, JOURNEY_CASES.missingFacts);
+  const { sessionId } = opened;
 
   await ask(page, 'Can we refund this customer?');
   const form = page.getByRole('form', { name: 'Missing facts' });
@@ -415,4 +533,202 @@ test('journey 4: missing facts, a form, a re-plan of the same surface, then a no
     requestedBy: { name: USERS.manager.name },
   });
   expect(String(actions[0]?.args.body)).toContain('ORD-0A1B2C');
+  await expectAudit(page, opened, requestedAndExecuted(actions[0], USERS.manager.name));
 });
+
+const CHAIRS_REFUND = 'Refund 134.00 USD on order ORD-0A1B2C';
+const steps = (page: Page) => page.getByRole('list', { name: 'Steps' });
+const currentStep = (page: Page) => page.getByRole('status', { name: 'Current step' });
+const replayedView = (page: Page) => page.getByRole('group', { name: 'Case view at this step' });
+
+/** The closed case and its session, found through the API as a signed-in reader. */
+async function closedCase(page: Page): Promise<OpenedCase> {
+  const response = await page.request.get('/api/v1/cases?limit=100&status=closed');
+  const { items } = (await response.json()) as { items: { id: string; externalRef: string }[] };
+  const caseId = items.find((item) => item.externalRef === JOURNEY_CASES.closed)?.id;
+  if (caseId === undefined) throw new Error('The closed case is not listed');
+  const opened = await page.request.post(`/api/v1/cases/${caseId}/session`, {
+    headers: { origin: WEB_ORIGIN },
+  });
+  const { session } = (await opened.json()) as { session: { id: string } };
+  return { caseId, sessionId: session.id };
+}
+
+const withHistory = { tag: CLOSED_CASE_HISTORY };
+
+test(
+  'journey 5: a manager replays a closed case and checks its audit entries',
+  withHistory,
+  async ({ page }) => {
+    await signIn(page, USERS.manager.email);
+    await page.getByRole('link', { name: new RegExp(`^${JOURNEY_CASES.closed}:`) }).click();
+    await page.getByRole('link', { name: 'Log and replay' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      `Log and replay: ${JOURNEY_CASES.closed}`,
+    );
+    await expect(page.getByText('Status: closed')).toBeVisible();
+
+    await expect(steps(page).getByRole('listitem').first()).toContainText(
+      `${USERS.tier1.name} (person)`,
+    );
+    await expect(steps(page).getByRole('listitem').first()).toContainText(
+      'Started a run of the agent',
+    );
+    await expect(currentStep(page)).toContainText('Step 1 of');
+    await expect(page.getByText('There was no case view yet at this step.')).toBeVisible();
+    await expect(page.getByText('No action had been requested.')).toBeVisible();
+
+    const proposed = steps(page).getByRole('button', { name: /^Published the case view/ });
+    await tabTo(page, proposed);
+    await page.keyboard.press('Enter');
+    await expect(proposed).toHaveAttribute('aria-current', 'step');
+    const refund = replayedView(page).getByRole('region', { name: 'Refund the full order' });
+    await expect(refund).toContainText(CHAIRS_REFUND);
+    await expect(button(refund, 'Approve')).toBeDisabled();
+    await expect(page.getByText('No action had been requested.')).toBeVisible();
+    await expectNoSeriousViolations(page);
+
+    const last = await steps(page).getByRole('listitem').count();
+    const next = button(page, 'Next step');
+    await next.focus();
+    while (!(await currentStep(page).textContent())?.startsWith(`Step ${String(last)} of`)) {
+      await page.keyboard.press('Enter');
+    }
+    await expect(next).toBeFocused();
+    await expect(replayedView(page)).toContainText(`Done: ${CHAIRS_REFUND}`);
+    await expect(
+      page.getByRole('list', { name: 'Decisions so far' }).getByRole('listitem'),
+    ).toHaveText([
+      `${USERS.tier1.name} (person): Requested, and the server asked for approval: ${CHAIRS_REFUND}`,
+      `${USERS.tier2.name} (person): Approved: ${CHAIRS_REFUND}`,
+      `${USERS.tier1.name} (person): The server executed the request: ${CHAIRS_REFUND}`,
+    ]);
+    const entries = page.getByRole('table', { name: 'Audit entries of this case' });
+    await expect(entries.getByRole('rowheader')).toHaveText([
+      'Action executed',
+      'Approval granted',
+      'Approval requested',
+      'Run ended',
+      'Run started',
+    ]);
+    await expectNoSeriousViolations(page);
+
+    const closed = await closedCase(page);
+    const [executed] = await recorded(page, closed.sessionId);
+    expect(executed).toMatchObject({
+      status: 'executed',
+      summary: CHAIRS_REFUND,
+      requestedBy: { name: USERS.tier1.name },
+      approval: { status: 'approved', decidedBy: { name: USERS.tier2.name } },
+    });
+    const actionId = 'issueRefund';
+    await expectAudit(page, closed, [
+      {
+        type: 'approval.requested',
+        actor: USERS.tier1.name,
+        subjectId: executed?.id,
+        actionId,
+      },
+      {
+        type: 'approval.approved',
+        actor: USERS.tier2.name,
+        subjectId: executed?.approval?.id,
+        actionId,
+      },
+      { type: 'action.executed', actor: USERS.tier1.name, subjectId: executed?.id, actionId },
+    ]);
+    const log = await page.request.get(`/api/v1/sessions/${closed.sessionId}/log?limit=200`);
+    const { entries: events, nextAfter } = (await log.json()) as {
+      entries: { seq: number; event: { type: string } }[];
+      nextAfter: number | null;
+    };
+    expect(nextAfter).toBeNull();
+    expect(events.map(({ seq }) => seq)).toEqual(events.map((_event, index) => index + 1));
+    expect(events.slice(-3).map(({ event }) => event.type)).toEqual([
+      'approval.updated',
+      'action.result',
+      'surface.patch',
+    ]);
+
+    await page.getByRole('link', { name: 'Audit', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible();
+    await page.getByLabel('What').selectOption({ label: 'Approval granted' });
+    await button(page, 'Apply filters').click();
+    const organization = page.getByRole('table', { name: 'Audit entries of the organization' });
+    await expect(organization.getByRole('rowheader')).toHaveText(['Approval granted']);
+    await expect(organization).toContainText(USERS.tier2.name);
+    await expect(organization.getByRole('link', { name: 'Log and replay' })).toHaveAttribute(
+      'href',
+      `/cases/${closed.caseId}/log`,
+    );
+    await expectNoSeriousViolations(page);
+  },
+);
+
+test(
+  'journey 5: an admin is refused the replay and reads audit metadata only',
+  withHistory,
+  async ({ page, browser }) => {
+    const context = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const manager = await context.newPage();
+    await signIn(manager, USERS.manager.email);
+    const { caseId, sessionId } = await closedCase(manager);
+    await context.close();
+
+    await signIn(page, USERS.admin.email);
+    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText([
+      'Audit',
+    ]);
+    await page.goto(`/cases/${caseId}/log`);
+    await expect(page.getByRole('main').getByRole('alert')).toContainText(
+      'The log of a case is not available for your role.',
+    );
+    await expect(steps(page)).toHaveCount(0);
+    for (const read of ['log', 'audit']) {
+      const response = await page.request.get(`/api/v1/sessions/${sessionId}/${read}`);
+      expect(response.status(), read).toBe(403);
+    }
+
+    await page.getByRole('link', { name: 'Audit', exact: true }).click();
+    await expect(page.getByText(/without details or case content/)).toBeVisible();
+    const rows = page.getByRole('table', { name: 'Audit entries of the organization' });
+    await expect(rows.getByRole('rowheader')).toHaveCount(5);
+    await expect(rows).not.toContainText('Action:');
+    await expect(rows.getByRole('link')).toHaveCount(0);
+    const response = await page.request.get('/api/v1/audit?limit=100');
+    const { items } = (await response.json()) as { items: AuditEntry[] };
+    expect(items).toHaveLength(5);
+    for (const entry of items) expect(entry).toMatchObject({ caseId, details: {} });
+    expect(items.every(({ details }) => Object.keys(details).length === 0)).toBe(true);
+  },
+);
+
+test(
+  'journey 5: a tier 1 agent cannot find the log of a case that is not theirs',
+  withHistory,
+  async ({ page, browser }) => {
+    const context = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const manager = await context.newPage();
+    await signIn(manager, USERS.manager.email);
+    const { caseId, sessionId } = await closedCase(manager);
+    await context.close();
+
+    await signIn(page, USERS.tier1.email);
+    await expect(
+      page.getByRole('link', { name: new RegExp(`^${JOURNEY_CASES.closed}:`) }),
+    ).toHaveCount(0);
+    await page.goto(`/cases/${caseId}/log`);
+    await expect(page.getByRole('main').getByRole('alert')).toHaveText(
+      'This case does not exist, or you cannot see it.',
+    );
+    await expect(steps(page)).toHaveCount(0);
+    for (const read of ['log', 'audit']) {
+      const response = await page.request.get(`/api/v1/sessions/${sessionId}/${read}`);
+      expect(response.status(), read).toBe(404);
+    }
+    await page.goto('/audit');
+    await expect(page.getByRole('main').getByRole('alert')).toContainText(
+      'The audit log is not available for your role.',
+    );
+  },
+);

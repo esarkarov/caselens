@@ -33,6 +33,8 @@ export const JOURNEY_CASES = {
   aboveLimit: 'HG-1002',
   accountAccess: 'HG-1003',
   missingFacts: 'HG-1004',
+  /** Closed; its past is written by the reset (`apps/api/src/scripts/e2e-history.ts`). */
+  closed: 'HG-1006',
 } as const;
 
 export const JOURNEY_SCENARIOS = [
@@ -46,4 +48,5 @@ export const USERS = {
   tier1: { email: 'tier1@harbor.example', name: 'Avery Tier1' },
   tier2: { email: 'tier2@harbor.example', name: 'Blake Tier2' },
   manager: { email: MANAGER_EMAIL, name: 'Casey Manager' },
+  admin: { email: 'admin@harbor.example', name: 'Dana Admin' },
 } as const;
