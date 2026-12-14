@@ -30,12 +30,14 @@ export const SCENARIOS_FOR_RETRY = [...stalled, `${CASES.retry}=happy`].join(','
 /** The journey tests: a scripted proposal per case, on a database reset before each journey. */
 export const JOURNEY_CASES = {
   lateDelivery: 'HG-1001',
+  aboveLimit: 'HG-1002',
   accountAccess: 'HG-1003',
   missingFacts: 'HG-1004',
 } as const;
 
 export const JOURNEY_SCENARIOS = [
   `${JOURNEY_CASES.lateDelivery}=propose-refund`,
+  `${JOURNEY_CASES.aboveLimit}=propose-full-refund`,
   `${JOURNEY_CASES.accountAccess}=escalate`,
   `${JOURNEY_CASES.missingFacts}=missing-facts`,
 ].join(',');
