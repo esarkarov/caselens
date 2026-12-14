@@ -1,27 +1,21 @@
 'use client';
 
 import type {
-  ActionId,
   ActionOffer,
   ActionRecord,
   ActionStatus,
   ApprovalStatus,
   Role,
 } from '@caselens/contracts';
-import { useEffect, useId, useRef } from 'react';
+import { useId } from 'react';
 
+import { ACTION_LABELS, DENIAL_WORDS } from '@/shared/lib/action-words';
 import { Button } from '@/shared/ui/button';
+import { Notice } from '@/shared/ui/notice';
 
 import { useSessionActions } from '../action-queries';
-import { BLOCK_WORDS, DENIAL_WORDS, describeOutcome, toneOf, type Tone } from '../command-outcome';
+import { BLOCK_WORDS, describeOutcome, toneOf } from '../command-outcome';
 import type { CommandNotice } from '../use-workspace-commands';
-
-const ACTION_LABELS: Readonly<Record<ActionId, string>> = {
-  issueRefund: 'Refund',
-  sendReply: 'Reply to the customer',
-  escalateCase: 'Escalation',
-  addNote: 'Internal note',
-};
 
 const STATUS_WORDS: Readonly<Record<ActionStatus, string>> = {
   executing: 'In progress',
@@ -45,12 +39,6 @@ const ROLE_WORDS: Readonly<Record<Role, string>> = {
   tier2: 'a tier 2 agent',
   manager: 'a manager',
   admin: 'an administrator',
-};
-
-const TONES: Readonly<Record<Tone, string>> = {
-  success: 'border-emerald-300 bg-emerald-50 text-emerald-950',
-  progress: 'border-sky-300 bg-sky-50 text-sky-950',
-  problem: 'border-amber-300 bg-amber-50 text-amber-950',
 };
 
 const summaryOf = (item: ActionOffer | ActionRecord) =>
@@ -139,13 +127,6 @@ export function ActionsPanel({
 }: ActionsPanelProps) {
   const actions = useSessionActions(sessionId);
   const headingId = useId();
-  const noticeRef = useRef<HTMLParagraphElement>(null);
-  const noticeId = notice?.id;
-
-  useEffect(() => {
-    if (noticeId !== undefined) noticeRef.current?.focus();
-  }, [noticeId]);
-
   const data = actions.data;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3 text-sm">
@@ -153,19 +134,16 @@ export function ActionsPanel({
         Actions
       </h2>
       <p className="text-slate-700">Recorded by the server, outside the agent&apos;s case view.</p>
-      <p
-        ref={noticeRef}
-        tabIndex={-1}
-        role="status"
-        aria-label="Action result"
-        className={
-          notice === null
-            ? 'sr-only'
-            : `rounded-md border p-3 focus:outline-2 focus:outline-offset-2 focus:outline-teal-800 ${TONES[toneOf(notice.outcome)]}`
+      <Notice
+        label="Action result"
+        notice={
+          notice && {
+            id: notice.id,
+            tone: toneOf(notice.outcome),
+            text: describeOutcome(notice.outcome),
+          }
         }
-      >
-        {notice === null ? null : describeOutcome(notice.outcome)}
-      </p>
+      />
       {retryable ? (
         <Button variant="secondary" className="self-start" disabled={sending} onClick={onRetry}>
           Retry the request

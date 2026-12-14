@@ -9,6 +9,7 @@ import axios, {
 import { ApiContractError, type ApiPath } from './contract-error';
 
 export { ApiContractError, type ApiPath } from './contract-error';
+export { deniedReasonOf } from './denied-reason';
 
 export const API_BASE_PATH = '/api/v1';
 

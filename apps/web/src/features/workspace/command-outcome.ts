@@ -1,7 +1,6 @@
 import {
   ActionRef,
   DenialReason,
-  ErrorEnvelope,
   type ActionOffer,
   type ActionRecord,
   type ActionRequest,
@@ -11,7 +10,9 @@ import {
   type Surface,
 } from '@caselens/contracts';
 
-import { ApiError } from '@/shared/api-client';
+import { ApiError, deniedReasonOf } from '@/shared/api-client';
+import { DENIAL_WORDS } from '@/shared/lib/action-words';
+import type { Tone } from '@/shared/ui/notice';
 
 import { canonicalJson } from './canonical-json';
 import { isActiveRun } from './session-stream';
@@ -44,18 +45,6 @@ export type Outcome =
   | { readonly kind: 'reject_busy' }
   | { readonly kind: 'reject_forbidden' }
   | { readonly kind: 'reject_cancelled' };
-
-export type Tone = 'success' | 'progress' | 'problem';
-
-export const DENIAL_WORDS: Readonly<Record<DenialReason, string>> = {
-  invalid_arguments: 'the proposed values are not valid',
-  unsupported_offer: 'this card may not offer this action',
-  unknown_target: 'the order or customer of this case could not be found',
-  currency_mismatch: 'the currency does not match the order',
-  exceeds_refundable: 'the amount is more than can still be refunded on this order',
-  exceeds_every_limit: 'the amount is above every approval limit',
-  requester_not_authorized: 'the requester may no longer do this',
-};
 
 export const BLOCK_WORDS: Readonly<Record<OfferBlock, string>> = {
   ...DENIAL_WORDS,
@@ -159,14 +148,8 @@ export function recordOutcome(record: ActionRecord): Outcome {
   }
 }
 
-const DENIAL_PREFIX = 'The action was denied: ';
-
 function denialReasonOf(error: ApiError): DenialReason | null {
-  const envelope = ErrorEnvelope.safeParse(error.body);
-  if (!envelope.success) return null;
-  const { message } = envelope.data.error;
-  if (!message.startsWith(DENIAL_PREFIX)) return null;
-  const reason = DenialReason.safeParse(message.slice(DENIAL_PREFIX.length));
+  const reason = DenialReason.safeParse(deniedReasonOf(error.body));
   return reason.success ? reason.data : null;
 }
 
