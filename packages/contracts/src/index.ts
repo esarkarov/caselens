@@ -2,12 +2,14 @@ export const PACKAGE_NAME = '@caselens/contracts';
 
 export * from './actions';
 export * from './approvals';
+export * from './audit';
 export * from './cases';
 export * from './datasets';
 export * from './errors';
 export * from './events';
 export * from './ids';
 export * from './interactions';
+export * from './log';
 export * from './money';
 export * from './organizations';
 export * from './pagination';

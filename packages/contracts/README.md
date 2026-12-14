@@ -11,6 +11,7 @@ Single source of truth for cross-boundary shapes. Every shared type is inferred 
 - **Sessions and runs (Phase 5):** `Session`, `SessionParams`, `CaseSessionResponse`, `Run`, `RunParams`, `RunResponse`, `StartRunRequest`, `StartRunResponse`, `Message`, `SessionSnapshot`, `SequencedEvent`, `EventSeq` and `EventStreamQuery` ([ADR 0011](../../docs/adr/0011-sse-gateway.md)).
 - **Actions (Phase 6, S3):** `ActionRecordId` (prefix `act`), `ActionStatus`, `ACTION_ARGS` (strict argument schemas per action), `DenialReason`, `PersonRef`, `ActionRequest`, `ActionRecord`, `ActionResponse`, `ActionOffer`, `SessionActionsResponse`, the `action_denied` error code and the `action.result` event ([ADR 0013](../../docs/adr/0013-actions-and-approvals.md#gate-a-approval)).
 - **Approvals (Phase 6, S4):** `ApprovalId` (prefix `apr`), `ApprovalStatus`, `ListApprovalsQuery` (status `pending` by default), `ApprovalItem`, `ListApprovalsResponse`, `ApprovalParams`, `ApprovalDecisionRequest` (`approve` with an optional reason, `reject` with a required one, at most 500 characters) and the `approval.updated` event. `ActionRecord.approval` uses `ApprovalId` and `ApprovalStatus`.
+- **Log and audit (Phase 6, S9):** `LogQuery` (`after`, at most 200 entries a page, 100 by default), `LogEntry` (a `SequencedEvent` with `createdAt`), `LogResponse`, `ListAuditQuery` (filters `type`, `actor`, `sessionId`, `from`, `to`), `AuditEntry` (`actor` is `null` when the system acted) and `ListAuditResponse`.
 
 ## Money
 
