@@ -29,6 +29,10 @@ import { serve, type Api } from './api-support';
 import { insertActivePolicy } from './fixtures';
 import { createTenant, type Tenant } from './integration';
 
+// Other suites and earlier runs leave overdue approvals here, and the sweep takes a batch of the
+// most overdue first. Nothing else is a century overdue, so the rows planted with it come first.
+const CENTURY_SECONDS = 100 * 365 * 24 * 3_600;
+
 const SERVER_ONLY = [
   'organizationId',
   'idempotencyKey',
@@ -668,8 +672,8 @@ describe('approvals: queue, decisions and expiry', () => {
       const own = await pendingRefund();
       const theirs = await pendingRefund({ tenant: other });
       const fresh = await pendingRefund({ tenant: other });
-      await expireNow(own.approvalId);
-      await expireNow(theirs.approvalId);
+      await expireNow(own.approvalId, CENTURY_SECONDS);
+      await expireNow(theirs.approvalId, CENTURY_SECONDS);
 
       api.runtime.actions.startExpirySweep(3_600_000);
       try {
