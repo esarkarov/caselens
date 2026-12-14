@@ -95,6 +95,8 @@
 - **Draft editor and requester reject (implemented, tested; slice S7):** the draft editor shows the server-written summary, so a model-written title can't pass a customer reply off as a note, and Send stays disabled for a blocked offer. The requester's reject now sends a required reason of 1 to 500 characters, so the `400` above no longer applies ([ADR 0013](adr/0013-actions-and-approvals.md#amendment-2026-12-12-slice-s7-built-agent-proposals-the-requester-reject-and-journeys-1-3-and-4)).
 - **End-to-end reset (implemented, tested; slice S7):** the journey harness truncates only a database whose name ends in `_e2e` on this machine and refuses anything else before touching it.
 - **Residual risks (slice S7):** the escalation summary does not show the reason the approver approves; the journeys do not yet read audit rows (S9).
+- **Approvals screen (implemented, tested; slice S8):** the queue shows server-stored fields and the server-written summary, never text the model wrote. A decision carries the approval id of the row shown, and only a record `executed` is shown as run. Hiding the link from other roles is a convenience; the server refuses them ([ADR 0013](adr/0013-actions-and-approvals.md#amendment-2026-12-14-slice-s8-built-the-approvals-screen-and-journey-2)).
+- **Reject of a changed request (fixed, tested; slice S8):** the requester's reject sends nothing when the card no longer offers what the person chose.
 
 ## Open items for Phase 7
 

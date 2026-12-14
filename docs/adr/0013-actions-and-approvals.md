@@ -318,3 +318,36 @@ Built from the S7 task; awaiting the owner's review. No change to `apps/api`, `c
 - **No audit-row assertion in the journeys.** There is no audit read before S9, and reading the database from `tests/e2e` would need an `apps/api` script, a new dependency or a boundary exception. The journeys check the action records through the API instead. Options: a test-only audit script run by the harness with the same target check, `pg` in `tests/e2e`, or S9's audit read.
 - **The escalation summary hides the reason.** The server writes "Escalate this case", so the approver does not see the reason in the server's words. Proposal: include the reason in the registry summary (an `apps/api` change).
 - A `409` on a reject that is not an active run says that nothing is pending or the case is closed, without telling which.
+
+## Amendment (2026-12-14): slice S8 built, the approvals screen and journey 2
+
+Built from the S8 task; awaiting the owner's review. No production code changed outside `apps/web`, no export of `contracts`, `catalog` or `renderer` was added, and the CI workflow is unchanged. Code: `apps/web/src/features/approvals`; tests: `approval-queue.test.tsx`, `journeys.spec.ts`, `harness.spec.ts`.
+
+### Built
+
+- **Screen.** `/approvals`, linked for `tier2` and `manager` only. Opened by another role, it shows that approvals are not available for that role, from the server's `403`. Each row holds what the server stored: case, order, action, amount and currency, requester, requested time, expiry and the server-written summary. A row past its expiry at the last read, or already decided, has no controls, and a request without a summary can't be approved.
+- **Polling (D-18).** The queue is read every 10 seconds while the page is visible and after every decision. Polling stops after a `401` or `403`. One page of 100, the oldest first, is listed, and the screen says when there are more.
+- **Deciding.** Approving takes one confirmation that repeats the amount, currency and order; rejecting takes a reason of 1 to 500 characters. The approval id sent is that of the row shown. Every control is disabled until the answer and the fresh queue are there.
+- **Outcomes.** Only a record `executed` is shown as approved and run. `202` is in progress; `failed` and `denied` say that nothing was done; `403` names self-approval, the approver's limit or the role; `404` says the request is gone. A `409` is explained from a fresh read of the session's actions and the case: decided (by whom), expired, or closed. Without an answer the screen says that the decision may have arrived.
+- **Focus.** It goes to the answer after a decision, back to the button after a dismissal, and to the heading when the row is gone.
+- **Journey 2,** as two tests: a tier 1 refund above the limit, approved by tier 2 with the keyboard only and run once; and the same request refused to its requester, then rejected by a manager with a reason, with nothing run. Both check the screen, the action record and the approval row.
+
+### Fixes to S7
+
+- **Requester reject.** The request or offer the person chose is compared with what the card offers now, when the dialog opens from the panel and again on confirm. If they differ, nothing is sent, the dialog closes, the view is read again and the notice says that the card changed.
+- **Expiry tests.** The test of the unscoped sweep plants its approvals a century overdue, so the sweep's batch of 100 takes them first, whatever earlier runs left. The sweep is unchanged.
+- **End-to-end reset.** The refusal now has tests: another database name, one of two names wrong, a name that only contains the suffix, another host, and no target. The condition is unchanged.
+
+### Judgment calls
+
+- The dialog, the notice, the action and denial wording and the parsing of a denial reason moved from the workspace feature to `shared`, as their second consumer arrived.
+- The confirmation puts focus on Cancel, so a held Enter key can't approve.
+- The optional reason of an approval is not offered.
+- The approver's own request keeps its controls; the server refuses the decision and the screen says why.
+
+### Known limits
+
+- **The journey's self-approval check is a role refusal.** The requester is tier 1, so the `403` comes from the role. No fixture order exceeds the tier 2 limit, so no approver can have a pending request of their own there. The `self_approval` refusal is covered by `approvals.int.test.ts` and the component tests.
+- **A request whose card was re-planned** can't be rejected by its requester, because the reject is bound to the card's current offer. An approver can still reject it, or it expires.
+- **No audit-row assertion in the journeys** before S9, as in S7.
+- **The reset checks the target Playwright describes,** not the URLs in the harness's own environment. The Playwright configuration derives both from the same values; a harness started by hand with a false description is not caught.

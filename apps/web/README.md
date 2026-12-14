@@ -2,15 +2,16 @@
 
 Next.js App Router application (React 19, Tailwind CSS 4, TanStack Query).
 
-| Path                           | Role                                                                                                                                             |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/app/`                     | Routes and layouts only: `/`, `(auth)/sign-in`, `(app)/cases`, `(app)/cases/[caseId]`; the `(app)` shell layout, `error.tsx` and `not-found.tsx` |
-| `src/app/dev/components/`      | Development-only component gallery (`page.dev.tsx`, stub loaders, interaction log)                                                               |
-| `src/features/*`               | `auth`, `cases`, `navigation`, `workspace`; approvals, audit, usage and settings are README-only                                                 |
-| `src/shared/api-client`        | `apiFetch`, `apiGet`, `apiSend`, `ApiError`, `ApiContractError` for `/api/v1` (Axios)                                                            |
-| `src/shared/sse`               | `openEventSource`, the only place that constructs an `EventSource`                                                                               |
-| `src/shared/lib/providers.tsx` | Client `Providers` component (TanStack `QueryClientProvider`)                                                                                    |
-| `src/shared/ui`                | `Button` (Radix `Slot`) and `RequestProblem`, imported by file                                                                                   |
+| Path                             | Role                                                                                                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/`                       | Routes and layouts only: `/`, `(auth)/sign-in`, `(app)/cases`, `(app)/cases/[caseId]`, `(app)/approvals`; the `(app)` shell layout, `error.tsx` and `not-found.tsx` |
+| `src/app/dev/components/`        | Development-only component gallery (`page.dev.tsx`, stub loaders, interaction log)                                                                                  |
+| `src/features/*`                 | `approvals`, `auth`, `cases`, `navigation`, `workspace`; audit, usage and settings are README-only                                                                  |
+| `src/shared/api-client`          | `apiFetch`, `apiGet`, `apiSend`, `ApiError`, `ApiContractError`, `deniedReasonOf` for `/api/v1` (Axios)                                                             |
+| `src/shared/sse`                 | `openEventSource`, the only place that constructs an `EventSource`                                                                                                  |
+| `src/shared/lib/providers.tsx`   | Client `Providers` component (TanStack `QueryClientProvider`)                                                                                                       |
+| `src/shared/lib/action-words.ts` | Plain words for actions and denial reasons                                                                                                                          |
+| `src/shared/ui`                  | `Button`, `Modal`, `ReasonDialog`, `Notice` and `RequestProblem`, imported by file                                                                                  |
 
 Layout, naming and import rules: [docs/frontend-architecture.md](../../docs/frontend-architecture.md). Imports flow `app` → `features` → `shared`. `@/` maps to `src/` (`tsconfig.json` `paths`) and is used for every import that leaves the current feature or shared folder; `../../` is a lint error. A feature is imported only through its `index.ts`.
 
