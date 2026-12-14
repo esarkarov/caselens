@@ -15,3 +15,5 @@ The investigation workspace: run controls, live activity, the agent-built case v
 The model never emits React or HTML: only validated catalog data reaches the renderer. Server and model text is rendered as text; links go through the renderer's `safeHref`, and the web app allows no external link host.
 
 A reject, from the `ApprovalCard` or from the actions panel's "Reject this request", opens `components/reject-dialog.tsx`, which asks for a required reason (at most 500 characters) and sends `{ actionId, reason }` through the interactions route; Escape cancels and sends nothing. If the card no longer offers what the person chose to reject, nothing is sent either, and the notice says that the card changed. The `DraftEditor` also takes its effect summary from `describeAction`, so a blocked draft can't be sent.
+
+The workspace links to the case's log and replay, which the `audit` feature owns. For it, `index.ts` also exports the session and actions queries, the dataset page and policy clause reads, and `canonicalJson`.

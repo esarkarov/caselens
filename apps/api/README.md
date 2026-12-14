@@ -2,22 +2,22 @@
 
 Fastify HTTP API — the server half of the modular monolith.
 
-| Path                        | Role                                                                                                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/main.ts`               | Process entry and composition root: config, logger, database handle, Better Auth, `buildApp`, listen, signal/crash handlers                                              |
-| `src/app.ts`                | `buildApp(deps)` — side-effect free; creates the snapshots service and the event gateway, registers hooks and routes                                                     |
-| `src/runtime.ts`            | `createAgentRuntime` — wires the feature services, the agent ports and the run orchestrator; `buildApp` receives it                                                      |
-| `src/server.ts`             | `startServer` and graceful shutdown (`ShutdownHook`s run in reverse order, bounded by `SHUTDOWN_TIMEOUT_MS`; closes the pool)                                            |
-| `src/platform/config`       | The **only** place that reads environment variables (Zod-validated, fail-fast)                                                                                           |
-| `src/platform/auth`         | Better Auth (the only importer), `AuthPort`, the principal `preHandler`, and the `/api/v1/auth/*` mount                                                                  |
-| `src/platform/errors`       | Central error handler, `AppError` and the `{ error: { code, message, requestId, issues? } }` envelope (codes from contracts)                                             |
-| `src/platform/http`         | `GET /api/v1/healthz`, `GET /api/v1/readyz`, `GET /api/v1/me`; Zod input parsing and opaque cursors                                                                      |
-| `src/platform/hashing`      | `hashJson`: SHA-256 of a JSON value with sorted object keys (tool and action arguments)                                                                                  |
-| `src/platform/logging`      | Pino logger, request-id generation, redaction, `describeFailure` (the innermost error code of a failure, for logs)                                                       |
-| `src/platform/{db,tracing}` | README-only (database wiring lives in `main.ts`; tracing deferred)                                                                                                       |
-| `src/features/*`            | Vertical slices: `cases`, `policy`, `datasets`, `sessions`, `runs`, `events`, `snapshots`, `actions` (with routes); `organizations`, `audit`, `surfaces` (services only) |
-| `src/scripts`               | `db:migrate`, `db:seed`, `db:reset`, `agent:run-fake`                                                                                                                    |
-| `src/testing`               | Unit-test fakes, integration harness and the `*.int.test.ts` suites                                                                                                      |
+| Path                        | Role                                                                                                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/main.ts`               | Process entry and composition root: config, logger, database handle, Better Auth, `buildApp`, listen, signal/crash handlers                                                     |
+| `src/app.ts`                | `buildApp(deps)` — side-effect free; creates the snapshots service and the event gateway, registers hooks and routes                                                            |
+| `src/runtime.ts`            | `createAgentRuntime` — wires the feature services, the agent ports and the run orchestrator; `buildApp` receives it                                                             |
+| `src/server.ts`             | `startServer` and graceful shutdown (`ShutdownHook`s run in reverse order, bounded by `SHUTDOWN_TIMEOUT_MS`; closes the pool)                                                   |
+| `src/platform/config`       | The **only** place that reads environment variables (Zod-validated, fail-fast)                                                                                                  |
+| `src/platform/auth`         | Better Auth (the only importer), `AuthPort`, the principal `preHandler`, and the `/api/v1/auth/*` mount                                                                         |
+| `src/platform/errors`       | Central error handler, `AppError` and the `{ error: { code, message, requestId, issues? } }` envelope (codes from contracts)                                                    |
+| `src/platform/http`         | `GET /api/v1/healthz`, `GET /api/v1/readyz`, `GET /api/v1/me`; Zod input parsing and opaque cursors                                                                             |
+| `src/platform/hashing`      | `hashJson`: SHA-256 of a JSON value with sorted object keys (tool and action arguments)                                                                                         |
+| `src/platform/logging`      | Pino logger, request-id generation, redaction, `describeFailure` (the innermost error code of a failure, for logs)                                                              |
+| `src/platform/{db,tracing}` | README-only (database wiring lives in `main.ts`; tracing deferred)                                                                                                              |
+| `src/features/*`            | Vertical slices: `cases`, `policy`, `datasets`, `sessions`, `runs`, `events`, `snapshots`, `actions`, `audit` (with routes); `organizations`, `surfaces` (services only)        |
+| `src/scripts`               | `db:migrate`, `db:seed`, `db:reset`, `agent:run-fake`; `e2e-reset.ts` and `e2e-history.ts`, run only by the end-to-end harness and only on a database whose name ends in `_e2e` |
+| `src/testing`               | Unit-test fakes, integration harness and the `*.int.test.ts` suites                                                                                                             |
 
 Routes (all under `/api/v1`; everything except `healthz`, `readyz` and `auth/*` requires a session cookie):
 
@@ -31,6 +31,8 @@ Routes (all under `/api/v1`; everything except `healthz`, `readyz` and `auth/*` 
 | `POST /cases/:caseId/session`                            | same visibility as the case                                              |
 | `GET /sessions/:id/snapshot`                             | same visibility as the session's case                                    |
 | `GET /sessions/:id/events` (SSE)                         | same visibility; four open streams per user                              |
+| `GET /sessions/:id/log`, `GET /sessions/:id/audit`       | same visibility as the session's case                                    |
+| `GET /audit`                                             | `manager`; `admin` without details; `tier1` and `tier2` get 403          |
 | `POST /sessions/:id/messages`                            | same visibility                                                          |
 | `POST /sessions/:id/interactions`                        | same visibility; agent-routed events of the stored surface only          |
 | `POST /runs/:id/cancel`, `.../retry`                     | same visibility                                                          |

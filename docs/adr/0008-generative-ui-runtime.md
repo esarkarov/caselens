@@ -124,3 +124,7 @@ Reviewed in Phase 6 slice S7. No export, catalog prop or JSON Schema changed, an
 - **The `DraftEditor` send button** now follows the host's `describeAction`, the callback the `ApprovalCard` already used. The editor shows "Effect summary (written by the server)"; while no summary is available, or when the host answers `null` or fails, Send stays disabled and the editor says so. The web app returns `null` for an offer the server lists as blocked, so a refused draft can't be sent again from the editor.
 - **The fallback notice** (`packages/catalog/src/fallback.ts`) no longer promises a retry, which covers interrupted runs only. It now says "You can ask the assistant again with a new message, or continue manually."
 - The owner approves both by committing them.
+
+## Status note (2026-12-15): `contracts` exports added in slice S9
+
+Phase 6 slice S9 adds six exports to `contracts`, all on the list approved in the [ADR 0013 amendment](0013-actions-and-approvals.md#gate-a-approval): `LogQuery`, `LogEntry`, `LogResponse`, `ListAuditQuery`, `AuditEntry` and `ListAuditResponse`. Each is a schema with its inferred type. The export-name snapshot gains exactly these names; nothing is removed or renamed, and no existing union or enum gains a member. `catalog` and `renderer` are unchanged. The owner approves the snapshot by committing it, in a commit of its own.

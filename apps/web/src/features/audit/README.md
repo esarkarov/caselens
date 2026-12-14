@@ -1,5 +1,13 @@
 # Web feature: audit
 
-Audit trail views.
+The log and replay of one case, and the organization's audit log ([ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md#amendment-2026-12-15-slice-s9-built-the-log-audit-and-replay-screens-and-journey-5)). Both only read; the server decides who may.
 
-Not implemented yet (target: Phase 5). Planned files: `components/` (kebab-case `.tsx`, PascalCase exports), `queries.ts` (query-key factory, query options and TanStack Query hooks over `shared/api-client`), `index.ts` (public surface, the only file other code imports, as `@/features/<name>`), colocated `*.test.tsx`. Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).
+- `queries.ts` — the session log, the audit entries of one case (all of them, up to 2,000) and the organization's list, 25 at a time.
+- `case-timeline.ts` — merges the log with the audit entries it does not carry into ordered steps: who acted, when and what was done, in the server's words. The agent's own text is kept apart as a quotation; card titles and tool summaries are not shown.
+- `surface-at.ts` — the case view as it stood at a step, rebuilt from its last full version. If a change is missing or does not fit, it says so instead of guessing.
+- `audit-words.ts` — plain words for audit types, reasons and details.
+- `components/case-log.tsx` — the steps, the replay controls and the audit table of a case, at `/cases/[caseId]/log`. `replayed-view.tsx` shows the view of a step with its controls disabled; nothing is sent.
+- `components/organization-audit.tsx` — the list at `/audit`, with its filters. An admin sees no details and no links to cases. Another role is told that the page is not for it, from the server's `403`.
+- `fake-case.ts` — the test double for the server.
+
+Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

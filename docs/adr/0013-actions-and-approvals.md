@@ -351,3 +351,69 @@ Built from the S8 task; awaiting the owner's review. No production code changed 
 - **A request whose card was re-planned** can't be rejected by its requester, because the reject is bound to the card's current offer. An approver can still reject it, or it expires.
 - **No audit-row assertion in the journeys** before S9, as in S7.
 - **The reset checks the target Playwright describes,** not the URLs in the harness's own environment. The Playwright configuration derives both from the same values; a harness started by hand with a false description is not caught.
+
+## Amendment (2026-12-15): slice S9 built, the log, audit and replay screens and journey 5
+
+Built from the S9 task; awaiting the owner's review. `contracts` gains the six names approved for this slice ([ADR 0008 status note](0008-generative-ui-runtime.md#status-note-2026-12-15-contracts-exports-added-in-slice-s9)); `catalog`, `renderer`, `agent` and the CI workflow are unchanged. Code: `apps/api/src/features/audit` (`reader.ts`, `details.ts`, `routes.ts`), `features/events` (`readLog`), migration `0007_great_titania`, `apps/web/src/features/audit`. Tests: `audit-read.int.test.ts`, `details.test.ts`, `e2e-reset.int.test.ts`, the response-shape and migration suites, the component tests of the web feature, and `journeys.spec.ts`.
+
+### Read side
+
+- **`GET /api/v1/sessions/:id/log`.** Pages of the session's events by `seq`, each with its time: what the stream sends, without a run or an open connection. A stored row that is no longer a valid event is left out, so its number is missing.
+- **`GET /api/v1/sessions/:id/audit`.** The audit entries of one case, newest first.
+- **`GET /api/v1/audit`.** The organization's entries, newest first, filtered by type, actor, session and time (`from` inclusive, `to` exclusive).
+- **Details by allowlist.** Each audit type lists the detail keys a reader may see, with their shapes; a type or value that is not listed shows nothing. Left out are the model name, token counts, step counts, and the ids the model chose.
+
+### Reader rules as built
+
+These are the rules under _Readers_ above, enforced by the server:
+
+| Read               | `tier1`                          | `tier2`, `manager` | `admin`              |
+| ------------------ | -------------------------------- | ------------------ | -------------------- |
+| Log, audit of case | Assigned cases; another is `404` | Every case         | `403`                |
+| Organization audit | `403`                            | `manager` only     | `200`, metadata only |
+
+- **Metadata only.** An admin gets the same rows with empty `details`. The subject id of a refused offer, which the model chose, is replaced by `withheld`.
+- **Cursors.** An audit cursor names its organization. One from another organization answers `400`, and the query filters by the caller's organization whatever the cursor holds. The log takes a sequence number, which counts inside one session.
+
+### Indexes and access paths
+
+Migration `0007` adds one index, `audit_log_organization_session_created_idx (organization_id, session_id, created_at)`. Measured with `EXPLAIN (ANALYZE, BUFFERS)` on 50,265 audit rows, 20,247 of them in the organization read:
+
+| Query                                  | Access path                                                                        |
+| -------------------------------------- | ---------------------------------------------------------------------------------- |
+| One case, first and later pages        | The new index: 9 buffers, against 31 with the older index and a filter             |
+| Organization, first and later pages    | `audit_log_organization_created_idx`, which existed                                |
+| Organization, `from` and `to`          | The same index                                                                     |
+| Organization by type                   | The same index, with the type as a filter (741 rows read and dropped for one page) |
+| Organization by an actor with few rows | No index serves it: a sequential scan                                              |
+| Session log                            | `events_pk`                                                                        |
+
+No query of this slice reads `runs`, so the `runs` index for usage is left to S10a.
+
+### Screens
+
+- **Log and replay,** `/cases/[caseId]/log`, linked from the workspace of an open or closed case. It merges the log with the audit entries the log does not carry (requests, denials, refusals) into ordered steps; each says who acted (a person, the agent or the system), when, and what was done, in the server's words. Choosing a step shows the case view as it stood then, with its controls disabled, and the decisions made so far. The agent's own text appears only as a quotation marked "Written by the agent, not checked by the server".
+- **Audit log,** `/audit`, linked for `manager` and `admin`. Opened by another role, it says that the page is not available for that role, from the server's `403`.
+
+### Journeys
+
+- **Journey 5,** as three tests: a manager replays a closed case step by step with the keyboard and compares it with the records, the log and the audit entries; an admin is refused the replay and reads metadata only; a tier 1 agent gets `404` for a case that is not theirs.
+- **Its history** is written in the end-to-end database only, by the real services with the fake runner, while the case is open and assigned to the requester; the case is then closed and given back (`apps/api/src/scripts/e2e-history.ts`). Ids and keys are generated at run time, and no fixture changed. Only journey 5 asks for it.
+- **Audit assertions in journeys 1 to 4.** Each reads the case's entries through the API with the signed-in person's cookie and expects exactly the action and approval rows of that journey, with actor, subject and case. This closes the S7 and S8 limits on audit rows.
+
+### Reset hardening
+
+This closes the last S8 limit. The harness now runs `apps/api/src/scripts/e2e-reset.ts` instead of `db-reset.ts`. It asks `current_database()` on the connection that would drop the tables, and refuses any name that does not match `^[a-z0-9_]+_e2e$`. The harness's own check of host and name stays in front of it. `db:reset` is unchanged.
+
+### Judgment calls
+
+- **The audit of one case has no shape of its own.** The Gate A list names none, so it takes `PageQuery` and answers `ListAuditResponse`.
+- **`LogQuery.limit` defaults to 100,** which the Gate A list did not set.
+- **The log is read by the `events` feature and the audit by `audit`,** each behind the visibility check of `sessions`.
+- **Opening the log of a case nobody has worked on** creates its empty session, as opening the workspace does.
+
+### Known limits
+
+- **Cancelling a running run** writes `run.ended` with the person who started the run, not the one who cancelled it. The executor did this before S9. The screen therefore says "A person" cancelled it.
+- **The case's audit** is read up to 2,000 entries; past that the screen says it is not complete.
+- **A log page** holds up to 200 events with whole surfaces. Its size on a long session was not measured.
