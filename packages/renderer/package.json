@@ -17,7 +17,7 @@
   "dependencies": {
     "@caselens/catalog": "workspace:*",
     "@caselens/contracts": "workspace:*",
-    "radix-ui": "1.8.1"
+    "radix-ui": "1.8.4"
   },
   "peerDependencies": {
     "react": "19.3.1",
