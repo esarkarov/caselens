@@ -248,6 +248,11 @@ export const auditLog = pgTable(
       foreignColumns: [sessions.organizationId, sessions.id],
     }),
     index('audit_log_organization_created_idx').on(t.organizationId, t.createdAt),
+    index('audit_log_organization_session_created_idx').on(
+      t.organizationId,
+      t.sessionId,
+      t.createdAt,
+    ),
   ],
 );
 

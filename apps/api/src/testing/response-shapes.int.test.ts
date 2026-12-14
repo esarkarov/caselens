@@ -8,8 +8,10 @@ import {
   DatasetRowsPage,
   HealthResponse,
   ListApprovalsResponse,
+  ListAuditResponse,
   ListCasesResponse,
   ListPoliciesResponse,
+  LogResponse,
   MeResponse,
   PolicyVersionDetail,
   ReadyResponse,
@@ -267,6 +269,36 @@ const CASES: Readonly<Record<string, ShapeCase>> = {
       200: async (fixture) => {
         const { sessionId } = await requestRefund(fixture, 'tier1');
         return read(`/sessions/${sessionId}/actions`)(fixture);
+      },
+    },
+  },
+  [`GET ${API_PREFIX}/sessions/:id/log`]: {
+    schema: LogResponse,
+    carries: ['entries.0.seq', 'entries.0.event.payload', 'entries.0.createdAt', 'nextAfter'],
+    sends: {
+      200: async (fixture) => {
+        const { sessionId } = await finishedRun(fixture);
+        return read(`/sessions/${sessionId}/log`)(fixture);
+      },
+    },
+  },
+  [`GET ${API_PREFIX}/sessions/:id/audit`]: {
+    schema: ListAuditResponse,
+    carries: ['items.0.actor.name', 'items.0.details.status', 'nextCursor'],
+    sends: {
+      200: async (fixture) => {
+        const { sessionId } = await finishedRun(fixture);
+        return read(`/sessions/${sessionId}/audit`)(fixture);
+      },
+    },
+  },
+  [`GET ${API_PREFIX}/audit`]: {
+    schema: ListAuditResponse,
+    carries: ['items.0.actor.name', 'items.0.caseId', 'items.0.details', 'nextCursor'],
+    sends: {
+      200: async (fixture) => {
+        await finishedRun(fixture);
+        return fixture.happy.get(`${API_PREFIX}/audit`, await fixture.happy.cookie('manager'));
       },
     },
   },

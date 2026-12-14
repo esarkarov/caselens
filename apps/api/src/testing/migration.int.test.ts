@@ -473,5 +473,12 @@ describe('migration 0001 (runs, messages, surfaces, tool executions)', () => {
         { definition: 'CHECK ((octet_length((interaction)::text) <= 65536))' },
       ]);
     });
+
+    it('indexes the audit log by session and time (migration 0007)', async () => {
+      const found = await handle.db.execute<{ definition: string }>(sql`
+        select indexdef as definition from pg_indexes
+        where indexname = 'audit_log_organization_session_created_idx'`);
+      expect(found.rows[0]?.definition).toMatch(/\(organization_id, session_id, created_at\)$/);
+    });
   });
 });

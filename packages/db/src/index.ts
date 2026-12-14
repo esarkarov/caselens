@@ -1,6 +1,6 @@
 export const PACKAGE_NAME = '@caselens/db';
 
-export { and, asc, desc, eq, gt, inArray, isNotNull, lt, sql, type SQL } from 'drizzle-orm';
+export { and, asc, desc, eq, gt, gte, inArray, isNotNull, lt, sql, type SQL } from 'drizzle-orm';
 export { alias } from 'drizzle-orm/pg-core';
 
 export {

@@ -1,0 +1,1 @@
+CREATE INDEX "audit_log_organization_session_created_idx" ON "audit_log" USING btree ("organization_id","session_id","created_at");

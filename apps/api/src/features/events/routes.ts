@@ -1,4 +1,10 @@
-import { EventStreamQuery, SessionParams, type Principal } from '@caselens/contracts';
+import {
+  EventStreamQuery,
+  LogQuery,
+  LogResponse,
+  SessionParams,
+  type Principal,
+} from '@caselens/contracts';
 import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
@@ -7,6 +13,7 @@ import { AppError } from '../../platform/errors';
 import { parseInput } from '../../platform/http';
 import type { SessionsService } from '../sessions';
 import type { EventStreamGateway, ResumePoint } from './gateway';
+import type { EventsService } from './service';
 
 const ResumeHeaders = z.object({ 'last-event-id': EventStreamQuery.shape.after });
 
@@ -28,11 +35,12 @@ export interface EventsRoutesOptions {
   gateway: EventStreamGateway;
   auth: Pick<AuthPort, 'resolvePrincipal'>;
   sessions: Pick<SessionsService, 'getVisibleSession'>;
+  events: Pick<EventsService, 'readLog'>;
 }
 
 export const eventsRoutes: FastifyPluginCallback<EventsRoutesOptions> = (
   app,
-  { gateway, auth, sessions },
+  { gateway, auth, sessions, events },
   done,
 ) => {
   const stillAllowed = async (
@@ -52,6 +60,12 @@ export const eventsRoutes: FastifyPluginCallback<EventsRoutesOptions> = (
       throw error;
     }
   };
+
+  app.get('/sessions/:id/log', async (request) => {
+    const { id } = parseInput(SessionParams, request.params, 'params');
+    const query = parseInput(LogQuery, request.query, 'query');
+    return LogResponse.parse(await events.readLog(principalOf(request), id, query));
+  });
 
   app.get('/sessions/:id/events', async (request, reply) => {
     const { id } = parseInput(SessionParams, request.params, 'params');

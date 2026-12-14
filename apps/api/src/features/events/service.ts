@@ -2,6 +2,9 @@ import {
   EVENT_PAYLOADS,
   JsonObject,
   ServerEvent,
+  type LogQuery,
+  type LogResponse,
+  type Principal,
   type SequencedEvent,
   type ServerEventPayload,
   type ServerEventType,
@@ -50,7 +53,7 @@ export function toServerEvent(row: Pick<StoredEvent, 'type' | 'payload'>): Serve
 
 export function createEventsService(
   db: Database,
-  { sessions }: { sessions: Pick<SessionsService, 'reserveNextSeq'> },
+  { sessions }: { sessions: Pick<SessionsService, 'getVisibleSession' | 'reserveNextSeq'> },
 ) {
   const service = {
     async appendEvent(tx: Transaction, input: AppendEventInput): Promise<{ seq: number }> {
@@ -88,6 +91,30 @@ export function createEventsService(
       limit: number,
     ): Promise<StoredEvent[]> {
       return selectEventsAfter(db, organizationId, sessionId, after, limit);
+    },
+
+    /**
+     * One page of the session log, for the readers of the case (ADR 0013, decision 3). It carries
+     * what the stream sends; a stored row that is no longer a valid event is left out, so its
+     * number is missing.
+     */
+    async readLog(principal: Principal, sessionId: string, query: LogQuery): Promise<LogResponse> {
+      const session = await sessions.getVisibleSession(principal, sessionId);
+      const rows = await selectEventsAfter(
+        db,
+        principal.organizationId,
+        session.id,
+        query.after,
+        query.limit + 1,
+      );
+      const page = rows.slice(0, query.limit);
+      return {
+        entries: page.flatMap((row) => {
+          const event = toServerEvent(row);
+          return event ? [{ seq: row.seq, event, createdAt: row.createdAt.toISOString() }] : [];
+        }),
+        nextAfter: rows.length > query.limit ? (page.at(-1)?.seq ?? null) : null,
+      };
     },
 
     latestRunId(executor: Executor, organizationId: string, sessionId: string) {

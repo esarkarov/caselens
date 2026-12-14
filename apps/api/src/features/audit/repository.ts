@@ -1,6 +1,36 @@
-import { and, auditLog, eq, sql, type Executor } from '@caselens/db';
+import {
+  and,
+  auditLog,
+  desc,
+  eq,
+  gte,
+  lt,
+  sessions,
+  sql,
+  user,
+  type Executor,
+  type SQL,
+} from '@caselens/db';
 
 export type AuditInsert = Omit<typeof auditLog.$inferInsert, 'organizationId' | 'createdAt'>;
+
+export interface AuditListFilter {
+  type?: string | undefined;
+  actorUserId?: string | undefined;
+  sessionId?: string | undefined;
+  /** Inclusive. */
+  from?: Date | undefined;
+  /** Exclusive. */
+  to?: Date | undefined;
+  after?: { createdAt: Date; id: string } | undefined;
+  limit: number;
+}
+
+export interface StoredAuditEntry {
+  readonly row: typeof auditLog.$inferSelect;
+  readonly actorName: string | null;
+  readonly caseId: string | null;
+}
 
 export async function insertAuditEntry(
   executor: Executor,
@@ -33,4 +63,37 @@ export async function hasAuditEntry(
     )
     .limit(1);
   return row !== undefined;
+}
+
+/** Newest first. */
+export function selectAuditEntries(
+  executor: Executor,
+  organizationId: string,
+  filter: AuditListFilter,
+): Promise<StoredAuditEntry[]> {
+  const conditions: SQL[] = [eq(auditLog.organizationId, organizationId)];
+  if (filter.sessionId) conditions.push(eq(auditLog.sessionId, filter.sessionId));
+  if (filter.type) conditions.push(eq(auditLog.type, filter.type));
+  if (filter.actorUserId) conditions.push(eq(auditLog.actorUserId, filter.actorUserId));
+  if (filter.from) conditions.push(gte(auditLog.createdAt, filter.from));
+  if (filter.to) conditions.push(lt(auditLog.createdAt, filter.to));
+  if (filter.after) {
+    conditions.push(
+      sql`(${auditLog.createdAt}, ${auditLog.id}) < (${filter.after.createdAt}, ${filter.after.id})`,
+    );
+  }
+  return executor
+    .select({ row: auditLog, actorName: user.name, caseId: sessions.caseId })
+    .from(auditLog)
+    .leftJoin(user, eq(user.id, auditLog.actorUserId))
+    .leftJoin(
+      sessions,
+      and(
+        eq(sessions.organizationId, auditLog.organizationId),
+        eq(sessions.id, auditLog.sessionId),
+      ),
+    )
+    .where(and(...conditions))
+    .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+    .limit(filter.limit);
 }

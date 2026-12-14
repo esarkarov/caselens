@@ -9,13 +9,17 @@ export interface EventInsert {
   payload: JsonObject;
 }
 
-export type StoredEvent = Pick<typeof events.$inferSelect, 'seq' | 'runId' | 'type' | 'payload'>;
+export type StoredEvent = Pick<
+  typeof events.$inferSelect,
+  'seq' | 'runId' | 'type' | 'payload' | 'createdAt'
+>;
 
 const columns = {
   seq: events.seq,
   runId: events.runId,
   type: events.type,
   payload: events.payload,
+  createdAt: events.createdAt,
 };
 
 const inSession = (organizationId: string, sessionId: string) =>

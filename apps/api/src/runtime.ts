@@ -19,7 +19,7 @@ import {
   createMockActionExecutor,
   type ActionExecutorPort,
 } from './features/actions';
-import { createAuditService } from './features/audit';
+import { createAuditReader, createAuditService } from './features/audit';
 import { createCaseDataSource, createCasesService } from './features/cases';
 import { createDatasetsService } from './features/datasets';
 import { createEventsService } from './features/events';
@@ -52,6 +52,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
   const policy = createPolicyService(db);
   const organizations = createOrganizationsService(db);
   const audit = createAuditService(db);
+  const auditReader = createAuditReader(db, { sessions });
   const surfaces = createSurfacesService(db, { events, sessions });
   const caseData = createCaseDataSource(db, {
     data: options.businessData ?? BUSINESS_DATA,
@@ -96,6 +97,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
     policy,
     organizations,
     audit,
+    auditReader,
     surfaces,
     caseData,
     runs,
