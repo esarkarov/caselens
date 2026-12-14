@@ -1,0 +1,221 @@
+import { newId, type AuditEntry, type LogEntry, type ServerEvent } from '@caselens/contracts';
+import { describe, expect, it } from 'vitest';
+
+import { buildTimeline, type TimelineStep } from './case-timeline';
+import { CARD_ELEMENT, CARD_TITLE, SUMMARY, approvedRefund, at, person } from './fake-case';
+
+const whoOf = ({ actor }: TimelineStep) =>
+  actor.kind === 'user' ? (actor.name ?? 'a person') : actor.kind;
+const told = (steps: readonly TimelineStep[]) => steps.map((step) => [whoOf(step), step.what]);
+
+const logOf = (...events: readonly (readonly [seq: number, second: number, ServerEvent])[]) =>
+  events.map(([seq, second, event]): LogEntry => ({ seq, createdAt: at(second), event }));
+
+const row = (
+  second: number,
+  type: string,
+  patch: Partial<AuditEntry> & Pick<AuditEntry, 'subjectId'>,
+): AuditEntry => ({
+  id: newId('audit'),
+  createdAt: at(second),
+  type,
+  actor: person('Avery Tier1'),
+  subjectType: 'action',
+  sessionId: null,
+  caseId: null,
+  requestId: globalThis.crypto.randomUUID(),
+  details: {},
+  ...patch,
+});
+
+describe('buildTimeline', () => {
+  it('orders the log and the audit rows it does not carry, and says who acted', () => {
+    const { entries, audit, actions } = approvedRefund();
+
+    expect(told(buildTimeline({ entries, complete: true, audit, actions }))).toEqual([
+      ['Avery Tier1', 'Started a run of the agent'],
+      ['agent', 'Started to gather facts'],
+      ['agent', 'Asked for the order'],
+      ['system', 'Answered with the order, 1 row'],
+      ['agent', 'Wrote a note'],
+      ['agent', 'Published the case view, revision 1'],
+      ['agent', 'Finished the run'],
+      ['Avery Tier1', `Requested, and the server asked for approval: ${SUMMARY}`],
+      ['Blair Tier2', `Approved: ${SUMMARY}`],
+      ['Avery Tier1', `The server executed the request: ${SUMMARY}`],
+      ['system', 'Marked the card as settled, revision 2'],
+    ]);
+  });
+
+  it('quotes the agent’s note and puts nothing else the agent wrote into a step', () => {
+    const { entries, audit, actions } = approvedRefund();
+    const steps = buildTimeline({ entries, complete: true, audit, actions });
+
+    expect(steps.flatMap(({ quote }) => (quote === null ? [] : [quote]))).toEqual([
+      'I have refunded the order.',
+    ]);
+    const words = steps.map(({ what }) => what).join('\n');
+    expect(words).not.toContain(CARD_TITLE);
+    expect(words).not.toContain(CARD_ELEMENT);
+    expect(words).not.toContain('The refund is approved');
+    expect(words).not.toContain('The order was refunded');
+  });
+
+  it('marks only the answers of the server as decisions', () => {
+    const { entries, audit, actions } = approvedRefund();
+    const steps = buildTimeline({ entries, complete: true, audit, actions });
+
+    expect(steps.filter(({ decision }) => decision).map(({ what }) => what)).toEqual([
+      `Requested, and the server asked for approval: ${SUMMARY}`,
+      `Approved: ${SUMMARY}`,
+      `The server executed the request: ${SUMMARY}`,
+    ]);
+  });
+
+  it('names the kind of an action the server has no summary for', () => {
+    const { entries, audit } = approvedRefund();
+    const steps = buildTimeline({ entries, complete: true, audit, actions: [] });
+
+    expect(steps.map(({ what }) => what)).toContain('The server executed the request: Refund');
+  });
+
+  it('holds back later audit rows while the log goes on', () => {
+    const { entries, audit, actions } = approvedRefund();
+    const steps = buildTimeline({ entries: entries.slice(0, 7), complete: false, audit, actions });
+
+    expect(steps).toHaveLength(7);
+    expect(steps.at(-1)?.what).toBe('Finished the run');
+  });
+
+  it('names the system for an expiry, a failure and a replaced case view', () => {
+    const runId = newId('run');
+    const approvalId = newId('approval');
+    const { entries } = approvedRefund();
+    const snapshot = entries.find(({ event }) => event.type === 'surface.snapshot');
+    if (!snapshot) throw new Error('The fake case has no snapshot');
+    const log = logOf(
+      [1, 0, snapshot.event],
+      [
+        2,
+        0,
+        {
+          type: 'run.error',
+          payload: { runId, code: 'surface_invalid', message: 'Not shown here' },
+        },
+      ],
+      [
+        3,
+        60,
+        {
+          type: 'approval.updated',
+          payload: { approvalId, actionRecordId: newId('actionRecord'), status: 'expired' },
+        },
+      ],
+    );
+    const audit = [
+      row(0, 'run.ended', { subjectId: runId, subjectType: 'run' }),
+      row(60, 'approval.expired', { subjectId: approvalId, actor: null }),
+    ];
+
+    expect(told(buildTimeline({ entries: log, complete: true, audit, actions: [] }))).toEqual([
+      ['system', 'Put a plain case view in place of one that was not valid'],
+      ['system', 'Ended the run: the case view was not valid'],
+      ['system', 'The approval expired: an action'],
+    ]);
+  });
+
+  it('credits a change of the agent to the agent, also right after a result', () => {
+    const { entries, audit, actions } = approvedRefund();
+    const later = entries.map((entry) =>
+      entry.event.type === 'surface.patch' ? { ...entry, createdAt: at(30) } : entry,
+    );
+
+    expect(told(buildTimeline({ entries: later, complete: true, audit, actions })).at(-1)).toEqual([
+      'agent',
+      'Changed the case view, revision 2',
+    ]);
+  });
+
+  it('does not name who cancelled a run, because the record names who started it', () => {
+    const runId = newId('run');
+    const steps = buildTimeline({
+      entries: logOf([1, 5, { type: 'run.cancelled', payload: { runId } }]),
+      complete: true,
+      audit: [row(5, 'run.ended', { subjectId: runId, subjectType: 'run' })],
+      actions: [],
+    });
+
+    expect(told(steps)).toEqual([['a person', 'Cancelled the run']]);
+  });
+
+  it('shows the person who retried a run and who rejected their own request', () => {
+    const runId = newId('run');
+    const approvalId = newId('approval');
+    const steps = buildTimeline({
+      entries: logOf(
+        [1, 5, { type: 'run.phase', payload: { runId, phase: 'gathering', label: 'Gathering' } }],
+        [
+          2,
+          9,
+          {
+            type: 'approval.updated',
+            payload: { approvalId, actionRecordId: newId('actionRecord'), status: 'rejected' },
+          },
+        ],
+      ),
+      complete: true,
+      audit: [
+        row(5, 'run.retried', { subjectId: runId, actor: person('Blair Tier2') }),
+        row(9, 'action.rejected', { subjectId: newId('actionRecord'), details: { approvalId } }),
+      ],
+      actions: [],
+    });
+
+    expect(told(steps)).toEqual([
+      ['Blair Tier2', 'Retried the interrupted run'],
+      ['Avery Tier1', 'Rejected their own request: an action'],
+    ]);
+  });
+
+  it('explains a denial and a refusal from their codes, and keeps a type it does not know', () => {
+    const steps = buildTimeline({
+      entries: [],
+      complete: true,
+      audit: [
+        row(3, 'case.reassigned', { subjectId: 'x' }),
+        row(2, 'action.not_offered', { subjectId: 'x', details: { reason: 'unknown_element' } }),
+        row(1, 'action.denied', {
+          subjectId: 'x',
+          details: { actionId: 'issueRefund', reason: 'exceeds_refundable' },
+        }),
+      ],
+      actions: [],
+    });
+
+    expect(steps.map(({ what }) => what)).toEqual([
+      'The server denied the request: Refund, because the amount is more than can still be refunded on this order',
+      'Action refused: not offered, because the case view has no such card',
+      'Recorded: case.reassigned',
+    ]);
+  });
+
+  it('says where the log has a hole', () => {
+    const runId = newId('run');
+    const steps = buildTimeline({
+      entries: logOf(
+        [2, 1, { type: 'run.started', payload: { runId } }],
+        [5, 2, { type: 'run.finished', payload: { runId, status: 'completed' } }],
+      ),
+      complete: true,
+      audit: [],
+      actions: [],
+    });
+
+    expect(told(steps)).toEqual([
+      ['system', 'Event 1 of the log cannot be shown'],
+      ['a person', 'Started a run of the agent'],
+      ['system', 'Events 3 to 4 of the log cannot be shown'],
+      ['agent', 'Finished the run'],
+    ]);
+  });
+});

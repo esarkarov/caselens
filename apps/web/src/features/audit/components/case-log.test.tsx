@@ -1,0 +1,333 @@
+import type { Case, LogEntry } from '@caselens/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CARD_ELEMENT, SUMMARY, approvedRefund, type FakeCase } from '../fake-case';
+import { CaseLog } from './case-log';
+
+type Answer = readonly [status: number, body: unknown];
+
+const refused = (status: number, code: string): Answer => [
+  status,
+  { error: { code, message: 'Internal detail', requestId: 'r' } },
+];
+
+let fake: FakeCase;
+let server: Record<
+  'case' | 'session' | 'log' | 'audit' | 'actions',
+  (search: URLSearchParams) => Answer
+>;
+const requested: string[] = [];
+
+const logPage = (entries: readonly LogEntry[], nextAfter: number | null): Answer => [
+  200,
+  { entries, nextAfter },
+];
+
+const caseOf = ({ caseId }: FakeCase): Case => ({
+  id: caseId,
+  externalRef: 'HG-1006',
+  type: 'damaged_item',
+  status: 'closed',
+  assigneeUserId: null,
+  orderRef: 'ORD-91C0D4',
+  customerRef: 'CUS-0002',
+  subject: 'Lamp arrived with a cracked base',
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+});
+
+function show() {
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <CaseLog caseId={fake.caseId} />
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+const stepList = () => screen.findByRole('list', { name: 'Steps' });
+const currentStep = () => screen.getByRole('status', { name: 'Current step' });
+
+describe('CaseLog', () => {
+  beforeEach(() => {
+    fake = approvedRefund();
+    requested.length = 0;
+    server = {
+      case: () => [200, caseOf(fake)],
+      session: () => [
+        200,
+        {
+          session: {
+            id: fake.sessionId,
+            caseId: fake.caseId,
+            status: 'active',
+            lastSeq: fake.entries.length,
+          },
+        },
+      ],
+      log: () => logPage(fake.entries, null),
+      audit: () => [200, { items: fake.audit, nextCursor: null }],
+      actions: () => [200, { surfaceRev: 2, offers: [], actions: fake.actions }],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: Request) => {
+        const { pathname, searchParams } = new URL(input.url);
+        const path = pathname.replace('/api/v1', '');
+        requested.push(`${input.method} ${path}`);
+        const session = `/sessions/${fake.sessionId}`;
+        const read = {
+          [`/cases/${fake.caseId}`]: server.case,
+          [`/cases/${fake.caseId}/session`]: server.session,
+          [`${session}/log`]: server.log,
+          [`${session}/audit`]: server.audit,
+          [`${session}/actions`]: server.actions,
+        }[path];
+        if (!read) return Promise.reject(new TypeError(`Unexpected request: ${path}`));
+        const [status, body] = read(searchParams);
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('lists what happened in order: who, when and what', async () => {
+    show();
+
+    const items = within(await stepList()).getAllByRole('listitem');
+    expect(items).toHaveLength(11);
+    expect(items[0]).toHaveTextContent('Avery Tier1 (person)Started a run of the agent');
+    expect(items[1]).toHaveTextContent('AgentStarted to gather facts');
+    expect(items[3]).toHaveTextContent('SystemAnswered with the order, 1 row');
+    expect(items[8]).toHaveTextContent(`Blair Tier2 (person)Approved: ${SUMMARY}`);
+    for (const item of items) expect(item.querySelector('time')).toHaveAttribute('datetime');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Log and replay: HG-1006');
+    expect(screen.getByText(/Status: closed/)).toBeInTheDocument();
+  });
+
+  it('shows the server’s words for an action, never the label the agent gave its card', async () => {
+    show();
+
+    const steps = await stepList();
+    expect(steps).toHaveTextContent(`The server executed the request: ${SUMMARY}`);
+    expect(steps).not.toHaveTextContent(CARD_ELEMENT);
+    expect(steps).not.toHaveTextContent('Already approved by the manager');
+    expect(steps).not.toHaveTextContent('The order was refunded');
+  });
+
+  it('quotes a note of the agent as the agent’s own words', async () => {
+    show();
+
+    const note = within(await stepList()).getByText('I have refunded the order.');
+    expect(note.tagName).toBe('BLOCKQUOTE');
+    expect(note.closest('figure')).toHaveTextContent(
+      'Written by the agent, not checked by the server:',
+    );
+  });
+
+  it('replays the case view and the decisions step by step with the keyboard', async () => {
+    const user = show();
+    await stepList();
+
+    expect(currentStep()).toHaveTextContent('Step 1 of 11');
+    expect(screen.getByText('There was no case view yet at this step.')).toBeInTheDocument();
+    expect(screen.getByText('No action had been requested.')).toBeInTheDocument();
+
+    const next = screen.getByRole('button', { name: 'Next step' });
+    next.focus();
+    for (let step = 1; step < 6; step += 1) await user.keyboard('{Enter}');
+    expect(currentStep()).toHaveTextContent('Step 6 of 11: Agent. Published the case view');
+    const view = screen.getByRole('group', { name: 'Case view at this step' });
+    expect(within(view).getByText('The lamp arrived broken.')).toBeInTheDocument();
+    expect(await within(view).findByText(SUMMARY)).toBeInTheDocument();
+
+    for (let step = 6; step < 11; step += 1) await user.keyboard('{Enter}');
+    expect(currentStep()).toHaveTextContent('Step 11 of 11');
+    expect(next).toHaveFocus();
+    expect(next).toHaveAttribute('aria-disabled', 'true');
+    expect(
+      within(screen.getByRole('group', { name: 'Case view at this step' })).getByText(
+        `Done: ${SUMMARY}`,
+      ),
+    ).toBeInTheDocument();
+    const decisions = within(screen.getByRole('list', { name: 'Decisions so far' }));
+    expect(decisions.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      `Avery Tier1 (person): Requested, and the server asked for approval: ${SUMMARY}`,
+      `Blair Tier2 (person): Approved: ${SUMMARY}`,
+      `Avery Tier1 (person): The server executed the request: ${SUMMARY}`,
+    ]);
+
+    await user.keyboard('{Enter}');
+    expect(currentStep()).toHaveTextContent('Step 11 of 11');
+  });
+
+  it('selects a step from the list and marks it without relying on color', async () => {
+    const user = show();
+    const step = await screen.findByRole('button', { name: 'Finished the run' });
+
+    await user.click(step);
+
+    expect(step).toHaveAttribute('aria-current', 'step');
+    expect(screen.getAllByRole('button', { current: 'step' })).toEqual([step]);
+    expect(currentStep()).toHaveTextContent('Step 7 of 11');
+  });
+
+  it('cannot send anything from a replayed view', async () => {
+    const user = show();
+    await user.click(await screen.findByRole('button', { name: /^Published the case view/ }));
+    const view = within(screen.getByRole('group', { name: 'Case view at this step' }));
+    await view.findByText(SUMMARY);
+
+    const approve = view.getByRole('button', { name: 'Approve' });
+    expect(approve).toBeDisabled();
+    await user.click(approve);
+    await user.click(view.getByRole('button', { name: 'Reject' }));
+
+    expect(view.queryByText(/Approval sent|Rejection sent/)).toBeNull();
+    expect(requested.filter((one) => one.startsWith('POST'))).toEqual([
+      `POST /cases/${fake.caseId}/session`,
+    ]);
+  });
+
+  it('says that a view cannot be rebuilt when a change is missing', async () => {
+    const [first, ...rest] = fake.entries.filter(({ event }) => event.type !== 'surface.snapshot');
+    if (!first) throw new Error('The fake case is empty');
+    server.log = () => logPage([first, ...rest], null);
+    const user = show();
+
+    await user.click(await screen.findByRole('button', { name: /^Marked the card as settled/ }));
+
+    expect(screen.getByText(/cannot be rebuilt/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Event 6 of the log/ })).toBeInTheDocument();
+  });
+
+  it('loads the rest of the log on request and says when it is whole', async () => {
+    const after: (string | null)[] = [];
+    server.log = (search) => {
+      after.push(search.get('after'));
+      return search.get('after') === '0'
+        ? logPage(fake.entries.slice(0, 4), 4)
+        : logPage(fake.entries.slice(4), null);
+    };
+    const user = show();
+    expect(within(await stepList()).getAllByRole('listitem')).toHaveLength(4);
+    const log = screen.getByRole('status', { name: 'Log' });
+    expect(log).toHaveTextContent('The log goes on.');
+
+    await user.click(screen.getByRole('button', { name: 'Load more of the log' }));
+
+    await waitFor(() => {
+      expect(log).toHaveFocus();
+    });
+    expect(log).toHaveTextContent('The whole log is loaded.');
+    expect(within(await stepList()).getAllByRole('listitem')).toHaveLength(11);
+    expect(screen.queryByRole('button', { name: 'Load more of the log' })).toBeNull();
+    expect(after).toEqual(['0', '4']);
+  });
+
+  it('keeps what is loaded when the next part fails', async () => {
+    server.log = (search) =>
+      search.get('after') === '0'
+        ? logPage(fake.entries.slice(0, 4), 4)
+        : refused(500, 'internal_error');
+    const user = show();
+    await user.click(await screen.findByRole('button', { name: 'Load more of the log' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The next part of the log could not be loaded.',
+    );
+    expect(within(await stepList()).getAllByRole('listitem')).toHaveLength(4);
+    expect(screen.getByRole('button', { name: 'Load more of the log' })).toBeInTheDocument();
+  });
+
+  it('lists the audit entries of the case, read to the last page', async () => {
+    server.audit = (search) =>
+      search.get('cursor') === null
+        ? [200, { items: fake.audit.slice(0, 2), nextCursor: 'next' }]
+        : [200, { items: fake.audit.slice(2), nextCursor: null }];
+    show();
+
+    const table = await screen.findByRole('table', { name: 'Audit entries of this case' });
+    expect(
+      within(table)
+        .getAllByRole('rowheader')
+        .map((cell) => cell.textContent),
+    ).toEqual([
+      'Action executed',
+      'Approval granted',
+      'Approval requested',
+      'Run ended',
+      'Run started',
+    ]);
+    const asked = within(table).getByRole('row', { name: /Approval requested/ });
+    expect(asked).toHaveTextContent('Needed approval by: Tier 2');
+    expect(asked).toHaveTextContent('Limits at that time: Tier 1 50.00, Tier 2 500.00');
+  });
+
+  it('says when nothing has happened yet', async () => {
+    server.log = () => logPage([], null);
+    server.audit = () => [200, { items: [], nextCursor: null }];
+    server.actions = () => [200, { surfaceRev: null, offers: [], actions: [] }];
+    show();
+
+    expect(await screen.findByText('Nothing has happened in this case yet.')).toBeInTheDocument();
+    expect(screen.getByText('No audit entry was written for this case.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Steps' })).toBeNull();
+  });
+
+  it('shows that it is loading, then the log', async () => {
+    show();
+
+    expect(screen.getByText('Loading the case…')).toBeInTheDocument();
+    expect(await stepList()).toBeInTheDocument();
+  });
+
+  it.each([
+    [403, 'forbidden', 'The log of a case is not available for your role.'],
+    [404, 'not_found', 'This case does not exist, or you cannot see it.'],
+    [401, 'unauthenticated', 'You are signed out.'],
+    [500, 'internal_error', 'Something went wrong.'],
+  ])('explains a %i on the case and asks for nothing else', async (status, code, text) => {
+    server.case = () => refused(status, code);
+    show();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(requested).toEqual([`GET /cases/${fake.caseId}`]);
+    expect(screen.queryByText('Nothing has happened in this case yet.')).toBeNull();
+  });
+
+  it.each([
+    ['log', 403, 'not available for your role'],
+    ['log', 500, 'Something went wrong.'],
+    ['audit', 404, 'you cannot see it'],
+    ['audit', 500, 'Something went wrong.'],
+  ] as const)('never shows a failed %s read (%i) as an empty log', async (read, status, text) => {
+    server[read] = () => refused(status, 'forbidden');
+    show();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(screen.queryByText('Nothing has happened in this case yet.')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Steps' })).toBeNull();
+  });
+
+  it('still shows the log when the summaries cannot be read, and says so', async () => {
+    server.actions = () => refused(500, 'internal_error');
+    show();
+
+    expect(await stepList()).toHaveTextContent('The server executed the request: Refund');
+    expect(screen.getByRole('alert')).toHaveTextContent('named by their kind only');
+  });
+});

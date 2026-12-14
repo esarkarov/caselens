@@ -22,10 +22,15 @@ export function CaseWorkspace({ caseId }: Readonly<{ caseId: string }>) {
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8">
-      <nav>
-        <Link className="text-sm underline" href="/cases">
+      <nav aria-label="Case" className="flex gap-4 text-sm">
+        <Link className="underline" href="/cases">
           All cases
         </Link>
+        {found.data ? (
+          <Link className="underline" href={`/cases/${caseId}/log`}>
+            Log and replay
+          </Link>
+        ) : null}
       </nav>
       <h1 className="text-2xl font-semibold">
         {found.data ? `${found.data.externalRef}: ${found.data.subject}` : 'Case'}
