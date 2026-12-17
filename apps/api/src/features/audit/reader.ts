@@ -9,6 +9,7 @@ import {
 import type { Database } from '@caselens/db';
 import { z } from 'zod';
 
+import { shownMemberName } from '../../platform/auth';
 import { forbidden, validationFailed } from '../../platform/errors';
 import { decodeCursor, encodeCursor } from '../../platform/http';
 import type { SessionsService } from '../sessions';
@@ -34,7 +35,10 @@ function toEntry({ row, actorName, caseId }: StoredAuditEntry, detail: Detail): 
     id: row.id,
     createdAt: row.createdAt.toISOString(),
     type: row.type,
-    actor: row.actorUserId === null ? null : { userId: row.actorUserId, name: actorName ?? '' },
+    actor:
+      row.actorUserId === null
+        ? null
+        : { userId: row.actorUserId, name: shownMemberName(actorName ?? '') },
     subjectType: row.subjectType,
     subjectId: withheld ? WITHHELD_SUBJECT : row.subjectId,
     sessionId: row.sessionId,

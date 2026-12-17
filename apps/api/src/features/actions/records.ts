@@ -8,6 +8,7 @@ import {
 } from '@caselens/contracts';
 import type { z } from 'zod';
 
+import { shownMemberName } from '../../platform/auth';
 import type { ActionRow, StoredAction } from './repository';
 
 export interface ActionResult {
@@ -33,7 +34,9 @@ function approvalOf({ approval, deciderName }: StoredAction): ActionRecord['appr
     status: approval.status,
     expiresAt: approval.expiresAt.toISOString(),
     decidedBy:
-      approval.decidedBy === null ? null : { userId: approval.decidedBy, name: deciderName ?? '' },
+      approval.decidedBy === null
+        ? null
+        : { userId: approval.decidedBy, name: shownMemberName(deciderName ?? '') },
     decidedAt: approval.decidedAt?.toISOString() ?? null,
     reason: approval.reason,
   };
@@ -50,7 +53,7 @@ export function toRecord(stored: StoredAction): ActionRecord {
     args: projectArgs(row.actionId, row.args),
     status: row.status,
     summary: row.summary,
-    requestedBy: { userId: row.requestedBy, name: requesterName },
+    requestedBy: { userId: row.requestedBy, name: shownMemberName(requesterName) },
     createdAt: row.createdAt.toISOString(),
     executedAt: row.executedAt?.toISOString() ?? null,
     denialReason: row.denialReason,

@@ -9,6 +9,8 @@ import { organization as organizationPlugin } from 'better-auth/plugins';
 import { createAccessControl } from 'better-auth/plugins/access';
 import { defaultStatements } from 'better-auth/plugins/organization/access';
 
+import { assertMemberName } from './member-name';
+
 export const AUTH_BASE_PATH = '/api/v1/auth';
 
 export interface OrganizationMember {
@@ -135,6 +137,7 @@ export function createAuth(options: AuthOptions): AuthModule {
       const context = await auth.$context;
       const existing = await context.internalAdapter.findUserByEmail(email);
       if (existing) return existing.user.id;
+      assertMemberName(name);
       const created = await auth.api.signUpEmail({ body: { email, password, name } });
       return created.user.id;
     },

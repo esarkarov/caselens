@@ -8,3 +8,4 @@ export {
   type OrganizationMember,
 } from './better-auth';
 export { authRoutes, authenticate, principalOf, type AuthRoutesOptions } from './http';
+export { MEMBER_NAME_MAX, shownMemberName } from './member-name';

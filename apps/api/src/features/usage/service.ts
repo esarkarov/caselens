@@ -1,6 +1,7 @@
 import type { Principal, Role, UsageQuery, UsageResponse, UsageRow } from '@caselens/contracts';
 import type { Database } from '@caselens/db';
 
+import { shownMemberName } from '../../platform/auth';
 import { validationFailed } from '../../platform/errors';
 import { selectUsageRows, type StoredUsageRow } from './repository';
 
@@ -82,7 +83,12 @@ export function createUsageService(db: Database, { rowsMax = USAGE_ROWS_MAX } = 
       const rows = stored.map((row): UsageRow => {
         const sums = sumsOf(row);
         totals = add(totals, sums);
-        return { userId: row.userId, name: row.name, day: row.day, ...reported(sums) };
+        return {
+          userId: row.userId,
+          name: shownMemberName(row.name),
+          day: row.day,
+          ...reported(sums),
+        };
       });
       return { rows, totals: reported(totals) };
     },
