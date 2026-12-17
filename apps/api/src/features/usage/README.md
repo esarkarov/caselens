@@ -1,13 +1,9 @@
 # Feature slice: usage
 
-Token and cost accounting per run and organization.
+Runs, tokens and estimated cost per member and UTC day, read from `runs` (PRD 8.3 `GET /usage`, [ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md)). There is no usage table.
 
-Not implemented yet (target: Phase 6).
+- `routes.ts` — `GET /usage?from=&to=`: parses `UsageQuery` and answers `UsageResponse.parse(...)`.
+- `service.ts` — the reader rule: `tier1` and `tier2` read the runs they started, `manager` and `admin` every run of the organization. Sums arrive as text and are added as `bigint`; a sum past `Number.MAX_SAFE_INTEGER`, or more than 5,000 rows, answers `400 validation_failed` asking for fewer days, so nothing is cut or rounded. `costMicros` is `null` in a row or the totals when any run it covers has no cost.
+- `repository.ts` — one grouped query per request, filtered by organization, by `started_at` (`from` inclusive, `to` exclusive) and, for the own rule, by `started_by`. It reads `runs_organization_started_idx`.
 
-Planned files (vertical slice):
-
-- `index.ts` — the slice's only public surface (its service); other slices import nothing else
-- `routes.ts` — Fastify routes under `/api/v1`
-- `service.ts` — use cases; depends on ports, not on other slices' internals
-- `repository.ts` — persistence through `@caselens/db`
-- `*.test.ts` — colocated tests
+A run counts on the UTC day it started, for the person who started it, whatever its status; a retried run is one run. No case, prompt, model output or model name is read.

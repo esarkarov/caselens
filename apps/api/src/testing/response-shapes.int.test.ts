@@ -19,6 +19,7 @@ import {
   SessionActionsResponse,
   SessionSnapshot,
   StartRunResponse,
+  UsageResponse,
 } from '@caselens/contracts';
 import { cases, eq } from '@caselens/db';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
@@ -299,6 +300,22 @@ const CASES: Readonly<Record<string, ShapeCase>> = {
       200: async (fixture) => {
         await finishedRun(fixture);
         return fixture.happy.get(`${API_PREFIX}/audit`, await fixture.happy.cookie('manager'));
+      },
+    },
+  },
+  [`GET ${API_PREFIX}/usage`]: {
+    schema: UsageResponse,
+    carries: ['rows.0.userId', 'rows.0.name', 'rows.0.day', 'rows.0.costMicros', 'totals.runs'],
+    sends: {
+      200: async (fixture) => {
+        await finishedRun(fixture);
+        const today = new Date();
+        const day = (offset: number) =>
+          new Date(today.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+        return fixture.happy.get(
+          `${API_PREFIX}/usage?from=${day(-1)}&to=${day(1)}`,
+          await fixture.happy.cookie('manager'),
+        );
       },
     },
   },

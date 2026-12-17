@@ -296,6 +296,7 @@ export const runs = pgTable(
     unique('runs_organization_id_uq').on(t.organizationId, t.id),
     index('runs_status_heartbeat_idx').on(t.status, t.heartbeatAt),
     index('runs_organization_session_idx').on(t.organizationId, t.sessionId),
+    index('runs_organization_started_idx').on(t.organizationId, t.startedAt),
     uniqueIndex('runs_one_active_per_session_uq')
       .on(t.sessionId)
       .where(sql`${t.status} in ('queued', 'gathering', 'analyzing', 'composing', 'validating')`),

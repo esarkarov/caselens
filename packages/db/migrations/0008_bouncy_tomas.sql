@@ -1,0 +1,1 @@
+CREATE INDEX "runs_organization_started_idx" ON "runs" USING btree ("organization_id","started_at");

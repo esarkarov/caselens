@@ -16,6 +16,7 @@ import { policyRoutes } from './features/policy';
 import { runsRoutes } from './features/runs';
 import { sessionsRoutes } from './features/sessions';
 import { createSnapshotsService, snapshotsRoutes } from './features/snapshots';
+import { usageRoutes } from './features/usage';
 import { authRoutes, authenticate, type AuthModule } from './platform/auth';
 import { registerErrorHandling } from './platform/errors';
 import { API_PREFIX, healthRoutes, meRoutes, requireAllowedOrigin } from './platform/http';
@@ -68,7 +69,7 @@ export function buildApp({
   });
   app.addHook('onRequest', requireAllowedOrigin(appBaseUrl));
 
-  const { cases, sessions, datasets, policy, runs, surfaces, events, actions, auditReader } =
+  const { cases, sessions, datasets, policy, runs, surfaces, events, actions, auditReader, usage } =
     runtime;
   const snapshots = createSnapshotsService(database.db, { sessions, surfaces, runs, events });
   const gateway = createEventStreamGateway(
@@ -131,6 +132,7 @@ export function buildApp({
       void scope.register(actionsRoutes, { actions });
       void scope.register(eventsRoutes, { gateway, auth: auth.port, sessions, events });
       void scope.register(auditRoutes, { auditReader });
+      void scope.register(usageRoutes, { usage });
       done();
     },
     { prefix: API_PREFIX },

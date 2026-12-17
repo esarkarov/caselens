@@ -480,5 +480,12 @@ describe('migration 0001 (runs, messages, surfaces, tool executions)', () => {
         where indexname = 'audit_log_organization_session_created_idx'`);
       expect(found.rows[0]?.definition).toMatch(/\(organization_id, session_id, created_at\)$/);
     });
+
+    it('indexes runs by organization and start time (migration 0008)', async () => {
+      const found = await handle.db.execute<{ definition: string }>(sql`
+        select indexdef as definition from pg_indexes
+        where indexname = 'runs_organization_started_idx'`);
+      expect(found.rows[0]?.definition).toMatch(/\(organization_id, started_at\)$/);
+    });
   });
 });

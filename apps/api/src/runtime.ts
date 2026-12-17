@@ -28,6 +28,7 @@ import { createPolicyService } from './features/policy';
 import { createRunsService } from './features/runs';
 import { createSessionsService } from './features/sessions';
 import { createSurfacesService } from './features/surfaces';
+import { createUsageService } from './features/usage';
 
 export interface AgentRuntimeOptions {
   readonly db: Database;
@@ -53,6 +54,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
   const organizations = createOrganizationsService(db);
   const audit = createAuditService(db);
   const auditReader = createAuditReader(db, { sessions });
+  const usage = createUsageService(db);
   const surfaces = createSurfacesService(db, { events, sessions });
   const caseData = createCaseDataSource(db, {
     data: options.businessData ?? BUSINESS_DATA,
@@ -98,6 +100,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
     organizations,
     audit,
     auditReader,
+    usage,
     surfaces,
     caseData,
     runs,
