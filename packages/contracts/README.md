@@ -12,6 +12,7 @@ Single source of truth for cross-boundary shapes. Every shared type is inferred 
 - **Actions (Phase 6, S3):** `ActionRecordId` (prefix `act`), `ActionStatus`, `ACTION_ARGS` (strict argument schemas per action), `DenialReason`, `PersonRef`, `ActionRequest`, `ActionRecord`, `ActionResponse`, `ActionOffer`, `SessionActionsResponse`, the `action_denied` error code and the `action.result` event ([ADR 0013](../../docs/adr/0013-actions-and-approvals.md#gate-a-approval)).
 - **Approvals (Phase 6, S4):** `ApprovalId` (prefix `apr`), `ApprovalStatus`, `ListApprovalsQuery` (status `pending` by default), `ApprovalItem`, `ListApprovalsResponse`, `ApprovalParams`, `ApprovalDecisionRequest` (`approve` with an optional reason, `reject` with a required one, at most 500 characters) and the `approval.updated` event. `ActionRecord.approval` uses `ApprovalId` and `ApprovalStatus`.
 - **Log and audit (Phase 6, S9):** `LogQuery` (`after`, at most 200 entries a page, 100 by default), `LogEntry` (a `SequencedEvent` with `createdAt`), `LogResponse`, `ListAuditQuery` (filters `type`, `actor`, `sessionId`, `from`, `to`), `AuditEntry` (`actor` is `null` when the system acted) and `ListAuditResponse`.
+- **Usage (Phase 6, S10a):** `UsageQuery` (`from` included and `to` excluded, both required UTC days, at most 92 days apart), `UsageRow` (runs, tokens and `costMicros` of one person and day; `costMicros` is `null` when any run it covers has no cost) and `UsageResponse` (`rows`, at most 5,000, and `totals`; no paging).
 
 ## Money
 

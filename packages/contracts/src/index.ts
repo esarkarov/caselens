@@ -19,3 +19,4 @@ export * from './roles';
 export * from './runs';
 export * from './sessions';
 export * from './surface';
+export * from './usage';
