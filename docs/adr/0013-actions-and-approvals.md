@@ -465,3 +465,11 @@ The own-usage query is served by the organization and time only; no index includ
 - The screen computes its first range from the browser's clock at first render; across UTC midnight the server render and the browser can disagree on today.
 - Usage reads are not audited and have no rate limit (Phase 7).
 - In the end-to-end data every run has a `null` cost, because the end-to-end API sets no prices, so a recorded cost is shown only by component and integration tests.
+
+## Status note (2026-12-17): slice S10b part one, names, the hook test and the usage range
+
+Built from the S10b task; awaiting the owner's review. This resolves the first two known limits of the S10a usage note. No export of `contracts`, `catalog` or `renderer` changed. The members part of S10b is not built: the record does not decide the shapes of `ListMembersResponse` and `MemberResponse` or the bounds of `Member`'s strings, and the task stopped there for the owner.
+
+- **Member names.** Only `UsageRow.name` is bounded in `contracts` (200); `PersonRef.name` has no bound, and tightening it would change an approved export. One rule in `platform/auth` (`member-name.ts`) now holds the bound: `ensureUser`, which the seed uses, refuses a longer name, and every response that names a member (usage rows, the requester and decider of an action or approval, the actor of an audit entry) cuts a longer stored name to 200 characters ending with `…` before its `parse`. The session log carries no names. Tests: `member-name.test.ts` and `member-names.int.test.ts`, which stores long names directly and reads them back through usage, both audit lists, the session's actions and the approvals list, each `200`.
+- **Usage starting range.** The screen reads today's UTC day from the browser only after hydration, so the server's HTML is the same on either side of UTC midnight and holds no day. Tested with a fixed clock at `23:59:59.999Z` and `00:00:00.000Z` on each side.
+- **A repository test that depended on load.** The file guard's `git ls-files` call has a 5-second limit and blocks when it is exceeded. Three of its tests failed that way under a full parallel test run. The guard now takes an optional `--git-timeout-ms=` argument, which Claude Code does not pass, and the tests pass 60 seconds. A value that is not a positive whole number blocks, as before any timeout.
