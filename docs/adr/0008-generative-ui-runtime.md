@@ -128,3 +128,7 @@ Reviewed in Phase 6 slice S7. No export, catalog prop or JSON Schema changed, an
 ## Status note (2026-12-15): `contracts` exports added in slice S9
 
 Phase 6 slice S9 adds six exports to `contracts`, all on the list approved in the [ADR 0013 amendment](0013-actions-and-approvals.md#gate-a-approval): `LogQuery`, `LogEntry`, `LogResponse`, `ListAuditQuery`, `AuditEntry` and `ListAuditResponse`. Each is a schema with its inferred type. The export-name snapshot gains exactly these names; nothing is removed or renamed, and no existing union or enum gains a member. `catalog` and `renderer` are unchanged. The owner approves the snapshot by committing it, in a commit of its own.
+
+## Status note (2026-12-17): `contracts` exports added in slice S10a
+
+Phase 6 slice S10a adds three exports to `contracts`, on the list approved in the [ADR 0013 amendment](0013-actions-and-approvals.md#gate-a-approval) with the shape the owner decided on 2026-12-17 ([ADR 0013 status note](0013-actions-and-approvals.md#status-note-2026-12-17-slice-s10a-usage-read-side)): `UsageQuery`, `UsageRow` and `UsageResponse`, each a schema with its inferred type. The totals inside `UsageResponse` and the row cap are not exported. The export-name snapshot gains exactly these three names; nothing is removed or renamed, and no existing union or enum gains a member. `catalog` and `renderer` are unchanged. The owner approves the snapshot by committing it with its schemas.

@@ -417,3 +417,51 @@ This closes the last S8 limit. The harness now runs `apps/api/src/scripts/e2e-re
 - **Cancelling a running run** writes `run.ended` with the person who started the run, not the one who cancelled it. The executor did this before S9. The screen therefore says "A person" cancelled it.
 - **The case's audit** is read up to 2,000 entries; past that the screen says it is not complete.
 - **A log page** holds up to 200 events with whole surfaces. Its size on a long session was not measured.
+
+## Status note (2026-12-17): slice S10a, the actor of a cancel and of the stale-run sweep
+
+Built from the S10a task; awaiting the owner's review. This resolves the first known limit of the S9 amendment. Code: `apps/api/src/features/runs` (`executor.ts`, `service.ts`) and `apps/web/src/features/audit/case-timeline.ts`; tests: `runs.int.test.ts` and `case-timeline.test.ts`. No export of `contracts`, `catalog` or `renderer` changed.
+
+- **A cancel** writes `run.ended` with the person who cancelled and the cancel request's id in both branches of `cancelRun`. For a run working on this API process, the stop reason `cancelled` now carries them to the executor, which writes the row. The branch without a local executor already did so.
+- **The stale-run sweep** writes `run.ended` with a null actor, the system, as the S4 amendment decided for an expiry. It wrote the person who started the run.
+- **The timeline** of the log names the person the cancel's row records, or the system for a row without an actor.
+- **Rows written before this note stay as they are,** because `audit_log` is append-only. A cancel of a working run written before then names the person who started the run, with the request id of the start or retry; the timeline recognises that request id and says "A person" for those rows, as it did before. It also says "A person" when no row of the cancel was read, past the 2,000 entries of the case's audit for example. A sweep row written before then names the person who started the run, with request id `reaper`; the timeline shows a swept run as ended by the system from its log event, and the audit list still shows that person.
+
+## Status note (2026-12-17): slice S10a, usage read side
+
+Built from the S10a task; awaiting the owner's review. Code: `packages/contracts/src/usage.ts`, migration `0008_bouncy_tomas`, `apps/api/src/features/usage`, `apps/web/src/features/usage` and the route `/usage`. Tests: `usage.test.ts` in `contracts`, `usage.int.test.ts`, the response-shape and migration suites, the colocated route and service tests, the web feature's tests, and two usage tests in `journeys.spec.ts`. The [ADR 0008 status note](0008-generative-ui-runtime.md#status-note-2026-12-17-contracts-exports-added-in-slice-s10a) lists the exports.
+
+### Owner decisions (2026-12-17)
+
+The Gate A list named `UsageResponse` but not its fields, and neither it nor the Phase 6 Step 1 report said how the range ends, whether there is paging, or what a partial cost is. The owner decided:
+
+- **`UsageQuery`:** strict `{from, to}`, both required `YYYY-MM-DD` UTC days, `from` included and `to` excluded, at most 92 days apart. The screen shows the last day as included and converts it.
+- **`UsageResponse`:** strict `{rows, totals}`, no paging. A result above the row cap answers `400` asking for a narrower range, never a cut list. The server sums the totals over every row of the range, in integers.
+- **`costMicros`** is `null` in a row or in the totals when any run it covers has no cost. The screen says "Cost not available for some runs".
+- **No filter by person.** `tier1` and `tier2` are held to their own runs; an `admin` gets the same rows as a `manager`, which hold no case content.
+
+### Built
+
+- **Shapes.** A `UsageRow` is `{userId, name ≤ 200, day, runs ≥ 1, inputTokens, outputTokens, costMicros}`, each count a safe non-negative integer. The cap is 5,000 rows, in `contracts` and in the service, each pinned by a test.
+- **`GET /api/v1/usage`.** One grouped query per request over `runs`, by organization, by `started_at` in the range and, for `tier1` and `tier2`, by `started_by`. A run counts on the UTC day it started, for the person who started it, whatever its status; a retried run is one run. The route parses the query and the answer.
+- **Exact sums.** Postgres sums are read as text and added as `bigint`. Column types bound no sum (`runs` has `int4` tokens and a `bigint` cost, and no daily run cap exists), so a sum past `Number.MAX_SAFE_INTEGER` answers `400 validation_failed` asking for fewer days rather than a rounded number. This guard is a judgment of the build: the owner asked to stop if a sum could pass that bound, and in practice it takes millions of runs a day or a cost of about 9 billion price units.
+- **Screen.** `/usage`, linked for every role, says whose runs it shows, that days are UTC and the last day is included, and shows the server's rows and totals in a table. Costs are the server's micro-units placed as decimals, in "price units", because no currency is recorded.
+
+### Index and access path
+
+Migration `0008` adds only `runs_organization_started_idx (organization_id, started_at)`, the index deferred from S9. It serves the usage query: organization equality and a `started_at` range. Measured with `EXPLAIN (ANALYZE, BUFFERS)` on the SQL the API sends, on a copy of the development database holding 12,004 runs, 6,004 of them in the organization read:
+
+| Query                              | Without the index                                        | With it                                                                       |
+| ---------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Organization, 92 days (1,567 runs) | `runs_organization_session_idx`, 6,004 rows, 408 buffers | `runs_organization_started_idx`, 1,567 rows, 135 buffers                      |
+| Organization, 7 days (118 runs)    | the same, 408 buffers                                    | the new index, 118 rows, 27 buffers                                           |
+| Own runs, 92 days (390 runs)       | the same, 5,614 rows removed by the filter, 408 buffers  | the new index, then a filter on `started_by` removing 1,177 rows, 135 buffers |
+
+The own-usage query is served by the organization and time only; no index includes `started_by`.
+
+### Known limits
+
+- A member whose name is longer than 200 characters makes the answer fail its own parse (`500`). Names come from the seeded accounts; nothing limits their length.
+- The screen computes its first range from the browser's clock at first render; across UTC midnight the server render and the browser can disagree on today.
+- Usage reads are not audited and have no rate limit (Phase 7).
+- In the end-to-end data every run has a `null` cost, because the end-to-end API sets no prices, so a recorded cost is shown only by component and integration tests.
