@@ -136,16 +136,65 @@ describe('buildTimeline', () => {
     ]);
   });
 
-  it('does not name who cancelled a run, because the record names who started it', () => {
-    const runId = newId('run');
-    const steps = buildTimeline({
-      entries: logOf([1, 5, { type: 'run.cancelled', payload: { runId } }]),
-      complete: true,
-      audit: [row(5, 'run.ended', { subjectId: runId, subjectType: 'run' })],
-      actions: [],
+  describe('a cancelled run', () => {
+    const cancelled = (audit: (runId: string) => AuditEntry[]) => {
+      const runId = newId('run');
+      return told(
+        buildTimeline({
+          entries: logOf([1, 5, { type: 'run.cancelled', payload: { runId } }]),
+          complete: true,
+          audit: audit(runId),
+          actions: [],
+        }),
+      );
+    };
+
+    it('names the person the audit row records as having cancelled it', () => {
+      expect(
+        cancelled((runId) => [
+          row(5, 'run.ended', {
+            subjectId: runId,
+            subjectType: 'run',
+            actor: person('Casey Manager'),
+          }),
+        ]),
+      ).toEqual([['Casey Manager', 'Cancelled the run']]);
     });
 
-    expect(told(steps)).toEqual([['a person', 'Cancelled the run']]);
+    it('names the system when the audit row has no actor', () => {
+      expect(
+        cancelled((runId) => [
+          row(5, 'run.ended', { subjectId: runId, subjectType: 'run', actor: null }),
+        ]),
+      ).toEqual([['system', 'Cancelled the run']]);
+    });
+
+    it('says only that a person cancelled it when no audit row of the cancel was read', () => {
+      expect(cancelled(() => [])).toEqual([['a person', 'Cancelled the run']]);
+    });
+
+    it('says only that a person cancelled it when the row was written under the start request', () => {
+      for (const type of ['run.started', 'run.retried']) {
+        expect(
+          cancelled((runId) => {
+            const start = row(1, type, {
+              subjectId: runId,
+              subjectType: 'run',
+              actor: person('Avery Tier1'),
+            });
+            return [
+              start,
+              row(5, 'run.ended', {
+                subjectId: runId,
+                subjectType: 'run',
+                actor: start.actor,
+                requestId: start.requestId,
+              }),
+            ];
+          }).at(-1),
+        ).toEqual(['a person', 'Cancelled the run']);
+      }
+    });
   });
 
   it('shows the person who retried a run and who rejected their own request', () => {

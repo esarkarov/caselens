@@ -130,11 +130,24 @@ function isServerChange(entries: readonly LogEntry[], index: number): boolean {
   );
 }
 
+/**
+ * Before slice S10a a cancel of a working run was audited under the person who started the run,
+ * with the request id of the start or retry. Those rows do not say who cancelled.
+ */
+function startRequestsOf(audit: readonly AuditEntry[]): (row: AuditEntry) => boolean {
+  const key = (row: AuditEntry) => `${row.subjectId} ${row.requestId}`;
+  const starts = new Set(
+    audit.filter(({ type }) => type === 'run.started' || type === 'run.retried').map(key),
+  );
+  return (row) => starts.has(key(row));
+}
+
 function describeEvent(
   event: ServerEvent,
   row: AuditEntry | undefined,
   byServer: boolean,
   summaryOf: (actionRecordId: string, fallback: string) => string,
+  isStartRequest: (row: AuditEntry) => boolean,
 ): Told {
   switch (event.type) {
     case 'run.started':
@@ -195,8 +208,10 @@ function describeEvent(
     case 'run.error':
       return { actor: SYSTEM, what: `Ended the run: ${ERROR_WORDS[event.payload.code]}` };
     case 'run.cancelled':
-      // The audit row names who started the run when a run is stopped while it works.
-      return { actor: { kind: 'user', name: null }, what: 'Cancelled the run' };
+      return {
+        actor: row && !isStartRequest(row) ? actorOf(row) : { kind: 'user', name: null },
+        what: 'Cancelled the run',
+      };
     case 'action.result': {
       const { actionRecordId, actionId, status } = event.payload;
       const words = status === 'executed' ? 'The server executed' : 'The server could not execute';
@@ -272,6 +287,7 @@ export function buildTimeline({
 }: TimelineInput): readonly TimelineStep[] {
   const summaries = new Map(actions.map((action) => [action.id, action.summary]));
   const summaryOf = (id: string, fallback: string) => summaries.get(id) ?? fallback;
+  const isStartRequest = startRequestsOf(audit);
   const steps: TimelineStep[] = [];
   const add = (id: string, at: string, seq: number, told: Told) => {
     steps.push({
@@ -313,7 +329,7 @@ export function buildTimeline({
       `event-${String(entry.seq)}`,
       entry.createdAt,
       entry.seq,
-      describeEvent(entry.event, row, isServerChange(entries, index), summaryOf),
+      describeEvent(entry.event, row, isServerChange(entries, index), summaryOf, isStartRequest),
     );
   });
   if (complete) addRowsBefore(null, seq);

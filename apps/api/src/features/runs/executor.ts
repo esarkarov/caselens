@@ -73,8 +73,13 @@ export interface RunContext {
   readonly log: Logger;
 }
 
+interface Actor {
+  readonly userId: string;
+  readonly requestId: string;
+}
+
 export type RunStop =
-  | { readonly kind: 'cancelled' }
+  | { readonly kind: 'cancelled'; readonly by: Actor }
   | { readonly kind: 'timeout' }
   | { readonly kind: 'budget'; readonly detail: string }
   | { readonly kind: 'surface_invalid' }
@@ -447,6 +452,7 @@ export function startRunExecutor(
     errorCode?: RunErrorCode;
     fallback?: boolean;
     message?: boolean;
+    by?: Actor;
   }
 
   const finish = (ending: Ending) =>
@@ -509,12 +515,12 @@ export function startRunExecutor(
         await env.audit.append(
           ctx.organizationId,
           {
-            actorUserId: ctx.userId,
+            actorUserId: ending.by?.userId ?? ctx.userId,
             type: 'run.ended',
             subjectType: 'run',
             subjectId: ctx.runId,
             sessionId: ctx.sessionId,
-            requestId: ctx.requestId,
+            requestId: ending.by?.requestId ?? ctx.requestId,
             details: {
               status: ending.to,
               errorCode: ending.errorCode ?? null,
@@ -538,7 +544,7 @@ export function startRunExecutor(
       case 'lost':
         return undefined;
       case 'cancelled':
-        return { to: 'cancelled' };
+        return { to: 'cancelled', by: stop.by };
       case 'shutdown':
         return { to: 'interrupted', errorCode: 'interrupted' };
       case 'timeout':

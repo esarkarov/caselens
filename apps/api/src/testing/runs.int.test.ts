@@ -453,6 +453,34 @@ describe('agent runs with the fake runner', () => {
       expect(runtime.runs.activeRunCount()).toBe(0);
     });
 
+    it('audits a cancel of a working run under the person who cancelled and their request', async () => {
+      const { sessionId } = await bed.newCase('HG-1001');
+      const runtime = bed.runtime(fake({ scenario: 'slow', slowStepDelayMs: 150 }));
+      const handle = await runtime.runs.startRun(bed.principal('tier2'), {
+        sessionId,
+        ...message(),
+      });
+      await waitFor(async () =>
+        (await bed.eventsOf(sessionId)).some(
+          (event) => event.runId === handle.run.id && event.type === 'tool.started',
+        ),
+      );
+
+      const cancelRequestId = `req-${randomUUID()}`;
+      await runtime.runs.cancelRun(bed.principal('manager'), handle.run.id, cancelRequestId);
+      await handle.done;
+
+      const ended = (await bed.rowsOf(handle.run.id, sessionId)).audit.filter(
+        (row) => row.type === 'run.ended' && row.subjectId === handle.run.id,
+      );
+      expect(ended).toHaveLength(1);
+      expect(ended[0]).toMatchObject({
+        actorUserId: bed.tenant.users.manager.id,
+        requestId: cancelRequestId,
+        details: { status: 'cancelled' },
+      });
+    });
+
     it('refuses to cancel a run that is already over', async () => {
       const { runtime, summary } = await runCase({ scenario: 'happy' });
 
@@ -524,6 +552,49 @@ describe('agent runs with the fake runner', () => {
         'run.ended',
       ]);
       expect(finished.inputTokens).toBeGreaterThan(interrupted?.inputTokens ?? Infinity);
+    });
+
+    it('audits the reaper as the system and a later cancel under the person who cancelled', async () => {
+      const { sessionId } = await bed.newCase('HG-1001');
+      const stalled = bed.runtime(fake({ scenario: 'stall', stallPhase: 'composing' }), {
+        heartbeatIntervalMs: 3_600_000,
+      });
+      const handle = await stalled.runs.startRun(bed.principal('tier2'), {
+        sessionId,
+        ...message(),
+      });
+      await waitFor(async () =>
+        (await bed.eventsOf(sessionId)).some(
+          (event) => event.type === 'run.phase' && event.payload.phase === 'composing',
+        ),
+      );
+      const restarted = bed.runtime(fake({ scenario: 'happy' }), { now: farFuture });
+      expect(await reapTenant(restarted)).toBe(1);
+      await stalled.runs.shutdown(500);
+
+      const cancelRequestId = `req-${randomUUID()}`;
+      const cancelled = await restarted.runs.cancelRun(
+        bed.principal('manager'),
+        handle.run.id,
+        cancelRequestId,
+      );
+
+      expect(cancelled.status).toBe('cancelled');
+      const ended = (await bed.rowsOf(handle.run.id, sessionId)).audit
+        .filter((row) => row.type === 'run.ended' && row.subjectId === handle.run.id)
+        .map(({ actorUserId, requestId, details }) => ({ actorUserId, requestId, details }));
+      expect(ended).toEqual([
+        {
+          actorUserId: null,
+          requestId: 'reaper',
+          details: { status: 'interrupted', errorCode: 'interrupted', phase: 'composing' },
+        },
+        {
+          actorUserId: bed.tenant.users.manager.id,
+          requestId: cancelRequestId,
+          details: { status: 'cancelled', errorCode: null },
+        },
+      ]);
     });
 
     it('cannot retry a run that is not interrupted', async () => {

@@ -3,7 +3,7 @@
 The log and replay of one case, and the organization's audit log ([ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md#amendment-2026-12-15-slice-s9-built-the-log-audit-and-replay-screens-and-journey-5)). Both only read; the server decides who may.
 
 - `queries.ts` — the session log, the audit entries of one case (all of them, up to 2,000) and the organization's list, 25 at a time.
-- `case-timeline.ts` — merges the log with the audit entries it does not carry into ordered steps: who acted, when and what was done, in the server's words. The agent's own text is kept apart as a quotation; card titles and tool summaries are not shown.
+- `case-timeline.ts` — merges the log with the audit entries it does not carry into ordered steps: who acted, when and what was done, in the server's words. The agent's own text is kept apart as a quotation; card titles and tool summaries are not shown. A cancelled run names the person its audit row records, or the system for a row without an actor; it says only "A person" when no row of the cancel was read, or when the row carries the request id of the run's start or retry, which marks a row written before slice S10a under the person who started the run.
 - `surface-at.ts` — the case view as it stood at a step, rebuilt from its last full version. If a change is missing or does not fit, it says so instead of guessing.
 - `audit-words.ts` — plain words for audit types, reasons and details.
 - `components/case-log.tsx` — the steps, the replay controls and the audit table of a case, at `/cases/[caseId]/log`. `replayed-view.tsx` shows the view of a step with its controls disabled; nothing is sent.

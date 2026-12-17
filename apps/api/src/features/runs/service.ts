@@ -262,7 +262,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
             await deps.audit.append(
               row.organizationId,
               {
-                actorUserId: row.startedBy,
+                actorUserId: null,
                 type: 'run.ended',
                 subjectType: 'run',
                 subjectId: row.id,
@@ -582,7 +582,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       const local = holder(run);
       if (local) {
         runLog(run, requestId).info('cancelling run');
-        local.stop({ kind: 'cancelled' });
+        local.stop({ kind: 'cancelled', by: { userId: principal.userId, requestId } });
         const row = await local.done;
         if (!row) throw notFound('Run');
         if (row.status !== 'cancelled')
