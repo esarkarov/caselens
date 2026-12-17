@@ -1,0 +1,183 @@
+'use client';
+
+import type { Role, UsageQuery, UsageResponse } from '@caselens/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+
+import { useMe } from '@/features/navigation';
+import { ApiError } from '@/shared/api-client';
+import { RequestProblem } from '@/shared/ui/request-problem';
+
+import { usageQuery } from '../queries';
+import { dayRangeOf, defaultRange, toUsageQuery, type DayRange } from '../usage-range';
+import { UsageRangeForm } from './usage-range-form';
+
+const NO_COST = 'Cost not available for some runs';
+
+const count = (value: number) => value.toLocaleString('en');
+
+/** Exact: the digits of the integer are placed, never divided as a float. */
+export function costWords(micros: number | null): string {
+  if (micros === null) return NO_COST;
+  const digits = String(micros).padStart(7, '0');
+  return `${count(Number(digits.slice(0, -6)))}.${digits.slice(-6)}`;
+}
+
+const scopeWords = (role: Role | undefined): string => {
+  switch (role) {
+    case 'tier1':
+    case 'tier2':
+      return 'Your usage: the runs you started.';
+    case 'manager':
+    case 'admin':
+      return 'Organization usage: the runs every member started.';
+    case undefined:
+      return 'Usage.';
+  }
+};
+
+const rangeWords = ({ from, through }: DayRange) =>
+  from === through ? `on ${from}` : `from ${from} to ${through}, both included`;
+
+function statusWords(usage: UsageResponse | undefined, failed: boolean, days: DayRange): string {
+  if (usage === undefined) return failed ? 'No usage is shown.' : 'Loading usage…';
+  const { length } = usage.rows;
+  if (length === 0) return `No run was started ${rangeWords(days)}.`;
+  const rows = length === 1 ? '1 row' : `${count(length)} rows`;
+  return `${rows} for the runs started ${rangeWords(days)}, oldest day first. Every row of these days is shown.`;
+}
+
+function refusal(error: ApiError): string | null {
+  if (error.status === 403) return 'Usage is not available for your role.';
+  if (error.status === 400) {
+    return error.issues[0]?.message ?? 'The server did not accept these days. Choose fewer days.';
+  }
+  return null;
+}
+
+function UsageTable({ usage }: Readonly<{ usage: UsageResponse }>) {
+  const { rows, totals } = usage;
+  return (
+    <table className="w-full border-collapse text-left text-sm">
+      <caption className="sr-only">Usage per person and UTC day</caption>
+      <thead>
+        <tr className="border-b border-slate-400">
+          <th scope="col" className="py-2 pr-4">
+            Day (UTC)
+          </th>
+          <th scope="col" className="py-2 pr-4">
+            Person
+          </th>
+          <th scope="col" className="py-2 pr-4 text-right">
+            Runs
+          </th>
+          <th scope="col" className="py-2 pr-4 text-right">
+            Input tokens
+          </th>
+          <th scope="col" className="py-2 pr-4 text-right">
+            Output tokens
+          </th>
+          <th scope="col" className="py-2 text-right">
+            Estimated cost (price units)
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={`${row.day} ${row.userId}`} className="border-b border-slate-200">
+            <th scope="row" className="py-2 pr-4 font-normal">
+              {row.day}
+            </th>
+            <td className="py-2 pr-4">{row.name}</td>
+            <td className="py-2 pr-4 text-right">{count(row.runs)}</td>
+            <td className="py-2 pr-4 text-right">{count(row.inputTokens)}</td>
+            <td className="py-2 pr-4 text-right">{count(row.outputTokens)}</td>
+            <td className="py-2 text-right">{costWords(row.costMicros)}</td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr className="font-semibold">
+          <th scope="row" colSpan={2} className="py-2 pr-4">
+            Total
+          </th>
+          <td className="py-2 pr-4 text-right">{count(totals.runs)}</td>
+          <td className="py-2 pr-4 text-right">{count(totals.inputTokens)}</td>
+          <td className="py-2 pr-4 text-right">{count(totals.outputTokens)}</td>
+          <td className="py-2 text-right">{costWords(totals.costMicros)}</td>
+        </tr>
+      </tfoot>
+    </table>
+  );
+}
+
+function startingQuery(): UsageQuery {
+  const checked = toUsageQuery(defaultRange(new Date()));
+  if (!checked.ok) throw new Error('The default usage range is not valid');
+  return checked.query;
+}
+
+export function UsageReport() {
+  const [query, setQuery] = useState<UsageQuery>(startingQuery);
+  const me = useMe();
+  const usage = useQuery(usageQuery(query));
+  const status = useRef<HTMLParagraphElement>(null);
+  const days = dayRangeOf(query);
+  const role = me.data?.principal.role;
+
+  const refused = usage.error instanceof ApiError ? refusal(usage.error) : null;
+  if (usage.error instanceof ApiError && usage.error.status === 403) {
+    return (
+      <p role="alert" className="text-sm">
+        {refused}
+      </p>
+    );
+  }
+
+  const shown = usage.error ? undefined : usage.data;
+  const apply = (next: UsageQuery) => {
+    setQuery(next);
+    status.current?.focus();
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm">{scopeWords(role)}</p>
+      <p className="text-sm text-slate-700">
+        Days are UTC days, and a run counts on the day it started. Costs are estimates in the price
+        unit the server is configured with; no currency is recorded.
+        {role === 'admin' ? ' Administrators see counts and costs only, never case content.' : ''}
+      </p>
+      <UsageRangeForm initial={days} onApply={apply} />
+      <p
+        ref={status}
+        tabIndex={-1}
+        role="status"
+        aria-label="Usage"
+        className="text-sm text-slate-700 focus:outline-2 focus:outline-offset-2 focus:outline-teal-800"
+      >
+        {statusWords(shown, usage.isError, days)}
+      </p>
+      {usage.error ? (
+        refused === null ? (
+          <RequestProblem error={usage.error} />
+        ) : (
+          <p role="alert" className="text-sm">
+            {refused}
+          </p>
+        )
+      ) : null}
+      {shown === undefined || shown.rows.length === 0 ? null : (
+        <>
+          <UsageTable usage={shown} />
+          {shown.totals.costMicros === null ? (
+            <p className="text-sm text-slate-700">
+              “{NO_COST}” means that at least one run of that row, or of the total, has no recorded
+              cost, so a partial sum is not shown as the cost.
+            </p>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}

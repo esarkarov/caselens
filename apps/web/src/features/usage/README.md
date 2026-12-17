@@ -1,5 +1,10 @@
 # Web feature: usage
 
-Token / cost usage views.
+The usage screen at `/usage`, linked for every role: runs, tokens and estimated cost per person and UTC day, read from `GET /api/v1/usage` ([ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md)). It only reads; the server decides whose runs a reader sees.
 
-Not implemented yet (target: Phase 6). Planned files: `components/` (kebab-case `.tsx`, PascalCase exports), `queries.ts` (query-key factory, query options and TanStack Query hooks over `shared/api-client`), `index.ts` (public surface, the only file other code imports, as `@/features/<name>`), colocated `*.test.tsx`. Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).
+- `usage-range.ts` — the days the person chooses, both included, and the query the API takes, whose `to` is the day after the last included day. It starts with the last seven UTC days and refuses an empty, reversed or longer than 92-day range before asking.
+- `queries.ts` — the usage query and its key, one per range.
+- `components/usage-report.tsx` — the scope ("Your usage" for `tier1` and `tier2`, "Organization usage" for `manager` and `admin`), the days form, a status region and a table of the server's rows with its totals. A `null` cost reads "Cost not available for some runs". Costs are the server's micro-units placed as decimals, without rounding and without a currency, because none is recorded. A `403` says that usage is not available for the role, a `400` gives the server's reason, other failures the shared request problem; none of them shows a table.
+- `components/usage-range-form.tsx` — the two UTC days.
+
+Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

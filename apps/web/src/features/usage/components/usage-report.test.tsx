@@ -1,0 +1,299 @@
+import type { Role, UsageResponse, UsageRow } from '@caselens/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { UsageReport, costWords } from './usage-report';
+
+type Answer = readonly [status: number, body: unknown];
+
+const NOW = new Date('2026-12-17T12:00:00.000Z');
+
+const refused = (
+  status: number,
+  code: string,
+  issues?: { path: string; message: string }[],
+): Answer => [
+  status,
+  { error: { code, message: 'Internal detail', requestId: 'r', ...(issues ? { issues } : {}) } },
+];
+
+const usageRow = (patch: Partial<UsageRow>): UsageRow => ({
+  userId: globalThis.crypto.randomUUID(),
+  name: 'Avery Tier1',
+  day: '2026-12-15',
+  runs: 2,
+  inputTokens: 1_250,
+  outputTokens: 300,
+  costMicros: 4_500,
+  ...patch,
+});
+
+const answerOf = (rows: readonly UsageRow[], totals: UsageResponse['totals']): Answer => [
+  200,
+  { rows, totals },
+];
+
+const AVERY = usageRow({});
+const BLAIR = usageRow({
+  name: 'Blair Tier2',
+  day: '2026-12-16',
+  runs: 1,
+  inputTokens: 10,
+  outputTokens: 5,
+  costMicros: null,
+});
+
+const org = globalThis.crypto.randomUUID();
+const server: { role: Role; usage: (search: URLSearchParams) => Answer | Promise<Answer> } = {
+  role: 'manager',
+  usage: () => answerOf([], { runs: 0, inputTokens: 0, outputTokens: 0, costMicros: 0 }),
+};
+const searches: Record<string, string>[] = [];
+
+function show() {
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <UsageReport />
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+const status = () => screen.getByRole('status', { name: 'Usage' });
+const table = () => screen.findByRole('table', { name: 'Usage per person and UTC day' });
+const cellsOf = (row: HTMLElement) =>
+  Array.from(row.querySelectorAll('th, td'), (cell) => cell.textContent);
+
+describe('UsageReport', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    searches.length = 0;
+    server.role = 'manager';
+    server.usage = () =>
+      answerOf([AVERY, BLAIR], {
+        runs: 3,
+        inputTokens: 1_260,
+        outputTokens: 305,
+        costMicros: null,
+      });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request) => {
+        const { pathname, searchParams } = new URL(input.url);
+        let answer: Answer;
+        if (pathname === '/api/v1/me') {
+          answer = [
+            200,
+            {
+              principal: {
+                userId: globalThis.crypto.randomUUID(),
+                organizationId: org,
+                role: server.role,
+              },
+              organization: { id: org, name: 'Harbor Goods', slug: 'harbor' },
+            },
+          ];
+        } else if (pathname === '/api/v1/usage') {
+          searches.push(Object.fromEntries(searchParams));
+          answer = await server.usage(searchParams);
+        } else {
+          throw new TypeError(`Unexpected request: ${pathname}`);
+        }
+        return new Response(JSON.stringify(answer[1]), {
+          status: answer[0],
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('asks for the last seven UTC days, sending the day after the last as the end', async () => {
+    show();
+
+    await table();
+    expect(searches).toEqual([{ from: '2026-12-11', to: '2026-12-18' }]);
+    expect(screen.getByLabelText('First day (UTC)')).toHaveValue('2026-12-11');
+    expect(screen.getByLabelText('Last day (UTC, included)')).toHaveValue('2026-12-17');
+  });
+
+  it('shows a manager the organization rows and totals exactly as the server sent them', async () => {
+    show();
+
+    const rows = within(await table()).getAllByRole('row');
+    expect(rows.map(cellsOf)).toEqual([
+      [
+        'Day (UTC)',
+        'Person',
+        'Runs',
+        'Input tokens',
+        'Output tokens',
+        'Estimated cost (price units)',
+      ],
+      ['2026-12-15', 'Avery Tier1', '2', '1,250', '300', '0.004500'],
+      ['2026-12-16', 'Blair Tier2', '1', '10', '5', 'Cost not available for some runs'],
+      ['Total', '3', '1,260', '305', 'Cost not available for some runs'],
+    ]);
+    expect(
+      await screen.findByText('Organization usage: the runs every member started.'),
+    ).toBeInTheDocument();
+    expect(status()).toHaveTextContent(
+      '2 rows for the runs started from 2026-12-11 to 2026-12-17, both included, oldest day first. Every row of these days is shown.',
+    );
+    expect(
+      screen.getByText(/at least one run of that row, or of the total, has no recorded cost/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Days are UTC days/)).toBeInTheDocument();
+  });
+
+  it.each([['tier1'], ['tier2']] as const)(
+    'tells a %s that the rows are their own',
+    async (role) => {
+      server.role = role;
+      server.usage = () =>
+        answerOf([AVERY], { runs: 2, inputTokens: 1_250, outputTokens: 300, costMicros: 4_500 });
+      show();
+
+      await table();
+      expect(await screen.findByText('Your usage: the runs you started.')).toBeInTheDocument();
+      expect(screen.queryByText(/has no recorded cost/)).not.toBeInTheDocument();
+    },
+  );
+
+  it('tells an admin that they see counts and costs only', async () => {
+    server.role = 'admin';
+    show();
+
+    await table();
+    expect(
+      await screen.findByText(/Administrators see counts and costs only, never case content/),
+    ).toBeInTheDocument();
+  });
+
+  it('says so when no run was started in the days chosen, and shows no table', async () => {
+    server.usage = () => answerOf([], { runs: 0, inputTokens: 0, outputTokens: 0, costMicros: 0 });
+    show();
+
+    await waitFor(() => {
+      expect(status()).toHaveTextContent(
+        'No run was started from 2026-12-11 to 2026-12-17, both included.',
+      );
+    });
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('says it is loading until the server answers', async () => {
+    let answer: (value: Answer) => void = () => undefined;
+    server.usage = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    show();
+
+    expect(status()).toHaveTextContent('Loading usage…');
+    await waitFor(() => {
+      expect(searches).toHaveLength(1);
+    });
+    answer(
+      answerOf([AVERY], { runs: 2, inputTokens: 1_250, outputTokens: 300, costMicros: 4_500 }),
+    );
+    await table();
+  });
+
+  it('shows a 403 as not available for the role, never as an empty table', async () => {
+    server.usage = () => refused(403, 'forbidden');
+    show();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Usage is not available for your role.',
+    );
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/No run was started/)).not.toBeInTheDocument();
+  });
+
+  it('shows the reason the server gives for refusing the days', async () => {
+    server.usage = () =>
+      refused(400, 'validation_failed', [
+        { path: '/from', message: 'The range holds more than 5,000 rows; choose fewer days' },
+      ]);
+    show();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The range holds more than 5,000 rows; choose fewer days',
+    );
+    expect(status()).toHaveTextContent('No usage is shown.');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [404, 'not_found', 'That page does not exist.'],
+    [401, 'unauthenticated', 'You are signed out.'],
+    [500, 'internal_error', 'Something went wrong. Reload the page to try again.'],
+  ])('explains a %s and shows no table', async (code, name, words) => {
+    server.usage = () => refused(code, name);
+    show();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('asks again for the days chosen, with the keyboard, and moves focus to the answer', async () => {
+    const user = show();
+    await table();
+
+    fireEvent.change(screen.getByLabelText('First day (UTC)'), {
+      target: { value: '2026-11-01' },
+    });
+    fireEvent.change(screen.getByLabelText('Last day (UTC, included)'), {
+      target: { value: '2026-11-30' },
+    });
+    screen.getByRole('button', { name: 'Show usage' }).focus();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => {
+      expect(searches.at(-1)).toEqual({ from: '2026-11-01', to: '2026-12-01' });
+    });
+    expect(status()).toHaveFocus();
+    await waitFor(() => {
+      expect(status()).toHaveTextContent('from 2026-11-01 to 2026-11-30, both included');
+    });
+  });
+
+  it.each([
+    ['2026-12-10', '2026-12-01', 'The last day must be the first day or later.'],
+    ['2026-01-01', '2026-12-01', 'Choose at most 92 days.'],
+  ])('sends nothing for %s to %s and says why', async (from, through, problem) => {
+    const user = show();
+    await table();
+
+    fireEvent.change(screen.getByLabelText('First day (UTC)'), { target: { value: from } });
+    fireEvent.change(screen.getByLabelText('Last day (UTC, included)'), {
+      target: { value: through },
+    });
+    await user.click(screen.getByRole('button', { name: 'Show usage' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(problem);
+    expect(screen.getByLabelText('First day (UTC)')).toHaveAccessibleDescription(problem);
+    expect(searches).toHaveLength(1);
+  });
+});
+
+describe('costWords', () => {
+  it('places the decimal point in the integer, without rounding', () => {
+    expect(costWords(7)).toBe('0.000007');
+    expect(costWords(4_500)).toBe('0.004500');
+    expect(costWords(1_000_000)).toBe('1.000000');
+    expect(costWords(4_503_599_627_370_504)).toBe('4,503,599,627.370504');
+    expect(costWords(null)).toBe('Cost not available for some runs');
+  });
+});

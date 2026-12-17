@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 
 import {
   HARNESS_URL,
@@ -678,6 +678,7 @@ test(
     await signIn(page, USERS.admin.email);
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText([
       'Audit',
+      'Usage',
     ]);
     await page.goto(`/cases/${caseId}/log`);
     await expect(page.getByRole('main').getByRole('alert')).toContainText(
@@ -732,3 +733,121 @@ test(
     );
   },
 );
+
+interface UsageAnswer {
+  readonly rows: readonly {
+    readonly name: string;
+    readonly day: string;
+    readonly runs: number;
+    readonly inputTokens: number;
+    readonly outputTokens: number;
+    readonly costMicros: number | null;
+  }[];
+  readonly totals: {
+    readonly runs: number;
+    readonly inputTokens: number;
+    readonly outputTokens: number;
+    readonly costMicros: number | null;
+  };
+}
+
+/** The same words the screen uses, written here again so the test does not trust the screen. */
+const costText = (micros: number | null): string => {
+  if (micros === null) return 'Cost not available for some runs';
+  const digits = String(micros).padStart(7, '0');
+  return `${Number(digits.slice(0, -6)).toLocaleString('en')}.${digits.slice(-6)}`;
+};
+const countText = (value: number) => value.toLocaleString('en');
+
+/** Avery (tier 1) and Blake (tier 2) each run the agent once, in a context of their own. */
+async function runAsTierOneAndTwo(browser: Browser): Promise<void> {
+  for (const [who, externalRef] of [
+    [USERS.tier2, JOURNEY_CASES.accountAccess],
+    [USERS.tier1, JOURNEY_CASES.lateDelivery],
+  ] as const) {
+    const context = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const page = await context.newPage();
+    await openCase(page, who.email, externalRef);
+    await ask(page, 'What happened with this order?');
+    await context.close();
+  }
+}
+
+/**
+ * Opens Usage from the navigation, reads the rows of the same days through the API with the
+ * signed-in session, and checks that the table shows exactly those rows and totals.
+ */
+async function usageOnScreen(page: Page): Promise<UsageAnswer> {
+  const asked = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/v1/usage',
+  );
+  await page.getByRole('link', { name: 'Usage', exact: true }).click();
+  const { search } = new URL((await asked).url());
+  const response = await page.request.get(`/api/v1/usage${search}`);
+  expect(response.status()).toBe(200);
+  const usage = (await response.json()) as UsageAnswer;
+
+  const rows = page.getByRole('table', { name: 'Usage per person and UTC day' }).getByRole('row');
+  await expect(rows).toHaveCount(usage.rows.length + 2);
+  for (const [index, row] of usage.rows.entries()) {
+    await expect(rows.nth(index + 1).locator('th, td')).toHaveText([
+      row.day,
+      row.name,
+      countText(row.runs),
+      countText(row.inputTokens),
+      countText(row.outputTokens),
+      costText(row.costMicros),
+    ]);
+  }
+  const { totals } = usage;
+  await expect(rows.last().locator('th, td')).toHaveText([
+    'Total',
+    countText(totals.runs),
+    countText(totals.inputTokens),
+    countText(totals.outputTokens),
+    costText(totals.costMicros),
+  ]);
+  const costless = usage.rows.filter(({ costMicros }) => costMicros === null).length;
+  process.stdout.write(
+    `[measured] usage rows without a cost: ${String(costless)} of ${String(usage.rows.length)}; totals cost ${totals.costMicros === null ? 'null' : 'recorded'}\n`,
+  );
+  return usage;
+}
+
+test('usage: a tier 1 agent sees only their own runs, as the server recorded them', async ({
+  page,
+  browser,
+}) => {
+  await runAsTierOneAndTwo(browser);
+  await signIn(page, USERS.tier1.email);
+
+  const usage = await usageOnScreen(page);
+
+  await expect(page.getByText('Your usage: the runs you started.')).toBeVisible();
+  expect(usage.rows.map(({ name, runs }) => ({ name, runs }))).toEqual([
+    { name: USERS.tier1.name, runs: 1 },
+  ]);
+  expect(usage.totals.runs).toBe(1);
+  await expect(page.getByRole('main')).not.toContainText(USERS.tier2.name);
+});
+
+test('usage: a manager sees the runs of the organization, as the server recorded them', async ({
+  page,
+  browser,
+}) => {
+  await runAsTierOneAndTwo(browser);
+  await signIn(page, USERS.manager.email);
+
+  const usage = await usageOnScreen(page);
+
+  await expect(page.getByText('Organization usage: the runs every member started.')).toBeVisible();
+  expect(
+    usage.rows
+      .map(({ name, runs }) => ({ name, runs }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  ).toEqual([
+    { name: USERS.tier1.name, runs: 1 },
+    { name: USERS.tier2.name, runs: 1 },
+  ]);
+  expect(usage.totals.runs).toBe(2);
+});
