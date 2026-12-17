@@ -2,14 +2,14 @@
 
 import type { Role, UsageQuery, UsageResponse } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 
 import { useMe } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { usageQuery } from '../queries';
-import { dayRangeOf, defaultRange, toUsageQuery, type DayRange } from '../usage-range';
+import { dayRangeOf, defaultRange, toUsageQuery, utcDay, type DayRange } from '../usage-range';
 import { UsageRangeForm } from './usage-range-form';
 
 const NO_COST = 'Cost not available for some runs';
@@ -111,14 +111,34 @@ function UsageTable({ usage }: Readonly<{ usage: UsageResponse }>) {
   );
 }
 
-function startingQuery(): UsageQuery {
-  const checked = toUsageQuery(defaultRange(new Date()));
+function startingQuery(today: string): UsageQuery {
+  const checked = toUsageQuery(defaultRange(new Date(`${today}T00:00:00.000Z`)));
   if (!checked.ok) throw new Error('The default usage range is not valid');
   return checked.query;
 }
 
+const subscribeToNothing = () => () => undefined;
+const browserToday = () => utcDay(new Date());
+const noDayOnTheServer = () => null;
+
+/**
+ * The starting days come from the browser's clock only after hydration, so the server's render
+ * and the first browser render agree even when they fall on two sides of UTC midnight.
+ */
 export function UsageReport() {
-  const [query, setQuery] = useState<UsageQuery>(startingQuery);
+  const today = useSyncExternalStore(subscribeToNothing, browserToday, noDayOnTheServer);
+  if (today === null) {
+    return (
+      <p role="status" aria-label="Usage" className="text-sm text-slate-700">
+        Loading usage…
+      </p>
+    );
+  }
+  return <UsageReportFrom start={startingQuery(today)} />;
+}
+
+function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
+  const [query, setQuery] = useState<UsageQuery>(start);
   const me = useMe();
   const usage = useQuery(usageQuery(query));
   const status = useRef<HTMLParagraphElement>(null);

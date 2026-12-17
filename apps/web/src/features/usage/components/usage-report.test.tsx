@@ -2,8 +2,12 @@ import type { Role, UsageResponse, UsageRow } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { addDays } from '../usage-range';
 import { UsageReport, costWords } from './usage-report';
 
 type Answer = readonly [status: number, body: unknown];
@@ -286,6 +290,58 @@ describe('UsageReport', () => {
     expect(screen.getByLabelText('First day (UTC)')).toHaveAccessibleDescription(problem);
     expect(searches).toHaveLength(1);
   });
+
+  it.each([
+    ['2026-12-17T23:59:59.999Z', '2026-12-18T00:00:00.000Z', '2026-12-12', '2026-12-18'],
+    ['2026-12-18T00:00:00.000Z', '2026-12-17T23:59:59.999Z', '2026-12-11', '2026-12-17'],
+    ['2026-12-17T23:59:59.999Z', '2026-12-17T23:59:59.999Z', '2026-12-11', '2026-12-17'],
+    ['2026-12-18T00:00:00.000Z', '2026-12-18T00:00:00.000Z', '2026-12-12', '2026-12-18'],
+  ])(
+    'hydrates a server render at %s in a browser at %s without a mismatch',
+    async (serverTime, browserTime, from, through) => {
+      const tree = (
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <UsageReport />
+        </QueryClientProvider>
+      );
+      const serverHtmlAt = (time: string) => {
+        vi.setSystemTime(new Date(time));
+        return renderToString(tree);
+      };
+      const htmlAtBrowserTime = serverHtmlAt(browserTime);
+      const html = serverHtmlAt(serverTime);
+      const container = document.createElement('div');
+      container.innerHTML = html;
+      document.body.append(container);
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const recoverable = vi.fn();
+
+      vi.setSystemTime(new Date(browserTime));
+      const root = await act(() =>
+        hydrateRoot(container, tree, { onRecoverableError: recoverable }),
+      );
+      onTestFinished(() => {
+        act(() => {
+          root.unmount();
+        });
+        container.remove();
+        errors.mockRestore();
+      });
+
+      expect(html).toBe(htmlAtBrowserTime);
+      expect(html).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+      expect(html).toContain('Loading usage…');
+      expect(await screen.findByLabelText('First day (UTC)')).toHaveValue(from);
+      expect(screen.getByLabelText('Last day (UTC, included)')).toHaveValue(through);
+      await table();
+      expect(searches).toEqual([{ from, to: addDays(through, 1) }]);
+      expect(recoverable).not.toHaveBeenCalled();
+      expect(errors).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('costWords', () => {
