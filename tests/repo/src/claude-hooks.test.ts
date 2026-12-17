@@ -27,9 +27,14 @@ interface Run {
   stderr: string;
 }
 
-function run(script: string, input: string, hooks = HOOKS): Promise<Run> {
+function run(
+  script: string,
+  input: string,
+  hooks = HOOKS,
+  args: readonly string[] = [],
+): Promise<Run> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(hooks, script)]);
+    const child = spawn(process.execPath, [path.join(hooks, script), ...args]);
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
@@ -371,6 +376,8 @@ describe('guard-shell', () => {
 });
 
 describe('guard-files', () => {
+  // Under a loaded machine git can take longer than the guard's 5 s, which then fails closed.
+  const SLOW_GIT = '--git-timeout-ms=60000';
   const newMigration = IN_GIT ? 'ask' : 'blocked';
   const committedMigration = IN_GIT ? 'deny' : 'blocked';
   const edit = { old_string: 'a', new_string: 'b' };
@@ -433,10 +440,26 @@ describe('guard-files', () => {
     const result = await run(
       'guard-files.mjs',
       payload(tool, { file_path: file, ...(input ?? edit) }),
+      HOOKS,
+      [SLOW_GIT],
     );
 
     expect(outcomeOf(result)).toBe(outcome);
   });
+
+  it.concurrent.each(['--git-timeout-ms=0', '--git-timeout-ms=soon', '--git-timeout-ms='])(
+    'blocks a migration edit when the git timeout is %s',
+    async (timeout) => {
+      const result = await run(
+        'guard-files.mjs',
+        payload('Edit', { file_path: windows('packages/db/migrations/0000_init.sql'), ...edit }),
+        HOOKS,
+        [timeout],
+      );
+
+      expect(outcomeOf(result)).toBe('blocked');
+    },
+  );
 
   it('checks the notebook path of NotebookEdit', async () => {
     const result = await run(

@@ -29,6 +29,18 @@ const deny = (reason) => /** @type {Verdict} */ ({ decision: 'deny', reason });
 /** @param {string} reason */
 const ask = (reason) => /** @type {Verdict} */ ({ decision: 'ask', reason });
 
+const GIT_TIMEOUT_OPTION = '--git-timeout-ms=';
+const GIT_TIMEOUT_MS = 5000;
+
+/** @returns {number} how long git may take; tests pass a longer time than the default */
+function gitTimeoutMs() {
+  const option = process.argv.slice(2).find((arg) => arg.startsWith(GIT_TIMEOUT_OPTION));
+  if (option === undefined) return GIT_TIMEOUT_MS;
+  const ms = Number(option.slice(GIT_TIMEOUT_OPTION.length));
+  if (!Number.isSafeInteger(ms) || ms < 1) throw new Error('the git timeout is not valid');
+  return ms;
+}
+
 /**
  * @param {string} relative
  * @returns {boolean} whether git tracks the file; throws when git cannot say
@@ -37,7 +49,7 @@ function isTracked(relative) {
   const { status } = spawnSync(
     'git',
     ['-C', REPO_ROOT, 'ls-files', '--error-unmatch', '--', `:(icase)${relative}`],
-    { stdio: 'ignore', timeout: 5000 },
+    { stdio: 'ignore', timeout: gitTimeoutMs() },
   );
   if (status === 0) return true;
   if (status === 1) return false;

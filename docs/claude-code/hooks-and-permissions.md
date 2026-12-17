@@ -56,7 +56,7 @@ It doesn't know whether the check that ran covers the change.
 
 ## The guards
 
-**A guard that can't decide blocks.** An unreadable payload, a command it can't parse or a crash exits 2, which blocks the call. A missing script or a timeout blocks through `onFailure` (Claude Code 2.1.295 or later; earlier versions let the call through). Besides the payload, `guard-files` asks git whether a migration is committed, `guard-shell` checks whether a `cd` target exists, and `check-workspace` reads `pnpm-workspace.yaml`. The other hooks never block.
+**A guard that can't decide blocks.** An unreadable payload, a command it can't parse or a crash exits 2, which blocks the call. A missing script or a timeout blocks through `onFailure` (Claude Code 2.1.295 or later; earlier versions let the call through). Besides the payload, `guard-files` asks git whether a migration is committed (5 seconds; a slower or failed answer blocks; the tests pass a longer time with `--git-timeout-ms=`, and a value that is not a positive whole number blocks), `guard-shell` checks whether a `cd` target exists, and `check-workspace` reads `pnpm-workspace.yaml`. The other hooks never block.
 
 ### `guard-shell`
 
