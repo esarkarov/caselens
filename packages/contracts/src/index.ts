@@ -10,6 +10,7 @@ export * from './events';
 export * from './ids';
 export * from './interactions';
 export * from './log';
+export * from './members';
 export * from './money';
 export * from './organizations';
 export * from './pagination';
