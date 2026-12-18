@@ -540,3 +540,21 @@ Built from the S10c task; awaiting the owner's review. Web, tests and documents 
 - The status and type filters the API takes still have no control, and only the first page of 100 cases is listed.
 - The filter journey only reads, so skipping the reset does not make it fail on its own; the other journeys do.
 - Clause text is shown as the server stores it, as text.
+
+## Status note (2026-12-18): Phase 6 closing, slice S11
+
+Awaiting the owner's review. Tests and documents only: no production code, contract, catalog, renderer, agent, database or CI change, and no export or snapshot changed.
+
+### What Phase 6 built
+
+Slices S1 to S10c, each recorded above: the auth mount allowlist; export snapshots; actions with the registry, `decideAction`, the two-transaction mock executor and its fence; approvals with self-approval refused, the approver's limit, the requester re-authorized and the cross-organization expiry sweep; agent interactions and both reject paths; the web actions panel and shell; agent proposals; the approvals, log and replay, audit, usage, members, policies screens and the "assigned to me" filter; journeys 1 to 5 and the usage, members and filter journeys.
+
+### Verification
+
+- The [verification matrix](../architecture/phase6-verification.md) checks every journey, every decision of this record, every Phase 6 route, the boundaries and Gate A against named tests. No security or tenant-isolation defect was found.
+- Closed by tests in S11: `GET /sessions/:id/actions` now has its hidden-case `404` and `admin` `403` tests, and the missing-`Origin` refusal is tested on the action, decision and interaction routes (`actions.int.test.ts`). The Gate A export tests of `contracts` and `renderer` get a 60-second timeout: each builds a whole TypeScript program, which took up to 20 s under heavy load against Vitest's default of 5 s. No assertion or snapshot changed.
+- Not built: a journey in which a `tier2` requester is refused their own approval. The refund check reads orders from the in-memory fixtures (`BUSINESS_DATA`, through `cases/case-data.ts`), the largest Harbor order is 134.00 and the `tier2` limit is 500.00, so no seed can create such a request without a shared fixture change, a production change or a lower limit. It waits for the owner. The S8 known limit "the journey's self-approval check is a role refusal" therefore still holds; the rule itself is covered by `approvals.int.test.ts` and the approvals screen's component tests.
+
+### Deferred
+
+Everything deferred by this record and its notes, the threat model, the roadmap and CI is listed with its source, risk and target phase in the [Phase 7 and 8 backlog](../architecture/phase7-8-backlog.md). The owner's manual checks, the live agent smoke test included, are in [Phase 6 owner checks](../architecture/phase6-owner-checks.md).

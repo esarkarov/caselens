@@ -115,6 +115,7 @@
 - **Own role (implemented, tested; slice S10b):** an admin cannot change their own role (`409`); the server compares the target's user with the caller, and the screen offers no change on the caller's row.
 - **Member bounds (implemented, tested; slice S10b):** `ensureUser` also refuses an email over 320 characters, and a member's name is cut as above, so every `Member` fits its strict contract.
 - **Residual risks (slice S10b):** a request already authenticated finishes with the old role; refused role changes are logged but not audited; there is no rate limit (Phase 7).
+- **Phase 6 verification (slice S11):** the [verification matrix](architecture/phase6-verification.md) found no security or tenant-isolation defect. Two missing tests were added: the actions read of a hidden case answers `404` and `admin` gets `403`, and a request without `Origin` is refused on the action, decision and interaction routes as a foreign one is, with nothing stored. Found by reading, not exercised: dataset pages may answer a different `404` message for a hidden case than for a missing session to a member of the same organization (M-9, D-26). Every deferred risk is in the [Phase 7 and 8 backlog](architecture/phase7-8-backlog.md).
 
 ## Open items for Phase 7
 

@@ -114,6 +114,8 @@ Decided by the owner on 2026-12-10 ([ADR 0013 amendment](../adr/0013-actions-and
 - The journeys run in their own Playwright project on a reset database, because the run tests use every Harbor case.
 - Journey 5 opens a closed case, on which a new action request is refused, so S9 has to prepare that case's history in the end-to-end database.
 
+Status (2026-12-18): S11 is built except one point, so Phase 6 is not yet called done. The [verification matrix](phase6-verification.md) finds no open security or tenant-isolation gap, and its two missing tests were added. What blocks it: the journey in which a `tier2` requester is refused their own approval needs an order above the `tier2` limit, which no seed can create because orders are in-memory fixtures; it waits for the owner's decision ([ADR 0013 status note](../adr/0013-actions-and-approvals.md#status-note-2026-12-18-phase-6-closing-slice-s11)). M-3, M-9 and the `app/page.tsx` part of M-11 were never reached by a Phase 6 change and move to the [Phase 7 and 8 backlog](phase7-8-backlog.md).
+
 ### Phase 6 departures from the PRD
 
 | PRD                                             | Departure                                                                                       |
