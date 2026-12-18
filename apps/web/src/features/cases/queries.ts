@@ -4,15 +4,20 @@ import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '@/shared/api-client';
 
 export const caseKeys = {
-  list: () => ['cases', 'list'] as const,
+  list: (assignee: string | null) => ['cases', 'list', { assignee }] as const,
   detail: (caseId: string) => ['cases', 'detail', caseId] as const,
 };
 
-export const useCases = () =>
+/** `assignee` narrows the list on the server; `null` asks for every case the role can see. */
+export const useCases = (assignee: string | null, enabled = true) =>
   useQuery({
-    queryKey: caseKeys.list(),
-    queryFn: ({ signal }) =>
-      apiGet(`/cases?limit=${String(PAGE_LIMIT_MAX)}`, ListCasesResponse, { signal }),
+    queryKey: caseKeys.list(assignee),
+    queryFn: ({ signal }) => {
+      const search = new URLSearchParams({ limit: String(PAGE_LIMIT_MAX) });
+      if (assignee !== null) search.set('assignee', assignee);
+      return apiGet(`/cases?${search.toString()}`, ListCasesResponse, { signal });
+    },
+    enabled,
   });
 
 export const useCase = (caseId: string) =>
