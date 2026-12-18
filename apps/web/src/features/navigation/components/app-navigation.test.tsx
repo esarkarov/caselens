@@ -56,10 +56,10 @@ describe('AppNavigation', () => {
   });
 
   it.each([
-    ['tier1', ['Cases', 'Usage']],
-    ['tier2', ['Cases', 'Approvals', 'Usage']],
-    ['manager', ['Cases', 'Approvals', 'Audit', 'Usage']],
-    ['admin', ['Audit', 'Usage', 'Settings']],
+    ['tier1', ['Cases', 'Policies', 'Usage']],
+    ['tier2', ['Cases', 'Approvals', 'Policies', 'Usage']],
+    ['manager', ['Cases', 'Approvals', 'Policies', 'Audit', 'Usage']],
+    ['admin', ['Policies', 'Audit', 'Usage', 'Settings']],
   ] as const)('shows a %s only the routes that role can use', async (role, expected) => {
     server.role = role;
     show();

@@ -10,6 +10,7 @@ export interface NavigationLink {
 export const NAVIGATION_LINKS: readonly NavigationLink[] = [
   { href: '/cases', label: 'Cases', roles: ['tier1', 'tier2', 'manager'] },
   { href: '/approvals', label: 'Approvals', roles: ['tier2', 'manager'] },
+  { href: '/policies', label: 'Policies', roles: ['tier1', 'tier2', 'manager', 'admin'] },
   { href: '/audit', label: 'Audit', roles: ['manager', 'admin'] },
   { href: '/usage', label: 'Usage', roles: ['tier1', 'tier2', 'manager', 'admin'] },
   { href: '/settings', label: 'Settings', roles: ['admin'] },

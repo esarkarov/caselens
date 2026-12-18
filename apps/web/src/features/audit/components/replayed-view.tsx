@@ -5,7 +5,8 @@ import { SurfaceRenderer, type RendererHost } from '@caselens/renderer';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
-import { canonicalJson, findPolicyClause, loadDatasetPage } from '@/features/workspace';
+import { findPolicyClause } from '@/features/policies';
+import { canonicalJson, loadDatasetPage } from '@/features/workspace';
 
 import { surfaceAt } from '../surface-at';
 

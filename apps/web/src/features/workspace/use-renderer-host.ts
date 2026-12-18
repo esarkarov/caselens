@@ -4,7 +4,9 @@ import type { RendererHost } from '@caselens/renderer';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
-import { findPolicyClause, loadDatasetPage } from './queries';
+import { findPolicyClause } from '@/features/policies';
+
+import { loadDatasetPage } from './queries';
 
 const NO_LINK_HOSTS: ReadonlySet<string> = new Set();
 

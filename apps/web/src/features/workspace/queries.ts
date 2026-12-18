@@ -1,13 +1,10 @@
 import {
   CaseSessionResponse,
   DatasetRowsPage,
-  ListPoliciesResponse,
-  PolicyVersionDetail,
   RunResponse,
   SessionSnapshot,
   StartRunResponse,
   type Interaction,
-  type PolicyClause,
   type StartRunRequest,
 } from '@caselens/contracts';
 import { queryOptions, useMutation, type QueryClient } from '@tanstack/react-query';
@@ -19,8 +16,6 @@ export const workspaceKeys = {
   snapshot: (sessionId: string) => ['workspace', 'snapshot', sessionId] as const,
   datasetPage: (sessionId: string, datasetId: string, cursor: string | null, limit: number) =>
     ['workspace', 'dataset', sessionId, datasetId, cursor, limit] as const,
-  policies: () => ['workspace', 'policies'] as const,
-  policy: (versionId: string) => ['workspace', 'policies', versionId] as const,
 };
 
 export const sessionQuery = (caseId: string) =>
@@ -91,27 +86,4 @@ export function loadDatasetPage(
         DatasetRowsPage,
       ),
   });
-}
-
-/** Surfaces cite a clause by id only, so the active version is searched first, then the rest. */
-export async function findPolicyClause(
-  client: QueryClient,
-  clauseId: string,
-): Promise<PolicyClause | null> {
-  const { items } = await client.query({
-    queryKey: workspaceKeys.policies(),
-    queryFn: () => apiGet('/policies', ListPoliciesResponse),
-  });
-  const newestFirst = [...items].sort(
-    (a, b) => Number(b.status === 'active') - Number(a.status === 'active'),
-  );
-  for (const version of newestFirst) {
-    const detail = await client.query({
-      queryKey: workspaceKeys.policy(version.id),
-      queryFn: () => apiGet(`/policies/${encodeURIComponent(version.id)}`, PolicyVersionDetail),
-    });
-    const clause = detail.clauses.find((candidate) => candidate.id === clauseId);
-    if (clause) return clause;
-  }
-  return null;
 }
