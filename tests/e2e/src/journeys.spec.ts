@@ -677,6 +677,7 @@ test(
 
     await signIn(page, USERS.admin.email);
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText([
+      'Policies',
       'Audit',
       'Usage',
       'Settings',
@@ -905,7 +906,7 @@ test('members: an admin makes a tier 1 agent tier 2, which applies on their next
   const context = await browser.newContext({ baseURL: WEB_ORIGIN });
   const agent = await context.newPage();
   await signIn(agent, USERS.tier1.email);
-  await expect(mainLinks(agent)).toHaveText(['Cases', 'Usage']);
+  await expect(mainLinks(agent)).toHaveText(['Cases', 'Policies', 'Usage']);
   await agent.goto('/approvals');
   await expect(agent.getByRole('main').getByRole('alert')).toContainText(
     'Approvals are not available for your role.',
@@ -927,7 +928,7 @@ test('members: an admin makes a tier 1 agent tier 2, which applies on their next
 
   await agent.goto('/approvals');
   await expect(agent.getByRole('heading', { name: 'Waiting for a decision' })).toBeVisible();
-  await expect(mainLinks(agent)).toHaveText(['Cases', 'Approvals', 'Usage']);
+  await expect(mainLinks(agent)).toHaveText(['Cases', 'Approvals', 'Policies', 'Usage']);
   expect((await agent.request.get('/api/v1/approvals')).status()).toBe(200);
   await context.close();
 
@@ -993,4 +994,93 @@ test('members: an admin makes a tier 1 agent tier 2, which applies on their next
       details: {},
     },
   ]);
+});
+
+interface QueueCase {
+  readonly externalRef: string;
+  readonly subject: string;
+  readonly assigneeUserId: string | null;
+}
+
+interface PolicyVersion {
+  readonly version: number;
+  readonly status: string;
+  readonly createdAt: string;
+  readonly limits: {
+    readonly refundApprovalLimitMinor: Readonly<
+      Record<'tier1' | 'tier2' | 'manager' | 'admin', number>
+    >;
+  };
+}
+
+const queueLinks = (page: Page, name: string) =>
+  page.getByRole('list', { name, exact: true }).getByRole('link');
+
+const queueLabel = (item: QueueCase) => `${item.externalRef}: ${item.subject}`;
+
+test('filters and policies: a tier 2 agent narrows the queue to their cases, then reads the limits the server holds', async ({
+  page,
+}) => {
+  await signIn(page, USERS.tier2.email);
+  const me = (await (await page.request.get('/api/v1/me')).json()) as {
+    principal: { userId: string; role: string };
+  };
+  expect(me.principal.role).toBe('tier2');
+  const every = (await (await page.request.get('/api/v1/cases?limit=100')).json()) as {
+    items: QueueCase[];
+  };
+  const assigned = every.items.filter((item) => item.assigneeUserId === me.principal.userId);
+  expect(assigned.map((item) => item.externalRef).sort()).toEqual(['HG-1003', 'HG-1006']);
+  expect(every.items.length).toBeGreaterThan(assigned.length);
+
+  await expect(queueLinks(page, 'Cases')).toHaveText(every.items.map(queueLabel));
+  const toggle = button(page, 'Assigned to me');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.focus();
+  await page.keyboard.press('Space');
+
+  await expect(page).toHaveURL(/\/cases\?assigned=me$/);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(queueLinks(page, 'Cases assigned to you')).toHaveText(assigned.map(queueLabel));
+  await page.reload();
+  await expect(button(page, 'Assigned to me')).toHaveAttribute('aria-pressed', 'true');
+  await expect(queueLinks(page, 'Cases assigned to you')).toHaveText(assigned.map(queueLabel));
+  await expectNoSeriousViolations(page);
+
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Policies', exact: true })
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Policies' })).toBeVisible();
+  const held = (await (await page.request.get('/api/v1/policies')).json()) as {
+    items: PolicyVersion[];
+  };
+  expect(held.items.length).toBeGreaterThan(0);
+  const table = page.getByRole('table', {
+    name: 'Refund approval limit per role, in minor units',
+  });
+  await expect(table.getByRole('rowheader')).toHaveText(
+    held.items.map((version) => `Version ${String(version.version)}`),
+  );
+  for (const version of held.items) {
+    const limits = version.limits.refundApprovalLimitMinor;
+    await expect(
+      table
+        .getByRole('row')
+        .filter({
+          has: page.getByRole('rowheader', {
+            name: `Version ${String(version.version)}`,
+            exact: true,
+          }),
+        })
+        .getByRole('cell'),
+    ).toHaveText([
+      `${version.status.charAt(0).toUpperCase()}${version.status.slice(1)}`,
+      version.createdAt.slice(0, 16).replace('T', ' '),
+      ...[limits.tier1, limits.tier2, limits.manager, limits.admin].map((value) =>
+        value.toLocaleString('en'),
+      ),
+    ]);
+  }
+  await expectNoSeriousViolations(page);
 });
