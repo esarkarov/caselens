@@ -29,7 +29,7 @@ Every action shows its outcome in the **Actions** panel of the case. Only "Statu
 1. As Avery, open **HG-1002**, ask "Can we refund the broken lamp?", then **Approve** on **Refund the full order** (57.00 USD on ORD-91C0D4). Expect "Waiting for approval. Nothing has run yet." Avery has no **Approvals** link; opening `/approvals` says "Approvals are not available for your role."
 2. As Blake, use only the keyboard: Tab to **Approvals**, Enter, Tab to **Approve: Refund 57.00 USD on order ORD-91C0D4**, Enter, Tab to **Approve request**, Enter. Expect "Approved. The server ran the action." with focus on that message, and an empty queue. Avery's panel shows "Status: Done" and "approved (Blake Tier2)".
 3. Reset (`pnpm db:reset`, sign in again) and repeat step 1. As Casey, open **Approvals**, choose **Reject**, give a reason. Expect "Rejected. Nothing ran." Avery's panel shows "Status: Rejected" with the reason.
-4. Self-approval, the path no journey covers (matrix, section 1): repeat step 1. As Dana, open **Settings** and change Avery to **Tier 2 agent**. As Avery, reload: **Approvals** appears and lists Avery's own request. **Approve** it. Expect "Not done: you made this request, so someone else has to decide it." and the request still waiting. Then approve it as Casey: "Status: Done", run once.
+4. Self-approval, now also automated by the journey `journey 2: a requester promoted to tier 2 cannot approve their own refund, a manager approves it and it runs once` (matrix, section 1): repeat step 1. As Dana, open **Settings** and change Avery to **Tier 2 agent**. As Avery, reload: **Approvals** appears and lists Avery's own request. **Approve** it. Expect "Not done: you made this request, so someone else has to decide it." and the request still waiting. Then approve it as Casey: "Status: Done", run once.
 
 ### Journey 3: account access (Blake, tier 2)
 
@@ -80,4 +80,4 @@ This calls the real model provider and costs a little money. Claude Code did not
 - Self-approval (journey 2, step 4): the exact message you saw.
 - The smoke test's printed summary lines, **without** the key or anything from `.env`.
 - The audit run's result line and its link, and the Dependabot state (last run per ecosystem, any failure message).
-- Your decision on the open items: self-approval end to end in a journey (S11 report), and anything in the [backlog](phase7-8-backlog.md) you want moved.
+- Anything in the [backlog](phase7-8-backlog.md) you want moved.

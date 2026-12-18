@@ -558,3 +558,7 @@ Slices S1 to S10c, each recorded above: the auth mount allowlist; export snapsho
 ### Deferred
 
 Everything deferred by this record and its notes, the threat model, the roadmap and CI is listed with its source, risk and target phase in the [Phase 7 and 8 backlog](../architecture/phase7-8-backlog.md). The owner's manual checks, the live agent smoke test included, are in [Phase 6 owner checks](../architecture/phase6-owner-checks.md).
+
+### Self-approval journey (2026-12-18), Phase 6 done
+
+The owner chose to promote the requester rather than change a seed, a fixture or a limit. Journey `journey 2: a requester promoted to tier 2 cannot approve their own refund, a manager approves it and it runs once`: a `tier1` agent asks for a 57.00 refund on HG-1002, which waits for approval; an admin makes them `tier2` on the members screen; their own approval answers `403` `action_denied` with `self_approval`, the screen says so, the request stays pending and one `approval.refused` audit row names the reason; a manager approves and the action runs once, checked through the API with each person's session. Removing the self-approval check in `features/actions/approvals.ts` turned the journey red. The "Not built" point above is closed, and so is the S8 known limit that the journey's self-approval check was a role refusal. No production, contract, catalog, renderer, agent, database or CI change. With this, Phase 6 is done; the [backlog](../architecture/phase7-8-backlog.md) holds what is deferred.
