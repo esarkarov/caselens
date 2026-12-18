@@ -10,9 +10,11 @@ import {
   ListApprovalsResponse,
   ListAuditResponse,
   ListCasesResponse,
+  ListMembersResponse,
   ListPoliciesResponse,
   LogResponse,
   MeResponse,
+  MemberResponse,
   PolicyVersionDetail,
   ReadyResponse,
   RunResponse,
@@ -39,6 +41,7 @@ import {
 } from './action-support';
 import { createAgentBed, waitFor, type AgentBed } from './agent-support';
 import { question, serve, type Api } from './api-support';
+import { TEST_PASSWORD } from './integration';
 
 interface Fixture {
   readonly bed: AgentBed;
@@ -316,6 +319,42 @@ const CASES: Readonly<Record<string, ShapeCase>> = {
           `${API_PREFIX}/usage?from=${day(-1)}&to=${day(1)}`,
           await fixture.happy.cookie('manager'),
         );
+      },
+    },
+  },
+  [`GET ${API_PREFIX}/members`]: {
+    schema: ListMembersResponse,
+    carries: ['members.0.id', 'members.0.userId', 'members.0.name', 'members.0.email'],
+    sends: {
+      200: async ({ happy }) => happy.get(`${API_PREFIX}/members`, await happy.cookie('admin')),
+    },
+  },
+  [`PATCH ${API_PREFIX}/members/:id`]: {
+    schema: MemberResponse,
+    carries: ['member.id', 'member.userId', 'member.name', 'member.email', 'member.role'],
+    sends: {
+      200: async ({ bed, happy }) => {
+        const { auth, config } = bed.harness;
+        const userId = await auth.admin.ensureUser({
+          email: `shape-${globalThis.crypto.randomUUID().slice(0, 8)}@it.example`,
+          password: TEST_PASSWORD,
+          name: 'Shape Member',
+        });
+        await auth.admin.ensureMember({
+          organizationId: bed.tenant.organizationId,
+          userId,
+          role: 'tier1',
+        });
+        const listed = await happy.get(`${API_PREFIX}/members`, await happy.cookie('admin'));
+        const memberId = ListMembersResponse.parse(listed.json()).members.find(
+          (member) => member.userId === userId,
+        )?.id;
+        return happy.app.inject({
+          method: 'PATCH',
+          url: `${API_PREFIX}/members/${memberId ?? 'missing'}`,
+          headers: { cookie: await happy.cookie('admin'), origin: config.auth.appBaseUrl },
+          payload: { role: 'tier2' },
+        });
       },
     },
   },

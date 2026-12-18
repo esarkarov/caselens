@@ -23,7 +23,7 @@ import { createAuditReader, createAuditService } from './features/audit';
 import { createCaseDataSource, createCasesService } from './features/cases';
 import { createDatasetsService } from './features/datasets';
 import { createEventsService } from './features/events';
-import { createOrganizationsService } from './features/organizations';
+import { createMembersService, createOrganizationsService } from './features/organizations';
 import { createPolicyService } from './features/policy';
 import { createRunsService } from './features/runs';
 import { createSessionsService } from './features/sessions';
@@ -34,8 +34,14 @@ export interface AgentRuntimeOptions {
   readonly db: Database;
   readonly logger: Logger;
   readonly runner: AgentRunner;
-  /** The read-only member lookup of `platform/auth`; approvals re-check the requester with it. */
-  readonly members: Pick<AuthPort, 'findMember'>;
+  /**
+   * The member methods of `platform/auth`: approvals re-check the requester with `findMember`,
+   * and the members routes list members and change roles.
+   */
+  readonly members: Pick<
+    AuthPort,
+    'findMember' | 'listMembers' | 'lockMembersForRoleChange' | 'setMemberRole'
+  >;
   readonly heartbeatIntervalMs: number;
   readonly staleAfterMs: number;
   readonly estimateCost?: (usage: RunUsage) => number | null;
@@ -54,6 +60,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
   const organizations = createOrganizationsService(db);
   const audit = createAuditService(db);
   const auditReader = createAuditReader(db, { sessions });
+  const members = createMembersService(db, { members: options.members, audit });
   const usage = createUsageService(db);
   const surfaces = createSurfacesService(db, { events, sessions });
   const caseData = createCaseDataSource(db, {
@@ -100,6 +107,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
     organizations,
     audit,
     auditReader,
+    members,
     usage,
     surfaces,
     caseData,

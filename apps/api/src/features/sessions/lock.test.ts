@@ -20,6 +20,7 @@ describe('transactions in feature code', () => {
   it('are opened only by the lock helper, a read-only snapshot and a nested savepoint', () => {
     expect(filesOpeningTransactions()).toEqual([
       'datasets/repository.ts',
+      'organizations/members.ts',
       'sessions/service.ts',
       'snapshots/service.ts',
     ]);

@@ -21,6 +21,9 @@ export function fakeAuthPort(principal: Principal | null = null): AuthPort {
           ? { userId, name: 'Test User', role: principal.role }
           : null,
       ),
+    listMembers: () => Promise.resolve([]),
+    lockMembersForRoleChange: () => Promise.resolve([]),
+    setMemberRole: () => Promise.reject(new Error('The unit test port writes no member')),
   };
 }
 

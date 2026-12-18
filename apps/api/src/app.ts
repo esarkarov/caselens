@@ -12,6 +12,7 @@ import {
   type EventStreamGateway,
   type EventStreamOptions,
 } from './features/events';
+import { membersRoutes } from './features/organizations';
 import { policyRoutes } from './features/policy';
 import { runsRoutes } from './features/runs';
 import { sessionsRoutes } from './features/sessions';
@@ -69,8 +70,19 @@ export function buildApp({
   });
   app.addHook('onRequest', requireAllowedOrigin(appBaseUrl));
 
-  const { cases, sessions, datasets, policy, runs, surfaces, events, actions, auditReader, usage } =
-    runtime;
+  const {
+    cases,
+    sessions,
+    datasets,
+    policy,
+    runs,
+    surfaces,
+    events,
+    actions,
+    auditReader,
+    usage,
+    members,
+  } = runtime;
   const snapshots = createSnapshotsService(database.db, { sessions, surfaces, runs, events });
   const gateway = createEventStreamGateway(
     {
@@ -133,6 +145,7 @@ export function buildApp({
       void scope.register(eventsRoutes, { gateway, auth: auth.port, sessions, events });
       void scope.register(auditRoutes, { auditReader });
       void scope.register(usageRoutes, { usage });
+      void scope.register(membersRoutes, { members });
       done();
     },
     { prefix: API_PREFIX },

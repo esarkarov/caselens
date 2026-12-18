@@ -58,6 +58,7 @@ const READABLE_DETAILS: ReadonlyMap<string, z.ZodObject> = new Map<string, z.Zod
     'action.rejected',
     z.object({ actionId: ActionId, approvalId: ApprovalId, by: z.literal('requester') }),
   ],
+  ['member.role_changed', z.object({ from: Role, to: Role })],
   ['approval.requested', ApprovalTerms],
   ['approval.approved', ApprovalTerms],
   ['approval.rejected', z.object({ actionId: ActionId })],

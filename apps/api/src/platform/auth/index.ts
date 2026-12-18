@@ -6,6 +6,7 @@ export {
   type AuthOptions,
   type AuthPort,
   type OrganizationMember,
+  type StoredMember,
 } from './better-auth';
 export { authRoutes, authenticate, principalOf, type AuthRoutesOptions } from './http';
 export { MEMBER_NAME_MAX, shownMemberName } from './member-name';

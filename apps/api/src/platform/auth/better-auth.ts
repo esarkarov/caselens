@@ -1,7 +1,18 @@
 import type { IncomingHttpHeaders } from 'node:http';
 
 import { Role, type Organization, type Principal } from '@caselens/contracts';
-import { and, authSchema, eq, member, organization, user, type Database } from '@caselens/db';
+import {
+  and,
+  asc,
+  authSchema,
+  eq,
+  member,
+  organization,
+  sql,
+  user,
+  type Database,
+  type Executor,
+} from '@caselens/db';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { fromNodeHeaders } from 'better-auth/node';
@@ -19,11 +30,37 @@ export interface OrganizationMember {
   readonly role: Role;
 }
 
+/** A member row as stored, its name not yet cut for a response. */
+export interface StoredMember {
+  readonly id: string;
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
+  readonly role: Role;
+}
+
 export interface AuthPort {
   resolvePrincipal(request: { headers: IncomingHttpHeaders }): Promise<Principal | null>;
   getOrganization(organizationId: string): Promise<Organization | null>;
   /** The member's current name and role; `null` when absent or holding no product role. */
   findMember(organizationId: string, userId: string): Promise<OrganizationMember | null>;
+  /** Members holding a product role, by name; at most `limit` of them. */
+  listMembers(organizationId: string, limit: number): Promise<StoredMember[]>;
+  /**
+   * Locks the organization's `admin` rows and the given member's row, in id order, for the rest of
+   * the transaction; a row holding no product role is left out.
+   */
+  lockMembersForRoleChange(
+    executor: Executor,
+    organizationId: string,
+    memberId: string,
+  ): Promise<StoredMember[]>;
+  setMemberRole(
+    executor: Executor,
+    organizationId: string,
+    memberId: string,
+    role: Role,
+  ): Promise<void>;
 }
 
 export interface AuthAdmin {
@@ -42,6 +79,26 @@ export interface AuthOptions {
   db: Database;
   secret: string;
   appBaseUrl: string;
+}
+
+/** The bound of `Member.email` in `contracts`. */
+const MEMBER_EMAIL_MAX = 320;
+
+const memberColumns = {
+  id: member.id,
+  userId: member.userId,
+  name: user.name,
+  email: user.email,
+  role: member.role,
+};
+
+function withProductRole<T extends { role: string }>(
+  rows: readonly T[],
+): (Omit<T, 'role'> & { role: Role })[] {
+  return rows.flatMap((row) => {
+    const role = Role.safeParse(row.role);
+    return role.success ? [{ ...row, role: role.data }] : [];
+  });
 }
 
 const accessControl = createAccessControl(defaultStatements);
@@ -130,6 +187,40 @@ export function createAuth(options: AuthOptions): AuthModule {
       if (!found || !role.success) return null;
       return { userId: found.userId, name: found.name, role: role.data };
     },
+
+    async listMembers(organizationId, limit) {
+      const rows = await db
+        .select(memberColumns)
+        .from(member)
+        .innerJoin(user, eq(user.id, member.userId))
+        .where(eq(member.organizationId, organizationId))
+        .orderBy(asc(user.name), asc(member.id))
+        .limit(limit);
+      return withProductRole(rows);
+    },
+
+    async lockMembersForRoleChange(executor, organizationId, memberId) {
+      const rows = await executor
+        .select(memberColumns)
+        .from(member)
+        .innerJoin(user, eq(user.id, member.userId))
+        .where(
+          and(
+            eq(member.organizationId, organizationId),
+            sql`(${member.role} = 'admin' or ${member.id} = ${memberId})`,
+          ),
+        )
+        .orderBy(asc(member.id))
+        .for('update', { of: member });
+      return withProductRole(rows);
+    },
+
+    async setMemberRole(executor, organizationId, memberId, role) {
+      await executor
+        .update(member)
+        .set({ role })
+        .where(and(eq(member.organizationId, organizationId), eq(member.id, memberId)));
+    },
   };
 
   const admin: AuthAdmin = {
@@ -138,6 +229,9 @@ export function createAuth(options: AuthOptions): AuthModule {
       const existing = await context.internalAdapter.findUserByEmail(email);
       if (existing) return existing.user.id;
       assertMemberName(name);
+      if (email.length > MEMBER_EMAIL_MAX) {
+        throw new Error(`An email may hold at most ${String(MEMBER_EMAIL_MAX)} characters`);
+      }
       const created = await auth.api.signUpEmail({ body: { email, password, name } });
       return created.user.id;
     },
