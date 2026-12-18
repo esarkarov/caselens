@@ -679,6 +679,7 @@ test(
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText([
       'Audit',
       'Usage',
+      'Settings',
     ]);
     await page.goto(`/cases/${caseId}/log`);
     await expect(page.getByRole('main').getByRole('alert')).toContainText(
@@ -850,4 +851,146 @@ test('usage: a manager sees the runs of the organization, as the server recorded
     { name: USERS.tier2.name, runs: 1 },
   ]);
   expect(usage.totals.runs).toBe(2);
+});
+
+interface MemberRow {
+  readonly id: string;
+  readonly name: string;
+  readonly role: string;
+}
+
+interface RoleChangeEntry {
+  readonly type: string;
+  readonly actor: { readonly name: string } | null;
+  readonly subjectType: string;
+  readonly subjectId: string;
+  readonly sessionId: string | null;
+  readonly caseId: string | null;
+  readonly requestId: string;
+  readonly details: Record<string, unknown>;
+}
+
+const mainLinks = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('link');
+const memberRow = (page: Page, name: string) =>
+  page
+    .getByRole('table', { name: 'Members and their roles' })
+    .getByRole('row')
+    .filter({ has: page.getByRole('rowheader', { name, exact: true }) });
+
+/** Changes a role on the settings screen after its one confirmation; answers the request id. */
+async function changeRoleOnScreen(page: Page, name: string, from: string, to: string) {
+  await page.getByLabel(`New role for ${name}`).selectOption({ label: to });
+  await button(page, `Change role: ${name}`).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText(`Change ${name} from ${from} to ${to}?`);
+  const answered = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PATCH' &&
+      new URL(response.url()).pathname.startsWith('/api/v1/members/'),
+  );
+  await button(dialog, 'Change role').click();
+  const answer = await answered;
+  expect(answer.status()).toBe(200);
+  await expect(page.getByRole('status', { name: 'Role change result' })).toContainText(
+    `Changed. ${name} is now ${to}.`,
+  );
+  await expect(memberRow(page, name).getByRole('cell').nth(1)).toHaveText(to);
+  return answer.headers()['x-request-id'];
+}
+
+test('members: an admin makes a tier 1 agent tier 2, which applies on their next request', async ({
+  page,
+  browser,
+}) => {
+  const context = await browser.newContext({ baseURL: WEB_ORIGIN });
+  const agent = await context.newPage();
+  await signIn(agent, USERS.tier1.email);
+  await expect(mainLinks(agent)).toHaveText(['Cases', 'Usage']);
+  await agent.goto('/approvals');
+  await expect(agent.getByRole('main').getByRole('alert')).toContainText(
+    'Approvals are not available for your role.',
+  );
+
+  await signIn(page, USERS.admin.email);
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  const own = memberRow(page, USERS.admin.name);
+  await expect(own).toContainText('You. Your own role cannot be changed.');
+  await expect(own.getByRole('combobox')).toHaveCount(0);
+  await expect(own.getByRole('button')).toHaveCount(0);
+  await expectNoSeriousViolations(page);
+  const promotedRequest = await changeRoleOnScreen(
+    page,
+    USERS.tier1.name,
+    'Tier 1 agent',
+    'Tier 2 agent',
+  );
+
+  await agent.goto('/approvals');
+  await expect(agent.getByRole('heading', { name: 'Waiting for a decision' })).toBeVisible();
+  await expect(mainLinks(agent)).toHaveText(['Cases', 'Approvals', 'Usage']);
+  expect((await agent.request.get('/api/v1/approvals')).status()).toBe(200);
+  await context.close();
+
+  const listed = await page.request.get('/api/v1/members');
+  expect(listed.status()).toBe(200);
+  const { members } = (await listed.json()) as { members: MemberRow[] };
+  const idOf = (name: string) => {
+    const found = members.find((member) => member.name === name);
+    if (!found) throw new Error(`No member ${name}`);
+    return found.id;
+  };
+  expect(members.find((member) => member.name === USERS.tier1.name)?.role).toBe('tier2');
+  const patchOwn = (role: string) =>
+    page.request.patch(`/api/v1/members/${idOf(USERS.admin.name)}`, {
+      data: { role },
+      headers: { origin: WEB_ORIGIN },
+    });
+
+  const lastAdmin = await patchOwn('tier1');
+  expect(lastAdmin.status()).toBe(409);
+  expect(await lastAdmin.json()).toMatchObject({
+    error: { code: 'conflict', message: 'The organization must keep at least one admin' },
+  });
+
+  const secondAdminRequest = await changeRoleOnScreen(
+    page,
+    USERS.manager.name,
+    'Manager',
+    'Administrator',
+  );
+  const ownRole = await patchOwn('manager');
+  expect(ownRole.status()).toBe(409);
+  expect(await ownRole.json()).toMatchObject({
+    error: { code: 'conflict', message: 'You cannot change your own role' },
+  });
+
+  const audit = await page.request.get('/api/v1/audit?type=member.role_changed');
+  expect(audit.status()).toBe(200);
+  const { items } = (await audit.json()) as { items: RoleChangeEntry[] };
+  expect(items).toEqual([
+    {
+      id: expect.any(String) as unknown,
+      createdAt: expect.any(String) as unknown,
+      type: 'member.role_changed',
+      actor: { userId: expect.any(String) as unknown, name: USERS.admin.name },
+      subjectType: 'member',
+      subjectId: idOf(USERS.manager.name),
+      sessionId: null,
+      caseId: null,
+      requestId: secondAdminRequest,
+      details: {},
+    },
+    {
+      id: expect.any(String) as unknown,
+      createdAt: expect.any(String) as unknown,
+      type: 'member.role_changed',
+      actor: { userId: expect.any(String) as unknown, name: USERS.admin.name },
+      subjectType: 'member',
+      subjectId: idOf(USERS.tier1.name),
+      sessionId: null,
+      caseId: null,
+      requestId: promotedRequest,
+      details: {},
+    },
+  ]);
 });

@@ -1,0 +1,75 @@
+import { ErrorEnvelope, type Member } from '@caselens/contracts';
+
+import { ApiError } from '@/shared/api-client';
+import { ROLE_LABELS } from '@/shared/lib/role-labels';
+import type { Tone } from '@/shared/ui/notice';
+
+export type RoleChangeOutcome =
+  | { readonly kind: 'sending' }
+  | { readonly kind: 'changed'; readonly member: Member }
+  | { readonly kind: 'invalid' }
+  | { readonly kind: 'forbidden' }
+  | { readonly kind: 'gone' }
+  | { readonly kind: 'conflict'; readonly reason: string | null }
+  | { readonly kind: 'signed_out' }
+  | { readonly kind: 'failed' };
+
+/** What a refusal or failure means; the server's own words for a conflict. */
+export function refusedOutcome(error: unknown): RoleChangeOutcome {
+  if (!(error instanceof ApiError)) return { kind: 'failed' };
+  switch (error.status) {
+    case 400:
+      return { kind: 'invalid' };
+    case 401:
+      return { kind: 'signed_out' };
+    case 403:
+      return { kind: 'forbidden' };
+    case 404:
+      return { kind: 'gone' };
+    case 409: {
+      const envelope = ErrorEnvelope.safeParse(error.body);
+      return { kind: 'conflict', reason: envelope.success ? envelope.data.error.message : null };
+    }
+    default:
+      return { kind: 'failed' };
+  }
+}
+
+export function describeRoleChange(outcome: RoleChangeOutcome): string {
+  switch (outcome.kind) {
+    case 'sending':
+      return 'Sending the role change…';
+    case 'changed':
+      return `Changed. ${outcome.member.name} is now ${ROLE_LABELS[outcome.member.role]}. The new role applies from their next request.`;
+    case 'invalid':
+      return 'Not changed: the server did not accept this role.';
+    case 'forbidden':
+      return 'Not changed: your role cannot change roles.';
+    case 'gone':
+      return 'Not changed: this member is not in your organization.';
+    case 'conflict':
+      return outcome.reason === null
+        ? 'Not changed: the server refused this change.'
+        : `Not changed: ${outcome.reason}.`;
+    case 'signed_out':
+      return 'Not changed: you are signed out.';
+    case 'failed':
+      return 'Not changed, or not known: the server could not answer. The list shows the roles as they are now.';
+  }
+}
+
+export function toneOfRoleChange(outcome: RoleChangeOutcome): Tone {
+  switch (outcome.kind) {
+    case 'sending':
+      return 'progress';
+    case 'changed':
+      return 'success';
+    case 'invalid':
+    case 'forbidden':
+    case 'gone':
+    case 'conflict':
+    case 'signed_out':
+    case 'failed':
+      return 'problem';
+  }
+}

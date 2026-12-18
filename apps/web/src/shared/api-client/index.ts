@@ -19,7 +19,7 @@ export interface ResponseSchema<T> {
   parse(input: unknown): T;
 }
 
-export type ApiSendMethod = 'POST';
+export type ApiSendMethod = 'POST' | 'PATCH';
 
 export class ApiError extends Error {
   override readonly name = 'ApiError';

@@ -1,0 +1,315 @@
+import type { Member, Role } from '@caselens/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { MemberSettings } from './member-settings';
+
+type Answer = readonly [status: number, body: unknown];
+
+interface Sent {
+  readonly method: string;
+  readonly path: string;
+  readonly body: unknown;
+}
+
+const org = globalThis.crypto.randomUUID();
+
+const memberOf = (name: string, role: Role): Member => ({
+  id: globalThis.crypto.randomUUID(),
+  userId: globalThis.crypto.randomUUID(),
+  name,
+  email: `${name.split(' ')[0]?.toLowerCase() ?? 'x'}@example.com`,
+  role,
+});
+
+const ADMIN = memberOf('Dana Admin', 'admin');
+const AVERY = memberOf('Avery Tier1', 'tier1');
+const CASEY = memberOf('Casey Manager', 'manager');
+
+const refused = (status: number, code: string, message = 'Refused'): Answer => [
+  status,
+  { error: { code, message, requestId: 'r' } },
+];
+
+const sent: Sent[] = [];
+const server: {
+  me: { userId: string; role: Role };
+  members: () => Answer | Promise<Answer>;
+  change: (body: unknown) => Answer | Promise<Answer>;
+} = {
+  me: { userId: ADMIN.userId, role: 'admin' },
+  members: () => [200, { members: [ADMIN, AVERY, CASEY] }],
+  change: () => [500, {}],
+};
+
+function show() {
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <MemberSettings />
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+const table = () => screen.findByRole('table', { name: 'Members and their roles' });
+const rowOf = async (name: string) =>
+  within(await table())
+    .getByRole('rowheader', { name })
+    .closest('tr') as HTMLTableRowElement;
+const result = () => screen.getByRole('status', { name: 'Role change result' });
+const changes = () => sent.filter((one) => one.method === 'PATCH');
+const reads = () => sent.filter((one) => one.method === 'GET' && one.path === '/api/v1/members');
+
+async function ask(user: ReturnType<typeof userEvent.setup>, name: string, label: string) {
+  await user.selectOptions(await screen.findByLabelText(`New role for ${name}`), label);
+  await user.click(screen.getByRole('button', { name: `Change role: ${name}` }));
+}
+
+async function confirmChange(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Change role' }));
+}
+
+async function announced(text: string) {
+  await waitFor(() => {
+    expect(result()).toHaveTextContent(text);
+  });
+}
+
+describe('MemberSettings', () => {
+  beforeEach(() => {
+    sent.length = 0;
+    server.me = { userId: ADMIN.userId, role: 'admin' };
+    server.members = () => [200, { members: [ADMIN, AVERY, CASEY] }];
+    server.change = () => [500, {}];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request) => {
+        const { pathname } = new URL(input.url);
+        const body: unknown = input.method === 'PATCH' ? await input.json() : undefined;
+        sent.push({ method: input.method, path: pathname, body });
+        let answer: Answer;
+        if (pathname === '/api/v1/me') {
+          answer = [
+            200,
+            {
+              principal: { userId: server.me.userId, organizationId: org, role: server.me.role },
+              organization: { id: org, name: 'Harbor Goods', slug: 'harbor' },
+            },
+          ];
+        } else if (pathname === '/api/v1/members' && input.method === 'GET') {
+          answer = await server.members();
+        } else if (pathname.startsWith('/api/v1/members/') && input.method === 'PATCH') {
+          answer = await server.change(body);
+        } else {
+          throw new TypeError(`Unexpected request: ${input.method} ${pathname}`);
+        }
+        return new Response(JSON.stringify(answer[1]), {
+          status: answer[0],
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('lists the members in a table with their names, emails and roles in words', async () => {
+    show();
+
+    const rows = within(await table()).getAllByRole('row');
+    expect(
+      rows.map((row) => Array.from(row.querySelectorAll('th, td'), (cell) => cell.textContent)),
+    ).toEqual([
+      ['Name', 'Email', 'Role', 'Change role'],
+      ['Dana Admin', 'dana@example.com', 'Administrator', 'You. Your own role cannot be changed.'],
+      [
+        'Avery Tier1',
+        'avery@example.com',
+        'Tier 1 agent',
+        'New role for Avery Tier1Tier 1 agentTier 2 agentManagerAdministratorChange role',
+      ],
+      [
+        'Casey Manager',
+        'casey@example.com',
+        'Manager',
+        'New role for Casey ManagerTier 1 agentTier 2 agentManagerAdministratorChange role',
+      ],
+    ]);
+  });
+
+  it('offers no role change on the signed-in administrator’s own row', async () => {
+    show();
+
+    const own = await rowOf('Dana Admin');
+    expect(within(own).queryByRole('combobox')).not.toBeInTheDocument();
+    expect(within(own).queryByRole('button')).not.toBeInTheDocument();
+    expect(own).toHaveTextContent('Your own role cannot be changed.');
+  });
+
+  it('keeps the change button off until another role is chosen', async () => {
+    const user = show();
+
+    const button = await screen.findByRole('button', { name: 'Change role: Avery Tier1' });
+    expect(button).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('New role for Avery Tier1'), 'Tier 2 agent');
+    expect(button).toBeEnabled();
+  });
+
+  it('asks once, naming the member and the old and new role, and sends only after the confirmation', async () => {
+    server.change = () => [200, { member: { ...AVERY, role: 'tier2' } }];
+    const user = show();
+
+    await ask(user, 'Avery Tier1', 'Tier 2 agent');
+
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      'Change Avery Tier1 from Tier 1 agent to Tier 2 agent? The new role applies from their next request.',
+    );
+    expect(changes()).toEqual([]);
+    await confirmChange(user);
+    await announced(
+      'Changed. Avery Tier1 is now Tier 2 agent. The new role applies from their next request.',
+    );
+    expect(changes()).toEqual([
+      { method: 'PATCH', path: `/api/v1/members/${AVERY.id}`, body: { role: 'tier2' } },
+    ]);
+  });
+
+  it('sends nothing when the confirmation is cancelled', async () => {
+    const user = show();
+
+    await ask(user, 'Avery Tier1', 'Manager');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(changes()).toEqual([]);
+  });
+
+  it('disables every change while one is in flight, then reads the list again', async () => {
+    let answer: (value: Answer) => void = () => undefined;
+    server.change = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    const user = show();
+
+    await ask(user, 'Avery Tier1', 'Tier 2 agent');
+    await confirmChange(user);
+
+    await announced('Sending the role change…');
+    await user.selectOptions(screen.getByLabelText('New role for Casey Manager'), 'Tier 1 agent');
+    expect(screen.getByRole('button', { name: 'Change role: Casey Manager' })).toBeDisabled();
+    const before = reads().length;
+    server.members = () => [200, { members: [ADMIN, { ...AVERY, role: 'tier2' }, CASEY] }];
+    answer([200, { member: { ...AVERY, role: 'tier2' } }]);
+
+    await announced('Changed.');
+    await waitFor(() => {
+      expect(reads().length).toBeGreaterThan(before);
+    });
+    expect(await rowOf('Avery Tier1')).toHaveTextContent('Tier 2 agent');
+    expect(changes()).toHaveLength(1);
+  });
+
+  it.each<[string, Answer, string]>([
+    ['400', refused(400, 'validation_failed'), 'Not changed: the server did not accept this role.'],
+    ['403', refused(403, 'forbidden'), 'Not changed: your role cannot change roles.'],
+    ['404', refused(404, 'not_found'), 'Not changed: this member is not in your organization.'],
+    [
+      '409 for the last admin',
+      refused(409, 'conflict', 'The organization must keep at least one admin'),
+      'Not changed: The organization must keep at least one admin.',
+    ],
+    [
+      '409 for one’s own role',
+      refused(409, 'conflict', 'You cannot change your own role'),
+      'Not changed: You cannot change your own role.',
+    ],
+    ['401', refused(401, 'unauthenticated'), 'Not changed: you are signed out.'],
+    [
+      '500',
+      refused(500, 'internal_error'),
+      'Not changed, or not known: the server could not answer.',
+    ],
+  ])('says what a %s means and never claims a change', async (_case, response, text) => {
+    server.change = () => response;
+    const user = show();
+
+    await ask(user, 'Casey Manager', 'Administrator');
+    await confirmChange(user);
+
+    await announced(text);
+    expect(result()).not.toHaveTextContent('Changed.');
+    expect(result()).not.toHaveTextContent('is now');
+  });
+
+  it('says that the answer is not known when the request does not reach the server', async () => {
+    server.change = () => Promise.reject(new TypeError('Failed to fetch'));
+    const user = show();
+
+    await ask(user, 'Avery Tier1', 'Manager');
+    await confirmChange(user);
+
+    await announced('Not changed, or not known: the server could not answer.');
+  });
+
+  it('works with the keyboard alone', async () => {
+    server.change = () => [200, { member: { ...AVERY, role: 'manager' } }];
+    const user = show();
+
+    const select = await screen.findByLabelText('New role for Avery Tier1');
+    select.focus();
+    await user.selectOptions(select, 'Manager');
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Change role: Avery Tier1' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }),
+    ).toHaveFocus();
+    await user.tab();
+    await user.keyboard('{Enter}');
+
+    await announced('Changed. Avery Tier1 is now Manager.');
+    expect(result()).toHaveFocus();
+  });
+
+  it.each(['tier1', 'tier2', 'manager'] as const)(
+    'tells a %s opening the page directly that members are not available for the role',
+    async (role) => {
+      server.me = { userId: AVERY.userId, role };
+      server.members = () => refused(403, 'forbidden');
+      show();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Members are not available for your role.',
+      );
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    },
+  );
+
+  it('says when the person is signed out', async () => {
+    server.members = () => refused(401, 'unauthenticated');
+    show();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('You are signed out.');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('says it is loading until the list arrives', async () => {
+    let answer: (value: Answer) => void = () => undefined;
+    server.members = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    show();
+
+    expect(await screen.findByText('Loading members…')).toBeInTheDocument();
+    answer([200, { members: [ADMIN] }]);
+    await table();
+  });
+});

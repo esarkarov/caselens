@@ -328,6 +328,18 @@ describe('apiSend', () => {
     expect(request.headers.get('accept')).toBe('application/json');
   });
 
+  it('sends a PATCH with its JSON body', async () => {
+    const fetchMock = stubFetch(jsonResponse(200, { status: 'ok' }));
+
+    await apiSend('PATCH', '/members/m-1', { role: 'tier2' }, HealthResponse);
+
+    const request = requestOf(fetchMock);
+    expect(pathOf(request)).toBe('/api/v1/members/m-1');
+    expect(request.method).toBe('PATCH');
+    await expect(request.text()).resolves.toBe('{"role":"tier2"}');
+    expect(request.headers.get('content-type')).toBe('application/json');
+  });
+
   it('omits the body and content type when there is no body', async () => {
     const fetchMock = stubFetch(jsonResponse(200, { status: 'ok' }));
 

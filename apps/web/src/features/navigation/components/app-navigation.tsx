@@ -1,18 +1,12 @@
 'use client';
 
-import type { Role } from '@caselens/contracts';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+import { ROLE_LABELS } from '@/shared/lib/role-labels';
+
 import { linksFor } from '../links';
 import { useMe } from '../queries';
-
-const ROLE_LABELS: Readonly<Record<Role, string>> = {
-  tier1: 'Tier 1 agent',
-  tier2: 'Tier 2 agent',
-  manager: 'Manager',
-  admin: 'Administrator',
-};
 
 const isCurrent = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);

@@ -12,6 +12,7 @@ export const NAVIGATION_LINKS: readonly NavigationLink[] = [
   { href: '/approvals', label: 'Approvals', roles: ['tier2', 'manager'] },
   { href: '/audit', label: 'Audit', roles: ['manager', 'admin'] },
   { href: '/usage', label: 'Usage', roles: ['tier1', 'tier2', 'manager', 'admin'] },
+  { href: '/settings', label: 'Settings', roles: ['admin'] },
 ];
 
 export const linksFor = (role: Role): readonly NavigationLink[] =>
