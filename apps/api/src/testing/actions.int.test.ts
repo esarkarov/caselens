@@ -1,5 +1,5 @@
 import { createFakeRunner } from '@caselens/agent';
-import { ActionResponse, SessionActionsResponse, type Role } from '@caselens/contracts';
+import { ActionResponse, SessionActionsResponse, newId, type Role } from '@caselens/contracts';
 import { actions, and, asc, auditLog, cases, eq, events, sql, surfaces } from '@caselens/db';
 import type { FixtureBusinessData } from '@caselens/fixtures';
 import type { LightMyRequestResponse } from 'fastify';
@@ -10,6 +10,7 @@ import {
   HARBOR,
   actionBody,
   draftCard,
+  interactionBody,
   offerSession,
   orderLike,
   publishOffers,
@@ -18,7 +19,7 @@ import {
   type Card,
 } from './action-support';
 import { createAgentBed, waitFor, type AgentBed } from './agent-support';
-import { serve, type Api } from './api-support';
+import { serve, withoutRequestId, type Api } from './api-support';
 import { insertActivePolicy } from './fixtures';
 import { createTenant, type Tenant } from './integration';
 
@@ -267,6 +268,56 @@ describe('POST and GET /sessions/:id/actions', () => {
       expect(admin.json()).toMatchObject({ error: { code: 'forbidden' } });
       expect(await rowsOf(sessionId)).toEqual([]);
       expect(await auditOf(sessionId)).toEqual([]);
+    });
+
+    it('answers the list of a hidden case with 404 and refuses it to admin', async () => {
+      const card = refundCard(200);
+      const { sessionId } = await offerSession(bed, api, 'HG-1002', { refund: card });
+
+      const hidden = await list('tier1', sessionId);
+      const admin = await list('admin', sessionId);
+      const visible = await list('tier2', sessionId);
+
+      expect([hidden, admin, visible].map((r) => r.statusCode)).toEqual([404, 403, 200]);
+      expect(hidden.json()).toMatchObject({ error: { code: 'not_found' } });
+      expect(admin.json()).toMatchObject({ error: { code: 'forbidden' } });
+      expect(hidden.body).not.toContain('refund');
+      expect(admin.body).not.toContain('refund');
+    });
+
+    it('refuses an action, a decision and an interaction without an Origin header, and stores nothing', async () => {
+      const card = draftCard('note', 'addNote', 'Sent without an origin.');
+      const { sessionId, rev } = await offerSession(bed, api, 'HG-1001', { note: card });
+      const cookie = await api.cookie('tier2');
+      const targets = [
+        { url: `${API_PREFIX}/sessions/${sessionId}/actions`, body: actionBody('note', card, rev) },
+        {
+          url: `${API_PREFIX}/approvals/${newId('approval')}/decision`,
+          body: { decision: 'approve' },
+        },
+        {
+          url: `${API_PREFIX}/sessions/${sessionId}/interactions`,
+          body: interactionBody('note', 'revise', { body: 'Shorter, please.' }, rev),
+        },
+      ];
+
+      for (const { url, body } of targets) {
+        const missing = await api.app.inject({
+          method: 'POST',
+          url,
+          headers: { cookie, 'content-type': 'application/json' },
+          payload: JSON.stringify(body),
+        });
+        const foreign = await api.post(url, cookie, body, { origin: 'http://evil.example' });
+        answered.push(missing, foreign);
+
+        expect(missing.statusCode, url).toBe(403);
+        expect(withoutRequestId(missing), url).toEqual(withoutRequestId(foreign));
+      }
+      expect(await rowsOf(sessionId)).toEqual([]);
+      expect(await auditOf(sessionId)).toEqual([]);
+      const allowed = await act('tier2', sessionId, actionBody('note', card, rev));
+      expect(allowed.statusCode, allowed.body).toBe(200);
     });
 
     it('answers 409 on a closed case but still replays a stored key', async () => {
