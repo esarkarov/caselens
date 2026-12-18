@@ -30,6 +30,9 @@ function publicExportNames(indexTestFile: string | undefined): string[] {
     .toSorted();
 }
 
+/** Parsing the entry's whole program takes well under a second idle, but past 5 s on a busy machine. */
+const TYPESCRIPT_PROGRAM_TIMEOUT_MS = 60_000;
+
 describe('@caselens/renderer public entry', () => {
   it('exposes its package marker', () => {
     expect(PACKAGE_NAME).toBe('@caselens/renderer');
@@ -42,10 +45,14 @@ describe('@caselens/renderer public entry', () => {
     ]);
   });
 
-  it('changes its exports only through a Gate A review', () => {
-    expect(
-      publicExportNames(expect.getState().testPath),
-      'Every added, removed or renamed export needs the owner-approved Gate A review of ADR 0008; the owner commits the updated snapshot',
-    ).toMatchSnapshot();
-  });
+  it(
+    'changes its exports only through a Gate A review',
+    () => {
+      expect(
+        publicExportNames(expect.getState().testPath),
+        'Every added, removed or renamed export needs the owner-approved Gate A review of ADR 0008; the owner commits the updated snapshot',
+      ).toMatchSnapshot();
+    },
+    TYPESCRIPT_PROGRAM_TIMEOUT_MS,
+  );
 });
