@@ -17,6 +17,7 @@ An agentic case-resolution workspace for support teams: the agent investigates a
 - Never print, log or write a secret value. Don't read `.env*` files; `.env.example` is the reference.
 - Report only what you verified. List the rest under "Not proven locally".
 - Write no unnecessary comments.
+- Never `npx` (the guard asks): use `pnpm exec` in the package folder or a package script.
 - A guard or permission that blocks you is a decision. Don't rephrase a command to get around it; report it.
 
 ## Documentation authority
