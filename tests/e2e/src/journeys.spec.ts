@@ -45,7 +45,11 @@ interface AuditEntry {
   readonly subjectId: string;
   readonly sessionId: string | null;
   readonly caseId: string | null;
-  readonly details: { readonly actionId?: string };
+  readonly details: {
+    readonly actionId?: string;
+    readonly decision?: string;
+    readonly reason?: string;
+  };
 }
 
 interface OpenedCase {
@@ -994,6 +998,112 @@ test('members: an admin makes a tier 1 agent tier 2, which applies on their next
       details: {},
     },
   ]);
+});
+
+test('journey 2: a requester promoted to tier 2 cannot approve their own refund, a manager approves it and it runs once', async ({
+  page,
+  browser,
+}) => {
+  const { opened, sessionId, actionRecordId, approvalId, asked } = await requestAboveLimit(page);
+
+  const adminContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+  const admin = await adminContext.newPage();
+  await signIn(admin, USERS.admin.email);
+  await admin.getByRole('link', { name: 'Settings', exact: true }).click();
+  await changeRoleOnScreen(admin, USERS.tier1.name, 'Tier 1 agent', 'Tier 2 agent');
+  await adminContext.close();
+
+  await page.goto('/approvals');
+  await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible();
+  const own = pendingApprovals(page).getByRole('listitem');
+  await expect(own).toHaveCount(1);
+  await expect(own).toContainText(FULL_REFUND);
+  await expect(own).toContainText(USERS.tier1.name);
+  const answered = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === `/api/v1/approvals/${approvalId}/decision`,
+  );
+  await button(own, `Approve: ${FULL_REFUND}`).click();
+  await button(
+    page.getByRole('dialog', { name: 'Approve this request' }),
+    'Approve request',
+  ).click();
+  const refusal = await answered;
+  expect(refusal.status()).toBe(403);
+  expect(await refusal.json()).toMatchObject({
+    error: { code: 'action_denied', message: 'The action was denied: self_approval' },
+  });
+  await expect(decision(page)).toContainText(
+    'Not done: you made this request, so someone else has to decide it.',
+  );
+  await expect(pendingApprovals(page).getByRole('listitem')).toHaveCount(1);
+
+  const [waiting] = await recorded(page, sessionId);
+  expect(waiting).toMatchObject({
+    id: actionRecordId,
+    status: 'pending_approval',
+    executedAt: null,
+    approval: { id: approvalId, status: 'pending', decidedBy: null },
+  });
+  const refused = {
+    type: 'approval.refused',
+    actor: USERS.tier1.name,
+    subjectId: approvalId,
+    actionId: 'issueRefund',
+  } as const;
+  await expectAudit(page, opened, [asked, refused]);
+  const refusals = (await auditOf(page, opened)).filter(({ type }) => type === refused.type);
+  expect(refusals.map(({ details }) => details)).toEqual([
+    { actionId: 'issueRefund', decision: 'approve', reason: 'self_approval' },
+  ]);
+
+  const managerContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+  const manager = await managerContext.newPage();
+  await signIn(manager, USERS.manager.email);
+  await manager.getByRole('link', { name: 'Approvals' }).click();
+  await button(pendingApprovals(manager), `Approve: ${FULL_REFUND}`).click();
+  await button(
+    manager.getByRole('dialog', { name: 'Approve this request' }),
+    'Approve request',
+  ).click();
+  await expect(decision(manager)).toContainText('Approved. The server ran the action.');
+  await expect(pendingApprovals(manager)).toHaveCount(0);
+
+  const [executed] = await recorded(manager, sessionId);
+  expect(executed).toMatchObject({
+    id: actionRecordId,
+    status: 'executed',
+    summary: FULL_REFUND,
+    requestedBy: { name: USERS.tier1.name },
+    approval: { id: approvalId, status: 'approved', decidedBy: { name: USERS.manager.name } },
+  });
+  expect(executed?.executedAt).not.toBeNull();
+  expect((await approvalsIn(manager, 'approved')).map((action) => action.approval?.id)).toEqual([
+    approvalId,
+  ]);
+  expect(await approvalsIn(manager, 'pending')).toEqual([]);
+  expect((await decideDirectly(manager, approvalId)).status()).toBe(409);
+  expect(await recorded(page, sessionId)).toEqual([executed]);
+  const refusedThenRun = [
+    asked,
+    refused,
+    {
+      type: 'approval.approved',
+      actor: USERS.manager.name,
+      subjectId: approvalId,
+      actionId: 'issueRefund',
+    },
+    {
+      type: 'action.executed',
+      actor: USERS.tier1.name,
+      subjectId: actionRecordId,
+      actionId: 'issueRefund',
+    },
+  ];
+  await expectAudit(page, opened, refusedThenRun);
+  await expectAudit(manager, opened, refusedThenRun);
+  await managerContext.close();
 });
 
 interface QueueCase {
