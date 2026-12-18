@@ -473,3 +473,41 @@ Built from the S10b task; awaiting the owner's review. This resolves the first t
 - **Member names.** Only `UsageRow.name` is bounded in `contracts` (200); `PersonRef.name` has no bound, and tightening it would change an approved export. One rule in `platform/auth` (`member-name.ts`) now holds the bound: `ensureUser`, which the seed uses, refuses a longer name, and every response that names a member (usage rows, the requester and decider of an action or approval, the actor of an audit entry) cuts a longer stored name to 200 characters ending with `…` before its `parse`. The session log carries no names. Tests: `member-name.test.ts` and `member-names.int.test.ts`, which stores long names directly and reads them back through usage, both audit lists, the session's actions and the approvals list, each `200`.
 - **Usage starting range.** The screen reads today's UTC day from the browser only after hydration, so the server's HTML is the same on either side of UTC midnight and holds no day. Tested with a fixed clock at `23:59:59.999Z` and `00:00:00.000Z` on each side.
 - **A repository test that depended on load.** The file guard's `git ls-files` call has a 5-second limit and blocks when it is exceeded. Three of its tests failed that way under a full parallel test run. The guard now takes an optional `--git-timeout-ms=` argument, which Claude Code does not pass, and the tests pass 60 seconds. A value that is not a positive whole number blocks, as before any timeout.
+
+## Status note (2026-12-18): slice S10b, members and roles
+
+Built from the S10b task; awaiting the owner's review. Code: `packages/contracts/src/members.ts`, three new `AuthPort` methods in `platform/auth/better-auth.ts`, `apps/api/src/features/organizations` (`members.ts`, `routes.ts`), `apps/web/src/features/settings` and the route `/settings`. Tests: `members.test.ts` in `contracts`, `members.int.test.ts`, the response-shape suite, `organizations/routes.test.ts`, the settings feature's tests and the `members:` journey in `journeys.spec.ts`. The [ADR 0008 status note](0008-generative-ui-runtime.md#status-note-2026-12-18-contracts-exports-added-in-slice-s10b) lists the exports and the [ADR 0005 status note](0005-auth-integration.md#status-note-2026-12-18-authport-writes-the-member-row) the port's writes.
+
+### Owner decisions (2026-12-18)
+
+The Gate A list named the member exports and their fields but not the shape of the answers, the bounds of the strings or how the last-admin guard holds under concurrency. The owner decided:
+
+1. **`ListMembersResponse`:** strict `{members: Member[]}`, no paging, at most 500 rows. Above that the answer is `400` with the existing error convention, never a cut list. Paging is deferred to Phase 7.
+2. **`MemberResponse`:** strict `{member}`. **`MemberParams`:** `{id}`, matching `/members/:id`.
+3. **`Member` strings:** `id` 1 to 128 characters like `UserId`, `name` at most 200 (the rule of S10b part one, cut at read time), `email` at most 320.
+4. **Readers:** only `admin` reads and changes members; any other role gets `403`. The settings screen holds only members.
+5. **Writes:** a role change goes through `AuthPort`, which writes the `member` row. No Better Auth organization endpoint is opened; the auth mount still refuses all 51 path and method pairs of its inventory.
+6. **Last-admin guard:** in one transaction, lock the organization's admin member rows in id order, check, write the role and write the audit row. A concurrent test demotes the last two admins at once and expects exactly one success and no deadlock.
+7. **Next request:** a test proves that a changed role applies on the member's next request.
+
+### Rules as built
+
+- **Routes.** `GET /api/v1/members` lists the caller's organization, ordered by name then id. `PATCH /api/v1/members/:id` takes a strict `{role}` of the four product roles and answers `{member}`. Both parse their input and their answer. A member row without a product role is neither listed nor changeable (`404`).
+- **Order of the checks**, inside the transaction after the lock: an unknown or foreign member is `404`; demoting the organization's only admin is `409` "The organization must keep at least one admin"; one's own row is `409` "You cannot change your own role"; the same role answers `200` and writes nothing; otherwise the role and the audit row are written. A sole admin demoting themselves therefore gets the last-admin answer.
+- **The lock.** `lockMembersForRoleChange` takes `SELECT … FOR UPDATE OF member` on the organization's admin rows and the target row, ordered by `member.id`. Two demotions of the last two admins lock the same rows in the same order: the second waits, then reads the committed demotion and counts one admin, so it answers `409`. The transaction locks no session row and calls no session writer; `lock.test.ts` now lists `organizations/members.ts` among the files that may open a transaction.
+- **Audit.** A change writes `member.role_changed`, subject `member` and the member id, the actor, the request id and details `{from, to}`, which the details allowlist in `audit/details.ts` admits. A `manager` reading the audit list sees the details; an `admin` sees `{}`, as for every entry. Refusals (`403`, `404`, `409`, `400`) are logged only: the refusal list of the 2026-12-10 amendment names no member refusal, so this follows its "logged only" side. This is a judgment.
+- **When a change applies.** `resolvePrincipal` reads `member.role` on every request; there is no cookie cache of the role. The member's next request runs with the new role, and a request already authenticated finishes with the old one. Pending approvals the member requested are checked again at execution, as built in S4.
+- **Email.** `ensureUser`, which the seed uses, refuses an email longer than 320 characters, so a stored email always fits `Member`.
+
+### Tests and enforcement
+
+- `members.int.test.ts` (30 tests): the exact fields; `403` for `tier1`, `tier2` and `manager` and `401` without a session; organization isolation, the foreign `404` included; a long name cut; the cap answering `400` with an injected smaller cap; the role applying on the next request with the same cookie (`/approvals` `403`, then `200`, then `403` again); the audit row and its reading by `manager` and `admin`; same role, own role, sole admin, one admin demoting another; bad bodies; a missing origin; and two races, each over five rounds. The HTTP race checks that exactly one request succeeds and one admin remains. The service race holds both callers at the lock until both have arrived, then expects exactly one success, one `409` with the last-admin message and one audit row per round.
+- The `members:` journey changes a `tier1` agent to `tier2` on the screen and finds the approvals queue open to them on their next request. It checks that the admin's own row offers no change, both `409` answers and the audit list read with the admin's session.
+- Each guard was removed in turn (own-role check, last-admin check, `FOR UPDATE`, the organization filter, the audit row, the answer's `parse`) and the suite went red, then the file was restored.
+
+### Known limits
+
+- At most 500 members are listed; a larger organization gets `400` until paging (Phase 7).
+- Fastify's default `maxParamLength` of 100 answers `414` to a longer id before the route parses it, so the `MemberParams` bound of 128 is reached only by direct parsing.
+- In the HTTP race the losing request can authenticate after the winner commits; it then holds the new role and gets `403` instead of `409`. The service race proves the `409` path.
+- Refusals write no audit row, and role changes have no rate limit (Phase 7).

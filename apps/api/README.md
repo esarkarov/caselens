@@ -15,7 +15,7 @@ Fastify HTTP API — the server half of the modular monolith.
 | `src/platform/hashing`      | `hashJson`: SHA-256 of a JSON value with sorted object keys (tool and action arguments)                                                                                           |
 | `src/platform/logging`      | Pino logger, request-id generation, redaction, `describeFailure` (the innermost error code of a failure, for logs)                                                                |
 | `src/platform/{db,tracing}` | README-only (database wiring lives in `main.ts`; tracing deferred)                                                                                                                |
-| `src/features/*`            | Vertical slices: `cases`, `policy`, `datasets`, `sessions`, `runs`, `events`, `snapshots`, `actions`, `audit`, `usage` (with routes); `organizations`, `surfaces` (services only) |
+| `src/features/*`            | Vertical slices: `cases`, `policy`, `datasets`, `sessions`, `runs`, `events`, `snapshots`, `actions`, `audit`, `usage`, `organizations` (with routes); `surfaces` (services only) |
 | `src/scripts`               | `db:migrate`, `db:seed`, `db:reset`, `agent:run-fake`; `e2e-reset.ts` and `e2e-history.ts`, run only by the end-to-end harness and only on a database whose name ends in `_e2e`   |
 | `src/testing`               | Unit-test fakes, integration harness and the `*.int.test.ts` suites                                                                                                               |
 
@@ -40,6 +40,7 @@ Routes (all under `/api/v1`; everything except `healthz`, `readyz` and `auth/*` 
 | `POST /sessions/:id/actions`, `GET .../actions`          | same visibility; offers are read from the stored surface                 |
 | `GET /approvals`, `POST /approvals/:approvalId/decision` | `tier2`, `manager`; `tier1` and `admin` get 403; never one's own request |
 | `GET /policies`, `GET /policies/:versionId`              | any member                                                               |
+| `GET /members`, `PATCH /members/:id`                     | `admin` only; never one's own role, never the last admin                 |
 
 A mutating request under `/api`, sign-in and sign-out included, gets `403` unless its `Origin` is `APP_BASE_URL`; one without an `Origin` is refused too.
 

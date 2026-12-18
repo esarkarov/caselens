@@ -27,3 +27,7 @@ Not enforced yet: the mount forwards every `GET` and `POST`. An inventory test a
 ## Amendment (2026-12-10): the mount is an allowlist
 
 The catch-all route is gone. The mount is now an allowlist of two routes, `POST /api/v1/auth/sign-in/email` and `POST /api/v1/auth/sign-out`; every other path answers `404` without reaching Better Auth. This enforces the 2026-12-03 amendment ([ADR 0007 amendment](0007-phase-2-backend.md#amendment-2026-12-10-g1-observed-and-closed-by-s1), slice S1). A new endpoint is added to the list in `platform/auth/http.ts` only when the product calls it.
+
+## Status note (2026-12-18): AuthPort writes the member row
+
+Phase 6 slice S10b adds three methods to `AuthPort`, decided by the owner in the [ADR 0013 status note](0013-actions-and-approvals.md#status-note-2026-12-18-slice-s10b-members-and-roles): `listMembers` reads an organization's members, `lockMembersForRoleChange` locks its admin rows and one target row in id order inside the caller's transaction, and `setMemberRole` writes `member.role`. They query Better Auth's `member` and `user` tables through Drizzle inside `platform/auth`, each filtered by organization. Better Auth's organization endpoints stay closed: the mount allowlist is unchanged, and the role change is the product route `PATCH /api/v1/members/:id`. `ensureUser` now also refuses an email longer than 320 characters.

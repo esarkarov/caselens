@@ -1,5 +1,10 @@
 # Web feature: settings
 
-Organization and user settings.
+The `/settings` screen, for `admin` only. It holds the organization's members and their roles ([ADR 0013 status note](../../../../../docs/adr/0013-actions-and-approvals.md#status-note-2026-12-18-slice-s10b-members-and-roles)).
 
-Not implemented yet (target: Phases 5–6, [ADR 0009](../../../../../docs/adr/0009-frontend-stack.md)). Planned files: `components/` (kebab-case `.tsx`, PascalCase exports), `queries.ts` (query-key factory, query options and TanStack Query hooks over `shared/api-client`), `index.ts` (public surface, the only file other code imports, as `@/features/<name>`), colocated `*.test.tsx`. Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).
+- `queries.ts`: the members query (`GET /api/v1/members`) and `changeMemberRole` (`PATCH /api/v1/members/:id`).
+- `role-change-outcome.ts`: every answer to a role change as a named outcome and its sentence. Only a `200` is shown as changed; a `409` shows the server's reason, and a request with no answer says the change may or may not have happened.
+- `use-role-change.ts`: one change at a time; the list is read again after every answer.
+- `components/member-settings.tsx`: a table of members. The caller's own row offers no change. Another row offers a role and a button, and the change runs after one confirmation that names the member and both roles. Other roles see that members are not available for them.
+
+Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

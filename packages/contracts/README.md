@@ -13,6 +13,7 @@ Single source of truth for cross-boundary shapes. Every shared type is inferred 
 - **Approvals (Phase 6, S4):** `ApprovalId` (prefix `apr`), `ApprovalStatus`, `ListApprovalsQuery` (status `pending` by default), `ApprovalItem`, `ListApprovalsResponse`, `ApprovalParams`, `ApprovalDecisionRequest` (`approve` with an optional reason, `reject` with a required one, at most 500 characters) and the `approval.updated` event. `ActionRecord.approval` uses `ApprovalId` and `ApprovalStatus`.
 - **Log and audit (Phase 6, S9):** `LogQuery` (`after`, at most 200 entries a page, 100 by default), `LogEntry` (a `SequencedEvent` with `createdAt`), `LogResponse`, `ListAuditQuery` (filters `type`, `actor`, `sessionId`, `from`, `to`), `AuditEntry` (`actor` is `null` when the system acted) and `ListAuditResponse`.
 - **Usage (Phase 6, S10a):** `UsageQuery` (`from` included and `to` excluded, both required UTC days, at most 92 days apart), `UsageRow` (runs, tokens and `costMicros` of one person and day; `costMicros` is `null` when any run it covers has no cost) and `UsageResponse` (`rows`, at most 5,000, and `totals`; no paging).
+- **Members (Phase 6, S10b):** `Member` (`id` 1 to 128 characters, `userId`, `name` at most 200, `email` at most 320, `role`), `ListMembersResponse` (`members`, at most 500; no paging), `MemberParams` (`id`), `UpdateMemberRequest` (a strict `{role}`) and `MemberResponse` (`member`).
 
 ## Money
 
