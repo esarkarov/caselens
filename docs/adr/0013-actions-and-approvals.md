@@ -511,3 +511,32 @@ The Gate A list named the member exports and their fields but not the shape of t
 - Fastify's default `maxParamLength` of 100 answers `414` to a longer id before the route parses it, so the `MemberParams` bound of 128 is reached only by direct parsing.
 - In the HTTP race the losing request can authenticate after the winner commits; it then holds the new role and gets `403` instead of `409`. The service race proves the `409` path.
 - Refusals write no audit row, and role changes have no rate limit (Phase 7).
+
+## Status note (2026-12-18): slice S10c, policies screen and the "assigned to me" filter
+
+Built from the S10c task; awaiting the owner's review. Web, tests and documents only: no change to `apps/api` production code, `contracts`, `catalog`, `renderer`, `agent`, the database or the CI workflow, and no export added. Code: `apps/web/src/features/policies`, the route `/policies`, `apps/web/src/features/cases` and the navigation link. Tests: `policy-list.test.tsx`, `case-list.test.tsx`, `case-list-filter.int.test.ts` and the `filters and policies:` journey in `journeys.spec.ts`.
+
+### Two S10b points checked
+
+- **Unit count.** The S10b report listed 37 new unit tests, the total rose by 33. The report's "contracts 11" was a miscount: `packages/contracts/src/members.test.ts` has had 7 tests since `f0c4306`, which added it. The others match (routes 5, settings 20, API client 1), and no test line was removed between `b855efa` and `4eecb48`; the one changed line adds `Settings` to the admin's expected navigation.
+- **Gitleaks files.** The S10b scan read the 43 changed files plus the task's progress note under `_tasks/`, which `.git/info/exclude` ignores and which is never committed. Nothing was left over.
+
+### What the record decides, as built
+
+- **Policies screen.** ADR 0007 opens `GET /policies` and `GET /policies/:versionId` to every authenticated role, and PRD 3.4 makes `/policies` a "read-only list with versions in the MVP". So the screen is linked for all four roles, has no control that changes a policy, and reads only those two routes, which already had their role, isolation and response-shape tests. No route or contract was added. A `403`, which no role gets today, says that policies are not available for the role.
+- **What it shows.** Every version with its status, creation time and the refund approval limit of each role, as the server answers, and each version's clauses on demand. Limits are minor units without a currency: ADR 0007 says a policy stores none, and the S3 amendment checks a refund against the order's currency. The approval lifetime is not shown, because the 2026-12-10 amendment gives it "no export and no screen".
+- **One source.** The screen holds no copy of a limit. A component test changes the server's answer and sees the new limit; the journey compares every cell with `GET /policies` read with the signed-in session.
+- **M-6.** `features/policies` now holds the policy queries and `findPolicyClause`; the workspace's renderer host and the replay import them from there. The key values are unchanged (`['workspace', 'policies']` and `['workspace', 'policies', versionId]`), and a test pins them.
+- **"Assigned to me" (decision 21).** `ListCasesQuery.assignee` already existed, so no contract changed: the toggle sends the signed-in person's own id from `/me`, and the server narrows the list within the visibility of ADR 0007. The filter lives in the URL as `?assigned=me`. `tier2` and `manager` get the toggle; `tier1`, whom the server already holds to their assigned cases, gets a sentence instead; `admin` keeps the `403`.
+
+### Judgment calls
+
+- The record does not say whether a `tier1` agent sees the toggle hidden or shown as on. It is hidden and replaced by a sentence, because a control that cannot change anything would be misleading.
+- The filter value is `assigned=me`, not an id, so a shared link means "the person who opens it".
+- The toggle replaces the URL rather than pushing a history entry.
+
+### Known limits
+
+- The status and type filters the API takes still have no control, and only the first page of 100 cases is listed.
+- The filter journey only reads, so skipping the reset does not make it fail on its own; the other journeys do.
+- Clause text is shown as the server stores it, as text.
