@@ -83,6 +83,8 @@ It splits a command into the commands it would run, including those inside subst
 | Reading or copying a file whose name is held in a variable                                          |
 | Snapshot updates; `gh` commands that can write                                                      |
 
+**One `git archive` form is allowed** ([ADR 0014](../adr/0014-phase-7-security-observability.md), D12), so a slice can check each earlier commit on its own: `git archive <commit sha> | tar -x -C <directory>` (also `-xf -` or `--directory=`) or `git archive --output=<file> <commit sha>` (also `-o`), where the directory or file is inside the session scratchpad and contains no `..`, the commit is a written-out hexadecimal sha of 7 to 40 characters, `--format=tar` is the only other option, and the pipeline is the whole command line. Everything else is denied: `HEAD` or a path after the commit, `--remote`, `--exec`, `--prefix`, `--add-file`, a redirect, a git option before `archive`, a wrapper such as `sudo` or `pnpm exec`, a substitution or a variable, another command chained before or after, a nested shell, other `tar` options and a second `-C`. Install, typecheck and test the extracted copy in separate commands.
+
 ### `guard-files`
 
 | Target                                                                                                | Decision |
