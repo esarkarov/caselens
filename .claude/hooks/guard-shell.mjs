@@ -18,10 +18,12 @@ import { parseShell } from './shell-parser.mjs';
 /** @typedef {import('./hook-io.mjs').Verdict} Verdict */
 /** @typedef {import('./shell-parser.mjs').Command} Command */
 /** @typedef {import('./shell-parser.mjs').Dialect} Dialect */
+/** @typedef {import('./shell-parser.mjs').Item} Item */
 /** @typedef {import('./shell-parser.mjs').Word} Word */
 /**
  * @typedef {{
  *   dialect: Dialect,
+ *   script: readonly Item[],
  *   cwds: string[] | null,
  *   scratch: string | null,
  *   production: boolean,
@@ -149,10 +151,11 @@ function inspectScript(source, dialect, parent) {
     deny(parent, 'shells are nested too deeply to check');
     return;
   }
-  const scope = { ...parent, dialect, depth: parent.depth + 1 };
+  const script = parseShell(source, dialect);
+  const scope = { ...parent, dialect, script, depth: parent.depth + 1 };
   /** @type {(string[] | null)[]} */
   const saved = [];
-  for (const item of parseShell(source, dialect)) {
+  for (const item of script) {
     if (item.kind === 'open') saved.push(scope.cwds);
     else if (item.kind === 'close') scope.cwds = saved.pop() ?? null;
     else inspectCommand(item, scope);
@@ -464,11 +467,118 @@ function inspectInlineCode(code, scope) {
   inspectDatabaseUrls([code], scope);
 }
 
+const ARCHIVE_FORM =
+  'git archive runs only as `git archive <commit sha> | tar -x -C <directory>` or `git archive --output=<file> <commit sha>`, into the scratchpad, with nothing chained (ADR 0014, D12)';
+const COMMIT_SHA = /^[0-9a-f]{7,40}$/;
+
 /**
- * @param {readonly Word[]} args
+ * @param {Word} word
  * @param {Scope} scope
  */
-function inspectGit(args, scope) {
+function isInScratch(word, scope) {
+  const { scratch, cwds } = scope;
+  if (word.dynamic || scratch === null || word.text.split(/[\\/]/).includes('..')) return false;
+  if (isAbsolutePath(word.text)) return isInside(scratch, normalizePath(word.text));
+  return (
+    cwds !== null &&
+    cwds.length > 0 &&
+    cwds.every((cwd) => isInside(scratch, resolvePath(cwd, word.text)))
+  );
+}
+
+/**
+ * `tar` reading the archive from standard input and writing below one scratch directory.
+ * @param {Command} tar
+ * @param {Scope} scope
+ */
+function isScratchExtraction(tar, scope) {
+  const [head, ...args] = tar.words;
+  if (!head || programName(head) !== 'tar' || tar.redirects.length > 0) return false;
+  let extracts = false;
+  /** @type {Word | null} */
+  let directory = null;
+  for (let i = 0; i < args.length; i += 1) {
+    const word = args[i];
+    if (!word || word.dynamic) return false;
+    const { text } = word;
+    if (/^-?xf?$/.test(text) || text === '-f') {
+      extracts ||= text.includes('x');
+      if (text.endsWith('f')) {
+        i += 1;
+        if (args[i]?.text !== '-') return false;
+      }
+    } else if ((text === '-C' || text === '--directory') && directory === null) {
+      i += 1;
+      directory = args[i] ?? null;
+      if (directory === null) return false;
+    } else if (text.startsWith('--directory=') && directory === null) {
+      directory = { ...word, text: text.slice('--directory='.length) };
+    } else return false;
+  }
+  return extracts && directory !== null && isInScratch(directory, scope);
+}
+
+/**
+ * The one allowed form of `git archive`: one commit, written or extracted inside the scratchpad,
+ * as the whole command line.
+ * @param {readonly Word[]} args the words after `archive`
+ * @param {Command} command
+ * @param {Scope} scope
+ */
+function inspectArchive(args, command, scope) {
+  const { script } = scope;
+  const [first, second, ...more] = script;
+  const head = command.words[0];
+  if (
+    scope.depth !== 1 ||
+    first !== command ||
+    more.length > 0 ||
+    !head ||
+    programName(head) !== 'git' ||
+    command.redirects.length > 0 ||
+    command.heredocs.length > 0
+  ) {
+    deny(scope, ARCHIVE_FORM);
+    return;
+  }
+  /** @type {Word | null} */
+  let output = null;
+  let commits = 0;
+  for (let i = 0; i < args.length; i += 1) {
+    const word = args[i];
+    if (!word || word.dynamic) {
+      deny(scope, ARCHIVE_FORM);
+      return;
+    }
+    if (word.text === '--format=tar') continue;
+    if ((word.text === '-o' || word.text === '--output') && output === null) {
+      i += 1;
+      output = args[i] ?? null;
+    } else if (word.text.startsWith('--output=') && output === null) {
+      output = { ...word, text: word.text.slice('--output='.length) };
+    } else if (COMMIT_SHA.test(word.text)) commits += 1;
+    else {
+      deny(scope, ARCHIVE_FORM);
+      return;
+    }
+  }
+  const written =
+    output !== null && second === undefined && command.next === '' && isInScratch(output, scope);
+  const extracted =
+    output === null &&
+    second?.kind === 'command' &&
+    second.pipedFrom === command &&
+    second.next === '' &&
+    isScratchExtraction(second, scope);
+  if (commits !== 1 || !(written || extracted)) deny(scope, ARCHIVE_FORM);
+}
+
+/**
+ * @param {readonly Word[]} args
+ * @param {Command} command
+ * @param {Scope} scope
+ */
+function inspectGit(args, command, scope) {
   if (scope.gitEnvironment)
     deny(scope, 'runs git with GIT_ variables, which can change what it runs');
   let i = 0;
@@ -482,6 +592,11 @@ function inspectGit(args, scope) {
   }
   const subcommand = args[i];
   if (!subcommand) return;
+  if (subcommand.text === 'archive' && !subcommand.dynamic) {
+    if (i === 0) inspectArchive(args.slice(1), command, scope);
+    else deny(scope, ARCHIVE_FORM);
+    return;
+  }
   const rest = texts(args.slice(i + 1));
   if (subcommand.dynamic || !READ_ONLY_GIT.has(subcommand.text)) {
     deny(
@@ -934,7 +1049,7 @@ function inspectDocker(args, command, scope) {
  */
 function dispatch(name, command, args, fromInput, scope) {
   const values = texts(args);
-  if (name === 'git') inspectGit(args, scope);
+  if (name === 'git') inspectGit(args, command, scope);
   else if (name === 'gh') inspectGitHub(args, scope);
   else if (name === 'pnpm') inspectPnpm(args, command, scope);
   else if (name === 'corepack') inspectNested(args, command, scope);
@@ -1062,6 +1177,7 @@ await runGuard('guard-shell', (payload) => {
   const scratch = payload.scratchpad_dir;
   inspectScript(command, dialect, {
     dialect,
+    script: [],
     cwds: [normalizePath(payload.cwd)],
     scratch: typeof scratch === 'string' && scratch !== '' ? normalizePath(scratch) : null,
     production: false,

@@ -360,6 +360,67 @@ const POWERSHELL: Record<Exclude<Outcome, 'blocked'>, string[]> = {
   ],
 };
 
+const SHA = '1a2b3c4d5e6f';
+const FULL_SHA = '0123456789abcdef0123456789abcdef01234567';
+const INTO = `"${SCRATCH}/commit-a"`;
+
+/** ADR 0014, D12: one commit, written or extracted inside the scratchpad, nothing chained. */
+const ARCHIVE: Record<'deny' | 'allow', string[]> = {
+  allow: [
+    `git archive ${SHA} | tar -x -C ${INTO}`,
+    `git archive --format=tar ${FULL_SHA} | tar -xf - -C ${INTO}`,
+    `git archive ${SHA} | tar x -f - --directory=${INTO}`,
+    `git archive --output="${SCRATCH}/commit-a.tar" ${SHA}`,
+    `git archive -o "${SCRATCH}/commit-a.tar" ${FULL_SHA}`,
+  ],
+  deny: [
+    `git archive ${SHA} | tar -x -C /tmp/elsewhere`,
+    `git archive ${SHA} | tar -x -C "${SCRATCH}/../escape"`,
+    `git archive ${SHA} | tar -x -C "${SCRATCH}/a/../../escape"`,
+    `git archive ${SHA} | tar -x -C apps`,
+    `git archive ${SHA} | tar -x`,
+    `git archive ${SHA} | tar -x -C ${INTO} -C /tmp`,
+    `git archive ${SHA} | tar -x -C "$DIRECTORY"`,
+    `git archive ${SHA} | tar -x --to-command=sh -C ${INTO}`,
+    `git archive ${SHA} | tar -x -I sh -C ${INTO}`,
+    `git archive ${SHA} > "${SCRATCH}/commit-a.tar"`,
+    `git archive ${SHA} > /tmp/commit-a.tar`,
+    `git archive ${SHA}`,
+    `git archive --output=commit-a.tar ${SHA}`,
+    `git archive --output="${SCRATCH}/../commit-a.tar" ${SHA}`,
+    `git archive -o /tmp/commit-a.tar ${SHA}`,
+    `git archive --output="${SCRATCH}/a.tar" ${SHA} | tar -x -C ${INTO}`,
+    `git archive --remote=origin ${SHA} | tar -x -C ${INTO}`,
+    `git archive --remote origin ${SHA} | tar -x -C ${INTO}`,
+    `git archive --exec=/bin/sh --remote=origin ${SHA} | tar -x -C ${INTO}`,
+    `git archive --exec /bin/sh ${SHA} | tar -x -C ${INTO}`,
+    `git archive --prefix=../../ ${SHA} | tar -x -C ${INTO}`,
+    `git archive --add-file=README.md ${SHA} | tar -x -C ${INTO}`,
+    `git archive --worktree-attributes ${SHA} | tar -x -C ${INTO}`,
+    `git archive HEAD | tar -x -C ${INTO}`,
+    `git archive ${SHA} ${SHA} | tar -x -C ${INTO}`,
+    `git archive ${SHA} apps | tar -x -C ${INTO}`,
+    `git archive "$(git rev-parse HEAD)" | tar -x -C ${INTO}`,
+    `git archive $COMMIT | tar -x -C ${INTO}`,
+    `git archive ${SHA} | tar -x -C ${INTO} && pnpm install`,
+    `git archive ${SHA} | tar -x -C ${INTO}; git push`,
+    `git archive ${SHA} | tar -x -C ${INTO} | sh`,
+    `git archive ${SHA} | tar -x -C ${INTO} &`,
+    `cd "${SCRATCH}" && git archive ${SHA} | tar -x -C commit-a`,
+    `git status && git archive ${SHA} | tar -x -C ${INTO}`,
+    `echo "$(git archive ${SHA} | tar -x -C ${INTO})"`,
+    `(git archive ${SHA} | tar -x -C ${INTO})`,
+    `bash -c "git archive ${SHA} | tar -x -C ${INTO}"`,
+    `pnpm exec git archive ${SHA} | tar -x -C ${INTO}`,
+    `sudo git archive ${SHA} | tar -x -C ${INTO}`,
+    `GIT_DIR=other git archive ${SHA} | tar -x -C ${INTO}`,
+    `git -C ../other archive ${SHA} | tar -x -C ${INTO}`,
+    `git --no-pager archive ${SHA} | tar -x -C ${INTO}`,
+    `cat plan.tar | git archive ${SHA} | tar -x -C ${INTO}`,
+    `git archive ${SHA} | xargs tar -x -C ${INTO}`,
+  ],
+};
+
 const casesOf = (table: Record<Exclude<Outcome, 'blocked'>, string[]>): [Outcome, string][] =>
   (['deny', 'ask', 'allow'] as const).flatMap((outcome) =>
     table[outcome].map((command): [Outcome, string] => [outcome, command]),
@@ -371,6 +432,24 @@ describe('guard-shell', () => {
   });
 
   it.concurrent.each(casesOf(POWERSHELL))('PowerShell: %s %j', async (outcome, command) => {
+    expect(await shell('PowerShell', command)).toBe(outcome);
+  });
+
+  it.concurrent.each(casesOf({ ...ARCHIVE, ask: [] }))(
+    'git archive in Bash: %s %j',
+    async (outcome, command) => {
+      expect(await shell('Bash', command)).toBe(outcome);
+    },
+  );
+
+  it.concurrent.each<[Outcome, string]>([
+    ['allow', `git archive ${SHA} | tar -x -C "${SCRATCH}\\commit-a"`],
+    ['deny', `git archive ${SHA} | tar -x -C C:\\elsewhere`],
+    ['deny', `git archive ${SHA} | tar -x -C "${SCRATCH}\\..\\escape"`],
+    ['deny', `git archive --remote=origin ${SHA} | tar -x -C "${SCRATCH}\\commit-a"`],
+    ['deny', `git archive ${SHA} | tar -x -C "${SCRATCH}\\commit-a"; git push`],
+    ['deny', `$c = "${SHA}"; git archive $c | tar -x -C "${SCRATCH}\\commit-a"`],
+  ])('git archive in PowerShell: %s %j', async (outcome, command) => {
     expect(await shell('PowerShell', command)).toBe(outcome);
   });
 });
