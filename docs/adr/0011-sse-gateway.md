@@ -136,3 +136,21 @@ The owner approved this on 2026-12-10 with slice S3 ([ADR 0013 amendment](0013-a
 - **No deadlock.** No transaction takes a session lock while holding an order lock. The second action transaction takes only the session lock.
 - **Hash collisions** only make unrelated orders wait for each other.
 - **Test.** `actions.int.test.ts` sends two refunds on one order from two sessions at the same time, and only one passes the cumulative limit. With the lock removed, both executed.
+
+## Amendment (2026-12-22): CSRF token and the organization lock
+
+Decided by the owner with [ADR 0014](0014-phase-7-security-observability.md) (D1, D9). Nothing here is built yet.
+
+### CSRF token
+
+- The hook under _Origin check_ also checks a signed double-submit token on every mutating `/api` request that carries a session: an `x-csrf-token` header that must match the token cookie and verify against the session. A missing, wrong or another session's token answers `403`, and nothing is stored. Sign-in has no session and keeps the `Origin` check alone.
+- The `Origin` rule of the status note of 2026-12-04 stays; the token is added to it. "A CSRF token is still Phase 7" and "the CSRF token stays in Phase 7" above are planned to end with slice P7-S3.
+- Cookie name, key derivation and the constant-time comparison: ADR 0014 D1.
+
+### Organization lock for run caps
+
+- **What it serializes.** The daily run cap and the monthly spend ceiling count across every session of an organization, so the session lock does not serialize them: two sessions could both pass the cap. A transaction that starts a run therefore takes a transaction-scoped advisory lock on the organization, then counts and starts the run.
+- **Lock order.** Session lock first, then the organization lock, both in the same `sessions.inLockedTransaction` transaction. No transaction takes a session lock while holding an organization lock.
+- **With the order lock.** Run starts take no order lock, and action requests take no organization lock. A future transaction that needs both takes session, then organization, then order.
+- **Cost.** Run starts of one organization wait for each other during the check only.
+- **Overshoot.** The spend ceiling is checked when a run starts, so runs already running can pass it, each by at most its per-run limits.

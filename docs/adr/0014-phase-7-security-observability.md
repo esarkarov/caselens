@@ -1,0 +1,129 @@
+# ADR 0014 — Phase 7 security, observability and verification decisions
+
+- Status: Accepted (Phase 7 Step 1, 2026-12-22). Records the owner's decisions D1 to D13 on the Phase 7 Step 1 report, except D6b, which waits for the owner (_Not recorded_). Nothing here is built. Amends [ADR 0009](0009-frontend-stack.md#amendment-2026-12-22-a-nextjs-proxy-for-headers-and-the-csp-nonce), [ADR 0011](0011-sse-gateway.md#amendment-2026-12-22-csrf-token-and-the-organization-lock) and [ADR 0013](0013-actions-and-approvals.md#amendment-2026-12-22-phase-7-decisions-on-refusals-denials-and-stuck-actions).
+
+## Context
+
+PRD 10.1 gives Phase 7 CSP, CSRF, rate limits, cost caps and a kill switch, a secret scan of the web bundle, fault-injection and adversarial suites, traces and a viewer, an eval runner with a report against PRD 9.6, a manual accessibility pass and a threat-model review against PRD 9, ending at Gate C. The Phase 7 Step 1 report (2026-12-22, kept outside the repository) triaged the [backlog](../architecture/phase7-8-backlog.md), found F1 to F9 and S1 to S3, and asked D1 to D13. On 2026-12-22 the owner accepted the report's recommendations with the changes below; they are part of each decision. The slices are in the [roadmap](../architecture/architecture-migration-roadmap.md#phase-7-slices).
+
+## Decision
+
+### D1 CSRF token (P7-S3)
+
+- A signed double-submit token in addition to the `Origin` rule ([ADR 0011 status note](0011-sse-gateway.md#status-note-2026-12-04)). The cookie is readable by the page and holds an HMAC of the session id; `shared/api-client` echoes it in an `x-csrf-token` header; the hook that checks `Origin` checks the token. Sign-in has no session yet and keeps the `Origin` check only.
+- **Name.** With an `https` `APP_BASE_URL` the cookie takes the `__Host-` prefix, which requires `Secure`, `Path=/` and no `Domain`. With an `http` base, in local development, it has an unprefixed name. This follows the session cookie, which Better Auth prefixes with `__Secure-` over HTTPS only ([ADR 0005](0005-auth-integration.md)). WebKit may not store a `Secure` cookie on `http://localhost`, and the WebKit project of P7-S13 needs the cookie.
+- **Key.** An HMAC key derived for this purpose from the auth secret; the auth secret itself never signs the token. The comparison is constant-time.
+- No `contracts` export. This closes the PRD 9.1 gap ("origin check plus token") instead of recording a departure.
+
+### D2 Rate limits (P7-S2)
+
+- **Our own limiter** in `platform/http`, with in-process storage and a bound on the memory it uses; no new dependency. Better Auth's own limiter is turned off explicitly and a test proves it: in production it keys on the client-controlled `x-forwarded-for` or one shared bucket of 3 sign-ins per 10 seconds (report F2).
+- **Keys.** Per user after authentication and per organization. Sign-in is keyed per email, normalized before use and never logged, and by one ceiling over all callers. No key is per IP until the proxy is decided in Phase 8: today every request reaches the API through the Next.js rewrite (F9).
+- **Sign-in.** The per-email limit counts failed attempts only. The ceiling over all callers exists only to protect the CPU that password hashing uses, so it is high; a low one would let one caller block sign-in for everyone, the failure F2 describes.
+- **Answer.** `429 too_many_requests` (an existing `ErrorCode`) with `Retry-After`. The web names a `429` (F8).
+- **Starting limits** are settings in `platform/config`, to tune:
+
+| What                                | Limit                                                 |
+| ----------------------------------- | ----------------------------------------------------- |
+| Sign-in failures per email          | 5 per minute                                          |
+| Sign-in, all callers                | 300 per minute                                        |
+| Messages and run starts             | 10 per minute per user, 300 per hour per organization |
+| Interactions                        | 20 per minute per user                                |
+| Action requests                     | 20 per minute per user, 200 per hour per organization |
+| Approval decisions                  | 30 per minute per user                                |
+| Role changes, attempted by any role | 10 per minute per caller                              |
+| Stream opens                        | 30 per minute per user                                |
+| Audit, log and usage reads          | 60 per minute per user                                |
+
+### D3 Audit of refusals (P7-S5)
+
+- **Role changes.** The `409` refusals (the last admin, one's own role) and the `403` of a non-admin who tries to change a role write an audit row, because each is an attempted privilege change. The role-change rate limit bounds these rows. `400` and `404` are logged only.
+- **Repeated denials (B4).** The rules run first. The stored denial is returned, without a new action row or audit row, only when an identical denial (same actor, action, arguments and reason) is stored in the session and the fresh result has the same reason. A changed role, limit or order is never answered with an old denial. The rate limit bounds the rest.
+- **`appendOnce` (B5)** takes an advisory lock on its dedupe key in the same transaction.
+- **Sign-in.** A success writes an audit row (PRD 9.4). A failure writes a log line without the email and counts toward a counter; no audit row, because a failed attempt may have no organization and an anonymous caller must not be able to grow an append-only table. PRD 9.4 lists "sign-in" among the audited events and does not name failures.
+- **Reads (B7)** of the audit log and usage are logged with the request id; no audit row.
+- **Closed case (B23).** A refusal on a closed case is logged only, as other `409`s are.
+- **Escalation reason (B14).** The server-written summary includes the reason.
+
+### D4 CSP and security headers (P7-S4)
+
+- Report-only first; enforced once the journeys pass with no violation. The enforced policy is nonce-based: `script-src 'nonce-…' 'strict-dynamic'`, no inline script.
+- `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin` on the web and the API (F3).
+- The nonce is set by a Next.js request interceptor limited to headers and the nonce ([ADR 0009 amendment](0009-frontend-stack.md#amendment-2026-12-22-a-nextjs-proxy-for-headers-and-the-csp-nonce)).
+- P7-S4 runs before the measurements of P7-S11, so it measures the first load itself, before and after its change.
+
+### D5 Actions stuck in `executing` (P7-S10)
+
+Detection and logging now: a log line and a counter for an action `executing` longer than a threshold, and a read-only query that lists them for an operator. The rules of the future sweep are recorded in the [ADR 0013 amendment](0013-actions-and-approvals.md#amendment-2026-12-22-phase-7-decisions-on-refusals-denials-and-stuck-actions). The sweep stays deferred until an executor other than the mock exists (D-15).
+
+### D6 Observability (P7-S1, P7-S7, P7-S8)
+
+- **Fields** on every log line where known: `requestId`, `organizationId`, `userId`, `sessionId`, `runId`, route, status, duration.
+- **Never logged:** secrets and cookies, prompts, model output, tool results, case and customer text, interaction values, action arguments, and query parameters. The error handler that logs the whole error of a `5xx`, query values included (F1), is fixed in P7-S1, because customer text can reach the logs today; the rest is P7-S7.
+- **Traces.** `@opentelemetry/api` in product code; the SDK and exporter in `platform/tracing`. Spans for run phases, model calls, tools, validation attempts and action decisions. A collector and a viewer in a development-only Docker Compose profile.
+- **Counters** only for what the server sees: validity and repair rates, stream reconnects, snapshot reads. No route or contract for client reports.
+- Each package goes through `add-dependency`.
+
+### D7 Accessibility and browsers (P7-S13)
+
+axe fails on serious and critical violations on every screen the journeys reach and on the error, not-found and empty states; moderate ones are reported without failing. The screen-reader pass is the owner's, with NVDA on Windows and a written script. Firefox and WebKit run the smoke project and journeys 1 and 2.
+
+### D8 Flaky tests (P7-S14)
+
+Fix the cause. A per-test timeout only with its reason stated in the test, as S11 did for the Gate A tests. No quarantine; Vitest retries stay off. CI keeps one end-to-end retry and lists every test that passed only on retry in the job summary (F4).
+
+### D9 Cost caps and kill switch (P7-S6)
+
+- `organization_settings` gains a daily run cap and a monthly spend ceiling by migration, with defaults where a row lacks them (F5).
+- **Check.** When a run starts, under the session lock and then an organization-level lock, the server counts the organization's runs today and its `cost_micros` this month. The session lock alone does not protect an organization-wide cap: two sessions could both pass it at once. Lock order: [ADR 0011 amendment](0011-sse-gateway.md#amendment-2026-12-22-csrf-token-and-the-organization-lock).
+- **Unknown cost.** With `AGENT_RUNNER=sdk` and no prices set, a run is refused; with the fake runner, cost is zero.
+- **Answer.** `429 too_many_requests` with a clear message; no new `ErrorCode`.
+- **Kill switch.** One environment setting, read in `platform/config`, makes every run publish the template fallback without calling the model (F7).
+
+### D10 M-9 (P7-S1)
+
+A hidden case and a missing session answer the same `404` message on dataset pages, as D-26 decided.
+
+### D11 Product questions parked in Phase 6
+
+- **a. Policy currency (B42):** limits stay minor units without a currency, and the screen says so. The policies screen already does (`policy-list.tsx`); nothing to build.
+- **b. Approve on one's own request (P7-S13):** the approvals screen hides it, with a sentence, when the viewer is the requester. The server rule stays the authority. The self-approval journey then asserts that the control is absent and sends the decision through the API with the same signed-in session, so the `403` `self_approval` is still proven end to end.
+- **c. Requester reject of a re-planned card (B21):** kept as it is; an approver can reject it, or it expires.
+
+### D12 Per-commit verification (P7-S1)
+
+The shell guard allows one more form, as narrow as possible: `git archive` of one commit with its output inside the session scratchpad. Everything else stays blocked. The guard's tests cover the allowed form and near misses: another output path, `--remote`, `--exec` and chained commands.
+
+### D13 Audit integrity and row-level security (P7-S12)
+
+- **B11:** audit rows are shipped to an external append-only store in Phase 8; no hash chain.
+- **B10:** no row-level security. Isolation stays code discipline, the isolation suites and the planted-query proofs.
+- Both are recorded in the P7-S12 threat-model review.
+
+## Not recorded: D6b, evals
+
+The owner accepted the report's D6b (a): live eval runs only on the owner's machine, with a hard budget and a printed estimate; the owner approves the labels; the judge is its own slice. **It conflicts with PRD 9.5**, whose testing table gives evals as "`packages/evals` with a live model, scheduled". Running by hand only is not scheduled. The owner's instruction for this record was to stop on any conflict with the PRD, so D6b is not in force until the owner answers.
+
+Proposal: record it as a departure from PRD 9.5 for Phase 7, with the reason (no repository secret and no unattended spend before Gate C), and revisit a scheduled run with a spend cap in Phase 8. P7-S9a uses the fake runner only and is not affected; P7-S9b and P7-S9c wait for this answer.
+
+## Departures from the PRD
+
+- **PRD 9.4 counters:** no counter of the `Unsupported` renders the client reports; sequencer resyncs are counted only as snapshot reads the server sees (D6).
+- **PRD 9.4 rate limits:** sign-in is limited per email and over all callers, not per organization, which is unknown before sign-in (D2).
+
+## Accepted residual risks
+
+- **Sign-in delay by email.** Someone who knows an email can make five failed attempts a minute and so delay that person's sign-in. It stays until per-IP limits arrive with the proxy in Phase 8 (B49).
+- **The sign-in ceiling** can still be filled by one caller who sends 300 attempts a minute; the ceiling bounds the CPU cost, not that.
+- **One process.** The limiter counts per process; a second API process would double every limit (B44, Phase 8).
+- **Spend ceiling.** It is checked when a run starts, so runs already running can pass it, each by at most its own per-run limits.
+- **Stuck actions** stay `executing` until a person acts; Phase 7 only detects them (D5).
+- **Audit rows** can be rewritten with the owner's database credentials until the external copy of Phase 8 (D13).
+- **Isolation** rests on code and tests, not the database (D13).
+
+## Consequences
+
+- No export of `contracts`, `catalog` or `renderer` is approved or needed: D2 and D9 reuse `too_many_requests`, and new audit types go through the details allowlist in `features/audit`. D11a (ii), D6 (i) and D9 (b), which would each have needed Gate A, were not chosen.
+- P7-S6 adds a migration to `organization_settings`.
+- New packages (OpenTelemetry) go through `add-dependency` and the release-age gate.
+- Nothing enforces these decisions yet. Each slice brings the tests that do, and records what it built here or in the ADR it amends.

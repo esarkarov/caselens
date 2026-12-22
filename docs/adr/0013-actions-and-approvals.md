@@ -562,3 +562,36 @@ Everything deferred by this record and its notes, the threat model, the roadmap 
 ### Self-approval journey (2026-12-18), Phase 6 done
 
 The owner chose to promote the requester rather than change a seed, a fixture or a limit. Journey `journey 2: a requester promoted to tier 2 cannot approve their own refund, a manager approves it and it runs once`: a `tier1` agent asks for a 57.00 refund on HG-1002, which waits for approval; an admin makes them `tier2` on the members screen; their own approval answers `403` `action_denied` with `self_approval`, the screen says so, the request stays pending and one `approval.refused` audit row names the reason; a manager approves and the action runs once, checked through the API with each person's session. Removing the self-approval check in `features/actions/approvals.ts` turned the journey red. The "Not built" point above is closed, and so is the S8 known limit that the journey's self-approval check was a role refusal. No production, contract, catalog, renderer, agent, database or CI change. With this, Phase 6 is done; the [backlog](../architecture/phase7-8-backlog.md) holds what is deferred.
+
+## Amendment (2026-12-22): Phase 7 decisions on refusals, denials and stuck actions
+
+Decided by the owner with [ADR 0014](0014-phase-7-security-observability.md) (D3, D5, D11). Nothing here is built yet; each point names its slice.
+
+### Audit of refusals (P7-S5)
+
+This extends _Audit of refusals_ of the 2026-12-10 amendment.
+
+- **Role changes.** The `409` refusals (the last admin, one's own role) and the `403` of a non-admin who tries to change a role write an audit row. `400` and `404` stay logged only. This replaces the judgment under _Rules as built_ of the S10b status note that every member refusal is logged only.
+- **Closed case.** A refusal on a closed case is logged only. This settles the second point under _Not decided_ of the 2026-12-10 amendment.
+- **Sign-in.** A success writes an audit row; a failure is a log line without the email plus a counter. This replaces "so does the sign-in audit of PRD 9.4" as a plan.
+- **Reads** of the audit log and usage are logged, not audited.
+- **Escalation.** The server-written summary of `escalateCase` includes the reason, closing the S7 known limit "The escalation summary hides the reason".
+
+### Repeated denials and `appendOnce` (P7-S5)
+
+- A denied action asked again runs the rules first. Only when the fresh result has the same reason as an identical denial already stored in the session (same actor, action, arguments and reason) is the stored denial returned, with no new action row and no new audit row. A changed role, limit or order is never answered with an old denial.
+- `appendOnce` takes an advisory lock on its dedupe key in the same transaction, which closes the S3 known limit that two identical refusals at once can write two rows.
+
+### Stuck `executing` actions (P7-S10)
+
+_Sweeps (D-15)_ stands: the recovery sweep stays deferred until an executor other than the mock exists. Phase 7 adds detection: a log line and a counter for an action `executing` longer than a threshold, and a read-only query that lists them for an operator. The future sweep follows these rules:
+
+- It claims a row with `attempt + 1` under the session lock.
+- It calls again only an executor that declares itself idempotent by key (`actions.id`).
+- It never marks an unknown outcome `failed` on its own.
+- After a set number of attempts it hands the action to a person.
+
+### Approvals screen (P7-S13)
+
+- **One's own request.** The screen hides Approve, with a sentence, when the viewer is the requester. This replaces the S8 judgment call "The approver's own request keeps its controls". The server rule stays the authority: the self-approval journey asserts that the control is absent and sends the decision through the API with the same signed-in session, which still answers `403` `self_approval`.
+- **A re-planned card** still can't be rejected by its requester (S8 known limit); an approver can reject it, or it expires.

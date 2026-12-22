@@ -4,6 +4,7 @@
 - Risk: **High** can expose data, money or authority; **Medium** degrades correctness, operations or assurance; **Low** is convenience or hygiene.
 - Target: the phase the records name, otherwise the one proposed here (marked _proposed_). Nothing here is decided by this list.
 - "By reading" means the statement comes from the code or a document and was not exercised in S11.
+- 2026-12-22: the owner decided Phase 7 ([ADR 0014](../adr/0014-phase-7-security-observability.md)). The _Target_ cells below are from 2026-12-18; [Phase 7 targets](#phase-7-targets) gives each open item its slice and holds where they differ.
 
 ## Security and abuse
 
@@ -86,6 +87,60 @@
 | B56 | Unit test `sessions/lock.test.ts` timed out at 5 s (9.6 s) in the S11 clean-copy unit run, then passed on rerun. It reads every file under `features/`; load, by judgment, as for B54 and B55                                                                                           | S11 clean-copy run log                                     | Low    | 7                                      |
 | B57 | Journey 3 failed once in the S11 clean copy (line 474: the reply request was not listed within 5 s), then passed in the next run and in every other S11 run. The next run wiped its artifacts; the log is kept                                                                          | S11 clean-copy run log; `tests/e2e/src/journeys.spec.ts`   | Low    | 7 (watch)                              |
 | B58 | The root `CLAUDE.md` is at 10,239 of 10,240 bytes; trim it before adding anything                                                                                                                                                                                                       | `tests/repo/src/claude-docs.test.ts`; S11 step 0           | Low    | next change to `CLAUDE.md`             |
+
+## Phase 7 targets
+
+Decided by the owner on 2026-12-22 ([ADR 0014](../adr/0014-phase-7-security-observability.md); slices and order in the [roadmap](architecture-migration-roadmap.md#phase-7-slices)). Where this section and a _Target_ cell above differ, this section holds.
+
+### Open items by slice
+
+- **P7-S0:** B58, closed by this change.
+- **P7-S1:** B12, B50, B51, B52, B53; F1.
+- **P7-S2:** B2; F2, F8.
+- **P7-S5:** B3, B4, B5, B6, B7, B14.
+- **P7-S3:** B1.
+- **P7-S4:** B8, B9 (the test with an `https` base; the proxy part is Phase 8); F3.
+- **P7-S6:** F5, F7.
+- **P7-S7:** S1.
+- **P7-S10:** B15, B19 (detection only; the sweep is Phase 8), B20, B26.
+- **P7-S11:** B30, B31, B32, B33, B34, B39.
+- **P7-S9a, P7-S9b:** F6 in S9a; B13 after the owner's live smoke (O1), in S9b.
+- **P7-S13:** B40, B41, B43.
+- **P7-S14:** B54, B55, B56, B57; F4, S2.
+- **P7-S12:** B10 and B11 (decided by D13, recorded there), B16, B17, B18 (the penetration test is Phase 8), B45 (status recorded after the owner's check, O3).
+- **Owner:** B27 (retry of interrupted runs only; kept unless the owner reopens it), B46 (watch; revisit with a stable `drizzle-kit`), B47 (owner check, O3).
+- **Phase 8:** B22, B24, B25, B35, B37 (known-limitations list); B44, B48, B49; F9, S3.
+
+### Decided, nothing to build
+
+- **B21:** kept (D11c); an approver can reject a re-planned card, or it expires. Listed among the Phase 8 known limitations.
+- **B23:** a refusal on a closed case is logged only (D3).
+- **B42:** limits stay minor units without a currency (D11a); the policies screen already says so.
+
+### Dropped
+
+- **B28:** already accepted and documented; `audit_log` is append-only, so the old rows stay and the replay already says "A person".
+- **B36:** an id longer than 100 characters is not a product id, and Fastify refuses it with `414` before any route reads it; nothing to fix.
+- **B38:** every response already cuts a stored name to 200 characters in `platform/auth`; bounding `PersonRef.name` in `contracts` would be a Gate A change that adds no protection.
+
+### Found in Phase 7 Step 1
+
+Risk uses the scale above; for these items it is a judgment of this record. "Suspected" items were read, not exercised.
+
+| #   | Item                                                                                                                                                             | Risk   | Target        |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------- |
+| F1  | The central error handler logs the whole error of every `5xx`; a failing insert can write its query values, customer text included, into the log                 | High   | P7-S1         |
+| F2  | Better Auth's sign-in limiter, on in production only, keys on the client-controlled `x-forwarded-for` or on one bucket of 3 sign-ins per 10 s shared by everyone | High   | P7-S2         |
+| F3  | No security headers on the web or the API: no CSP, `X-Content-Type-Options`, `Referrer-Policy` or `frame-ancestors`                                              | Medium | P7-S4         |
+| F4  | CI retries a failing end-to-end test once and reports a pass on retry as success                                                                                 | Medium | P7-S14        |
+| F5  | `organization_settings` has no column for the daily run cap or the monthly spend ceiling of PRD 9.4                                                              | Medium | P7-S6         |
+| F6  | No labeled eval dataset: `fixtures` has no expected outcomes (PRD 7.2)                                                                                           | Medium | P7-S9a        |
+| F7  | No kill switch that serves the template fallback                                                                                                                 | Medium | P7-S6         |
+| F8  | The web has no message of its own for a `429`                                                                                                                    | Low    | P7-S2         |
+| F9  | Requests reach the API through the Next.js rewrite and Fastify trusts no proxy, so a per-IP key would see the proxy's address                                    | Medium | Phase 8 (B49) |
+| S1  | `/readyz` checks only the database, not the `LISTEN` feed (suspected)                                                                                            | Low    | P7-S7         |
+| S2  | Every recorded flaky failure was a fixed timeout under parallel load (suspected)                                                                                 | Low    | P7-S14        |
+| S3  | The stale-run reaper and the expiry sweep run in every API process; with two processes both sweep (suspected, untested)                                          | Low    | Phase 8 (B44) |
 
 ## Closed items checked in S11
 

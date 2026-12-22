@@ -141,3 +141,12 @@ Built in slice S6; awaiting the owner's review of the change.
 - **The `idempotency-key` header is gone.** `apiSend` has no `idempotencyKey` parameter; an action request carries `idempotencyKey` in its body, as the amendment of 2026-12-03 says.
 - **Shell.** The `(app)` route group has a layout, a Server Component. The role-dependent part of its navigation is a small client component that reads `/me` with TanStack Query, because the role is server data and Server Components fetch nothing here. It lists only routes that exist and that the role can use: today `Cases` for `tier1`, `tier2` and `manager`, nothing for `admin`. There is still no sign-out control.
 - `web-layout-no-api-client` is unchanged and passes: the root layout imports neither the navigation nor `shared/ui`.
+
+## Amendment (2026-12-22): a Next.js proxy for headers and the CSP nonce
+
+**Decision (by the owner, [ADR 0014](0014-phase-7-security-observability.md) D4):** the web app may have one request interceptor, to set response headers and the nonce of the Content-Security-Policy. It is not a route handler, Server Action or backend-for-frontend: it reads no data, makes no authentication decision and sends no redirect. This refines _Data fetching_ above; everything else there stands, and so does the deferral of a cookie-presence redirect in the [frontend stack audit](../frontend-stack-audit.md).
+
+- **File convention.** Next.js 16.4.6, as installed, names the interceptor `proxy`; its build warns that the `middleware` convention is deprecated (read in `next/dist/build/index.js` and `next/dist/lib/constants.js`). The file is `apps/web/src/proxy.ts`, added by slice P7-S4.
+- **Rendering.** A page that reads the nonce renders per request. P7-S4 measures the first load before and after its change with the F.2 method.
+- **CSRF.** Under _Amendment (2026-12-01): Axios as the HTTP transport_, "No XSRF header from a cookie" holds until slice P7-S3, which makes `shared/api-client` send the CSRF token in an `x-csrf-token` header (ADR 0014 D1).
+- **Enforcement.** No rule checks these limits yet. P7-S4 adds a check with the file, in the same change.

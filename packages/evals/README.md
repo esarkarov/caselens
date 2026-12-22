@@ -6,4 +6,4 @@ Offline agent evaluation.
 - **Public entry:** `src/index.ts` only (exported as `.`). Deep imports are rejected by `pnpm check:boundaries`.
 - **Phase 1 status:** shell only — exports a `PACKAGE_NAME` marker used by wiring smoke tests.
 - **Eval cases:** `src/account-access.test.ts` runs the fake runner's `escalate` scenario on the HG-1003 fixtures and checks that the agent reads the sensitive account history, offers an escalation and no refund, and keeps every sensitive value out of the reply draft. It runs under `pnpm test`, without the Phase 7 runner.
-- **Planned contents:** Dataset runner, graders, reports (Phase 6).
+- **Planned contents (Phase 7):** a labeled dataset, deterministic graders, template and restricted-catalog baselines, three repeats per case and a report, on the fake runner, in slice P7-S9a; the first live run and the judge in P7-S9b and P7-S9c ([ADR 0014](../../docs/adr/0014-phase-7-security-observability.md), where D6b still waits for the owner).
