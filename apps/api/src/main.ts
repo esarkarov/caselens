@@ -4,9 +4,9 @@ import { buildApp } from './app';
 import { createDatabaseEventFeed } from './features/events';
 import { createAgentRuntime, createCostEstimator, createRunner } from './runtime';
 import { createAuth } from './platform/auth';
-import { ConfigError, loadConfig } from './platform/config';
+import { loadConfig } from './platform/config';
 import { createLogger, describeFailure } from './platform/logging';
-import { installProcessHandlers, startServer } from './server';
+import { installProcessHandlers, reportStartupFailure, startServer } from './server';
 
 const APPROVAL_EXPIRY_INTERVAL_MS = 60_000;
 
@@ -64,10 +64,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  const message = error instanceof ConfigError ? error.message : String(error);
-  process.stderr.write(`${message}\n`);
-  if (!(error instanceof ConfigError) && error instanceof Error && error.stack) {
-    process.stderr.write(`${error.stack}\n`);
-  }
+  reportStartupFailure(error, process.stderr);
   process.exit(1);
 });

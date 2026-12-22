@@ -1,8 +1,17 @@
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 
-import type { Config } from './platform/config';
+import { ConfigError, type Config } from './platform/config';
 import { describeFailure } from './platform/logging';
+
+/** What the operator reads when the API cannot start: a `ConfigError` names the setting. */
+export function reportStartupFailure(error: unknown, stderr: Pick<NodeJS.WriteStream, 'write'>) {
+  const message = error instanceof ConfigError ? error.message : String(error);
+  stderr.write(`${message}\n`);
+  if (!(error instanceof ConfigError) && error instanceof Error && error.stack) {
+    stderr.write(`${error.stack}\n`);
+  }
+}
 
 export interface ShutdownHook {
   readonly name: string;

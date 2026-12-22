@@ -1,10 +1,17 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 
 import { describe, expect, it, vi } from 'vitest';
 
 import { buildApp } from './app';
+import { loadConfig } from './platform/config';
 import { createLogger } from './platform/logging';
-import { installProcessHandlers, startServer, type ShutdownHook } from './server';
+import {
+  installProcessHandlers,
+  reportStartupFailure,
+  startServer,
+  type ShutdownHook,
+} from './server';
 import { unitTestDeps } from './testing/unit-deps';
 
 const logger = createLogger({ log: { level: 'silent' } });
@@ -132,5 +139,50 @@ describe('installProcessHandlers', () => {
       expect(exit).toHaveBeenCalledWith(1);
     });
     expect(shutdown).toHaveBeenCalledWith('unhandledRejection');
+  });
+});
+
+describe('reportStartupFailure', () => {
+  const report = (env: Record<string, string>) => {
+    const written: string[] = [];
+    const failure = (() => {
+      try {
+        loadConfig(env);
+      } catch (error) {
+        return error;
+      }
+      throw new Error('expected the configuration to be refused');
+    })();
+    reportStartupFailure(failure, {
+      write: (chunk: string | Uint8Array) => {
+        written.push(String(chunk));
+        return true;
+      },
+    });
+    return written.join('');
+  };
+
+  const otherSettings = () => ({
+    BETTER_AUTH_SECRET: randomBytes(24).toString('hex'),
+    APP_BASE_URL: 'http://127.0.0.1:3000',
+  });
+
+  it('names a missing setting', () => {
+    const output = report(otherSettings());
+
+    expect(output).toContain('Invalid API configuration');
+    expect(output).toMatch(/→ at DATABASE_URL\n/);
+  });
+
+  it('names an invalid setting without printing its value', () => {
+    const planted = `planted-${randomUUID()}`;
+    const settings = { ...otherSettings(), DATABASE_URL: `mysql://${planted}@127.0.0.1/db` };
+
+    const output = report(settings);
+
+    expect(output).toMatch(/→ at DATABASE_URL\n/);
+    expect(output).not.toMatch(/→ at (?!DATABASE_URL)/);
+    expect(output).not.toContain(planted);
+    expect(output).not.toContain(settings.BETTER_AUTH_SECRET);
   });
 });
