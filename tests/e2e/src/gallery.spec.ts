@@ -48,6 +48,10 @@ test.describe('component gallery (development only)', () => {
   }) => {
     await page.goto(GALLERY);
     const log = page.getByRole('list', { name: 'Logged events' });
+    // Hydrated: only a client effect logs the unsupported Chart. A cold dev server compiles the
+    // route and hydrates the development bundle in every parallel worker first, which can take
+    // longer than the default 5 s.
+    await expect(log).toContainText('unsupported', { timeout: 30_000 });
 
     const approval = page.getByRole('region', { name: 'Refund the shipping fee' });
     const approve = approval.getByRole('button', { name: 'Approve' });

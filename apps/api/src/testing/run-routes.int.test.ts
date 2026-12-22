@@ -198,6 +198,7 @@ describe('session, run and message routes', () => {
       const { sessionId } = await bed.newCase('HG-1001');
       const owner = await stalled.cookie('tier2');
       const run = await startedRun(stalled, sessionId, owner);
+      await waitFor(async () => (await bed.rowsOf(run.id, sessionId)).run?.status === 'gathering');
       const url = `/api/v1/runs/${run.id}/${verb}`;
       const asForeign = await stalled.cookie('manager', foreign);
 
