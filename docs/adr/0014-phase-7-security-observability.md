@@ -1,6 +1,6 @@
 # ADR 0014 — Phase 7 security, observability and verification decisions
 
-- Status: Accepted (Phase 7 Step 1, 2026-12-22). Records the owner's decisions D1 to D13 on the Phase 7 Step 1 report, except D6b, which waits for the owner (_Not recorded_). Nothing here is built. Amends [ADR 0009](0009-frontend-stack.md#amendment-2026-12-22-a-nextjs-proxy-for-headers-and-the-csp-nonce), [ADR 0011](0011-sse-gateway.md#amendment-2026-12-22-csrf-token-and-the-organization-lock) and [ADR 0013](0013-actions-and-approvals.md#amendment-2026-12-22-phase-7-decisions-on-refusals-denials-and-stuck-actions).
+- Status: Accepted (Phase 7 Step 1, 2026-12-22). Records the owner's decisions D1 to D13 on the Phase 7 Step 1 report, D6b included, and the owner's answers the same day to the points first left open (D6b, the failed sign-in counter, flaky retries in CI). Nothing here is built. Amends [ADR 0009](0009-frontend-stack.md#amendment-2026-12-22-a-nextjs-proxy-for-headers-and-the-csp-nonce), [ADR 0011](0011-sse-gateway.md#amendment-2026-12-22-csrf-token-and-the-organization-lock) and [ADR 0013](0013-actions-and-approvals.md#amendment-2026-12-22-phase-7-decisions-on-refusals-denials-and-stuck-actions).
 
 ## Context
 
@@ -40,7 +40,7 @@ PRD 10.1 gives Phase 7 CSP, CSRF, rate limits, cost caps and a kill switch, a se
 - **Role changes.** The `409` refusals (the last admin, one's own role) and the `403` of a non-admin who tries to change a role write an audit row, because each is an attempted privilege change. The role-change rate limit bounds these rows. `400` and `404` are logged only.
 - **Repeated denials (B4).** The rules run first. The stored denial is returned, without a new action row or audit row, only when an identical denial (same actor, action, arguments and reason) is stored in the session and the fresh result has the same reason. A changed role, limit or order is never answered with an old denial. The rate limit bounds the rest.
 - **`appendOnce` (B5)** takes an advisory lock on its dedupe key in the same transaction.
-- **Sign-in.** A success writes an audit row (PRD 9.4). A failure writes a log line without the email and counts toward a counter; no audit row, because a failed attempt may have no organization and an anonymous caller must not be able to grow an append-only table. PRD 9.4 lists "sign-in" among the audited events and does not name failures.
+- **Sign-in.** A success writes an audit row (PRD 9.4). A failure writes a log line without the email, from P7-S5, and increments a counter, added by P7-S8 with the other server counters; no audit row, because a failed attempt may have no organization and an anonymous caller must not be able to grow an append-only table. PRD 9.4 lists "sign-in" among the audited events and does not name failures.
 - **Reads (B7)** of the audit log and usage are logged with the request id; no audit row.
 - **Closed case (B23).** A refusal on a closed case is logged only, as other `409`s are.
 - **Escalation reason (B14).** The server-written summary includes the reason.
@@ -64,13 +64,20 @@ Detection and logging now: a log line and a counter for an action `executing` lo
 - **Counters** only for what the server sees: validity and repair rates, stream reconnects, snapshot reads. No route or contract for client reports.
 - Each package goes through `add-dependency`.
 
+### D6b Evals (P7-S9a, P7-S9b, P7-S9c)
+
+- **Live runs are manual only:** on the owner's machine, with the owner's key, a hard token budget and a cost estimate printed before the run. No scheduled run and no repository secret in Phase 7. This departs from PRD 9.5 (_Departures from the PRD_); a scheduled live run with a spend cap is in the [backlog](../architecture/phase7-8-backlog.md#added-by-phase-7-decisions) for Phase 8 (B59).
+- **Labels:** Claude Code drafts the expected outcomes; the owner approves them before P7-S9a merges.
+- **Slices:** P7-S9a builds the runner, the labeled dataset, deterministic graders, baselines, three repeats and the report on the fake runner; P7-S9b is the first live run; P7-S9c is the judge, calibrated against owner-labeled samples.
+- **Pass criteria:** the PRD 9.6 targets, reported with counts, sample size and misses, without significance claims.
+
 ### D7 Accessibility and browsers (P7-S13)
 
 axe fails on serious and critical violations on every screen the journeys reach and on the error, not-found and empty states; moderate ones are reported without failing. The screen-reader pass is the owner's, with NVDA on Windows and a written script. Firefox and WebKit run the smoke project and journeys 1 and 2.
 
 ### D8 Flaky tests (P7-S14)
 
-Fix the cause. A per-test timeout only with its reason stated in the test, as S11 did for the Gate A tests. No quarantine; Vitest retries stay off. CI keeps one end-to-end retry and lists every test that passed only on retry in the job summary (F4).
+Fix the cause. A per-test timeout only with its reason stated in the test, as S11 did for the Gate A tests. No quarantine; Vitest retries stay off. CI keeps one end-to-end retry and lists every test that passed only on retry in the job summary (F4). Nothing fails on a flaky retry, in scheduled runs included.
 
 ### D9 Cost caps and kill switch (P7-S6)
 
@@ -100,14 +107,9 @@ The shell guard allows one more form, as narrow as possible: `git archive` of on
 - **B10:** no row-level security. Isolation stays code discipline, the isolation suites and the planted-query proofs.
 - Both are recorded in the P7-S12 threat-model review.
 
-## Not recorded: D6b, evals
-
-The owner accepted the report's D6b (a): live eval runs only on the owner's machine, with a hard budget and a printed estimate; the owner approves the labels; the judge is its own slice. **It conflicts with PRD 9.5**, whose testing table gives evals as "`packages/evals` with a live model, scheduled". Running by hand only is not scheduled. The owner's instruction for this record was to stop on any conflict with the PRD, so D6b is not in force until the owner answers.
-
-Proposal: record it as a departure from PRD 9.5 for Phase 7, with the reason (no repository secret and no unattended spend before Gate C), and revisit a scheduled run with a spend cap in Phase 8. P7-S9a uses the fake runner only and is not affected; P7-S9b and P7-S9c wait for this answer.
-
 ## Departures from the PRD
 
+- **PRD 9.5 evals:** the testing table gives evals as "`packages/evals` with a live model, scheduled". In Phase 7 live runs are manual only (D6b): no repository secret and no unattended spend before Gate C. A scheduled run with a spend cap is Phase 8 (B59).
 - **PRD 9.4 counters:** no counter of the `Unsupported` renders the client reports; sequencer resyncs are counted only as snapshot reads the server sees (D6).
 - **PRD 9.4 rate limits:** sign-in is limited per email and over all callers, not per organization, which is unknown before sign-in (D2).
 
@@ -127,3 +129,11 @@ Proposal: record it as a departure from PRD 9.5 for Phase 7, with the reason (no
 - P7-S6 adds a migration to `organization_settings`.
 - New packages (OpenTelemetry) go through `add-dependency` and the release-age gate.
 - Nothing enforces these decisions yet. Each slice brings the tests that do, and records what it built here or in the ADR it amends.
+
+## Amendment (2026-12-22): owner answers to the open points
+
+The owner answered the points first left open and had them written into the text above, an in-place edit of the text first committed in `760daff`:
+
+- **D6b** is accepted as (a), manual live runs only. It moved from _Not recorded_ into _Decision_, with the departure from PRD 9.5 under _Departures from the PRD_ and a scheduled live run with a spend cap added to the backlog for Phase 8 (B59).
+- **Failed sign-in:** P7-S5 writes the log line, P7-S8 adds the counter (D3).
+- **Flaky retries:** the CI summary lists them; nothing fails on a flaky retry in scheduled runs (D8).

@@ -109,7 +109,7 @@ Decided by the owner on 2026-12-22 ([ADR 0014](../adr/0014-phase-7-security-obse
 - **P7-S14:** B54, B55, B56, B57; F4, S2.
 - **P7-S12:** B10 and B11 (decided by D13, recorded there), B16, B17, B18 (the penetration test is Phase 8), B45 (status recorded after the owner's check, O3).
 - **Owner:** B27 (retry of interrupted runs only; kept unless the owner reopens it), B46 (watch; revisit with a stable `drizzle-kit`), B47 (owner check, O3).
-- **Phase 8:** B22, B24, B25, B35, B37 (known-limitations list); B44, B48, B49; F9, S3.
+- **Phase 8:** B22, B24, B25, B35, B37 (known-limitations list); B44, B48, B49, B59; F9, S3.
 
 ### Decided, nothing to build
 
@@ -122,6 +122,10 @@ Decided by the owner on 2026-12-22 ([ADR 0014](../adr/0014-phase-7-security-obse
 - **B28:** already accepted and documented; `audit_log` is append-only, so the old rows stay and the replay already says "A person".
 - **B36:** an id longer than 100 characters is not a product id, and Fastify refuses it with `414` before any route reads it; nothing to fix.
 - **B38:** every response already cuts a stored name to 200 characters in `platform/auth`; bounding `PersonRef.name` in `contracts` would be a Gate A change that adds no protection.
+
+### Added by Phase 7 decisions
+
+- **B59:** a scheduled live eval run with a spend cap, which PRD 9.5 asks for. Phase 7 runs live evals by hand only ([ADR 0014](../adr/0014-phase-7-security-observability.md), D6b). Risk Medium (eval results go stale between manual runs). Target Phase 8.
 
 ### Found in Phase 7 Step 1
 

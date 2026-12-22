@@ -273,8 +273,8 @@ Decided by the owner on 2026-12-22 ([ADR 0014](../adr/0014-phase-7-security-obse
 | 18    | P7-S15 | Gate C: verification matrix, security, fault and eval reports, clean copy, all journeys, mutation proofs, documents                                                                                      | S    | all                        | -            | none                        | no              |
 
 - **Dependencies.** S0 before everything. Security front: S1, S2, S5 (its audit rows are bounded by S2's limits), S3, S4. S6 needs only S0. S7 needs S1 (F1); S8 needs S7; S10 needs S7 and S8 (its counter); S11 needs S7 and comes after S4, which measures its own change. S9a, S9b and S9c run in that order. S13 needs S3, whose unprefixed local cookie name the WebKit project relies on. S12 reviews S2 to S14. S15 is last.
-- **One order problem.** S5 runs before S8, but D3 gives a failed sign-in a counter. Proposal: S5 writes the log line, and S8 adds the counter with the other server counters.
-- **D6b** waits for the owner ([ADR 0014](../adr/0014-phase-7-security-observability.md#not-recorded-d6b-evals)); S9a uses no live model and is not blocked by it.
+- **Failed sign-in counter.** S5 runs before S8, so S5 writes the log line of a failed sign-in and S8 adds its counter with the other server counters (owner, 2026-12-22).
+- **Evals.** Live runs are manual only in Phase 7, a departure from PRD 9.5 ([ADR 0014](../adr/0014-phase-7-security-observability.md#d6b-evals-p7-s9a-p7-s9b-p7-s9c)); a scheduled live run with a spend cap is Phase 8 (backlog B59).
 - **Owner tasks:** O1 live smoke before S9b; O2 the Phase 6 owner checks and the push before S1; O3 the supply-chain checks before S12 and S15; O4 the NVDA pass in S13; O5 label approval before S9a merges and a budget before S9b; O6 new dependencies before S8.
 
 ## 6. Never (rejected)
