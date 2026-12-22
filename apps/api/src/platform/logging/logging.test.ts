@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
@@ -109,6 +109,42 @@ describe('describeFailure', () => {
     expect(describeFailure(second)).toMatchObject({ errorName: 'Error', errorCode: 'ECONNRESET' });
     expect(describeFailure('boom')).toEqual({ errorName: 'NonError' });
     expect(describeFailure({ message: SENTENCE })).toEqual({ errorName: 'NonError' });
+  });
+
+  it('keeps the status, type and request id of a model provider failure, never its text', () => {
+    const requestId = `req_${randomUUID().replaceAll('-', '')}`;
+    const provider = Object.assign(new Error('The model provider returned an error'), {
+      name: 'ProviderFailure',
+      providerStatus: 400,
+      providerErrorType: 'invalid_request_error',
+      providerRequestId: requestId,
+      responseBody: SENTENCE,
+    });
+    const failure = new Error(SENTENCE, { cause: provider });
+
+    const fields = describeFailure(failure);
+
+    expect(fields).toMatchObject({
+      causeName: 'ProviderFailure',
+      providerStatus: 400,
+      providerErrorType: 'invalid_request_error',
+      providerRequestId: requestId,
+    });
+    expect(JSON.stringify(fields)).not.toContain(SENTENCE);
+  });
+
+  it('drops provider fields that are not a status code or an identifier', () => {
+    const provider = Object.assign(new Error('x'), {
+      name: 'ProviderFailure',
+      providerStatus: 4000,
+      providerErrorType: SENTENCE,
+      providerRequestId: SENTENCE,
+    });
+
+    const fields = describeFailure(provider);
+
+    expect(fields).not.toHaveProperty('providerStatus');
+    expect(JSON.stringify(fields)).not.toContain(SENTENCE);
   });
 
   it('ignores a code or identifier that is not a plain identifier', () => {

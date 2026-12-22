@@ -563,9 +563,10 @@ export function startRunExecutor(
       if (code === 'internal_error') {
         log.error(describeFailure(state.failure), 'run failed unexpectedly');
       } else {
-        const { cause } = state.failure as { cause?: unknown };
+        const { errorName, causeName, providerStatus, providerErrorType, providerRequestId } =
+          describeFailure(state.failure);
         log.warn(
-          { code, causeName: cause instanceof Error ? cause.name : undefined },
+          { code, errorName, causeName, providerStatus, providerErrorType, providerRequestId },
           'agent run failed',
         );
       }

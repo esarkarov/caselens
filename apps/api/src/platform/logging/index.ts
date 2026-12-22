@@ -37,6 +37,9 @@ export interface FailureFields {
   readonly constraint?: string;
   readonly table?: string;
   readonly issueCodes?: readonly string[];
+  readonly providerStatus?: number;
+  readonly providerErrorType?: string;
+  readonly providerRequestId?: string;
   readonly stack?: string;
 }
 
@@ -85,6 +88,36 @@ function issueCodesOf(chain: readonly Error[]): string[] | undefined {
   return undefined;
 }
 
+type ProviderFields = Pick<
+  FailureFields,
+  'providerStatus' | 'providerErrorType' | 'providerRequestId'
+>;
+
+/** The status, error type and request id `@caselens/agent` keeps of a model provider failure. */
+function providerFieldsOf(chain: readonly Error[]): ProviderFields {
+  const link = chain.find((error) => error.name === 'ProviderFailure');
+  if (link === undefined) return {};
+  const { providerStatus, providerErrorType, providerRequestId } = link as {
+    providerStatus?: unknown;
+    providerErrorType?: unknown;
+    providerRequestId?: unknown;
+  };
+  const status =
+    typeof providerStatus === 'number' &&
+    Number.isInteger(providerStatus) &&
+    providerStatus >= 100 &&
+    providerStatus <= 599
+      ? providerStatus
+      : undefined;
+  const type = identifier(providerErrorType);
+  const requestId = identifier(providerRequestId);
+  return {
+    ...(status === undefined ? {} : { providerStatus: status }),
+    ...(type === undefined ? {} : { providerErrorType: type }),
+    ...(requestId === undefined ? {} : { providerRequestId: requestId }),
+  };
+}
+
 /**
  * What a log line may say about a failure (ADR 0014, D6): names, codes, identifiers and stack
  * frames. Never a message: a message, a cause's message, a query and its parameters, and the
@@ -109,6 +142,7 @@ export function describeFailure(error: unknown): FailureFields {
     ...(constraint === undefined ? {} : { constraint }),
     ...(table === undefined ? {} : { table }),
     ...(issueCodes === undefined ? {} : { issueCodes }),
+    ...providerFieldsOf(chain),
     ...(stack === undefined ? {} : { stack }),
   };
 }

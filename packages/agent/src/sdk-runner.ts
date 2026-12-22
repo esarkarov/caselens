@@ -1,10 +1,18 @@
 import { UI_TOOLS, type RunUsage, type ToolName } from '@caselens/contracts';
-import { ToolChoiceViolationError, isStepCount, jsonSchema, streamText, tool } from 'ai';
+import {
+  ToolChoiceViolationError,
+  isStepCount,
+  jsonSchema,
+  pruneMessages,
+  streamText,
+  tool,
+} from 'ai';
 import type { JSONSchema7, ModelMessage, StopCondition, ToolSet } from 'ai';
 import { z } from 'zod';
 
 import type { AgentLanguageModel } from './model';
 import { buildCaseMessage, buildPhaseMessage, buildSystemPrompt, wrapToolData } from './prompts';
+import { ProviderFailure } from './provider-failure';
 import {
   AgentRunError,
   type AgentRunner,
@@ -31,9 +39,11 @@ function abortReason(signal: AbortSignal): Error {
 function toRunError(error: unknown): Error {
   if (error instanceof AgentRunError) return error;
   return new AgentRunError('provider_error', 'The model provider returned an error', {
-    cause: error,
+    cause: new ProviderFailure(error),
   });
 }
+
+const leaveErrorToStream = (): void => undefined;
 
 const sumOutput = (steps: readonly { usage: { outputTokens: number | undefined } }[]): number =>
   steps.reduce((total, step) => total + (step.usage.outputTokens ?? 0), 0);
@@ -46,7 +56,7 @@ export function createSdkRunner(options: SdkRunnerOptions): AgentRunner {
 }
 
 class SdkSession implements AgentSession {
-  private readonly messages: ModelMessage[];
+  private messages: ModelMessage[];
   private readonly toolbox: Toolbox;
 
   constructor(
@@ -65,6 +75,7 @@ class SdkSession implements AgentSession {
   async runPhase(request: PhaseRequest): Promise<PhaseOutcome> {
     const { signal, hooks } = this.input;
     signal.throwIfAborted();
+    this.messages = pruneMessages({ messages: this.messages, reasoning: 'all' });
     this.messages.push({
       role: 'user',
       content: buildPhaseMessage(request.phase, {
@@ -98,6 +109,7 @@ class SdkSession implements AgentSession {
       maxOutputTokens: request.limits.maxOutputTokens,
       abortSignal: signal,
       maxRetries: this.options.maxRetries ?? DEFAULT_RETRIES,
+      onError: leaveErrorToStream,
       onStepEnd: async (step) => {
         const usage: RunUsage = {
           inputTokens: step.usage.inputTokens ?? 0,

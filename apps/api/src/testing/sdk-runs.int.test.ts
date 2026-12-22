@@ -10,7 +10,7 @@ import {
 } from '@caselens/agent';
 import { catalog } from '@caselens/catalog';
 import { BUSINESS_DATA, INJECTED_CARRIER_NOTE } from '@caselens/fixtures';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   captureLogs,
@@ -264,6 +264,46 @@ describe('agent runs with the SDK runner on a mock language model', () => {
     expect(summary).toMatchObject({ status: 'failed', errorCode: 'provider_error' });
     expect(JSON.stringify(events)).not.toContain('sk-ant');
     expect(JSON.stringify(logs.lines)).not.toContain('sk-ant');
+  });
+
+  it('logs a provider failure by name only and prints none of its text', async () => {
+    const planted = `planted-${randomUUID()} my parcel never came`;
+    const model = scriptedModel([]);
+    model.doStream = () =>
+      Promise.reject(
+        Object.assign(new Error(planted), {
+          requestBodyValues: { messages: [planted] },
+          responseBody: planted,
+        }),
+      );
+    const printed: string[] = [];
+    const spies = [process.stdout, process.stderr].map((stream) =>
+      vi.spyOn(stream, 'write').mockImplementation((chunk: unknown) => {
+        printed.push(String(chunk));
+        return true;
+      }),
+    );
+    const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+        printed.push(args.map(String).join(' '));
+      }),
+    );
+
+    const outcome = await runWith(model).finally(() => {
+      for (const spy of [...spies, ...consoleSpies]) spy.mockRestore();
+    });
+
+    expect(outcome.summary).toMatchObject({ status: 'failed', errorCode: 'provider_error' });
+    expect(outcome.logs.lines).toContainEqual(
+      expect.objectContaining({
+        msg: 'agent run failed',
+        code: 'provider_error',
+        errorName: 'AgentRunError',
+        causeName: 'ProviderFailure',
+      }),
+    );
+    expect(JSON.stringify(outcome.logs.lines)).not.toContain('planted-');
+    expect(printed.join('\n')).not.toContain('planted-');
   });
 
   it('keeps tools outside the phase away from the ports even when the model asks for them', async () => {
