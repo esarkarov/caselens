@@ -1,5 +1,3 @@
-import { PACKAGE_NAME as CONTRACTS_PACKAGE } from '@caselens/contracts';
-import { PACKAGE_NAME as RENDERER_PACKAGE } from '@caselens/renderer';
 import Link from 'next/link';
 
 export default function HomePage() {
@@ -17,9 +15,6 @@ export default function HomePage() {
           Open the case list
         </Link>
       </p>
-      <footer className="border-t border-slate-200 pt-4 text-xs text-slate-600">
-        Linked workspace packages: <code>{CONTRACTS_PACKAGE}</code>, <code>{RENDERER_PACKAGE}</code>
-      </footer>
     </main>
   );
 }

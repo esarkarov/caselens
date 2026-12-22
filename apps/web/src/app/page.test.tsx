@@ -16,10 +16,10 @@ describe('HomePage', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders values resolved through workspace package exports', () => {
+  it('no longer shows the Phase 1 package wiring footer (D-21)', () => {
     render(<HomePage />);
 
-    expect(screen.getByText('@caselens/contracts')).toBeInTheDocument();
-    expect(screen.getByText('@caselens/renderer')).toBeInTheDocument();
+    expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
+    expect(screen.queryByText(/@caselens\//)).not.toBeInTheDocument();
   });
 });
