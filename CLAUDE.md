@@ -8,7 +8,7 @@ An agentic case-resolution workspace for support teams: the agent investigates a
 
 ## Starting a session
 
-- Open the repository root. Settings, permissions and hooks load only from the folder Claude Code was started in. If your working directory is not the root, say so before doing anything else ([environment guide](docs/claude-code/README.md#start-at-the-repository-root)).
+- Open the repository root: settings, permissions and hooks load only from the folder Claude Code started in. If your working directory is not the root, say so first ([environment guide](docs/claude-code/README.md#start-at-the-repository-root)).
 - A session starts with the branch and a count of changed paths, no more. Run `git status` when a task starts.
 
 ## Working agreement
@@ -94,12 +94,10 @@ Before you change what `contracts`, `catalog` or `renderer` export, or a catalog
 
 ## Read when the task needs it
 
-| Task                      | Read                                                                                                                |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Frontend                  | [frontend architecture](docs/frontend-architecture.md), [ADR 0009](docs/adr/0009-frontend-stack.md)                 |
-| Backend and security      | [`apps/api/CLAUDE.md`](apps/api/CLAUDE.md), [threat model](docs/threat-model.md)                                    |
-| Database and migrations   | [runbook](docs/runbook.md), [ADR 0007](docs/adr/0007-phase-2-backend.md)                                            |
-| Testing and CI            | [development](docs/development.md), [CI guide](docs/ci-cd.md)                                                       |
-| Why something is so       | [ADRs](docs/adr/)                                                                                                   |
-| Product behaviour         | [PRD](docs/CaseLens%20Product%20Requirements%20and%20Technical%20Architecture.pdf)                                  |
-| Guards, hooks, this setup | [environment guide](docs/claude-code/README.md), [hooks and permissions](docs/claude-code/hooks-and-permissions.md) |
+- Frontend: [frontend architecture](docs/frontend-architecture.md), [ADR 0009](docs/adr/0009-frontend-stack.md)
+- Backend and security: [`apps/api/CLAUDE.md`](apps/api/CLAUDE.md), [threat model](docs/threat-model.md)
+- Database and migrations: [runbook](docs/runbook.md), [ADR 0007](docs/adr/0007-phase-2-backend.md)
+- Testing and CI: [development](docs/development.md), [CI guide](docs/ci-cd.md)
+- Why something is so: [ADRs](docs/adr/)
+- Product behaviour: [PRD](docs/CaseLens%20Product%20Requirements%20and%20Technical%20Architecture.pdf)
+- Guards, hooks, this setup: [environment guide](docs/claude-code/README.md), [hooks and permissions](docs/claude-code/hooks-and-permissions.md)
