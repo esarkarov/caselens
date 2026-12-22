@@ -8,7 +8,7 @@ import {
 } from '@caselens/contracts';
 import type { z } from 'zod';
 
-import { shownMemberName } from '../../platform/auth';
+import { shownMemberName } from '../../platform/member-name';
 import type { ActionRow, StoredAction } from './repository';
 
 export interface ActionResult {

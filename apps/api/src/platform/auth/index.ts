@@ -16,4 +16,3 @@ export {
   type AuthRoutesOptions,
   type MeRoutesOptions,
 } from './http';
-export { MEMBER_NAME_MAX, shownMemberName } from './member-name';

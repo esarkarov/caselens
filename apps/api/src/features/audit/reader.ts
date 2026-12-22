@@ -9,7 +9,7 @@ import {
 import type { Database } from '@caselens/db';
 import { z } from 'zod';
 
-import { shownMemberName } from '../../platform/auth';
+import { shownMemberName } from '../../platform/member-name';
 import { forbidden, validationFailed } from '../../platform/errors';
 import { decodeCursor, encodeCursor } from '../../platform/http';
 import type { SessionsService } from '../sessions';

@@ -7,7 +7,8 @@ import type {
 } from '@caselens/contracts';
 import type { Database } from '@caselens/db';
 
-import { shownMemberName, type AuthPort, type StoredMember } from '../../platform/auth';
+import type { AuthPort, StoredMember } from '../../platform/auth';
+import { shownMemberName } from '../../platform/member-name';
 import { conflict, forbidden, notFound, validationFailed } from '../../platform/errors';
 import type { AuditService } from '../audit';
 

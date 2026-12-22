@@ -20,7 +20,7 @@ import { organization as organizationPlugin } from 'better-auth/plugins';
 import { createAccessControl } from 'better-auth/plugins/access';
 import { defaultStatements } from 'better-auth/plugins/organization/access';
 
-import { assertMemberName } from './member-name';
+import { assertMemberName } from '../member-name';
 
 export const AUTH_BASE_PATH = '/api/v1/auth';
 

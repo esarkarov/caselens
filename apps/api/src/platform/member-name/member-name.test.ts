@@ -1,7 +1,7 @@
 import { UsageRow } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { MEMBER_NAME_MAX, assertMemberName, shownMemberName } from './member-name';
+import { MEMBER_NAME_MAX, assertMemberName, shownMemberName } from './index';
 
 const row = (name: string) => ({
   userId: 'user-1',

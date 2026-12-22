@@ -39,3 +39,8 @@ None exists yet. Each arrives in `.dependency-cruiser.cjs` with a fixture in `te
 
 - `api-platform-no-features` and `api-feature-type-only` now exist, enforced by `check:boundaries` with fixtures in `tests/repo`. `api-feature-no-auth-runtime` is not built yet.
 - dependency-cruiser counts an inline `import { type X }` as type-only; lint rejects it, as [`apps/api/CLAUDE.md`](../../apps/api/CLAUDE.md) states.
+
+## Status note (2026-12-22): `api-feature-no-auth-runtime` built (P7-S1b)
+
+- The rule exists as decided: a file under `apps/api/src/features/<name>/` other than `routes.ts` or `<x>-routes.ts` may import `platform/auth` only as a type. Test files are not exempt; none imports it. The fixtures in `tests/repo` plant a value import, an import mixing a type and a value, a re-export and two near-miss names (`myroutes.ts`, `routes-helper.ts`); a route file, a `<x>-routes.ts` file and a type-only import stay clean.
+- It needed the owner's choice (a) of the P7-S1 report: the member-name rule moved from `platform/auth` into its own module, `platform/member-name`, so the four feature files that cut a member's name no longer load Better Auth.

@@ -164,6 +164,20 @@ module.exports = {
       },
     },
     {
+      name: 'api-feature-no-auth-runtime',
+      comment:
+        'Only the route files of an API feature (routes.ts, <x>-routes.ts) load platform/auth; other feature files take types from it.',
+      severity: 'error',
+      from: {
+        path: '^apps/api/src/features/[^/]+/',
+        pathNot: [
+          '^apps/api/src/features/[^/]+/routes\\.ts$',
+          '^apps/api/src/features/[^/]+/[^/]+-routes\\.ts$',
+        ],
+      },
+      to: { path: '^apps/api/src/platform/auth/', dependencyTypesNot: ['type-only'] },
+    },
+    {
       name: 'api-platform-no-features',
       comment: 'apps/api/src/platform lies under the features and imports none of them.',
       severity: 'error',

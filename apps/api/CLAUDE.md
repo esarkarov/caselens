@@ -7,6 +7,7 @@ Layout and routes: [README](README.md). Each slice has its own README.
 - A slice in `src/features/<name>/` has `index.ts` plus what it needs: `routes.ts`, `service.ts`, `repository.ts`, and modules named for what they do, never `utils`, `helpers`, `types` or `services`. Request and response schemas live in `@caselens/contracts`.
 - A slice reaches another only through its `index.ts` (`api-feature-isolation`) and takes only types from it (`api-feature-type-only`); the instances are wired in `src/runtime.ts` and `src/app.ts`. Write `import type`: `import { type X }` passes `check:boundaries` but still loads the module, and lint (`no-import-type-side-effects`) is what rejects it.
 - Cross-cutting code goes in `src/platform/`, which imports no feature (`api-platform-no-features`). Neither of these two rules covers `*.test.ts` files.
+- Only `routes.ts` and `<x>-routes.ts` load `platform/auth` (for `principalOf`); every other feature file, tests included, takes only types from it (`api-feature-no-auth-runtime`). Member names are cut by `platform/member-name`.
 
 ## Data and requests
 

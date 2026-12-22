@@ -102,6 +102,12 @@ export const CLEAN_FILES: Files = {
   // dependency-cruiser counts the inline form as type-only; lint is what rejects it.
   'apps/api/src/features/audit/index.ts':
     "import { type runs } from '../runs/index';\n\nexport type Runs = typeof runs;\n",
+  'apps/api/src/features/cases/routes.ts':
+    "import { auth } from '../../platform/auth/index';\n\nexport const routes = auth;\n",
+  'apps/api/src/features/cases/member-routes.ts':
+    "import { auth } from '../../platform/auth/index';\n\nexport const memberRoutes = auth;\n",
+  'apps/api/src/features/cases/service.ts':
+    "import type { auth } from '../../platform/auth/index';\n\nexport type Auth = typeof auth;\n",
   'apps/api/src/features/audit/wiring.test.ts':
     "import { runs } from '../runs/index';\n\nexport const x = runs;\n",
   'apps/api/src/platform/wiring.test.ts':
@@ -231,6 +237,32 @@ export const VIOLATIONS = [
     rule: 'api-feature-type-only',
     file: 'apps/api/src/features/events/re-exports-value.ts',
     source: "export { runs } from '../runs/index';\n",
+  },
+  {
+    rule: 'api-feature-no-auth-runtime',
+    file: 'apps/api/src/features/cases/loads-auth.ts',
+    source: "import { auth } from '../../platform/auth/index';\n\nexport const x = auth;\n",
+  },
+  {
+    rule: 'api-feature-no-auth-runtime',
+    file: 'apps/api/src/features/cases/mixes-auth-type.ts',
+    source:
+      "import { type auth as Auth, auth } from '../../platform/auth/index';\n\nexport const x: typeof Auth = auth;\n",
+  },
+  {
+    rule: 'api-feature-no-auth-runtime',
+    file: 'apps/api/src/features/cases/re-exports-auth.ts',
+    source: "export { auth } from '../../platform/auth/index';\n",
+  },
+  {
+    rule: 'api-feature-no-auth-runtime',
+    file: 'apps/api/src/features/cases/myroutes.ts',
+    source: "import { auth } from '../../platform/auth/index';\n\nexport const x = auth;\n",
+  },
+  {
+    rule: 'api-feature-no-auth-runtime',
+    file: 'apps/api/src/features/cases/routes-helper.ts',
+    source: "import { auth } from '../../platform/auth/index';\n\nexport const x = auth;\n",
   },
   {
     rule: 'api-platform-no-features',

@@ -1,7 +1,7 @@
 import type { Principal, Role, UsageQuery, UsageResponse, UsageRow } from '@caselens/contracts';
 import type { Database } from '@caselens/db';
 
-import { shownMemberName } from '../../platform/auth';
+import { shownMemberName } from '../../platform/member-name';
 import { validationFailed } from '../../platform/errors';
 import { selectUsageRows, type StoredUsageRow } from './repository';
 
