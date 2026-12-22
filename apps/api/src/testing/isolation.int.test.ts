@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   DEFAULT_ORGANIZATION_SETTINGS,
   ListCasesResponse,
@@ -5,8 +7,10 @@ import {
   newId,
 } from '@caselens/contracts';
 import { eq, organizationSettings, sessions as sessionsTable } from '@caselens/db';
+import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { withoutRequestId } from './api-support';
 import { createServices, insertActivePolicy } from './fixtures';
 import {
   createHarness,
@@ -132,6 +136,84 @@ describe('tenant isolation between two organizations', () => {
         a.cookie,
       );
       expect(response.statusCode).toBe(404);
+    }
+  });
+
+  it('answers a hidden case, a missing session and a foreign session alike on every session route (D-26)', async () => {
+    const hiddenCaseId = await insertCase(harness, a.tenant.organizationId, {
+      assigneeUserId: a.tenant.users.tier2.id,
+    });
+    const hidden = await services.sessions.getOrCreateSession(
+      a.tenant.organizationId,
+      hiddenCaseId,
+      a.tenant.users.tier2.id,
+    );
+    const hiddenDataset = await services.datasets.createDataset(a.tenant.organizationId, {
+      sessionId: hidden.id,
+      toolName: 'getShipmentEvents',
+      columns: [{ key: 'n', label: 'N' }],
+      rows: [{ n: 1 }],
+    });
+    const tier1 = await signIn(harness, a.tenant.users.tier1.email);
+    const targets = [
+      { sessionId: hidden.id, datasetId: hiddenDataset.id },
+      { sessionId: newId('session'), datasetId: newId('dataset') },
+      { sessionId: b.sessionId, datasetId: b.datasetId },
+    ];
+    const post = (url: string, body: unknown) =>
+      harness.app.inject({
+        method: 'POST',
+        url,
+        headers: {
+          cookie: tier1,
+          origin: harness.config.auth.appBaseUrl,
+          'content-type': 'application/json',
+        },
+        payload: JSON.stringify(body),
+      });
+    const routes: Record<
+      string,
+      (target: (typeof targets)[number]) => Promise<LightMyRequestResponse>
+    > = {
+      dataset: ({ sessionId, datasetId }) =>
+        get(harness, `/api/v1/sessions/${sessionId}/datasets/${datasetId}`, tier1),
+      snapshot: ({ sessionId }) => get(harness, `/api/v1/sessions/${sessionId}/snapshot`, tier1),
+      log: ({ sessionId }) => get(harness, `/api/v1/sessions/${sessionId}/log`, tier1),
+      events: ({ sessionId }) => get(harness, `/api/v1/sessions/${sessionId}/events`, tier1),
+      audit: ({ sessionId }) => get(harness, `/api/v1/sessions/${sessionId}/audit`, tier1),
+      actions: ({ sessionId }) => get(harness, `/api/v1/sessions/${sessionId}/actions`, tier1),
+      message: ({ sessionId }) =>
+        post(`/api/v1/sessions/${sessionId}/messages`, {
+          content: 'Where is the parcel?',
+          clientMsgId: randomUUID(),
+        }),
+      interaction: ({ sessionId }) =>
+        post(`/api/v1/sessions/${sessionId}/interactions`, {
+          surfaceId: 'case-view',
+          rev: 1,
+          elementId: 'form',
+          event: 'submit',
+          route: 'agent',
+          payload: { note: 'x' },
+          clientEventId: randomUUID(),
+        }),
+      action: ({ sessionId }) =>
+        post(`/api/v1/sessions/${sessionId}/actions`, {
+          idempotencyKey: randomUUID(),
+          surfaceId: 'case-view',
+          elementId: 'note',
+          args: { body: 'x' },
+          surfaceRev: 1,
+        }),
+    };
+
+    for (const [route, call] of Object.entries(routes)) {
+      const [hiddenAnswer, missingAnswer, foreignAnswer] = (
+        await Promise.all(targets.map(call))
+      ).map(withoutRequestId);
+      expect(missingAnswer, route).toMatchObject({ status: 404, error: { code: 'not_found' } });
+      expect(hiddenAnswer, route).toEqual(missingAnswer);
+      expect(foreignAnswer, route).toEqual(missingAnswer);
     }
   });
 

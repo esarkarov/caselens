@@ -55,7 +55,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
   const cases = createCasesService(db);
   const sessions = createSessionsService(db, { cases });
   const events = createEventsService(db, { sessions });
-  const datasets = createDatasetsService(db, { sessions, cases });
+  const datasets = createDatasetsService(db, { sessions });
   const policy = createPolicyService(db);
   const organizations = createOrganizationsService(db);
   const audit = createAuditService(db);

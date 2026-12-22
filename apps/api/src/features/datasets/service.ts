@@ -14,7 +14,6 @@ import { z } from 'zod';
 
 import { notFound } from '../../platform/errors';
 import { decodeCursor, encodeCursor, parseInput } from '../../platform/http';
-import type { CasesService } from '../cases';
 import type { SessionsService } from '../sessions';
 import { createDatasetsRepository } from './repository';
 
@@ -30,11 +29,10 @@ const CreateDatasetInput = z.object({
 export type CreateDatasetInput = z.input<typeof CreateDatasetInput>;
 
 export interface DatasetsDeps {
-  sessions: Pick<SessionsService, 'getSessionForOrg'>;
-  cases: Pick<CasesService, 'getVisible'>;
+  sessions: Pick<SessionsService, 'getSessionForOrg' | 'getVisibleSession'>;
 }
 
-export function createDatasetsService(db: Database, { sessions, cases }: DatasetsDeps) {
+export function createDatasetsService(db: Database, { sessions }: DatasetsDeps) {
   const repository = createDatasetsRepository(db);
 
   return {
@@ -88,8 +86,7 @@ export function createDatasetsService(db: Database, { sessions, cases }: Dataset
       datasetId: string,
       query: DatasetRowsQuery,
     ): Promise<DatasetRowsPage> {
-      const session = await sessions.getSessionForOrg(principal.organizationId, sessionId);
-      await cases.getVisible(principal, session.caseId);
+      const session = await sessions.getVisibleSession(principal, sessionId);
       const dataset = await repository.findInSession(
         principal.organizationId,
         session.id,
