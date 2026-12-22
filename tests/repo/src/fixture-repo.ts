@@ -394,6 +394,12 @@ export const VIOLATIONS = [
     source: 'export const GET = (): Response => new Response();\n',
   },
   {
+    rule: 'config-is-tooling-only',
+    file: 'apps/api/src/platform/uses-config.ts',
+    source:
+      "import { preset } from '../../../../packages/config/vitest/index';\n\nexport const x = preset;\n",
+  },
+  {
     rule: 'no-unresolvable',
     file: 'apps/web/src/shared/lib/missing-alias.ts',
     source: "import { gone } from '@/shared/does-not-exist';\n\nexport const x = gone;\n",
@@ -406,6 +412,7 @@ const VIOLATION_SUPPORT_FILES: Files = {
     "import { ApiContractError } from '@/shared/api-client';\n\nexport const Providers = ApiContractError;\n",
   'packages/catalog/src/cycle-b.ts':
     "import { a } from './cycle-a';\n\nexport const b = (): unknown => a;\n",
+  'packages/config/vitest/index.ts': 'export const preset = {};\n',
 };
 
 export function violationFiles(): Files {
