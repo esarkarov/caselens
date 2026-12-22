@@ -217,6 +217,22 @@ describe('tenant isolation between two organizations', () => {
     }
   });
 
+  it('refuses admin on the dataset route of its own session and hides a missing or foreign one (ADR 0007)', async () => {
+    const admin = await signIn(harness, a.tenant.users.admin.email);
+    const dataset = (sessionId: string, datasetId: string) =>
+      get(harness, `/api/v1/sessions/${sessionId}/datasets/${datasetId}`, admin).then(
+        withoutRequestId,
+      );
+
+    const own = await dataset(a.sessionId, a.datasetId);
+    const missing = await dataset(newId('session'), newId('dataset'));
+    const foreign = await dataset(b.sessionId, b.datasetId);
+
+    expect(own).toMatchObject({ status: 403, error: { code: 'forbidden' } });
+    expect(missing).toMatchObject({ status: 404, error: { code: 'not_found' } });
+    expect(foreign).toEqual(missing);
+  });
+
   it('scopes session lookup and creation to the organization', async () => {
     await expect(
       services.sessions.getSessionForOrg(a.tenant.organizationId, b.sessionId),
