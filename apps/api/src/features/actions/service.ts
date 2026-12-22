@@ -20,6 +20,7 @@ import {
   type AppError,
 } from '../../platform/errors';
 import { hashJson } from '../../platform/hashing';
+import { describeFailure } from '../../platform/logging';
 import type { AuditEntryInput, AuditService } from '../audit';
 import type { CaseDataSource, CasesService } from '../cases';
 import type { EventsService } from '../events';
@@ -131,7 +132,7 @@ export function createActionsService(db: Database, deps: ActionsServiceDeps) {
     );
     if (!patched.ok) {
       deps.logger.warn(
-        { actionRecordId: row.id, issues: patched.issues },
+        { actionRecordId: row.id, issueCodes: patched.issues.map((issue) => issue.code) },
         'action card not patched',
       );
     }
@@ -201,7 +202,7 @@ export function createActionsService(db: Database, deps: ActionsServiceDeps) {
         action,
       });
     } catch (error) {
-      deps.logger.error({ err: error, actionRecordId }, 'action executor threw');
+      deps.logger.error({ ...describeFailure(error), actionRecordId }, 'action executor threw');
       outcome = { outcome: 'unknown' };
     }
     if (outcome.outcome !== 'unknown') {

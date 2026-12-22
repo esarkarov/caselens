@@ -25,18 +25,92 @@ export function createLogger(config: Pick<Config, 'log'>, destination?: Destinat
     level: config.log.level,
     base: { service: 'caselens-api' },
     redact: { paths: REDACTED_PATHS, censor: '[REDACTED]' },
+    serializers: { err: describeFailure, error: describeFailure },
   };
   return destination ? pino(options, destination) : pino(options);
 }
 
-/** The innermost cause only: Drizzle's wrapper repeats the query's parameters in its message. */
-export function describeFailure(error: unknown): { errorCode: string } | { errorMessage: string } {
-  let cause = error;
-  while (cause instanceof Error && cause.cause instanceof Error) cause = cause.cause;
-  if (!(cause instanceof Error)) return { errorMessage: 'unknown error' };
-  return 'code' in cause && typeof cause.code === 'string'
-    ? { errorCode: cause.code }
-    : { errorMessage: cause.message };
+export interface FailureFields {
+  readonly errorName: string;
+  readonly causeName?: string;
+  readonly errorCode?: string;
+  readonly constraint?: string;
+  readonly table?: string;
+  readonly issueCodes?: readonly string[];
+  readonly stack?: string;
+}
+
+const MAX_CAUSES = 10;
+const IDENTIFIER = /^[\w.$-]{1,128}$/;
+
+const identifier = (value: unknown): string | undefined =>
+  typeof value === 'string' && IDENTIFIER.test(value) ? value : undefined;
+
+const nameOf = (error: Error): string =>
+  identifier(error.name === 'Error' ? error.constructor.name : error.name) ?? 'Error';
+
+function causesOf(error: Error): Error[] {
+  const chain = [error];
+  for (let cause = error.cause; cause instanceof Error && chain.length < MAX_CAUSES;) {
+    chain.push(cause);
+    cause = cause.cause;
+  }
+  return chain;
+}
+
+/** The frames only. The header repeats the message, which may hold any text, so it is cut. */
+function framesOf(error: Error): string | undefined {
+  const { stack, message } = error;
+  if (typeof stack !== 'string') return undefined;
+  const at = message === '' ? stack.indexOf('\n') : stack.indexOf(message);
+  if (at === -1) return undefined;
+  const frames = stack
+    .slice(at + (message === '' ? 0 : message.length))
+    .split('\n')
+    .filter((line) => /^\s+at \S/.test(line))
+    .map((line) => line.trim());
+  return frames.length > 0 ? frames.join('\n') : undefined;
+}
+
+function issueCodesOf(chain: readonly Error[]): string[] | undefined {
+  for (const error of chain) {
+    const { issues } = error as { issues?: unknown };
+    if (Array.isArray(issues)) {
+      return issues.flatMap((issue: unknown) => {
+        const code = identifier((issue as { code?: unknown } | null)?.code);
+        return code === undefined ? [] : [code];
+      });
+    }
+  }
+  return undefined;
+}
+
+/**
+ * What a log line may say about a failure (ADR 0014, D6): names, codes, identifiers and stack
+ * frames. Never a message: a message, a cause's message, a query and its parameters, and the
+ * PostgreSQL `detail`, `where` and `hint` fields can each carry case or customer text.
+ */
+export function describeFailure(error: unknown): FailureFields {
+  if (!(error instanceof Error)) return { errorName: 'NonError' };
+  const chain = causesOf(error);
+  const coded = chain.findLast((link) => identifier((link as { code?: unknown }).code));
+  const innermost = chain.at(-1);
+  const fields = coded as { code?: unknown; constraint?: unknown; table?: unknown } | undefined;
+  const causeName = innermost && innermost !== error ? nameOf(innermost) : undefined;
+  const errorCode = identifier(fields?.code);
+  const constraint = identifier(fields?.constraint);
+  const table = identifier(fields?.table);
+  const issueCodes = issueCodesOf(chain);
+  const stack = framesOf(error);
+  return {
+    errorName: nameOf(error),
+    ...(causeName === undefined ? {} : { causeName }),
+    ...(errorCode === undefined ? {} : { errorCode }),
+    ...(constraint === undefined ? {} : { constraint }),
+    ...(table === undefined ? {} : { table }),
+    ...(issueCodes === undefined ? {} : { issueCodes }),
+    ...(stack === undefined ? {} : { stack }),
+  };
 }
 
 export function generateRequestId(req: Pick<IncomingMessage, 'headers'>): string {

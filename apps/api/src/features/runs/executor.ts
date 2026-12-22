@@ -27,6 +27,7 @@ import type { Database, Transaction } from '@caselens/db';
 import type { Logger } from 'pino';
 
 import { hashJson } from '../../platform/hashing';
+import { describeFailure } from '../../platform/logging';
 import type { AuditService } from '../audit';
 import type { CaseDataSource } from '../cases';
 import type { DatasetsService } from '../datasets';
@@ -257,7 +258,7 @@ export function startRunExecutor(
       const recorded = pending.get(event.toolCallId);
       pending.delete(event.toolCallId);
       if (event.cause !== undefined) {
-        log.warn({ err: event.cause, tool: event.tool }, 'tool execution failed');
+        log.warn({ ...describeFailure(event.cause), tool: event.tool }, 'tool execution failed');
       }
       await write(() =>
         owned(async (tx) => {
@@ -559,8 +560,9 @@ export function startRunExecutor(
     if (state.failure instanceof RunLostError) return undefined;
     if (state.failure !== undefined) {
       const code = failureCode(state.failure);
-      if (code === 'internal_error') log.error({ err: state.failure }, 'run failed unexpectedly');
-      else {
+      if (code === 'internal_error') {
+        log.error(describeFailure(state.failure), 'run failed unexpectedly');
+      } else {
         const { cause } = state.failure as { cause?: unknown };
         log.warn(
           { code, causeName: cause instanceof Error ? cause.name : undefined },
@@ -584,7 +586,7 @@ export function startRunExecutor(
         if (!held && !state.finishing) abandon();
       })
       .catch((err: unknown) => {
-        log.warn({ err }, 'heartbeat failed');
+        log.warn(describeFailure(err), 'heartbeat failed');
       });
   }, env.heartbeatIntervalMs);
 
@@ -608,12 +610,12 @@ export function startRunExecutor(
         if (error instanceof RunLostError) {
           // Nothing left to write.
         } else if (ending.fallback) {
-          log.error({ err: error }, 'fallback surface could not be published');
+          log.error(describeFailure(error), 'fallback surface could not be published');
           await finish({ to: 'failed', errorCode: 'surface_invalid' }).catch((err: unknown) => {
-            log.error({ err }, 'run could not be finalized');
+            log.error(describeFailure(err), 'run could not be finalized');
           });
         } else {
-          log.error({ err: error }, 'run could not be finalized');
+          log.error(describeFailure(error), 'run could not be finalized');
         }
       }
     }

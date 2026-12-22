@@ -5,7 +5,7 @@ import { createDatabaseEventFeed } from './features/events';
 import { createAgentRuntime, createCostEstimator, createRunner } from './runtime';
 import { createAuth } from './platform/auth';
 import { ConfigError, loadConfig } from './platform/config';
-import { createLogger } from './platform/logging';
+import { createLogger, describeFailure } from './platform/logging';
 import { installProcessHandlers, startServer } from './server';
 
 const APPROVAL_EXPIRY_INTERVAL_MS = 60_000;
@@ -15,7 +15,7 @@ async function main(): Promise<void> {
   const logger = createLogger(config);
   const database = createDatabase(config.database.url, {
     onPoolError: (err) => {
-      logger.error({ err }, 'idle database client failed');
+      logger.error(describeFailure(err), 'idle database client failed');
     },
   });
   const auth = createAuth({

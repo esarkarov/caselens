@@ -9,6 +9,7 @@ export {
   MIGRATIONS_FOLDER,
   parseAppRole,
   resetDatabase,
+  ResetRefusedError,
   runMigrations,
   type AppRoleCredentials,
 } from './admin';

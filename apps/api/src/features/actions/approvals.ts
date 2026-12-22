@@ -508,7 +508,7 @@ export function createApprovalCommands(db: Database, deps: ApprovalDeps, shared:
       if (expiryTimer) return;
       const tick = () => {
         expireAllApprovals().catch((err: unknown) => {
-          deps.logger.error({ err }, 'approval expiry sweep failed');
+          deps.logger.error(describeFailure(err), 'approval expiry sweep failed');
         });
       };
       tick();

@@ -147,7 +147,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
 
   const observed = (runId: string, done: Promise<RunSummary>): Promise<RunSummary> => {
     done.catch((err: unknown) => {
-      deps.logger.error({ err, runId }, 'run did not settle cleanly');
+      deps.logger.error({ ...describeFailure(err), runId }, 'run did not settle cleanly');
     });
     return done;
   };
@@ -641,7 +641,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       if (reaperTimer) return;
       const tick = () => {
         reapAll().catch((err: unknown) => {
-          deps.logger.error({ err }, 'run reaper failed');
+          deps.logger.error(describeFailure(err), 'run reaper failed');
         });
       };
       tick();

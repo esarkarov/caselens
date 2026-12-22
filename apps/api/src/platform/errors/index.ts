@@ -1,6 +1,8 @@
 import type { ErrorCode, ErrorEnvelope, ErrorIssue } from '@caselens/contracts';
 import type { FastifyError, FastifyInstance } from 'fastify';
 
+import { describeFailure } from '../logging';
+
 export class AppError extends Error {
   override readonly name = 'AppError';
 
@@ -60,12 +62,12 @@ export function registerErrorHandling(app: FastifyInstance): void {
         .send(envelope(error.code, error.message, request.id, error.issues));
     }
     if (status >= 500) {
-      request.log.error({ err: error }, 'request failed');
+      request.log.error(describeFailure(error), 'request failed');
       const code = error instanceof AppError ? error.code : 'internal_error';
       const message = error instanceof AppError ? error.message : 'Internal server error';
       return reply.status(status).send(envelope(code, message, request.id));
     }
-    request.log.info({ err: error }, 'request rejected');
+    request.log.info(describeFailure(error), 'request rejected');
     if (!(error instanceof AppError) && error.validation) {
       const issues = error.validation.map((issue) => ({
         path: issue.instancePath,

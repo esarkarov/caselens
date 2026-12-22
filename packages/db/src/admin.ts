@@ -86,6 +86,11 @@ export async function applyAppRole(adminUrl: string, appUrl: string): Promise<vo
   });
 }
 
+/** A reset the connection check refused. Its message names only the database, for the operator. */
+export class ResetRefusedError extends Error {
+  override readonly name = 'ResetRefusedError';
+}
+
 /**
  * Drops every table. With `allowedName`, the connection that would drop them is asked first which
  * database it is on, so a URL that differs from what the caller described changes nothing.
@@ -96,7 +101,7 @@ export async function resetDatabase(adminUrl: string, allowedName?: RegExp): Pro
       const { rows } = await client.query<{ name: string }>('select current_database() as name');
       const name = rows[0]?.name ?? '';
       if (!allowedName.test(name)) {
-        throw new Error(`Reset refused: the connection is to the database ${name}`);
+        throw new ResetRefusedError(`Reset refused: the connection is to the database ${name}`);
       }
     }
     await client.query('drop schema if exists drizzle cascade');

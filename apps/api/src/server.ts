@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 
 import type { Config } from './platform/config';
+import { describeFailure } from './platform/logging';
 
 export interface ShutdownHook {
   readonly name: string;
@@ -70,14 +71,14 @@ async function closeGracefully({
     try {
       await app.close();
     } catch (err) {
-      logger.error({ err }, 'failed to close HTTP server');
+      logger.error(describeFailure(err), 'failed to close HTTP server');
       exitCode = 1;
     }
     for (const hook of [...hooks].reverse()) {
       try {
         await hook.close();
       } catch (err) {
-        logger.error({ err, hook: hook.name }, 'shutdown hook failed');
+        logger.error({ ...describeFailure(err), hook: hook.name }, 'shutdown hook failed');
         exitCode = 1;
       }
     }
@@ -120,11 +121,11 @@ export function installProcessHandlers(
     stop('SIGTERM', 0);
   });
   proc.on('unhandledRejection', (reason) => {
-    logger.fatal({ err: reason }, 'unhandled promise rejection');
+    logger.fatal(describeFailure(reason), 'unhandled promise rejection');
     stop('unhandledRejection', 1);
   });
   proc.on('uncaughtException', (error) => {
-    logger.fatal({ err: error }, 'uncaught exception');
+    logger.fatal(describeFailure(error), 'uncaught exception');
     stop('uncaughtException', 1);
   });
 }

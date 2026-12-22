@@ -1,9 +1,9 @@
-import { applyAppRole, createDatabase, runMigrations } from '@caselens/db';
+import { applyAppRole, createDatabase, ResetRefusedError, runMigrations } from '@caselens/db';
 import type { Logger } from 'pino';
 
 import { createAuth } from '../platform/auth';
 import { ConfigError, loadConfig, requireSeedPassword, type Config } from '../platform/config';
-import { createLogger } from '../platform/logging';
+import { createLogger, describeFailure } from '../platform/logging';
 import { seedFixtures } from './seed';
 
 export async function migrateAndBootstrap(config: Config, adminUrl: string, logger: Logger) {
@@ -37,10 +37,14 @@ export function runScript(name: string, run: (config: Config, logger: Logger) =>
     logger.info('done');
   };
   execute().catch((error: unknown) => {
-    if (error instanceof ConfigError || logger === undefined) {
+    if (
+      error instanceof ConfigError ||
+      error instanceof ResetRefusedError ||
+      logger === undefined
+    ) {
       process.stderr.write(`${name}: ${error instanceof Error ? error.message : String(error)}\n`);
     } else {
-      logger.error({ err: error }, 'failed');
+      logger.error(describeFailure(error), 'failed');
     }
     process.exitCode = 1;
   });

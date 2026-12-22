@@ -2,6 +2,8 @@ import { listenOnChannel, notifyChannel, type Executor } from '@caselens/db';
 import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
 
+import { describeFailure } from '../../platform/logging';
+
 export const EVENT_CHANNEL = 'caselens_events';
 export const EVENT_LISTENER_NAME = 'caselens-event-listener';
 
@@ -64,7 +66,7 @@ export function createDatabaseEventFeed(options: DatabaseEventFeedOptions): Even
           handlers.onReset();
         },
         onError(err) {
-          logger.warn({ err }, 'event listener lost, reconnecting');
+          logger.warn(describeFailure(err), 'event listener lost, reconnecting');
         },
       });
     },

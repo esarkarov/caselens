@@ -3,6 +3,7 @@ import type { ServerResponse } from 'node:http';
 import type { ServerEvent } from '@caselens/contracts';
 import type { FastifyBaseLogger } from 'fastify';
 
+import { describeFailure } from '../../platform/logging';
 import type { StoredEvent } from './repository';
 import { toServerEvent } from './service';
 
@@ -182,7 +183,7 @@ export function openEventStream(input: EventStreamInput): EventStream {
           await catchUp();
         }
       } catch (err) {
-        log.error({ err, sessionId }, 'event stream failed');
+        log.error({ ...describeFailure(err), sessionId }, 'event stream failed');
         close('error');
       } finally {
         delivering = undefined;
@@ -208,7 +209,10 @@ export function openEventStream(input: EventStreamInput): EventStream {
       if (!isClosed() && !response.writableNeedDrain) response.write(KEEPALIVE);
       wake();
     } catch (err) {
-      log.error({ err, sessionId }, 'event stream access could not be verified');
+      log.error(
+        { ...describeFailure(err), sessionId },
+        'event stream access could not be verified',
+      );
       close('error');
     } finally {
       checking = false;

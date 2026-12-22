@@ -3,6 +3,7 @@ import type { FastifyPluginCallback, onRequestHookHandler } from 'fastify';
 
 import { principalOf, type AuthPort } from '../auth';
 import { forbidden, serviceUnavailable, unauthenticated } from '../errors';
+import { describeFailure } from '../logging';
 
 export { decodeCursor, encodeCursor, parseInput, type InputPart } from './validation';
 
@@ -52,7 +53,7 @@ export const healthRoutes: FastifyPluginCallback<HealthRoutesOptions> = (app, op
     try {
       await withTimeout(options.checkDatabase(), READINESS_TIMEOUT_MS);
     } catch (err) {
-      request.log.warn({ err }, 'readiness check failed');
+      request.log.warn(describeFailure(err), 'readiness check failed');
       throw serviceUnavailable('Database is not reachable');
     }
     return ReadyResponse.parse({ status: 'ready' });
