@@ -18,9 +18,9 @@ import { runsRoutes } from './features/runs';
 import { sessionsRoutes } from './features/sessions';
 import { createSnapshotsService, snapshotsRoutes } from './features/snapshots';
 import { usageRoutes } from './features/usage';
-import { authRoutes, authenticate, type AuthModule } from './platform/auth';
+import { authRoutes, authenticate, meRoutes, type AuthModule } from './platform/auth';
 import { registerErrorHandling } from './platform/errors';
-import { API_PREFIX, healthRoutes, meRoutes, requireAllowedOrigin } from './platform/http';
+import { API_PREFIX, healthRoutes, requireAllowedOrigin } from './platform/http';
 import { REQUEST_ID_HEADER, generateRequestId } from './platform/logging';
 import type { AgentRuntime } from './runtime';
 

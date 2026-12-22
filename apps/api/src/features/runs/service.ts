@@ -26,7 +26,6 @@ import {
   validationFailed,
 } from '../../platform/errors';
 import { canonicalJson } from '../../platform/hashing';
-import { parseInput } from '../../platform/http';
 import { describeFailure } from '../../platform/logging';
 import type { ActionsService, DecisionNote } from '../actions';
 import type { AuditService } from '../audit';
@@ -408,7 +407,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
   };
 
   const startRun = async (principal: Principal, rawInput: StartRunInput): Promise<RunHandle> => {
-    const input = parseInput(StartRunInput, rawInput, 'body');
+    const input = StartRunInput.parse(rawInput);
     const { organizationId } = principal;
     const session = await deps.sessions.getSessionForOrg(organizationId, input.sessionId);
     const found = await deps.cases.getVisible(principal, session.caseId);

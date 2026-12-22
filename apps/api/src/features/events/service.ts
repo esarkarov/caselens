@@ -12,7 +12,6 @@ import {
 import type { Database, Executor, Transaction } from '@caselens/db';
 import { z } from 'zod';
 
-import { parseInput } from '../../platform/http';
 import type { SessionsService } from '../sessions';
 import { publishNotice } from './feed';
 import {
@@ -57,7 +56,7 @@ export function createEventsService(
 ) {
   const service = {
     async appendEvent(tx: Transaction, input: AppendEventInput): Promise<{ seq: number }> {
-      const event = parseInput(AppendEventInput, input, 'body');
+      const event = AppendEventInput.parse(input);
       const seq = await sessions.reserveNextSeq(tx, event.organizationId, event.sessionId);
       await insertEvent(tx, event.organizationId, {
         sessionId: event.sessionId,

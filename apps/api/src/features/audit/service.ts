@@ -2,7 +2,6 @@ import { JsonObject, newId } from '@caselens/contracts';
 import type { Database, Executor } from '@caselens/db';
 import { z } from 'zod';
 
-import { parseInput } from '../../platform/http';
 import { hasAuditEntry, insertAuditEntry } from './repository';
 
 const AuditEntryInput = z.object({
@@ -24,7 +23,7 @@ export function createAuditService(db: Database) {
       input: AuditEntryInput,
       executor: Executor = db,
     ): Promise<{ id: string }> {
-      const entry = parseInput(AuditEntryInput, input, 'body');
+      const entry = AuditEntryInput.parse(input);
       const id = newId('audit');
       await insertAuditEntry(executor, organizationId, {
         id,

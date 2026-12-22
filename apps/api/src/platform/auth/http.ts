@@ -1,4 +1,4 @@
-import type { Principal } from '@caselens/contracts';
+import { MeResponse, type Principal } from '@caselens/contracts';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { FastifyPluginCallback, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 
@@ -55,3 +55,17 @@ export function principalOf(request: FastifyRequest): Principal {
   if (!request.principal) throw unauthenticated();
   return request.principal;
 }
+
+export interface MeRoutesOptions {
+  auth: AuthPort;
+}
+
+export const meRoutes: FastifyPluginCallback<MeRoutesOptions> = (app, options, done) => {
+  app.get('/me', async (request) => {
+    const principal = principalOf(request);
+    const organization = await options.auth.getOrganization(principal.organizationId);
+    if (!organization) throw unauthenticated();
+    return MeResponse.parse({ principal, organization });
+  });
+  done();
+};

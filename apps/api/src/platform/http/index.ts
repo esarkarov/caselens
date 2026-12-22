@@ -1,8 +1,7 @@
-import { HealthResponse, MeResponse, ReadyResponse } from '@caselens/contracts';
+import { HealthResponse, ReadyResponse } from '@caselens/contracts';
 import type { FastifyPluginCallback, onRequestHookHandler } from 'fastify';
 
-import { principalOf, type AuthPort } from '../auth';
-import { forbidden, serviceUnavailable, unauthenticated } from '../errors';
+import { forbidden, serviceUnavailable } from '../errors';
 import { describeFailure } from '../logging';
 
 export { decodeCursor, encodeCursor, parseInput, type InputPart } from './validation';
@@ -59,19 +58,5 @@ export const healthRoutes: FastifyPluginCallback<HealthRoutesOptions> = (app, op
     return ReadyResponse.parse({ status: 'ready' });
   });
 
-  done();
-};
-
-export interface MeRoutesOptions {
-  auth: AuthPort;
-}
-
-export const meRoutes: FastifyPluginCallback<MeRoutesOptions> = (app, options, done) => {
-  app.get('/me', async (request) => {
-    const principal = principalOf(request);
-    const organization = await options.auth.getOrganization(principal.organizationId);
-    if (!organization) throw unauthenticated();
-    return MeResponse.parse({ principal, organization });
-  });
   done();
 };

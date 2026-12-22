@@ -1,6 +1,8 @@
 import { asc, eq, events, sessions as sessionsTable } from '@caselens/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ZodError } from 'zod';
 
+import { AppError } from '../platform/errors';
 import { createServices } from './fixtures';
 import { createHarness, createTenant, insertCase, type Harness, type Tenant } from './integration';
 
@@ -105,7 +107,7 @@ describe('transactional event writer', () => {
     expect(await storedSeqs(second)).toEqual(range(1, perSession));
   });
 
-  it('validates the event type and payload', async () => {
+  it('validates the event type and payload as a server error (M-3)', async () => {
     const sessionId = await newSession();
     const attempt = (type: string, payload: unknown) =>
       harness.database.db.transaction((tx) =>
@@ -117,8 +119,14 @@ describe('transactional event writer', () => {
         }),
       );
 
-    await expect(attempt('  ', {})).rejects.toMatchObject({ code: 'validation_failed' });
-    await expect(attempt('ok', [1, 2])).rejects.toMatchObject({ code: 'validation_failed' });
+    for (const [type, payload] of [
+      ['  ', {}],
+      ['ok', [1, 2]],
+    ] as const) {
+      const error: unknown = await attempt(type, payload).catch((thrown: unknown) => thrown);
+      expect(error).toBeInstanceOf(ZodError);
+      expect(error).not.toBeInstanceOf(AppError);
+    }
     expect(await lastSeq(sessionId)).toBe(0);
   });
 });

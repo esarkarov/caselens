@@ -13,7 +13,7 @@ import type { Database, Executor } from '@caselens/db';
 import { z } from 'zod';
 
 import { notFound } from '../../platform/errors';
-import { decodeCursor, encodeCursor, parseInput } from '../../platform/http';
+import { decodeCursor, encodeCursor } from '../../platform/http';
 import type { SessionsService } from '../sessions';
 import { createDatasetsRepository } from './repository';
 
@@ -37,7 +37,7 @@ export function createDatasetsService(db: Database, { sessions }: DatasetsDeps) 
 
   return {
     async createDataset(organizationId: string, input: CreateDatasetInput, executor?: Executor) {
-      const dataset = parseInput(CreateDatasetInput, input, 'body');
+      const dataset = CreateDatasetInput.parse(input);
       await sessions.getSessionForOrg(organizationId, dataset.sessionId, executor);
       const id = newId('dataset');
       const preview = dataset.rows.slice(0, READ_PREVIEW_MAX_ROWS);
