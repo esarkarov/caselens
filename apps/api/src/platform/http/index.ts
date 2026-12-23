@@ -12,6 +12,17 @@ const READINESS_TIMEOUT_MS = 2_000;
 
 export const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+/**
+ * On every answer, errors included. The event stream copies them and then sets its own
+ * `cache-control`, which wins.
+ */
+export const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'same-origin',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  'cache-control': 'no-store',
+} as const;
+
 /** Every route under it, the auth mount included, wherever it is registered. */
 const ORIGIN_CHECKED_PATHS = '/api/';
 

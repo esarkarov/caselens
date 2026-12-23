@@ -27,7 +27,7 @@ import {
   type AuthModule,
 } from './platform/auth';
 import { registerErrorHandling } from './platform/errors';
-import { API_PREFIX, healthRoutes, requireAllowedOrigin } from './platform/http';
+import { API_PREFIX, SECURITY_HEADERS, healthRoutes, requireAllowedOrigin } from './platform/http';
 import {
   REQUEST_ID_HEADER,
   generateRequestId,
@@ -83,7 +83,7 @@ export function buildApp({
   app.decorateRequest('rateLimitReceipt', null);
   const checkToken = createCsrfCheck(auth.csrf);
   app.addHook('onRequest', (request, reply, done) => {
-    void reply.header(REQUEST_ID_HEADER, request.id);
+    void reply.header(REQUEST_ID_HEADER, request.id).headers(SECURITY_HEADERS);
     done();
   });
   app.addHook('onRequest', requireAllowedOrigin(appBaseUrl));
