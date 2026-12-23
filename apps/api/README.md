@@ -63,6 +63,10 @@ The harness sets every rate limit to 100,000 through the same settings (`harness
 
 `pnpm agent:smoke` prints a `provider failure:` line with the status, the provider's error type, the reason from `@caselens/agent`'s fixed list and the request id, never the provider's text.
 
+## Security headers (P7-S4)
+
+The first `onRequest` hook in `app.ts` sets `SECURITY_HEADERS` from `platform/http` on every answer, errors, `404` and `429` included: `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` and `Cache-Control: no-store`. The event stream copies them before `writeHead`, whose `cache-control: no-cache, no-transform` wins. Answers that Fastify sends before any hook (`503` while closing) carry none. `security-headers.int.test.ts` holds the table; `session-cookie.int.test.ts` the session cookie's attributes with an `https` and an `http` base.
+
 ## Rate limits
 
 `src/platform/rate-limit` counts requests in process, behind the `CounterStore` interface, with fixed windows and at most 10,000 keys per limit (a new key is refused, never an older one evicted). A route declares its kind in its `config.rateLimit` (`runStarts`, `interactions`, `actionRequests`, `approvalDecisions`, `roleChanges`, `streamOpens`, `reads`, `signIn`) or `{ exempt: '<reason>' }`; `src/rate-limits.test.ts` fails when a mutating route has neither. The hook runs in `onRequest` right after `authenticate`, before the body is parsed. Sign-in limits itself in `platform/auth/http.ts`. The hook keeps its receipt on `request.rateLimitReceipt`; the interactions route gives back the hourly run-start charges (`RUN_START_HOURLY_LIMITS`) when a replay starts no run ([ADR 0014 amendment](../../docs/adr/0014-phase-7-security-observability.md#amendment-2026-12-23-interactions-count-against-the-run-start-budgets-p7-s5)). The table of limits and settings is in the [ADR 0014 status note](../../docs/adr/0014-phase-7-security-observability.md#status-note-2026-12-23-p7-s2-built); the settings are in the [runbook](../../docs/runbook.md).

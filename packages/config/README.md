@@ -11,3 +11,5 @@ Shared tooling presets. No runtime code.
 | `@caselens/config/eslint`                      | root `eslint.config.js` (`createRepoConfig`, `envAccessRules`)                        |
 | `@caselens/config/prettier`                    | root `prettier.config.js`                                                             |
 | `@caselens/config/vitest`                      | per-package `vitest.config.ts` (`nodeTestConfig`, `jsdomTestConfig`)                  |
+
+The Vitest presets bound each package's workers to a quarter of the cores, at least 3 (`maxWorkers`), because Turborepo runs every package's unit tests at once; Vitest's default of all cores but one per package overloaded the machine until tests hit their time limits (backlog B67). `tests/repo` fails when a package's unit config does not use a preset. The ESLint block `caselens/web-proxy` keeps the web's Next.js proxy to headers and the nonce (P7-S4).

@@ -228,3 +228,42 @@ The owner decided B63 in the P7-S5 task. An interaction starts a run, so it also
 - **What it adds** beyond the `Origin` rule and `SameSite=Lax`: a forged request needs a value that only our own page can read and that is bound to the victim's session, so a sibling origin on the same site (where `SameSite` does not apply), a missing or rewritten `Origin` from an odd client or proxy, or a cookie set by another subdomain on `http` cannot pass. **What it does not protect against:** a script running in our own page reads the cookie and sends the header like the app does, so XSS defeats it (CSP is P7-S4's); a stolen session cookie used outside a browser can ask `GET /me` for a token; a page of our own origin is trusted.
 - **Writes on `GET`.** No product `GET` route writes. Better Auth's `getSession`, which `authenticate` calls on every request, moves the session's `expiresAt` forward once a day of its age has passed (`updateAge`), so a `GET` can extend the caller's own session. Proposal: keep it; it is Better Auth's sliding expiry, it changes only the caller's session, and a token cookie that then ends before the session is issued again by `GET /me`, which the web asks when the cookie is missing. Not changed here.
 - **Not proven locally:** a real `https` deployment (the `__Host-` and `Secure` cookie is proven through `inject` with an `https` base), WebKit (P7-S13), and a browser session with Better Auth's "don't remember me", which the web does not use: the token cookie then outlives the browser session cookie, harmlessly.
+
+## Status note (2026-12-24): P7-S4 built (D4)
+
+- **Page policy, enforced** on every document by `apps/web/src/proxy.ts` with a new nonce of 16 random bytes per request (policy and nonce in `src/content-security-policy.ts`):
+
+  ```text
+  default-src 'self'; script-src 'nonce-<n>' 'strict-dynamic'; style-src 'self' 'nonce-<n>'; connect-src 'self'; img-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  ```
+
+  `img-src` and `font-src` are `'none'` because the app loads no image or font. No `style-src-attr` was needed: no component renders an inline style attribute. Under `next dev` only: `'unsafe-eval'` in `script-src`, `style-src 'self' 'unsafe-inline'` and `font-src 'self'` (the overlay). `next.config.ts` sets `compiler.defineServer.CASELENS_DEVELOPMENT_SERVER` from the phase, so a production build folds the additions away; the compiled proxy holds none of them, and the proxy file reads no environment variable. A `Content-Security-Policy` or `-Report-Only` header sent by the client is removed before the render, because Next.js takes its nonce from either.
+
+- **Fixed web headers** (`next.config.ts`, every path but `/api/`, static files and `404` included): `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY`, `Permissions-Policy` with 19 features off (`accelerometer`, `autoplay`, `camera`, `display-capture`, `encrypted-media`, `fullscreen`, `geolocation`, `gyroscope`, `hid`, `magnetometer`, `microphone`, `midi`, `payment`, `picture-in-picture`, `publickey-credentials-get`, `screen-wake-lock`, `serial`, `usb`, `xr-spatial-tracking`; the app uses none).
+- **API headers** on every answer, errors, `404`, `429` and the stream included (`platform/http` `SECURITY_HEADERS`, first `onRequest` hook): `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Cache-Control: no-store`; the stream keeps its own `no-cache, no-transform`. Through the web's address the stream carries the API's policy and no `X-Frame-Options`, which shows neither the proxy nor the web headers touched it.
+- **Report-only first.** Three full e2e runs with the policy report-only, every page of every journey, the run tests, smoke and the gallery, collecting `securitypolicyviolation` events in every browser context:
+
+  | Violation                               | Where                                       | Cause                                                                   | Fixed at the source                                                                                              |
+  | --------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+  | `script-src` `eval`, 325 reports        | `/sign-in`, `/cases`, workspaces            | Zod 4 probes `new Function` and compiles parsers with it                | `src/instrumentation-client.ts` sets Zod's shared `jitless` before any schema is built; Zod then skips the probe |
+  | `style-src-elem` inline, 7 reports      | `/approvals`, `/settings` (a dialog opened) | Radix `Dialog`'s scroll lock (`react-style-singleton`) adds a `<style>` | the same file sets `__webpack_nonce__`, which `get-nonce` reads, to the nonce Next.js put on its own scripts     |
+  | `font-src`, 16 reports, `next dev` only | `/`, `/dev/components`                      | the development overlay loads its own fonts from `/__nextjs_font/`      | `font-src 'self'` added under `next dev` only                                                                    |
+
+  Then enforced: zero violations on every e2e test, which now fails on any.
+
+- **Rendering.** The root layout awaits `connection()`, so every page renders per request (Next.js stamps the nonce only then) and every document is `private, no-cache, no-store`. Pages that became dynamic: `/`, `/_not-found`, `/approvals`, `/audit`, `/cases`, `/policies`, `/settings`, `/sign-in`, `/usage`; `/cases/[caseId]` and `/cases/[caseId]/log` already were. No document with a nonce is stored and served again.
+- **Measured** (F.2 first load: gzip-9 sum of every `<script src>`; document time: 50 GETs per page after 3 warm-ups against `next start`, three series, median of each series with the range over all three):
+
+  | Page           | Before: rendering | Before: document, ms     | Before: first load | After: rendering | After: document, ms     | After: first load |
+  | -------------- | ----------------- | ------------------------ | ------------------ | ---------------- | ----------------------- | ----------------- |
+  | Sign-in        | static            | 1.5, 1.4, 1.2 (1.1–4.2)  | 248.1 KB           | dynamic          | 4.9, 4.0, 3.6 (3.0–7.6) | 248.2 KB          |
+  | Case list      | static            | 1.4, 1.2, 1.3 (1.0–2.1)  | 251.3 KB           | dynamic          | 4.7, 4.1, 3.9 (3.4–7.5) | 251.5 KB          |
+  | Case workspace | dynamic           | 4.9, 4.3, 3.9 (3.4–11.4) | 297.4 KB           | dynamic          | 4.7, 4.0, 4.1 (3.5–7.4) | 297.6 KB          |
+
+  The two pages that became dynamic take about 3 ms more each (about three times as long, on a local server); the workspace is unchanged. The first load grows by 0.1 to 0.2 KB gzip, the instrumentation file.
+
+- **Check.** `web-proxy-headers-only` (dependency-cruiser) lets the proxy and its policy module reach only `next`; the ESLint block `caselens/web-proxy` refuses `redirect`, `rewrite`, `json`, a new response, `fetch` and `cookies` there. This is the check the ADR 0009 amendment asked for.
+- **Session cookie (B9).** With an `https` base: `__Secure-better-auth.session_token`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`; with the local `http` base: unprefixed, `HttpOnly`, `SameSite=Lax`, no `Secure`, no `Domain` (`session-cookie.int.test.ts`). Behind a real proxy and TLS: Phase 8.
+- **Not built.** No reporting endpoint (`report-to`): violations are seen only in the browser and in the e2e tests. No HSTS: the proxy of Phase 8 sends it (backlog).
+- **Differences from the task.** The gallery exists only under `next dev`, so it was checked with the development policy, not on a production build. The error page is reached by a render error in the browser (the usage screen under a clock past year 9999), so its document is the `200` of `/usage`; no server path throws. The proxy's policy lives in its own module next to it, which the rule above covers with the proxy.
+- **Not proven locally:** browsers other than Chromium (P7-S13); a real `https` deployment and a CDN in front of the app.

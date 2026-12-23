@@ -150,3 +150,11 @@ Built in slice S6; awaiting the owner's review of the change.
 - **Rendering.** A page that reads the nonce renders per request. P7-S4 measures the first load before and after its change with the F.2 method.
 - **CSRF.** Under _Amendment (2026-12-01): Axios as the HTTP transport_, "No XSRF header from a cookie" holds until slice P7-S3, which makes `shared/api-client` send the CSRF token in an `x-csrf-token` header (ADR 0014 D1).
 - **Enforcement.** No rule checks these limits yet. P7-S4 adds a check with the file, in the same change.
+
+## Status note (2026-12-24): the proxy is built (P7-S4)
+
+- **Files.** `apps/web/src/proxy.ts` holds the matcher and wires the policy factory of `src/content-security-policy.ts`, which builds the policy, makes the nonce and returns `NextResponse.next` with the policy on the request (where Next.js reads the nonce) and on the response. It runs for documents only: not for `/api/`, `_next/static`, `_next/image`, `favicon.ico`, `robots.txt` or prefetches. It reads no data and no cookie, decides nothing and redirects nowhere.
+- **Check.** `web-proxy-headers-only` in `pnpm check:boundaries` (the two files reach only `next`; fixture row in `tests/repo`) and the ESLint block `caselens/web-proxy` (no `redirect`, `rewrite`, `json`, new response, `fetch` or `cookies`).
+- **Rendering.** The root layout awaits `connection()`; every page now renders per request. Measured before and after in the [ADR 0014 status note](0014-phase-7-security-observability.md#status-note-2026-12-24-p7-s4-built-d4).
+- **Also added:** `src/instrumentation-client.ts`, a Next.js file that runs in the browser before the app. It sets Zod's `jitless` and the style nonce Radix reads; it fetches nothing. The fixed headers (`nosniff`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`) come from `next.config.ts` `headers()`, which the proxy does not need for them.
+- **Development.** Only `next.config.ts` reads the phase; it passes `CASELENS_DEVELOPMENT_SERVER` to the proxy through `compiler.defineServer`, so `caselens/env-access` is unchanged.

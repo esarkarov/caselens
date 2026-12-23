@@ -84,6 +84,9 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 | A feature never imports `app`                                                               | `web-features-no-app`                                                                  |
 | No `route.*` anywhere in `app/`, nothing under `app/api/` (including files with no imports) | `web-no-route-handlers` and its `orphan` twin                                          |
 | The root layout never reaches Axios, Zod or `@caselens/contracts`                           | `web-layout-no-api-client`                                                             |
+| The proxy (`src/proxy.ts`, `src/content-security-policy.ts`) reaches only `next`            | `web-proxy-headers-only`                                                               |
+| The proxy makes no redirect, rewrite, body, `fetch` or cookie read                          | ESLint block `caselens/web-proxy` (`pnpm lint`)                                        |
+| Every document has the policy and no page breaks it                                         | `tests/e2e`: `policy.spec.ts` and the watch in `policy-watch.ts` on every test         |
 | `@/` imports always resolve                                                                 | `no-unresolvable`; the checker fails if `apps/web/tsconfig.json` is missing or invalid |
 | No `../../` imports in `apps/web/src`                                                       | ESLint core `no-restricted-imports`, block `caselens/web-imports` (`pnpm lint`)        |
 | kebab-case names; at most 4 folders, route groups not counted                               | `tests/repo/src/web-conventions.test.ts` (`pnpm test`)                                 |
