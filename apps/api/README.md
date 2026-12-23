@@ -52,3 +52,9 @@ Scripts: `pnpm dev` (tsx watch), `pnpm build` (tsup → `dist/main.js`, workspac
 Error codes are the stable lowercase strings in `ErrorCode` (`@caselens/contracts`): `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `conflict`, `too_many_requests`, `validation_failed`, `internal_error`, `service_unavailable`, `action_denied`. `issues` appears on validation failures.
 
 Design decisions: [ADR 0007](../../docs/adr/0007-phase-2-backend.md).
+
+## Integration tests
+
+`pnpm test:integration` runs at most 8 files at once (`vitest.integration.config.ts`), and each file's harness pool holds 5 connections (`HARNESS_POOL_SIZE` in `src/testing/integration.ts`). Only `events.int.test.ts` asks for 20, to run 40 appends truly at once. Worst case at one time: events 20, platform 10 (two harnesses), run-locks 9 (a second pool of 4), event-stream 7 (two listeners), failure-logging 6 (one admin connection) and three files of 5, which is 67 of PostgreSQL's 97 non-superuser connections (100 less 3 reserved). That leaves 30 for a running dev API (pool 10 and one listener) and tools. A test that needs a larger pool passes `maxConnections` to `createHarness` and is added to this sum. Production pools are unchanged.
+
+`pnpm agent:smoke` prints a `provider failure:` line with the status, the provider's error type, the reason from `@caselens/agent`'s fixed list and the request id, never the provider's text.
