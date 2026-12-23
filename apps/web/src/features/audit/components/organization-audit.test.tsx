@@ -112,6 +112,64 @@ describe('OrganizationAudit', () => {
     expect(within(row).queryByRole('link')).toBeNull();
   });
 
+  it('names a sign-in, a role change and a refused role change in plain words', async () => {
+    const [first] = fake.audit;
+    if (!first) throw new Error('The fake case has no audit entry');
+    const entry = (type: string, details: AuditEntry['details']): AuditEntry => ({
+      ...first,
+      id: newId('audit'),
+      type,
+      sessionId: null,
+      caseId: null,
+      details,
+    });
+    server.audit = () =>
+      page([
+        entry('auth.signed_in', {}),
+        entry('member.role_changed', { from: 'tier1', to: 'tier2' }),
+        entry('member.role_change_refused', { reason: 'last_admin', from: 'admin', to: 'tier1' }),
+        entry('member.role_change_refused', { reason: 'not_admin', to: 'manager' }),
+      ]);
+    show();
+    const rows = within(await table());
+
+    expect(rows.getByRole('row', { name: /Signed in/ })).toBeInTheDocument();
+    expect(rows.getByRole('row', { name: /Role changed/ })).toHaveTextContent(
+      /Role before: Tier 1.*Role asked for: Tier 2/,
+    );
+    const refusals = rows.getAllByRole('row', { name: /Role change refused/ });
+    expect(refusals[0]).toHaveTextContent(
+      /Reason: the organization must keep at least one administrator.*Role before: Administrator.*Role asked for: Tier 1/,
+    );
+    expect(refusals[1]).toHaveTextContent(
+      /Reason: only an administrator may change roles.*Role asked for: Manager/,
+    );
+    expect(refusals[1]).not.toHaveTextContent('Role before');
+  });
+
+  it('names a type it does not know in plain words, with its code', async () => {
+    const [first] = fake.audit;
+    if (!first) throw new Error('The fake case has no audit entry');
+    server.audit = () => page([{ ...first, id: newId('audit'), type: 'export.created' }]);
+    show();
+
+    expect(
+      within(await table()).getByRole('row', { name: /Entry of another kind \(export\.created\)/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('offers the new kinds in the filter', async () => {
+    show();
+    await table();
+
+    const kinds = within(screen.getByLabelText('What'))
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+    expect(kinds).toEqual(
+      expect.arrayContaining(['Signed in', 'Role changed', 'Role change refused']),
+    );
+  });
+
   it('shows an administrator metadata only, without a link into a case', async () => {
     server.role = 'admin';
     server.audit = () => page(fake.audit.map((entry) => ({ ...entry, details: {} })));

@@ -24,11 +24,16 @@ const TYPE_WORDS: ReadonlyMap<string, string> = new Map([
   ['approval.rejected', 'Approval rejected'],
   ['approval.expired', 'Approval expired'],
   ['approval.refused', 'Approval decision refused'],
+  ['member.role_changed', 'Role changed'],
+  ['member.role_change_refused', 'Role change refused'],
+  ['auth.signed_in', 'Signed in'],
 ]);
 
 export const AUDIT_TYPES: readonly string[] = [...TYPE_WORDS.keys()];
 
-export const typeWords = (type: string): string => TYPE_WORDS.get(type) ?? type;
+/** A type the server may add before this page knows it is still named, with its code. */
+export const typeWords = (type: string): string =>
+  TYPE_WORDS.get(type) ?? `Entry of another kind (${type})`;
 
 const REFUSAL_WORDS: ReadonlyMap<string, string> = new Map([
   ['unknown_surface', 'the case view no longer exists'],
@@ -38,6 +43,9 @@ const REFUSAL_WORDS: ReadonlyMap<string, string> = new Map([
   ['self_approval', 'the approver made the request'],
   ['approver_limit', 'the refunds on the order are above the approver’s limit'],
   ['not_requester', 'only the requester may withdraw a request'],
+  ['not_admin', 'only an administrator may change roles'],
+  ['last_admin', 'the organization must keep at least one administrator'],
+  ['own_role', 'nobody may change their own role'],
 ]);
 
 export const ERROR_WORDS: Readonly<Record<RunErrorCode, string>> = {
@@ -114,6 +122,9 @@ export function detailFacts({ details }: Pick<AuditEntry, 'details'>): readonly 
     typeof committed === 'number' ? minorAmount(committed) : null,
   );
   add('Limits at that time', details.policy === undefined ? null : limitWords(details.policy));
+  const roleName = (role: string) => ROLE_NAMES.get(role) ?? role;
+  add('Role before', map(text('from'), roleName));
+  add('Role asked for', map(text('to'), roleName));
   add('Result', map(text('status'), spaced));
   add('Error', map(text('errorCode'), spaced));
   add('Phase', map(text('phase'), spaced));

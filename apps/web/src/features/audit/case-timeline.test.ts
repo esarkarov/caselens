@@ -244,7 +244,7 @@ describe('buildTimeline', () => {
     expect(steps.map(({ what }) => what)).toEqual([
       'The server denied the request: Refund, because the amount is more than can still be refunded on this order',
       'Action refused: not offered, because the case view has no such card',
-      'Recorded: case.reassigned',
+      'Recorded: entry of another kind (case.reassigned)',
     ]);
   });
 
