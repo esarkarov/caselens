@@ -490,7 +490,12 @@ describe('the session log and the audit log, read', () => {
         }),
       ).toString('base64url');
       const { items } = await readAudit(organizationUrl, { cursor: forged }, 'manager', foreign);
-      expect(items.map(({ type }) => type)).toEqual(['foreign.recorded']);
+      const signIns = items.filter(({ type }) => type === 'auth.signed_in');
+      expect(items.filter(({ type }) => type !== 'auth.signed_in').map(({ type }) => type)).toEqual(
+        ['foreign.recorded'],
+      );
+      const foreignUsers = Object.values(foreign.users).map(({ id }) => id);
+      for (const entry of signIns) expect(foreignUsers).toContain(entry.actor?.userId);
     });
 
     it('does not move the log: `after` counts inside one session', async () => {

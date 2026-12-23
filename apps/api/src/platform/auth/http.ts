@@ -5,6 +5,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import type { FastifyPluginCallback, FastifyRequest, onRequestAsyncHookHandler } from 'fastify';
 
 import { unauthenticated } from '../errors';
+import { describeFailure } from '../logging';
 import type { LimitCharge, RateLimiter } from '../rate-limit';
 import { AUTH_BASE_PATH, type AuthModule, type AuthPort } from './better-auth';
 
@@ -14,11 +15,23 @@ declare module 'fastify' {
   }
 }
 
+/** What a sign-in audit row holds: who, in which organization, and the request. */
+export interface SignIn {
+  readonly userId: string;
+  readonly organizationId: string;
+  readonly requestId: string;
+}
+
 export interface AuthRoutesOptions {
-  auth: Pick<AuthModule, 'handler'>;
+  auth: Pick<AuthModule, 'handler'> & { port: Pick<AuthPort, 'resolvePrincipal'> };
   appBaseUrl: string;
   limiter: RateLimiter;
+  recordSignIn: (signIn: SignIn) => Promise<void>;
 }
+
+/** The new session's cookies as a request would send them back. */
+const cookieHeaderOf = (cookies: readonly string[]): string =>
+  cookies.map((cookie) => cookie.split(';')[0] ?? '').join('; ');
 
 const SIGN_IN = '/sign-in/email';
 
@@ -53,6 +66,30 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesOptions> = (app, option
     return limiter.take(request, charges);
   };
 
+  /**
+   * Reads the organization the way every later request does, from the new session. A user with no
+   * organization or with several has none in the session, so no row is written. A failed write
+   * does not undo the sign-in (ADR 0014, D3).
+   */
+  const audit = async (request: FastifyRequest, cookies: readonly string[]) => {
+    try {
+      const principal = await options.auth.port.resolvePrincipal({
+        headers: { cookie: cookieHeaderOf(cookies) },
+      });
+      if (!principal) {
+        request.log.warn('sign-in audit skipped: the session has no organization');
+        return;
+      }
+      await options.recordSignIn({
+        userId: principal.userId,
+        organizationId: principal.organizationId,
+        requestId: request.id,
+      });
+    } catch (error) {
+      request.log.error(describeFailure(error), 'sign-in audit failed');
+    }
+  };
+
   for (const { endpoint, rateLimit } of AUTH_ENDPOINTS) {
     const path = `${AUTH_BASE_PATH}${endpoint}`;
     app.post(path, { config: { rateLimit } }, async (request, reply) => {
@@ -65,11 +102,15 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesOptions> = (app, option
         }),
       );
       if (receipt && response.ok) await limiter.giveBack(receipt, ['signInFailuresPerEmailMinute']);
+      const cookies = response.headers.getSetCookie();
+      if (endpoint === SIGN_IN) {
+        if (response.ok) await audit(request, cookies);
+        else request.log.info({ status: response.status }, 'sign-in failed');
+      }
       void reply.status(response.status);
       response.headers.forEach((value, key) => {
         if (key !== 'set-cookie') void reply.header(key, value);
       });
-      const cookies = response.headers.getSetCookie();
       if (cookies.length > 0) void reply.header('set-cookie', cookies);
       return reply.send(response.body ? await response.text() : null);
     });

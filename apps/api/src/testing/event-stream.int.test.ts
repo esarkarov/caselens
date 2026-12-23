@@ -709,6 +709,7 @@ describe('GET /sessions/:id/events', () => {
       expect(JSON.parse(refused[0]?.body ?? '{}')).toMatchObject({
         error: { code: 'too_many_requests' },
       });
+      for (const stream of refused) expect(stream.headers.get('retry-after')).toBe('60');
       const manager = await open(sessionId, { cookie: await api.cookie('manager') });
       expect(manager.status).toBe(200);
 

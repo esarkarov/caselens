@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 
+import type { Principal } from '@caselens/contracts';
+import type { FastifyRequest, FastifyServerOptions } from 'fastify';
 import { pino, type DestinationStream, type Logger } from 'pino';
 
 import type { Config } from '../config';
@@ -19,6 +21,51 @@ export const REDACTED_PATHS = [
   'agent.apiKey',
   'config.agent.apiKey',
 ];
+
+/**
+ * One line for a read of the audit, the session log (the replay) or usage (ADR 0014, D3). The route
+ * is the pattern, never the URL: a query can hold free text. The request id and the organization
+ * come from the request's logger.
+ */
+export function logSensitiveRead(
+  request: Pick<FastifyRequest, 'log' | 'method' | 'routeOptions'>,
+  principal: Pick<Principal, 'userId'>,
+): void {
+  request.log.info(
+    { userId: principal.userId, route: `${request.method} ${request.routeOptions.url ?? ''}` },
+    'sensitive read',
+  );
+}
+
+interface LoggedRequest {
+  readonly method?: string;
+  readonly url?: string;
+  readonly host?: string;
+  readonly ip?: string;
+}
+
+/** Fastify's request fields with the path only: a query string can hold free text (ADR 0014, D6). */
+export function describeRequest(request: LoggedRequest) {
+  const url = request.url ?? '';
+  const query = url.indexOf('?');
+  return {
+    method: request.method,
+    url: query === -1 ? url : url.slice(0, query),
+    host: request.host,
+    remoteAddress: request.ip,
+  };
+}
+
+/** Gives each request's logger `describeRequest`, which Fastify's own request lines then use. */
+export const requestLoggerWithoutQuery: NonNullable<FastifyServerOptions['childLoggerFactory']> = (
+  logger,
+  bindings,
+  options,
+) =>
+  logger.child(bindings, {
+    ...options,
+    serializers: { ...options.serializers, req: describeRequest },
+  });
 
 export function createLogger(config: Pick<Config, 'log'>, destination?: DestinationStream): Logger {
   const options = {

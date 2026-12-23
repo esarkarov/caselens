@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { principalOf, type AuthPort } from '../../platform/auth';
 import { AppError } from '../../platform/errors';
 import { parseInput } from '../../platform/http';
+import { logSensitiveRead } from '../../platform/logging';
 import type { SessionsService } from '../sessions';
 import type { EventStreamGateway, ResumePoint } from './gateway';
 import type { EventsService } from './service';
@@ -64,7 +65,10 @@ export const eventsRoutes: FastifyPluginCallback<EventsRoutesOptions> = (
   app.get('/sessions/:id/log', { config: { rateLimit: 'reads' } }, async (request) => {
     const { id } = parseInput(SessionParams, request.params, 'params');
     const query = parseInput(LogQuery, request.query, 'query');
-    return LogResponse.parse(await events.readLog(principalOf(request), id, query));
+    const principal = principalOf(request);
+    const page = LogResponse.parse(await events.readLog(principal, id, query));
+    logSensitiveRead(request, principal);
+    return page;
   });
 
   app.get(

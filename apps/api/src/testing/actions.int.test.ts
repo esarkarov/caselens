@@ -99,6 +99,8 @@ describe('POST and GET /sessions/:id/actions', () => {
           orderLike('ORD-MISC'),
           orderLike('ORD-REPEAT'),
           orderLike('ORD-BIG', 999_500),
+          orderLike('ORD-LATER'),
+          orderLike('ORD-KEYED'),
         ],
       },
       [otherSlug ?? '']: HARBOR,
@@ -343,7 +345,7 @@ describe('POST and GET /sessions/:id/actions', () => {
   });
 
   describe('rules and limits', () => {
-    it('denies with 403 action_denied, records the reason and audits every denial', async () => {
+    it('denies with 403 action_denied, records the reason and answers an identical repeat with the stored denial', async () => {
       const card = refundCard(5_800);
       const { sessionId, rev } = await offerSession(bed, api, 'HG-1002', { refund: card });
 
@@ -352,17 +354,20 @@ describe('POST and GET /sessions/:id/actions', () => {
 
       for (const response of [first, again]) {
         expect(response.statusCode, response.body).toBe(403);
-        expect(response.json()).toMatchObject({ error: { code: 'action_denied' } });
+        expect(response.json()).toMatchObject({
+          error: {
+            code: 'action_denied',
+            message: 'The action was denied: exceeds_refundable',
+          },
+        });
       }
       const listed = SessionActionsResponse.parse((await list('tier2', sessionId)).json());
       expect(listed.actions.map((action) => [action.status, action.denialReason])).toEqual([
-        ['denied', 'exceeds_refundable'],
         ['denied', 'exceeds_refundable'],
       ]);
       expect(listed.offers).toMatchObject([{ elementId: 'refund', blocked: 'exceeds_refundable' }]);
       const denials = (await auditOf(sessionId)).filter((entry) => entry.type === 'action.denied');
       expect(denials.map((entry) => entry.details)).toMatchObject([
-        { reason: 'exceeds_refundable', actionId: 'issueRefund' },
         { reason: 'exceeds_refundable', actionId: 'issueRefund' },
       ]);
     });
@@ -420,6 +425,119 @@ describe('POST and GET /sessions/:id/actions', () => {
 
       expect(response.statusCode, response.body).toBe(200);
       expect(ActionResponse.parse(response.json()).action.status).toBe('executed');
+    });
+  });
+
+  describe('repeated denials (ADR 0013, 2026-12-22)', () => {
+    const deniedRows = async (sessionId: string) =>
+      (await rowsOf(sessionId)).map((row) => [row.status, row.requestedBy, row.denialReason]);
+    const denialAudits = async (sessionId: string) =>
+      (await auditOf(sessionId)).filter((entry) => entry.type === 'action.denied');
+
+    it('is a new denial when the reason has changed', async () => {
+      const card = refundCard(5_800);
+      const { caseId, sessionId, rev } = await offerSession(bed, api, 'HG-1002', { refund: card });
+
+      const first = await act('tier2', sessionId, actionBody('refund', card, rev));
+      await setCase(caseId, { orderRef: 'ORD-MISC' });
+      const second = await act('tier2', sessionId, actionBody('refund', card, rev));
+
+      expect(first.json()).toMatchObject({
+        error: { message: 'The action was denied: exceeds_refundable' },
+      });
+      expect(second.json()).toMatchObject({
+        error: { message: 'The action was denied: unknown_target' },
+      });
+      const tier2 = bed.tenant.users.tier2.id;
+      expect(await deniedRows(sessionId)).toEqual([
+        ['denied', tier2, 'exceeds_refundable'],
+        ['denied', tier2, 'unknown_target'],
+      ]);
+      expect(await denialAudits(sessionId)).toHaveLength(2);
+    });
+
+    it('is a new denial for another actor', async () => {
+      const card = refundCard(5_800);
+      const { sessionId, rev } = await offerSession(bed, api, 'HG-1002', { refund: card });
+
+      expect((await act('tier2', sessionId, actionBody('refund', card, rev))).statusCode).toBe(403);
+      expect((await act('manager', sessionId, actionBody('refund', card, rev))).statusCode).toBe(
+        403,
+      );
+
+      expect(await deniedRows(sessionId)).toEqual([
+        ['denied', bed.tenant.users.tier2.id, 'exceeds_refundable'],
+        ['denied', bed.tenant.users.manager.id, 'exceeds_refundable'],
+      ]);
+      expect((await denialAudits(sessionId)).map((entry) => entry.actorUserId)).toEqual([
+        bed.tenant.users.tier2.id,
+        bed.tenant.users.manager.id,
+      ]);
+    });
+
+    it('runs the rules first, so a request that is now allowed executes', async () => {
+      const card = refundCard(5_000, 'ORD-LATER');
+      const { caseId, sessionId, rev } = await offerSession(bed, api, 'HG-1002', { refund: card });
+      const calls = executor.calls.length;
+
+      const denied = await act('tier2', sessionId, actionBody('refund', card, rev));
+      await setCase(caseId, { orderRef: 'ORD-LATER' });
+      const allowed = await act('tier2', sessionId, actionBody('refund', card, rev));
+
+      expect(denied.json()).toMatchObject({
+        error: { message: 'The action was denied: unknown_target' },
+      });
+      expect(allowed.statusCode, allowed.body).toBe(200);
+      expect(ActionResponse.parse(allowed.json()).action.status).toBe('executed');
+      expect(executor.calls.length - calls).toBe(1);
+    });
+
+    it('stores one denial when identical requests arrive at once', async () => {
+      const card = refundCard(5_800);
+      const { sessionId, rev } = await offerSession(bed, api, 'HG-1002', { refund: card });
+
+      const answers = await Promise.all(
+        Array.from({ length: 5 }, () => act('tier2', sessionId, actionBody('refund', card, rev))),
+      );
+
+      expect(answers.map((response) => response.statusCode)).toEqual([403, 403, 403, 403, 403]);
+      expect(await deniedRows(sessionId)).toHaveLength(1);
+      expect(await denialAudits(sessionId)).toHaveLength(1);
+    });
+
+    it('keeps no key for a repeated denial, and the key it was sent with executes at most once', async () => {
+      const card = refundCard(5_000, 'ORD-KEYED');
+      const { caseId, sessionId, rev } = await offerSession(bed, api, 'HG-1002', { refund: card });
+      const calls = executor.calls.length;
+      const stored = actionBody('refund', card, rev);
+      const repeated = actionBody('refund', card, rev);
+
+      expect((await act('tier2', sessionId, stored)).statusCode).toBe(403);
+      expect((await act('tier2', sessionId, repeated)).statusCode).toBe(403);
+      expect((await rowsOf(sessionId)).map((row) => row.idempotencyKey)).toEqual([
+        stored.idempotencyKey,
+      ]);
+
+      await setCase(caseId, { orderRef: 'ORD-KEYED' });
+      const executed = await act('tier2', sessionId, repeated);
+      const replayed = await act('tier2', sessionId, repeated);
+      const fresh = await act('tier2', sessionId, actionBody('refund', card, rev));
+      const first = await act('tier2', sessionId, stored);
+
+      expect(executed.statusCode, executed.body).toBe(200);
+      const { action } = ActionResponse.parse(executed.json());
+      expect(action.status).toBe('executed');
+      expect(replayed.statusCode).toBe(200);
+      expect(ActionResponse.parse(replayed.json()).action.id).toBe(action.id);
+      expect(fresh.statusCode, fresh.body).toBe(409);
+      expect(first.json()).toMatchObject({
+        error: { message: 'The action was denied: unknown_target' },
+      });
+      expect(executor.calls.length - calls).toBe(1);
+      expect((await rowsOf(sessionId)).map((row) => [row.idempotencyKey, row.status])).toEqual([
+        [stored.idempotencyKey, 'denied'],
+        [repeated.idempotencyKey, 'executed'],
+      ]);
     });
   });
 

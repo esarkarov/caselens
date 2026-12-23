@@ -1,8 +1,8 @@
-import type { Element } from '@caselens/contracts';
+import { ActionRecord, type Element } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { CaseOrder } from '../cases';
-import { readOffer, validateOffer, type StoredOffer } from './registry';
+import { QUOTED_REASON_MAX, readOffer, validateOffer, type StoredOffer } from './registry';
 
 const order: CaseOrder = { orderRef: 'ORD-91C0D4', totalMinor: 5700, currency: 'USD' };
 const refundArgs = { orderId: 'ORD-91C0D4', amountMinor: 5000, currency: 'USD' };
@@ -93,6 +93,41 @@ describe('validateOffer', () => {
       ok: false,
       reason: 'invalid_arguments',
     });
+  });
+
+  it('quotes the escalation reason as the agent’s, unchecked by the server', () => {
+    const reason = 'Account access <b>locked</b>\nafter   three failed sign-ins.';
+    expect(validateOffer(offerOf(card('escalateCase', { reason })), null)).toEqual({
+      ok: true,
+      action: {
+        actionId: 'escalateCase',
+        args: { reason },
+        summary:
+          'Escalate this case. Reason proposed by the agent, not checked by the server: “Account access <b>locked</b> after three failed sign-ins.”',
+      },
+    });
+  });
+
+  it('bounds the quoted reason so the summary fits its contract', () => {
+    const reason = `${'é'.repeat(QUOTED_REASON_MAX)}${'x'.repeat(600 - QUOTED_REASON_MAX)}`;
+    const validated = validateOffer(offerOf(card('escalateCase', { reason })), null);
+    if (!validated.ok) throw new Error('Expected a valid escalation');
+    const { summary } = validated.action;
+
+    expect(summary.endsWith(`${'é'.repeat(QUOTED_REASON_MAX - 1)}…”`)).toBe(true);
+    expect(summary).not.toContain('x');
+    expect(ActionRecord.shape.summary.safeParse(summary).success).toBe(true);
+  });
+
+  it('bounds a reason of characters outside the basic plane without splitting one', () => {
+    const reason = '🔒'.repeat(300);
+    const validated = validateOffer(offerOf(card('escalateCase', { reason })), null);
+    if (!validated.ok) throw new Error('Expected a valid escalation');
+    const { summary } = validated.action;
+
+    expect(ActionRecord.shape.summary.safeParse(summary).success).toBe(true);
+    expect(summary.endsWith('🔒…”')).toBe(true);
+    expect(summary).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/u);
   });
 
   it('refuses forged escalation arguments', () => {

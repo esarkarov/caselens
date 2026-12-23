@@ -9,7 +9,7 @@ import {
   type Member,
   type Role,
 } from '@caselens/contracts';
-import { and, auditLog, eq, inArray, member, user } from '@caselens/db';
+import { and, asc, auditLog, eq, inArray, member, user } from '@caselens/db';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -30,6 +30,7 @@ import {
 
 const MEMBERS = `${API_PREFIX}/members`;
 const ROLE_CHANGED = 'member.role_changed';
+const ROLE_CHANGE_REFUSED = 'member.role_change_refused';
 
 describe('members: list and role change', () => {
   let harness: Harness;
@@ -91,6 +92,15 @@ describe('members: list and role change', () => {
       .select()
       .from(auditLog)
       .where(and(eq(auditLog.organizationId, organizationId), eq(auditLog.type, ROLE_CHANGED)));
+
+  const refusals = (organizationId: string) =>
+    harness.database.db
+      .select()
+      .from(auditLog)
+      .where(
+        and(eq(auditLog.organizationId, organizationId), eq(auditLog.type, ROLE_CHANGE_REFUSED)),
+      )
+      .orderBy(asc(auditLog.createdAt), asc(auditLog.id));
 
   /** A second admin in the tenant, signed in with its own cookie. */
   const addAdmin = async (tenant: Tenant) => {
@@ -279,7 +289,7 @@ describe('members: list and role change', () => {
     });
 
     it.each(['tier1', 'tier2', 'manager'] as const)(
-      'refuses %s with 403 and writes nothing',
+      'refuses %s with 403, changes nothing and audits the refusal without the requested member',
       async (role) => {
         const tenant = await createTenant(harness);
         const memberId = await memberIdOf(tenant, tenant.users.tier1.id);
@@ -289,8 +299,73 @@ describe('members: list and role change', () => {
         expect(response.statusCode).toBe(403);
         expect(await storedRole(memberId)).toBe('tier1');
         expect(await roleChanges(tenant.organizationId)).toEqual([]);
+        const refused = await refusals(tenant.organizationId);
+        expect(refused).toHaveLength(1);
+        expect(refused[0]).toMatchObject({
+          actorUserId: tenant.users[role].id,
+          subjectType: 'organization',
+          subjectId: tenant.organizationId,
+          sessionId: null,
+          requestId: response.headers[REQUEST_ID_HEADER],
+          details: { reason: 'not_admin', to: 'manager' },
+        });
+        expect(JSON.stringify(refused[0])).not.toContain(memberId);
       },
     );
+
+    it('audits a refused change of one’s own role and of the last admin, kept after the rollback', async () => {
+      const tenant = await createTenant(harness);
+      const ownId = await memberIdOf(tenant, tenant.users.admin.id);
+
+      const last = await changeRole(tenant, 'admin', ownId, 'tier1');
+      await addAdmin(tenant);
+      const own = await changeRole(tenant, 'admin', ownId, 'manager');
+
+      expect([last.statusCode, own.statusCode]).toEqual([409, 409]);
+      expect(await storedRole(ownId)).toBe('admin');
+      expect(await roleChanges(tenant.organizationId)).toEqual([]);
+      const refused = await refusals(tenant.organizationId);
+      expect(
+        refused.map((row) => [row.requestId, row.subjectType, row.subjectId, row.details]),
+      ).toEqual([
+        [
+          last.headers[REQUEST_ID_HEADER],
+          'member',
+          ownId,
+          { reason: 'last_admin', from: 'admin', to: 'tier1' },
+        ],
+        [
+          own.headers[REQUEST_ID_HEADER],
+          'member',
+          ownId,
+          { reason: 'own_role', from: 'admin', to: 'manager' },
+        ],
+      ]);
+      expect(refused.every((row) => row.actorUserId === tenant.users.admin.id)).toBe(true);
+    });
+
+    it('shows a refusal to a manager with its details and to an admin as metadata only', async () => {
+      const tenant = await createTenant(harness);
+      const lastId = await memberIdOf(tenant, tenant.users.admin.id);
+      expect((await changeRole(tenant, 'admin', lastId, 'tier2')).statusCode).toBe(409);
+      expect((await changeRole(tenant, 'tier2', lastId, 'manager')).statusCode).toBe(403);
+      const url = `${API_PREFIX}/audit?type=${ROLE_CHANGE_REFUSED}`;
+
+      const read = async (role: Role) =>
+        ListAuditResponse.parse((await get(harness, url, await cookieOf(tenant, role))).json())
+          .items;
+      const asManager = await read('manager');
+      const asAdmin = await read('admin');
+
+      expect(asManager.map((entry) => [entry.subjectType, entry.details])).toEqual([
+        ['organization', { reason: 'not_admin', to: 'manager' }],
+        ['member', { reason: 'last_admin', from: 'admin', to: 'tier2' }],
+      ]);
+      expect(asAdmin.map((entry) => [entry.subjectType, entry.subjectId, entry.details])).toEqual([
+        ['organization', tenant.organizationId, {}],
+        ['member', lastId, {}],
+      ]);
+    });
 
     it('refuses a change of one’s own role with 409', async () => {
       const tenant = await createTenant(harness);
@@ -441,6 +516,8 @@ describe('members: list and role change', () => {
       expect(await storedRole(foreignId)).toBe('tier1');
       expect(await roleChanges(ours.organizationId)).toEqual([]);
       expect(await roleChanges(theirs.organizationId)).toEqual([]);
+      expect(await refusals(ours.organizationId)).toEqual([]);
+      expect(await refusals(theirs.organizationId)).toEqual([]);
     });
 
     it('answers 404 for an unknown member', async () => {
@@ -450,6 +527,7 @@ describe('members: list and role change', () => {
 
       expect(response.statusCode).toBe(404);
       expect(response.json()).toMatchObject({ error: { code: 'not_found' } });
+      expect(await refusals(tenant.organizationId)).toEqual([]);
     });
 
     it.each<[string, unknown]>([
@@ -467,6 +545,7 @@ describe('members: list and role change', () => {
       expect(response.statusCode).toBe(400);
       expect(response.json()).toMatchObject({ error: { code: 'validation_failed' } });
       expect(await storedRole(memberId)).toBe('tier1');
+      expect(await refusals(tenant.organizationId)).toEqual([]);
     });
 
     it('refuses an id longer than the route takes, before any lookup', async () => {

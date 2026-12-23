@@ -1,4 +1,4 @@
-import type { ActionId, ActionStatus, ApprovalStatus } from '@caselens/contracts';
+import type { ActionId, ActionStatus, ApprovalStatus, DenialReason } from '@caselens/contracts';
 import {
   actions,
   alias,
@@ -133,6 +133,30 @@ export function createActionsRepository() {
             eq(actions.status, 'pending_approval'),
           ),
         )
+        .limit(1);
+      return found;
+    },
+
+    /** A stored denial of the same actor, action, arguments and reason in the session, if any. */
+    async findDenial(
+      executor: Executor,
+      organizationId: string,
+      sessionId: string,
+      denial: { requestedBy: string; actionId: ActionId; argsHash: string; reason: DenialReason },
+    ): Promise<StoredAction | undefined> {
+      const [found] = await selectStored(executor)
+        .where(
+          and(
+            eq(actions.organizationId, organizationId),
+            eq(actions.sessionId, sessionId),
+            eq(actions.requestedBy, denial.requestedBy),
+            eq(actions.actionId, denial.actionId),
+            eq(actions.argsHash, denial.argsHash),
+            eq(actions.status, 'denied'),
+            eq(actions.denialReason, denial.reason),
+          ),
+        )
+        .orderBy(asc(actions.createdAt), asc(actions.id))
         .limit(1);
       return found;
     },

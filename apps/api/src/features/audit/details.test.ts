@@ -47,6 +47,37 @@ describe('readableDetails', () => {
     });
   });
 
+  it('shows nothing of a sign-in but its row', () => {
+    expect(
+      readableDetails('auth.signed_in', {
+        email: 'someone@example.com',
+        userAgent: 'agent',
+        ip: '203.0.113.1',
+      }),
+    ).toEqual({});
+  });
+
+  it('shows a refused role change by its reason and roles only', () => {
+    expect(
+      readableDetails('member.role_change_refused', {
+        reason: 'not_admin',
+        to: 'manager',
+        memberId: 'mem_requested',
+        email: 'someone@example.com',
+      }),
+    ).toEqual({ reason: 'not_admin', to: 'manager' });
+    expect(
+      readableDetails('member.role_change_refused', {
+        reason: 'last_admin',
+        from: 'admin',
+        to: 'tier1',
+      }),
+    ).toEqual({ reason: 'last_admin', from: 'admin', to: 'tier1' });
+    expect(
+      readableDetails('member.role_change_refused', { reason: 'The admin said so.', to: 'tier1' }),
+    ).toEqual({});
+  });
+
   it.each([
     ['a type it does not know', 'test.recorded', { note: 'x' }],
     ['a type named like an object member', 'constructor', { name: 'x' }],

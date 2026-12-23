@@ -21,7 +21,11 @@ import { usageRoutes } from './features/usage';
 import { authRoutes, authenticate, meRoutes, type AuthModule } from './platform/auth';
 import { registerErrorHandling } from './platform/errors';
 import { API_PREFIX, healthRoutes, requireAllowedOrigin } from './platform/http';
-import { REQUEST_ID_HEADER, generateRequestId } from './platform/logging';
+import {
+  REQUEST_ID_HEADER,
+  generateRequestId,
+  requestLoggerWithoutQuery,
+} from './platform/logging';
 import { limitPrincipalRequests, type RateLimiter } from './platform/rate-limit';
 import type { AgentRuntime } from './runtime';
 
@@ -63,10 +67,12 @@ export function buildApp({
     genReqId: generateRequestId,
     requestIdHeader: false,
     logController: new LogController({ requestIdLogLabel: 'requestId' }),
+    childLoggerFactory: requestLoggerWithoutQuery,
     return503OnClosing: true,
   });
 
   app.decorateRequest('principal', null);
+  app.decorateRequest('rateLimitReceipt', null);
   app.addHook('onRequest', (request, reply, done) => {
     void reply.header(REQUEST_ID_HEADER, request.id);
     done();
@@ -133,7 +139,21 @@ export function buildApp({
     prefix: API_PREFIX,
     checkDatabase: () => database.ping(),
   });
-  void app.register(authRoutes, { auth, appBaseUrl, limiter: rateLimiter });
+  void app.register(authRoutes, {
+    auth,
+    appBaseUrl,
+    limiter: rateLimiter,
+    recordSignIn: ({ userId, organizationId, requestId }) =>
+      runtime.audit
+        .append(organizationId, {
+          actorUserId: userId,
+          type: 'auth.signed_in',
+          subjectType: 'user',
+          subjectId: userId,
+          requestId,
+        })
+        .then(() => undefined),
+  });
   void app.register(
     (scope, _options, done) => {
       scope.addHook('onRequest', authenticate(auth.port));
@@ -143,7 +163,7 @@ export function buildApp({
       void scope.register(policyRoutes, { policy });
       void scope.register(datasetsRoutes, { datasets });
       void scope.register(sessionsRoutes, { sessions });
-      void scope.register(runsRoutes, { runs, sessions });
+      void scope.register(runsRoutes, { runs, sessions, limiter: rateLimiter });
       void scope.register(snapshotsRoutes, { snapshots });
       void scope.register(actionsRoutes, { actions });
       void scope.register(eventsRoutes, { gateway, auth: auth.port, sessions, events });

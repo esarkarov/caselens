@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { createLogger, describeFailure, generateRequestId } from './index';
+import { createLogger, describeFailure, describeRequest, generateRequestId } from './index';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -188,6 +188,25 @@ describe('error logging in the API source', () => {
       expect(RAW_ERROR.test(line), line).toBe(true);
     }
     expect(RAW_ERROR.test("log.error({ ...describeFailure(err), sessionId }, 'x');")).toBe(false);
+  });
+});
+
+describe('describeRequest', () => {
+  it('logs the path of a request without its query string', () => {
+    expect(
+      describeRequest({
+        method: 'GET',
+        url: `/api/v1/audit?type=${encodeURIComponent(SENTENCE)}&to=2026-12-01`,
+        host: 'api.test',
+        ip: '127.0.0.1',
+      }),
+    ).toEqual({
+      method: 'GET',
+      url: '/api/v1/audit',
+      host: 'api.test',
+      remoteAddress: '127.0.0.1',
+    });
+    expect(describeRequest({ method: 'GET', url: '/readyz' }).url).toBe('/readyz');
   });
 });
 

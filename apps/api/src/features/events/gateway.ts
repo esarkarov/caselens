@@ -1,7 +1,7 @@
 import type { Principal } from '@caselens/contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
-import { notFound, serviceUnavailable, tooManyRequests } from '../../platform/errors';
+import { RateLimitedError, notFound, serviceUnavailable } from '../../platform/errors';
 import type { StoredEvent } from './repository';
 import { openEventStream, type EventStream, type StreamSettings, type StreamState } from './stream';
 
@@ -61,11 +61,19 @@ export function createEventStreamGateway(
   const slots = new Map<string, number>();
   let closing = false;
 
-  const reserve = (principal: Principal): (() => void) => {
+  const reserve = (principal: Principal, request: FastifyRequest): (() => void) => {
     const key = JSON.stringify([principal.organizationId, principal.userId]);
     const used = slots.get(key) ?? 0;
     if (used >= options.maxStreamsPerUser) {
-      throw tooManyRequests('Too many open event streams');
+      request.log.info(
+        { userId: principal.userId, open: used },
+        'stream refused: the user has the most streams open',
+      );
+      // A slot frees when a stream ends, which a dead connection does at its next keepalive.
+      throw new RateLimitedError(
+        'Too many open event streams',
+        Math.max(1, Math.ceil(options.keepaliveMs / 1000)),
+      );
     }
     slots.set(key, used + 1);
     let released = false;
@@ -133,7 +141,7 @@ export function createEventStreamGateway(
      */
     async open(input: OpenRequest): Promise<void> {
       if (closing) throw shuttingDown();
-      const release = reserve(input.principal);
+      const release = reserve(input.principal, input.request);
       let handedOver = false;
       try {
         handedOver = await attach(input, release);

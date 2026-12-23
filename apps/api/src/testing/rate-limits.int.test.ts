@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
+
 import { ErrorEnvelope, newId, type Role } from '@caselens/contracts';
-import { eq, messages, runs } from '@caselens/db';
+import { and, auditLog, eq, messages, runs } from '@caselens/db';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -254,6 +256,52 @@ describe('rate limits on authenticated routes', () => {
     });
   });
 
+  describe('interactions and the run-start budgets', () => {
+    const interactions = (id: string) => `/api/v1/sessions/${id}/interactions`;
+    const messagesUrl = (id: string) => `/api/v1/sessions/${id}/messages`;
+
+    it('counts an interaction against the per-user hourly run-start budget', async () => {
+      const app = await limitedApp({ runStartsPerUserHour: 3 });
+      const { sessionId } = await bed.newCase('HG-1001');
+      expect((await send(app, 'POST', interactions(sessionId), 'tier2')).statusCode).toBe(400);
+      expect((await send(app, 'POST', messagesUrl(sessionId), 'tier2')).statusCode).toBe(400);
+      at += 10 * MINUTE;
+      expect((await send(app, 'POST', interactions(sessionId), 'tier2')).statusCode).toBe(400);
+      expectRefused(await send(app, 'POST', interactions(sessionId), 'tier2'), '3000');
+      expectRefused(await send(app, 'POST', messagesUrl(sessionId), 'tier2'), '3000');
+      expect((await send(app, 'POST', interactions(sessionId), 'manager')).statusCode).toBe(400);
+    });
+
+    it('counts an interaction against the organization hourly run-start budget', async () => {
+      const app = await limitedApp({ runStartsPerOrganizationHour: 2 });
+      const own = await bed.newCase('HG-1001');
+      const other = await bed.newCase('HG-1001', foreign);
+      expect((await send(app, 'POST', interactions(own.sessionId), 'tier2')).statusCode).toBe(400);
+      expect((await send(app, 'POST', messagesUrl(own.sessionId), 'manager')).statusCode).toBe(400);
+      expectRefused(await send(app, 'POST', interactions(own.sessionId), 'tier1'), '3600');
+      expect(
+        (await send(app, 'POST', interactions(other.sessionId), 'tier2', foreign)).statusCode,
+      ).toBe(400);
+    });
+
+    it('refuses an interaction over the budget before reading its body', async () => {
+      const app = await limitedApp({ runStartsPerUserHour: 1 });
+      const { sessionId } = await bed.newCase('HG-1001');
+      expect((await send(app, 'POST', messagesUrl(sessionId), 'tier2')).statusCode).toBe(400);
+      const unreadable = await app.inject({
+        method: 'POST',
+        url: interactions(sessionId),
+        headers: {
+          origin: bed.harness.config.auth.appBaseUrl,
+          cookie: await cookie('tier2'),
+          'content-type': 'application/json',
+        },
+        payload: '{"not json',
+      });
+      expectRefused(unreadable, '3600');
+    });
+  });
+
   it('refuses before any work: no message, no run and no event', async () => {
     const app = await limitedApp({ runStartsPerUserMinute: 1 });
     const first = await bed.newCase('HG-1001');
@@ -292,6 +340,28 @@ describe('rate limits on authenticated routes', () => {
       );
       return state?.activeRunId === null;
     });
+  });
+
+  it('limits refused role changes before they are audited, so one over the limit writes nothing', async () => {
+    const tenant = await createTenant(bed.harness);
+    const app = await limitedApp({ roleChangesPerUserMinute: 1 });
+    const url = `/api/v1/members/${randomUUID()}`;
+    const refusals = () =>
+      bed.harness.database.db
+        .select({ id: auditLog.id })
+        .from(auditLog)
+        .where(
+          and(
+            eq(auditLog.organizationId, tenant.organizationId),
+            eq(auditLog.type, 'member.role_change_refused'),
+          ),
+        );
+
+    expect((await send(app, 'PATCH', url, 'tier2', tenant, { role: 'manager' })).statusCode).toBe(
+      403,
+    );
+    expectRefused(await send(app, 'PATCH', url, 'tier2', tenant, { role: 'manager' }), '60');
+    expect(await refusals()).toHaveLength(1);
   });
 
   it('logs a refusal with the route, limit, request, user and organization', async () => {

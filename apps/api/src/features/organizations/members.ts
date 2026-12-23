@@ -16,6 +16,20 @@ import type { AuditService } from '../audit';
 export const MEMBERS_MAX = 500;
 
 export const ROLE_CHANGED = 'member.role_changed';
+export const ROLE_CHANGE_REFUSED = 'member.role_change_refused';
+
+const REFUSAL_MESSAGES = {
+  last_admin: 'The organization must keep at least one admin',
+  own_role: 'You cannot change your own role',
+} as const;
+
+type RoleChangeOutcome =
+  | { readonly kind: 'done'; readonly member: Member }
+  | {
+      readonly kind: 'refused';
+      readonly reason: keyof typeof REFUSAL_MESSAGES;
+      readonly target: StoredMember;
+    };
 
 export interface MembersDeps {
   readonly members: Pick<AuthPort, 'listMembers' | 'lockMembersForRoleChange' | 'setMemberRole'>;
@@ -59,25 +73,42 @@ export function createMembersService(
       return { members: stored.map(toMember) };
     },
 
-    /** Under one transaction: lock, check, write the role and its audit row (ADR 0013, decision 17). */
+    /**
+     * Under one transaction: lock, check, write the role and its audit row (ADR 0013, decision 17).
+     * A refusal by role or by the guards is audited after that transaction, so its row is kept
+     * (ADR 0014, D3).
+     */
     async changeRole(
       principal: Principal,
       memberId: string,
       role: Role,
       requestId: string,
     ): Promise<MemberResponse> {
-      requireAdmin(principal);
       const { organizationId } = principal;
-      return db.transaction(async (tx) => {
+      if (principal.role !== 'admin') {
+        // The member id is unchecked input here, so the row names the organization instead.
+        await deps.audit.append(organizationId, {
+          actorUserId: principal.userId,
+          type: ROLE_CHANGE_REFUSED,
+          subjectType: 'organization',
+          subjectId: organizationId,
+          requestId,
+          details: { reason: 'not_admin', to: role },
+        });
+        throw forbidden();
+      }
+      const outcome = await db.transaction(async (tx): Promise<RoleChangeOutcome> => {
         const locked = await deps.members.lockMembersForRoleChange(tx, organizationId, memberId);
         const target = locked.find((stored) => stored.id === memberId);
         if (!target) throw notFound('Member');
         const admins = locked.filter((stored) => stored.role === 'admin').length;
         if (target.role === 'admin' && role !== 'admin' && admins <= 1) {
-          throw conflict('The organization must keep at least one admin');
+          return { kind: 'refused', reason: 'last_admin', target };
         }
-        if (target.userId === principal.userId) throw conflict('You cannot change your own role');
-        if (target.role === role) return { member: toMember(target) };
+        if (target.userId === principal.userId) {
+          return { kind: 'refused', reason: 'own_role', target };
+        }
+        if (target.role === role) return { kind: 'done', member: toMember(target) };
         await deps.members.setMemberRole(tx, organizationId, memberId, role);
         await deps.audit.append(
           organizationId,
@@ -91,8 +122,20 @@ export function createMembersService(
           },
           tx,
         );
-        return { member: toMember({ ...target, role }) };
+        return { kind: 'done', member: toMember({ ...target, role }) };
       });
+      if (outcome.kind === 'done') return { member: outcome.member };
+
+      const { reason, target } = outcome;
+      await deps.audit.append(organizationId, {
+        actorUserId: principal.userId,
+        type: ROLE_CHANGE_REFUSED,
+        subjectType: 'member',
+        subjectId: target.id,
+        requestId,
+        details: { reason, from: target.role, to: role },
+      });
+      throw conflict(REFUSAL_MESSAGES[reason]);
     },
   };
 }

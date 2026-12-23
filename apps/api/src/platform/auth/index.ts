@@ -15,4 +15,5 @@ export {
   principalOf,
   type AuthRoutesOptions,
   type MeRoutesOptions,
+  type SignIn,
 } from './http';

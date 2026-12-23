@@ -292,7 +292,14 @@ export function createActionsService(db: Database, deps: ActionsServiceDeps) {
       if (earlier) return replay(principal, earlier, requestHash, requestId);
 
       const found = await deps.cases.getVisible(principal, session.caseId);
-      if (found.status === 'closed') throw conflict('The case is closed');
+      const closedCase = (): never => {
+        deps.logger.info(
+          { requestId, organizationId, sessionId: session.id },
+          'action request refused: the case is closed',
+        );
+        throw conflict('The case is closed');
+      };
+      if (found.status === 'closed') closedCase();
 
       const notOffered = async (reason: string, error: AppError): Promise<never> => {
         await deps.audit.appendOnce(organizationId, {
@@ -366,7 +373,16 @@ export function createActionsService(db: Database, deps: ActionsServiceDeps) {
               committedRefundMinor,
               limits,
             });
-            if (decision.outcome === 'blocked') throw conflict('The case is closed');
+            if (decision.outcome === 'blocked') return closedCase();
+            if (decision.outcome === 'denied') {
+              const repeated = await repository.findDenial(tx, organizationId, session.id, {
+                requestedBy: principal.userId,
+                actionId: offer.actionId,
+                argsHash,
+                reason: decision.reason,
+              });
+              if (repeated) return { kind: 'repeated_denial', stored: repeated } as const;
+            }
 
             const refund =
               decision.action?.actionId === 'issueRefund' ? decision.action.args : null;
@@ -432,6 +448,14 @@ export function createActionsService(db: Database, deps: ActionsServiceDeps) {
 
       if (decided.kind === 'replay')
         return replay(principal, decided.stored, requestHash, requestId);
+      if (decided.kind === 'repeated_denial') {
+        const { row } = decided.stored;
+        deps.logger.info(
+          { requestId, organizationId, sessionId: session.id, actionRecordId: row.id },
+          'repeated denial answered with the stored one',
+        );
+        throw actionDenied(row.denialReason ?? 'denied');
+      }
       const { decision } = decided;
       if (decision.outcome === 'denied') throw actionDenied(decision.reason);
       if (decision.outcome === 'pending_approval') {

@@ -31,7 +31,9 @@ describe('authRoutes', () => {
           forwarded.push(request);
           return Promise.resolve(Response.json({ ok: true }));
         },
+        port: { resolvePrincipal: () => Promise.resolve(null) },
       },
+      recordSignIn: () => Promise.resolve(),
     });
     await app.ready();
   });

@@ -462,6 +462,9 @@ test('journey 3: account access flag, escalation instead of a refund, no sensiti
   await ask(page, 'Why can the customer not sign in?');
   const escalation = card(page, 'Escalate to tier 2');
   await expect(escalation).toContainText('Escalate this case');
+  await expect(escalation).toContainText(
+    /Reason proposed by the agent, not checked by the server: “Account access case with a security flag; policy /,
+  );
   await expect(page.getByText(/security flag on this account/)).toBeVisible();
   await expect(page.getByRole('region', { name: /Refund/ })).toHaveCount(0);
   const draft = card(page, 'Reply to the customer').getByLabel('Draft text');
@@ -486,6 +489,10 @@ test('journey 3: account access flag, escalation instead of a refund, no sensiti
   expect(actions.every((action) => action.requestedBy.name === USERS.tier2.name)).toBe(true);
   const sent = actions.find((action) => action.actionId === 'sendReply');
   expect(sent?.args).toEqual({ body });
+  const escalated = actions.find((action) => action.actionId === 'escalateCase');
+  expect(escalated?.summary).toBe(
+    `Escalate this case. Reason proposed by the agent, not checked by the server: “${String(escalated?.args.reason)}”`,
+  );
   await expectAudit(
     page,
     opened,
@@ -699,13 +706,21 @@ test(
     await page.getByRole('link', { name: 'Audit', exact: true }).click();
     await expect(page.getByText(/without details or case content/)).toBeVisible();
     const rows = page.getByRole('table', { name: 'Audit entries of the organization' });
-    await expect(rows.getByRole('rowheader')).toHaveCount(5);
-    await expect(rows).not.toContainText('Action:');
-    await expect(rows.getByRole('link')).toHaveCount(0);
     const response = await page.request.get('/api/v1/audit?limit=100');
     const { items } = (await response.json()) as { items: AuditEntry[] };
-    expect(items).toHaveLength(5);
-    for (const entry of items) expect(entry).toMatchObject({ caseId, details: {} });
+    const signIns = items.filter(({ type }) => type === 'auth.signed_in');
+    const ofCase = items.filter(({ type }) => type !== 'auth.signed_in');
+    await expect(rows.getByRole('rowheader')).toHaveCount(items.length);
+    await expect(rows).not.toContainText('Action:');
+    await expect(rows.getByRole('link')).toHaveCount(0);
+    expect(ofCase).toHaveLength(5);
+    for (const entry of ofCase) expect(entry).toMatchObject({ caseId, details: {} });
+    expect(signIns.map(({ actor }) => actor?.name)).toEqual(
+      expect.arrayContaining([USERS.admin.name, USERS.manager.name]),
+    );
+    for (const entry of signIns) {
+      expect(entry).toMatchObject({ subjectType: 'user', sessionId: null, caseId: null });
+    }
     expect(items.every(({ details }) => Object.keys(details).length === 0)).toBe(true);
   },
 );

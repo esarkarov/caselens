@@ -10,17 +10,19 @@ import type { FastifyPluginCallback } from 'fastify';
 
 import { principalOf } from '../../platform/auth';
 import { parseInput } from '../../platform/http';
+import { RUN_START_HOURLY_LIMITS, type RateLimiter } from '../../platform/rate-limit';
 import type { SessionsService } from '../sessions';
 import type { RunsService } from './service';
 
 export interface RunsRoutesOptions {
   runs: Pick<RunsService, 'startRun' | 'startInteraction' | 'cancelRun' | 'retryRun'>;
   sessions: Pick<SessionsService, 'getVisibleSession'>;
+  limiter: Pick<RateLimiter, 'giveBack'>;
 }
 
 export const runsRoutes: FastifyPluginCallback<RunsRoutesOptions> = (
   app,
-  { runs, sessions },
+  { runs, sessions, limiter },
   done,
 ) => {
   app.post(
@@ -59,6 +61,9 @@ export const runsRoutes: FastifyPluginCallback<RunsRoutesOptions> = (
         interaction: body,
         requestId: request.id,
       });
+      if (handle.duplicate && request.rateLimitReceipt) {
+        await limiter.giveBack(request.rateLimitReceipt, RUN_START_HOURLY_LIMITS);
+      }
       void reply.status(handle.duplicate ? 200 : 202);
       return StartRunResponse.parse({
         run: handle.run,

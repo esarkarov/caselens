@@ -71,6 +71,28 @@ function isSupported(offer: StoredOffer): boolean {
 const formatMinor = (amountMinor: number): string =>
   (amountMinor / 10 ** CURRENCY_MINOR_DIGITS).toFixed(CURRENCY_MINOR_DIGITS);
 
+/** How much of the agent's escalation reason a summary quotes. */
+export const QUOTED_REASON_MAX = 300;
+
+function quotedReason(oneLine: string): string {
+  if (oneLine.length <= QUOTED_REASON_MAX) return oneLine;
+  let cut = '';
+  for (const character of oneLine) {
+    if (cut.length + character.length >= QUOTED_REASON_MAX) break;
+    cut += character;
+  }
+  return `${cut}…`;
+}
+
+/**
+ * The stored reason on one line, cut to `QUOTED_REASON_MAX` UTF-16 units as the contract counts them,
+ * never splitting a character. The sentence says that the agent wrote it and the server did not check it.
+ */
+function escalationSummary(reason: string): string {
+  const quoted = quotedReason(reason.replace(/\s+/g, ' ').trim());
+  return `Escalate this case. Reason proposed by the agent, not checked by the server: “${quoted}”`;
+}
+
 export function validateOffer(offer: StoredOffer, order: CaseOrder | null): Validation {
   if (!isSupported(offer)) return { ok: false, reason: 'unsupported_offer' };
   const invalid = { ok: false, reason: 'invalid_arguments' } as const;
@@ -99,7 +121,11 @@ export function validateOffer(offer: StoredOffer, order: CaseOrder | null): Vali
       if (!parsed.success) return invalid;
       return {
         ok: true,
-        action: { actionId: 'escalateCase', args: parsed.data, summary: 'Escalate this case' },
+        action: {
+          actionId: 'escalateCase',
+          args: parsed.data,
+          summary: escalationSummary(parsed.data.reason),
+        },
       };
     }
     case 'addNote': {

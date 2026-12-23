@@ -7,6 +7,7 @@ import { RateLimitedError } from '../errors';
 import {
   LIMIT_WINDOWS_MS,
   PRINCIPAL_LIMITS,
+  RUN_START_HOURLY_LIMITS,
   createMemoryStore,
   createRateLimiter,
   principalCharges,
@@ -201,5 +202,17 @@ describe('principal keys', () => {
     expect(PRINCIPAL_LIMITS.actionRequests.map(([limit]) => limit)).toContain(
       'actionRequestsPerUserHour',
     );
+  });
+
+  it('counts an interaction against its own minute and the hourly run-start budgets', () => {
+    expect(principalCharges('interactions', { userId: 'u1', organizationId: 'o1' })).toEqual([
+      { limit: 'interactionsPerUserMinute', key: '["user","o1","u1"]' },
+      { limit: 'runStartsPerUserHour', key: '["user","o1","u1"]' },
+      { limit: 'runStartsPerOrganizationHour', key: '["organization","o1"]' },
+    ]);
+    expect(RUN_START_HOURLY_LIMITS).toEqual([
+      'runStartsPerUserHour',
+      'runStartsPerOrganizationHour',
+    ]);
   });
 });

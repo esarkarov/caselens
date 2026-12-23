@@ -37,7 +37,11 @@ export const PRINCIPAL_LIMITS = {
     ['runStartsPerUserHour', 'user'],
     ['runStartsPerOrganizationHour', 'organization'],
   ],
-  interactions: [['interactionsPerUserMinute', 'user']],
+  interactions: [
+    ['interactionsPerUserMinute', 'user'],
+    ['runStartsPerUserHour', 'user'],
+    ['runStartsPerOrganizationHour', 'organization'],
+  ],
   actionRequests: [
     ['actionRequestsPerUserMinute', 'user'],
     ['actionRequestsPerUserHour', 'user'],
@@ -51,6 +55,12 @@ export const PRINCIPAL_LIMITS = {
 
 export type PrincipalLimit = keyof typeof PRINCIPAL_LIMITS;
 
+/** The run-start budgets an interaction also counts against; given back when it starts no run. */
+export const RUN_START_HOURLY_LIMITS = [
+  'runStartsPerUserHour',
+  'runStartsPerOrganizationHour',
+] as const satisfies readonly LimitName[];
+
 /**
  * What a route declares in its `config`: a kind of authenticated request, sign-in (which limits
  * itself), or why it has no limit.
@@ -60,6 +70,10 @@ export type RouteRateLimit = PrincipalLimit | 'signIn' | { readonly exempt: stri
 declare module 'fastify' {
   interface FastifyContextConfig {
     rateLimit?: RouteRateLimit;
+  }
+  interface FastifyRequest {
+    /** What the limiter counted for this request, so that a route can give a part of it back. */
+    rateLimitReceipt: Receipt | null;
   }
 }
 
@@ -180,6 +194,10 @@ export function limitPrincipalRequests(limiter: RateLimiter): onRequestAsyncHook
     if (declared === undefined || declared === 'signIn' || typeof declared !== 'string') return;
     const { principal } = request;
     if (!principal) throw unauthenticated();
-    await limiter.take(request, principalCharges(declared, principal), principal);
+    request.rateLimitReceipt = await limiter.take(
+      request,
+      principalCharges(declared, principal),
+      principal,
+    );
   };
 }
