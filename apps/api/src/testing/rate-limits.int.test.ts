@@ -11,7 +11,13 @@ import { createLogger } from '../platform/logging';
 import { createRateLimiter } from '../platform/rate-limit';
 import { captureLogs, createAgentBed, waitFor, type AgentBed } from './agent-support';
 import { question } from './api-support';
-import { createTenant, harnessRateLimits, signIn, type Tenant } from './integration';
+import {
+  browserHeaders,
+  createTenant,
+  harnessRateLimits,
+  signIn,
+  type Tenant,
+} from './integration';
 import { silentEventFeed } from './unit-deps';
 
 const MINUTE = 60_000;
@@ -150,7 +156,10 @@ describe('rate limits on authenticated routes', () => {
     app.inject({
       method,
       url,
-      headers: { origin: bed.harness.config.auth.appBaseUrl, cookie: await cookie(role, tenant) },
+      headers: {
+        origin: bed.harness.config.auth.appBaseUrl,
+        ...browserHeaders(bed.harness, await cookie(role, tenant)),
+      },
       ...(method === 'GET' ? {} : { payload: payload as Record<string, unknown> }),
     });
 
@@ -293,7 +302,7 @@ describe('rate limits on authenticated routes', () => {
         url: interactions(sessionId),
         headers: {
           origin: bed.harness.config.auth.appBaseUrl,
-          cookie: await cookie('tier2'),
+          ...browserHeaders(bed.harness, await cookie('tier2')),
           'content-type': 'application/json',
         },
         payload: '{"not json',

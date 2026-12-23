@@ -11,7 +11,7 @@ import { createLogger } from '../platform/logging';
 import { createRateLimiter } from '../platform/rate-limit';
 import type { AgentRuntime } from '../runtime';
 import type { AgentBed, LogCapture, RuntimeOptions } from './agent-support';
-import { harnessRateLimits, signIn, type Tenant } from './integration';
+import { browserHeaders, harnessRateLimits, signIn, type Tenant } from './integration';
 import { silentEventFeed } from './unit-deps';
 
 export interface Api {
@@ -19,7 +19,10 @@ export interface Api {
   readonly runtime: AgentRuntime;
   cookie(role: Role, tenant?: Tenant): Promise<string>;
   get(url: string, cookie?: string): Promise<LightMyRequestResponse>;
-  /** Sends the configured origin, as a browser would, unless `headers` names another. */
+  /**
+   * Sends the configured origin and the token read from the cookie, as the web client would,
+   * unless `headers` names others.
+   */
   post(
     url: string,
     cookie?: string,
@@ -74,7 +77,7 @@ export async function serve(
         url,
         headers: {
           origin: bed.harness.config.auth.appBaseUrl,
-          ...(cookie ? { cookie } : {}),
+          ...browserHeaders(bed.harness, cookie),
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
           ...headers,
         },

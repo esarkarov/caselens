@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   TEST_PASSWORD,
+  browserHeaders,
   createHarness,
   createTenant,
   get,
@@ -76,7 +77,7 @@ describe('auth mount allowlist', () => {
       method,
       url: `/api/v1/auth${path}`,
       headers: {
-        ...(cookie ? { cookie } : {}),
+        ...browserHeaders(harness, cookie),
         origin: harness.config.auth.appBaseUrl,
         ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
       },

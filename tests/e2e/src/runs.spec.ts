@@ -309,6 +309,58 @@ test('sign-in names a 429 and its wait, alike for any email', async ({ page, req
   }
 });
 
+const tokenCookie = async (page: Page) =>
+  (await page.context().cookies()).find((cookie) => cookie.name === 'caselens-csrf')?.value;
+
+test('signing in again in another tab keeps this tab working', async ({ page, context }) => {
+  await openCase(page, CASES.happy);
+  const before = await tokenCookie(page);
+  expect(before).toMatch(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/);
+
+  const other = await context.newPage();
+  await other.goto('/sign-in');
+  await other.getByLabel('Email').fill(MANAGER_EMAIL);
+  await other.getByLabel('Password').fill(SEED_PASSWORD);
+  await button(other, 'Sign in').click();
+  await expect(other.getByRole('heading', { level: 1, name: 'Cases' })).toBeVisible();
+  expect(await tokenCookie(page)).not.toBe(before);
+
+  const sent = page.waitForRequest((request) => request.url().endsWith('/messages'));
+  await ask(page);
+  expect((await sent).headers()['x-csrf-token']).toBe(await tokenCookie(page));
+  await expect(runStatus(page)).toHaveText('Ready for review');
+  await other.close();
+});
+
+test('a page on another origin cannot send a mutation, and nothing is stored', async ({
+  page,
+  context,
+}) => {
+  const sessionId = await openCase(page, CASES.happy);
+  const messagesIn = async () => {
+    const snapshot = await page.request.get(`/api/v1/sessions/${sessionId}/snapshot`);
+    expect(snapshot.ok()).toBe(true);
+    return ((await snapshot.json()) as { messages: unknown[] }).messages.length;
+  };
+  const before = await messagesIn();
+  const target = `${WEB_ORIGIN}/api/v1/sessions/${sessionId}/messages`;
+  const forged = `{"content":"Forged question","clientMsgId":"${crypto.randomUUID()}","x":"`;
+
+  const forger = await context.newPage();
+  await forger.route('http://forger.test/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<form method="post" enctype="text/plain" action="${target}"><input name='${forged}' value='"}'></form><script>document.forms[0].submit()</script>`,
+    }),
+  );
+  const answered = forger.waitForResponse((response) => response.url() === target);
+  await forger.goto('http://forger.test/');
+
+  expect((await answered).status()).toBe(403);
+  expect(await messagesIn()).toBe(before);
+  await forger.close();
+});
+
 // Last in the file: it restarts the API the other tests use.
 test('a run interrupted by an API crash can be retried from the UI', async ({ page, request }) => {
   test.setTimeout(90_000);

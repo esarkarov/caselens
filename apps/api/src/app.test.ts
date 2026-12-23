@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from './app';
-import { fakeAuthPort, unitTestDeps } from './testing/unit-deps';
+import { fakeAuthPort, unitCsrfTokens, unitTestDeps } from './testing/unit-deps';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -65,7 +65,11 @@ describe('buildApp', () => {
   it('returns the principal and organization from /me', async () => {
     const principal = { userId: 'u1', organizationId: 'o1', role: 'tier2' as const };
     const response = await start({
-      auth: { port: fakeAuthPort(principal), handler: () => Promise.resolve(new Response()) },
+      auth: {
+        port: fakeAuthPort(principal),
+        handler: () => Promise.resolve(new Response()),
+        csrf: unitCsrfTokens(),
+      },
     }).inject({ method: 'GET', url: '/api/v1/me' });
 
     expect(response.statusCode).toBe(200);

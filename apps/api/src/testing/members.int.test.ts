@@ -20,6 +20,7 @@ import { API_PREFIX } from '../platform/http';
 import { REQUEST_ID_HEADER } from '../platform/logging';
 import {
   TEST_PASSWORD,
+  browserHeaders,
   createHarness,
   createTenant,
   get,
@@ -52,7 +53,7 @@ describe('members: list and role change', () => {
     harness.app.inject({
       method: 'PATCH',
       url,
-      headers: { cookie, ...(origin === null ? {} : { origin }) },
+      headers: { ...browserHeaders(harness, cookie), ...(origin === null ? {} : { origin }) },
       payload: payload as Record<string, unknown>,
     });
 

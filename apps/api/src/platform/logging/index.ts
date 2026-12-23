@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 
 import type { Principal } from '@caselens/contracts';
-import type { FastifyRequest, FastifyServerOptions } from 'fastify';
+import type { FastifyBaseLogger, FastifyRequest, FastifyServerOptions } from 'fastify';
 import { pino, type DestinationStream, type Logger } from 'pino';
 
 import type { Config } from '../config';
@@ -15,9 +15,11 @@ export const REDACTED_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
   'req.headers["x-api-key"]',
+  'req.headers["x-csrf-token"]',
   'res.headers["set-cookie"]',
   'headers.authorization',
   'headers.cookie',
+  'headers["x-csrf-token"]',
   'agent.apiKey',
   'config.agent.apiKey',
 ];
@@ -35,6 +37,41 @@ export function logSensitiveRead(
     { userId: principal.userId, route: `${request.method} ${request.routeOptions.url ?? ''}` },
     'sensitive read',
   );
+}
+
+/** Logs a refusal; past its lines per minute it counts them and reports the count on the next. */
+export type RefusalLog = (
+  logger: Pick<FastifyBaseLogger, 'warn'>,
+  fields: object,
+  message: string,
+) => void;
+
+const MINUTE_MS = 60_000;
+
+export function createRefusalLog({
+  linesPerMinute = 60,
+  now = Date.now,
+}: { readonly linesPerMinute?: number; readonly now?: () => number } = {}): RefusalLog {
+  let windowStart = Number.NEGATIVE_INFINITY;
+  let lines = 0;
+  let suppressed = 0;
+  return (logger, fields, message) => {
+    const at = now();
+    if (at >= windowStart + MINUTE_MS) {
+      windowStart = at;
+      lines = 0;
+    }
+    if (lines >= linesPerMinute) {
+      suppressed += 1;
+      return;
+    }
+    lines += 1;
+    logger.warn(
+      { ...fields, ...(suppressed > 0 ? { suppressedBefore: suppressed } : {}) },
+      message,
+    );
+    suppressed = 0;
+  };
 }
 
 interface LoggedRequest {

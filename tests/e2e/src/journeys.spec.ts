@@ -302,9 +302,16 @@ async function approvalsIn(page: Page, status: string): Promise<ActionRecord[]> 
   return items.map((item) => item.action);
 }
 
-const decideDirectly = (page: Page, approvalId: string) =>
+/** What the web client sends with a mutation: the origin and the token its page reads. */
+async function mutationHeaders(page: Page): Promise<Record<string, string>> {
+  const cookies = await page.evaluate(() => document.cookie);
+  const token = /(?:^|;\s*)caselens-csrf=([^;]+)/.exec(cookies)?.[1];
+  return { origin: WEB_ORIGIN, ...(token === undefined ? {} : { 'x-csrf-token': token }) };
+}
+
+const decideDirectly = async (page: Page, approvalId: string) =>
   page.request.post(`/api/v1/approvals/${approvalId}/decision`, {
-    headers: { origin: WEB_ORIGIN },
+    headers: await mutationHeaders(page),
     data: { decision: 'approve' },
   });
 
@@ -559,7 +566,7 @@ async function closedCase(page: Page): Promise<OpenedCase> {
   const caseId = items.find((item) => item.externalRef === JOURNEY_CASES.closed)?.id;
   if (caseId === undefined) throw new Error('The closed case is not listed');
   const opened = await page.request.post(`/api/v1/cases/${caseId}/session`, {
-    headers: { origin: WEB_ORIGIN },
+    headers: await mutationHeaders(page),
   });
   const { session } = (await opened.json()) as { session: { id: string } };
   return { caseId, sessionId: session.id };
@@ -960,10 +967,10 @@ test('members: an admin makes a tier 1 agent tier 2, which applies on their next
     return found.id;
   };
   expect(members.find((member) => member.name === USERS.tier1.name)?.role).toBe('tier2');
-  const patchOwn = (role: string) =>
+  const patchOwn = async (role: string) =>
     page.request.patch(`/api/v1/members/${idOf(USERS.admin.name)}`, {
       data: { role },
-      headers: { origin: WEB_ORIGIN },
+      headers: await mutationHeaders(page),
     });
 
   const lastAdmin = await patchOwn('tier1');

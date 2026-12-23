@@ -3,6 +3,7 @@ import type { FastifyRequest, onRequestAsyncHookHandler } from 'fastify';
 
 import type { RateLimitSettings } from '../config';
 import { RateLimitedError, unauthenticated } from '../errors';
+import { createRefusalLog } from '../logging';
 import { createMemoryStore, type CounterStore, type Receipt } from './store';
 
 export { createMemoryStore, type CounterStore, type Receipt } from './store';
@@ -134,26 +135,9 @@ export function createRateLimiter({
   now = Date.now,
   logLinesPerMinute = DEFAULT_LOG_LINES_PER_MINUTE,
 }: RateLimiterOptions): RateLimiter {
-  let logWindowStart = Number.NEGATIVE_INFINITY;
-  let logLines = 0;
-  let suppressed = 0;
-
+  const refusals = createRefusalLog({ linesPerMinute: logLinesPerMinute, now });
   const logRefusal = (request: FastifyRequest, refusal: Refusal) => {
-    const at = now();
-    if (at >= logWindowStart + MINUTE_MS) {
-      logWindowStart = at;
-      logLines = 0;
-    }
-    if (logLines >= logLinesPerMinute) {
-      suppressed += 1;
-      return;
-    }
-    logLines += 1;
-    request.log.warn(
-      { ...refusal, ...(suppressed > 0 ? { suppressedBefore: suppressed } : {}) },
-      'rate limit refused a request',
-    );
-    suppressed = 0;
+    refusals(request.log, refusal, 'rate limit refused a request');
   };
 
   return {

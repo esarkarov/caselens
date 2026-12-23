@@ -26,6 +26,14 @@ export class RateLimitedError extends AppError {
   }
 }
 
+/** A refused CSRF token. The check logs it at a bounded rate, so the error handler does not. */
+export class RequestNotVerifiedError extends AppError {
+  constructor() {
+    super('forbidden', 403, 'The request could not be verified. Reload the page and try again.');
+  }
+}
+
+export const requestNotVerified = () => new RequestNotVerifiedError();
 export const unauthenticated = () =>
   new AppError('unauthenticated', 401, 'Authentication required');
 export const forbidden = (message = 'Not allowed for your role') =>
@@ -69,6 +77,9 @@ export function registerErrorHandling(app: FastifyInstance): void {
         .status(status)
         .header('retry-after', String(error.retryAfterSeconds))
         .send(envelope(error.code, error.message, request.id));
+    }
+    if (error instanceof RequestNotVerifiedError) {
+      return reply.status(status).send(envelope(error.code, error.message, request.id));
     }
     if (error instanceof AppError && status < 500) {
       request.log.info({ code: error.code }, 'request rejected');

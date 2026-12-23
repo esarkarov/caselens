@@ -1,6 +1,6 @@
 import { ErrorEnvelope, type Member } from '@caselens/contracts';
 
-import { ApiError, tooManyRequestsWait } from '@/shared/api-client';
+import { ApiError, isRequestNotVerified, tooManyRequestsWait } from '@/shared/api-client';
 import { ROLE_LABELS } from '@/shared/lib/role-labels';
 import type { Tone } from '@/shared/ui/notice';
 
@@ -9,6 +9,7 @@ export type RoleChangeOutcome =
   | { readonly kind: 'changed'; readonly member: Member }
   | { readonly kind: 'invalid' }
   | { readonly kind: 'forbidden' }
+  | { readonly kind: 'not_verified' }
   | { readonly kind: 'gone' }
   | { readonly kind: 'conflict'; readonly reason: string | null }
   | { readonly kind: 'signed_out' }
@@ -26,7 +27,7 @@ export function refusedOutcome(error: unknown): RoleChangeOutcome {
     case 401:
       return { kind: 'signed_out' };
     case 403:
-      return { kind: 'forbidden' };
+      return isRequestNotVerified(error) ? { kind: 'not_verified' } : { kind: 'forbidden' };
     case 404:
       return { kind: 'gone' };
     case 409: {
@@ -48,6 +49,8 @@ export function describeRoleChange(outcome: RoleChangeOutcome): string {
       return 'Not changed: the server did not accept this role.';
     case 'forbidden':
       return 'Not changed: your role cannot change roles.';
+    case 'not_verified':
+      return 'Not changed: this page is out of date. Reload the page, then try again.';
     case 'gone':
       return 'Not changed: this member is not in your organization.';
     case 'conflict':
@@ -71,6 +74,7 @@ export function toneOfRoleChange(outcome: RoleChangeOutcome): Tone {
       return 'success';
     case 'invalid':
     case 'forbidden':
+    case 'not_verified':
     case 'gone':
     case 'conflict':
     case 'signed_out':

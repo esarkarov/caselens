@@ -3,7 +3,7 @@
 import type { SessionState } from '@caselens/renderer';
 import { useId, useRef, useState, type SubmitEvent } from 'react';
 
-import { ApiError, tooManyRequestsWait } from '@/shared/api-client';
+import { ApiError, isRequestNotVerified, tooManyRequestsWait } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
 
 import { useCancelRun, useRetryRun, useStartRun } from '../queries';
@@ -31,6 +31,9 @@ const describe = (error: unknown): string => {
     return 'The run changed in the meantime.';
   }
   if (error instanceof ApiError && error.status === 401) return 'You are signed out.';
+  if (isRequestNotVerified(error)) {
+    return 'Not done: this page is out of date. Reload the page, then try again.';
+  }
   return 'That did not work. Try again.';
 };
 

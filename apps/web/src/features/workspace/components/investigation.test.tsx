@@ -182,6 +182,28 @@ describe('Investigation', () => {
     expect(runStatus()).toHaveTextContent('No investigation yet');
   });
 
+  it('asks for a reload after a refused CSRF token and sends nothing again', async () => {
+    const user = show(snapshot(0));
+    server.command = () => [
+      403,
+      {
+        error: {
+          code: 'forbidden',
+          message: 'The request could not be verified. Reload the page and try again.',
+          requestId: 'r',
+        },
+      },
+    ];
+
+    await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+    await user.click(screen.getByRole('button', { name: 'Investigate' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Not done: this page is out of date. Reload the page, then try again.',
+    );
+    expect(commands()).toHaveLength(1);
+  });
+
   it('explains a conflict', async () => {
     const user = show(snapshot(0));
     server.command = () => refused(409, 'conflict');

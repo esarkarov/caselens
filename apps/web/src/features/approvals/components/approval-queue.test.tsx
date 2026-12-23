@@ -516,6 +516,16 @@ describe('ApprovalQueue', () => {
         () => refused(403, 'forbidden'),
         'Not done: your role cannot decide requests.',
       ],
+      [
+        '403 for a refused CSRF token',
+        () =>
+          refused(
+            403,
+            'forbidden',
+            'The request could not be verified. Reload the page and try again.',
+          ),
+        'Not done: this page is out of date. Reload the page, then decide again.',
+      ],
       ['404', () => refused(404, 'not_found'), 'Not done: this request no longer exists'],
       ['400', () => refused(400, 'validation_failed'), 'the server did not accept this decision.'],
       ['401', () => refused(401, 'unauthenticated'), 'Not done: you are signed out.'],

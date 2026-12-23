@@ -18,7 +18,14 @@ import { runsRoutes } from './features/runs';
 import { sessionsRoutes } from './features/sessions';
 import { createSnapshotsService, snapshotsRoutes } from './features/snapshots';
 import { usageRoutes } from './features/usage';
-import { authRoutes, authenticate, meRoutes, type AuthModule } from './platform/auth';
+import {
+  authRoutes,
+  authenticate,
+  createCsrfCheck,
+  meRoutes,
+  requireCsrfToken,
+  type AuthModule,
+} from './platform/auth';
 import { registerErrorHandling } from './platform/errors';
 import { API_PREFIX, healthRoutes, requireAllowedOrigin } from './platform/http';
 import {
@@ -38,7 +45,7 @@ declare module 'fastify' {
 export interface AppDeps {
   logger: FastifyBaseLogger;
   database: { readonly db: Database; ping(): Promise<void> };
-  auth: Pick<AuthModule, 'port' | 'handler'>;
+  auth: Pick<AuthModule, 'port' | 'handler' | 'csrf'>;
   appBaseUrl: string;
   runtime: AgentRuntime;
   /** Tells the streams that the event log has grown. */
@@ -72,7 +79,9 @@ export function buildApp({
   });
 
   app.decorateRequest('principal', null);
+  app.decorateRequest('authSession', null);
   app.decorateRequest('rateLimitReceipt', null);
+  const checkToken = createCsrfCheck(auth.csrf);
   app.addHook('onRequest', (request, reply, done) => {
     void reply.header(REQUEST_ID_HEADER, request.id);
     done();
@@ -143,6 +152,7 @@ export function buildApp({
     auth,
     appBaseUrl,
     limiter: rateLimiter,
+    checkToken,
     recordSignIn: ({ userId, organizationId, requestId }) =>
       runtime.audit
         .append(organizationId, {
@@ -157,8 +167,9 @@ export function buildApp({
   void app.register(
     (scope, _options, done) => {
       scope.addHook('onRequest', authenticate(auth.port));
+      scope.addHook('onRequest', requireCsrfToken(checkToken));
       scope.addHook('onRequest', limitPrincipalRequests(rateLimiter));
-      void scope.register(meRoutes, { auth: auth.port });
+      void scope.register(meRoutes, { auth: auth.port, csrf: auth.csrf });
       void scope.register(casesRoutes, { cases });
       void scope.register(policyRoutes, { policy });
       void scope.register(datasetsRoutes, { datasets });

@@ -21,6 +21,7 @@ import { createAccessControl } from 'better-auth/plugins/access';
 import { defaultStatements } from 'better-auth/plugins/organization/access';
 
 import { assertMemberName } from '../member-name';
+import { createCsrfTokens, type CsrfTokens, type TokenSession } from './csrf';
 
 export const AUTH_BASE_PATH = '/api/v1/auth';
 
@@ -39,7 +40,13 @@ export interface StoredMember {
   readonly role: Role;
 }
 
+/** A live session: its id and end, and its principal when it has one organization and a role. */
+export interface AuthSession extends TokenSession {
+  readonly principal: Principal | null;
+}
+
 export interface AuthPort {
+  resolveSession(request: { headers: IncomingHttpHeaders }): Promise<AuthSession | null>;
   resolvePrincipal(request: { headers: IncomingHttpHeaders }): Promise<Principal | null>;
   getOrganization(organizationId: string): Promise<Organization | null>;
   /** The member's current name and role; `null` when absent or holding no product role. */
@@ -72,6 +79,7 @@ export interface AuthAdmin {
 export interface AuthModule {
   readonly port: AuthPort;
   readonly admin: AuthAdmin;
+  readonly csrf: CsrfTokens;
   handler(request: Request): Promise<Response>;
 }
 
@@ -155,19 +163,35 @@ export function createAuth(options: AuthOptions): AuthModule {
   const { db } = options;
   const auth = createBetterAuth(options);
 
+  const principalOf = async (
+    userId: string,
+    organizationId: string | null | undefined,
+  ): Promise<Principal | null> => {
+    if (!organizationId) return null;
+    const [membership] = await db
+      .select({ role: member.role })
+      .from(member)
+      .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
+      .limit(1);
+    const role = Role.safeParse(membership?.role);
+    return role.success ? { userId, organizationId, role: role.data } : null;
+  };
+
+  const resolveSession: AuthPort['resolveSession'] = async (request) => {
+    const result = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
+    if (!result) return null;
+    return {
+      id: result.session.id,
+      expiresAt: result.session.expiresAt,
+      principal: await principalOf(result.user.id, result.session.activeOrganizationId),
+    };
+  };
+
   const port: AuthPort = {
+    resolveSession,
+
     async resolvePrincipal(request) {
-      const result = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
-      const organizationId = result?.session.activeOrganizationId;
-      if (!result || !organizationId) return null;
-      const [membership] = await db
-        .select({ role: member.role })
-        .from(member)
-        .where(and(eq(member.organizationId, organizationId), eq(member.userId, result.user.id)))
-        .limit(1);
-      const role = Role.safeParse(membership?.role);
-      if (!role.success) return null;
-      return { userId: result.user.id, organizationId, role: role.data };
+      return (await resolveSession(request))?.principal ?? null;
     },
 
     async getOrganization(organizationId) {
@@ -268,5 +292,10 @@ export function createAuth(options: AuthOptions): AuthModule {
     },
   };
 
-  return { port, admin, handler: (request) => auth.handler(request) };
+  return {
+    port,
+    admin,
+    csrf: createCsrfTokens({ secret: options.secret, appBaseUrl: options.appBaseUrl }),
+    handler: (request) => auth.handler(request),
+  };
 }

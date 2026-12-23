@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withoutRequestId } from './api-support';
 import { createServices, insertActivePolicy } from './fixtures';
 import {
+  browserHeaders,
   createHarness,
   createTenant,
   get,
@@ -165,7 +166,7 @@ describe('tenant isolation between two organizations', () => {
         method: 'POST',
         url,
         headers: {
-          cookie: tier1,
+          ...browserHeaders(harness, tier1),
           origin: harness.config.auth.appBaseUrl,
           'content-type': 'application/json',
         },

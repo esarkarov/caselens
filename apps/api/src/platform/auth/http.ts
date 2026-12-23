@@ -2,16 +2,25 @@ import { createHmac, randomBytes } from 'node:crypto';
 
 import { MeResponse, type Principal } from '@caselens/contracts';
 import { fromNodeHeaders } from 'better-auth/node';
-import type { FastifyPluginCallback, FastifyRequest, onRequestAsyncHookHandler } from 'fastify';
+import type {
+  FastifyPluginCallback,
+  FastifyRequest,
+  onRequestAsyncHookHandler,
+  onRequestHookHandler,
+} from 'fastify';
 
 import { unauthenticated } from '../errors';
+import { SAFE_METHODS } from '../http';
 import { describeFailure } from '../logging';
 import type { LimitCharge, RateLimiter } from '../rate-limit';
 import { AUTH_BASE_PATH, type AuthModule, type AuthPort } from './better-auth';
+import { hasValidCookie, type CsrfCheck, type CsrfTokens, type TokenSession } from './csrf';
 
 declare module 'fastify' {
   interface FastifyRequest {
     principal: Principal | null;
+    /** The session `authenticate` resolved, which the CSRF token is bound to. */
+    authSession: TokenSession | null;
   }
 }
 
@@ -23,9 +32,10 @@ export interface SignIn {
 }
 
 export interface AuthRoutesOptions {
-  auth: Pick<AuthModule, 'handler'> & { port: Pick<AuthPort, 'resolvePrincipal'> };
+  auth: Pick<AuthModule, 'handler' | 'csrf'> & { port: Pick<AuthPort, 'resolveSession'> };
   appBaseUrl: string;
   limiter: RateLimiter;
+  checkToken: CsrfCheck;
   recordSignIn: (signIn: SignIn) => Promise<void>;
 }
 
@@ -34,11 +44,12 @@ const cookieHeaderOf = (cookies: readonly string[]): string =>
   cookies.map((cookie) => cookie.split(';')[0] ?? '').join('; ');
 
 const SIGN_IN = '/sign-in/email';
+const SIGN_OUT = '/sign-out';
 
 const AUTH_ENDPOINTS = [
   { endpoint: SIGN_IN, rateLimit: 'signIn' },
   {
-    endpoint: '/sign-out',
+    endpoint: SIGN_OUT,
     rateLimit: { exempt: "ends the caller's own session and does no other work" },
   },
 ] as const;
@@ -50,7 +61,8 @@ function emailOf(body: unknown): string | null {
 }
 
 export const authRoutes: FastifyPluginCallback<AuthRoutesOptions> = (app, options, done) => {
-  const { limiter } = options;
+  const { limiter, checkToken } = options;
+  const { csrf } = options.auth;
   // A counter key is an HMAC of the email under a key made at start, as the counts are per process.
   const emailKeySecret = randomBytes(32);
   const emailKey = (email: string) =>
@@ -67,15 +79,17 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesOptions> = (app, option
   };
 
   /**
-   * Reads the organization the way every later request does, from the new session. A user with no
-   * organization or with several has none in the session, so no row is written. A failed write
-   * does not undo the sign-in (ADR 0014, D3).
+   * Reads the new session the way every later request does, issues its CSRF token, and audits the
+   * sign-in. A user with no organization or with several has none in the session, so no row is
+   * written. A failure here does not undo the sign-in (ADR 0014, D1 and D3).
    */
-  const audit = async (request: FastifyRequest, cookies: readonly string[]) => {
+  const afterSignIn = async (request: FastifyRequest, cookies: string[]) => {
     try {
-      const principal = await options.auth.port.resolvePrincipal({
+      const session = await options.auth.port.resolveSession({
         headers: { cookie: cookieHeaderOf(cookies) },
       });
+      if (session) cookies.push(csrf.setCookie(csrf.issue(session.id), session));
+      const principal = session?.principal;
       if (!principal) {
         request.log.warn('sign-in audit skipped: the session has no organization');
         return;
@@ -90,9 +104,17 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesOptions> = (app, option
     }
   };
 
+  /** Sign-out with a session needs its token; without one it reaches Better Auth as before. */
+  const checkSignOutToken: onRequestAsyncHookHandler = async (request) => {
+    const session = await options.auth.port.resolveSession(request);
+    const refused = session ? checkToken(request, session.id) : null;
+    if (refused) throw refused;
+  };
+
   for (const { endpoint, rateLimit } of AUTH_ENDPOINTS) {
     const path = `${AUTH_BASE_PATH}${endpoint}`;
-    app.post(path, { config: { rateLimit } }, async (request, reply) => {
+    const onRequest = endpoint === SIGN_OUT ? { onRequest: checkSignOutToken } : {};
+    app.post(path, { config: { rateLimit }, ...onRequest }, async (request, reply) => {
       const receipt = endpoint === SIGN_IN ? await reserve(request) : null;
       const response = await options.auth.handler(
         new Request(new URL(path, options.appBaseUrl), {
@@ -104,8 +126,10 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesOptions> = (app, option
       if (receipt && response.ok) await limiter.giveBack(receipt, ['signInFailuresPerEmailMinute']);
       const cookies = response.headers.getSetCookie();
       if (endpoint === SIGN_IN) {
-        if (response.ok) await audit(request, cookies);
+        if (response.ok) await afterSignIn(request, cookies);
         else request.log.info({ status: response.status }, 'sign-in failed');
+      } else {
+        cookies.push(csrf.clearCookie());
       }
       void reply.status(response.status);
       response.headers.forEach((value, key) => {
@@ -120,11 +144,28 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesOptions> = (app, option
 
 export function authenticate(port: AuthPort): onRequestAsyncHookHandler {
   return async (request, reply) => {
-    const principal = await port.resolvePrincipal(request);
-    if (!principal) throw unauthenticated();
+    const session = await port.resolveSession(request);
+    const principal = session?.principal;
+    if (!session || !principal) throw unauthenticated();
     request.principal = principal;
+    request.authSession = { id: session.id, expiresAt: session.expiresAt };
     request.log = request.log.child({ organizationId: principal.organizationId });
     reply.log = request.log;
+  };
+}
+
+/**
+ * Runs right after `authenticate` and before the limiter, so a forged request cannot use up its
+ * victim's budget. Every mutating route behind `authenticate` gets it; none can opt out.
+ */
+export function requireCsrfToken(checkToken: CsrfCheck): onRequestHookHandler {
+  return (request, _reply, done) => {
+    if (SAFE_METHODS.has(request.method)) {
+      done();
+      return;
+    }
+    const session = request.authSession;
+    done((session ? checkToken(request, session.id) : unauthenticated()) ?? undefined);
   };
 }
 
@@ -135,13 +176,20 @@ export function principalOf(request: FastifyRequest): Principal {
 
 export interface MeRoutesOptions {
   auth: AuthPort;
+  csrf: CsrfTokens;
 }
 
+/** `GET /me` also gives a session without a valid token cookie one, so no signed-in page breaks. */
 export const meRoutes: FastifyPluginCallback<MeRoutesOptions> = (app, options, done) => {
-  app.get('/me', async (request) => {
+  const { csrf } = options;
+  app.get('/me', async (request, reply) => {
     const principal = principalOf(request);
     const organization = await options.auth.getOrganization(principal.organizationId);
     if (!organization) throw unauthenticated();
+    const session = request.authSession;
+    if (session && !hasValidCookie(csrf, request, session.id)) {
+      void reply.header('set-cookie', csrf.setCookie(csrf.issue(session.id), session));
+    }
     return MeResponse.parse({ principal, organization });
   });
   done();

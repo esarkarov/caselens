@@ -6,7 +6,12 @@ import type {
   SessionActionsResponse,
 } from '@caselens/contracts';
 
-import { ApiError, deniedReasonOf, tooManyRequestsWait } from '@/shared/api-client';
+import {
+  ApiError,
+  deniedReasonOf,
+  isRequestNotVerified,
+  tooManyRequestsWait,
+} from '@/shared/api-client';
 import { DENIAL_WORDS } from '@/shared/lib/action-words';
 import type { Tone } from '@/shared/ui/notice';
 
@@ -21,6 +26,7 @@ export type DecisionOutcome =
   | { readonly kind: 'approver_limit' }
   | { readonly kind: 'refused' }
   | { readonly kind: 'forbidden' }
+  | { readonly kind: 'not_verified' }
   | { readonly kind: 'signed_out' }
   | { readonly kind: 'gone' }
   | { readonly kind: 'invalid' }
@@ -59,6 +65,8 @@ export function describeDecision(outcome: DecisionOutcome): string {
       return 'Not done: the server refused your decision.';
     case 'forbidden':
       return 'Not done: your role cannot decide requests.';
+    case 'not_verified':
+      return 'Not done: this page is out of date. Reload the page, then decide again.';
     case 'signed_out':
       return 'Not done: you are signed out.';
     case 'gone':
@@ -126,6 +134,7 @@ export function refusedOutcome(error: unknown): DecisionOutcome | 'conflict' {
     case 401:
       return { kind: 'signed_out' };
     case 403: {
+      if (isRequestNotVerified(error)) return { kind: 'not_verified' };
       if (error.code !== 'action_denied') return { kind: 'forbidden' };
       const reason = deniedReasonOf(error.body);
       return reason === 'self_approval' || reason === 'approver_limit'

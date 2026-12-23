@@ -31,6 +31,22 @@ describe('RequestProblem', () => {
     expect(screen.getByRole('alert')).not.toHaveTextContent('Internal detail');
   });
 
+  it('asks for a reload, not a role, when the API refused the CSRF token', () => {
+    const refused = {
+      error: {
+        code: 'forbidden',
+        message: 'The request could not be verified. Reload the page and try again.',
+        requestId: 'req-visible-no',
+      },
+    };
+    render(<RequestProblem error={new ApiError(403, refused)} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'This page is out of date. Reload the page.',
+    );
+    expect(screen.getByRole('alert')).not.toHaveTextContent('role');
+  });
+
   it.each([
     [400, 'bad_request', 'That page does not exist.'],
     [403, 'forbidden', 'Your role has no access to this.'],

@@ -361,6 +361,16 @@ describe('workspace actions', () => {
     ],
     ['403 for the role', () => refused(403, 'forbidden'), 'Not done: your role cannot do this.'],
     [
+      '403 for a refused CSRF token',
+      () =>
+        refused(
+          403,
+          'forbidden',
+          'The request could not be verified. Reload the page and try again.',
+        ),
+      'Not done: this page is out of date. Reload the page, then try again.',
+    ],
+    [
       '409 for a stale revision',
       () => {
         server.actions = offers(2);

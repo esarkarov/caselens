@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { ApiError, tooManyRequestsWait } from '@/shared/api-client';
+import { ApiError, isRequestNotVerified, tooManyRequestsWait } from '@/shared/api-client';
 
 const MESSAGES: Readonly<Partial<Record<number, string>>> = {
   400: 'That page does not exist.',
@@ -11,6 +11,13 @@ const MESSAGES: Readonly<Partial<Record<number, string>>> = {
 export function RequestProblem({ error }: Readonly<{ error: unknown }>) {
   const status = error instanceof ApiError ? error.status : 0;
   const wait = tooManyRequestsWait(error);
+  if (isRequestNotVerified(error)) {
+    return (
+      <p role="alert" className="text-sm text-slate-900">
+        This page is out of date. Reload the page.
+      </p>
+    );
+  }
   if (wait !== null) {
     return (
       <p role="alert" className="text-sm text-slate-900">

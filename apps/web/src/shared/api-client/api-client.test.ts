@@ -1,6 +1,6 @@
 import { HealthResponse } from '@caselens/contracts';
 import axios, { getAdapter, isAxiosError } from 'axios';
-import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import { ApiContractError as LeanApiContractError } from './contract-error';
 import {
@@ -9,6 +9,7 @@ import {
   apiFetch,
   apiGet,
   apiSend,
+  isRequestNotVerified,
   tooManyRequestsWait,
 } from './index';
 
@@ -45,6 +46,27 @@ function stubFetchUntilAborted(): FetchMock {
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
+
+/** A fresh response for every call: a mutation without a token cookie asks `/me` first. */
+function stubFetchEach(respond: (request: Request) => Response): FetchMock {
+  const fetchMock: FetchMock = vi.fn((request) => Promise.resolve(respond(request)));
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function sentWith(fetchMock: FetchMock, method: string): Request {
+  const found = fetchMock.mock.calls.find(([request]) => request.method === method);
+  if (found === undefined) throw new Error(`no ${method} request was sent`);
+  return found[0];
+}
+
+const setCsrfCookie = (token: string) => {
+  document.cookie = `caselens-csrf=${token}; path=/`;
+};
+
+const clearCsrfCookie = () => {
+  document.cookie = 'caselens-csrf=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+};
 
 function requestOf(fetchMock: FetchMock): Request {
   const call = fetchMock.mock.calls[0];
@@ -86,11 +108,11 @@ describe('transport', () => {
 
   it('adds no XSRF, user-agent or content-type header of its own', async () => {
     document.cookie = 'XSRF-TOKEN=from-cookie';
-    const fetchMock = stubFetch(jsonResponse(200, { status: 'ok' }));
+    const fetchMock = stubFetchEach(() => jsonResponse(200, { status: 'ok' }));
 
     await apiFetch('/healthz', parseHealth, { method: 'POST' });
 
-    const headers = requestOf(fetchMock).headers;
+    const headers = sentWith(fetchMock, 'POST').headers;
     expect(headers.has('x-xsrf-token')).toBe(false);
     expect(headers.has('user-agent')).toBe(false);
     expect(headers.has('content-type')).toBe(false);
@@ -354,6 +376,14 @@ describe('apiGet', () => {
 });
 
 describe('apiSend', () => {
+  beforeEach(() => {
+    setCsrfCookie(crypto.randomUUID());
+  });
+
+  afterEach(() => {
+    clearCsrfCookie();
+  });
+
   it('sends a JSON body and no idempotency header', async () => {
     const fetchMock = stubFetch(jsonResponse(200, { status: 'ok' }));
 
@@ -392,5 +422,120 @@ describe('apiSend', () => {
     expect(request.body).toBeNull();
     expect(request.headers.has('content-type')).toBe(false);
     expect(request.headers.has('idempotency-key')).toBe(false);
+  });
+});
+
+describe('CSRF token', () => {
+  const NOT_VERIFIED = {
+    error: {
+      code: 'forbidden',
+      message: 'The request could not be verified. Reload the page and try again.',
+      requestId: 'req_csrf',
+    },
+  };
+  const ok = () => jsonResponse(200, { status: 'ok' });
+  const pathsOf = (fetchMock: FetchMock) =>
+    fetchMock.mock.calls.map(([request]) => `${request.method} ${new URL(request.url).pathname}`);
+
+  afterEach(() => {
+    clearCsrfCookie();
+  });
+
+  it('reads the cookie when each mutation is sent, so a sign-in in another tab is seen', async () => {
+    const first = crypto.randomUUID();
+    const second = crypto.randomUUID();
+    const fetchMock = stubFetchEach(ok);
+
+    setCsrfCookie(first);
+    await apiSend('POST', '/runs/r1/cancel', undefined, HealthResponse);
+    setCsrfCookie(second);
+    await apiSend('PATCH', '/members/m1', { role: 'tier2' }, HealthResponse);
+
+    const sent = fetchMock.mock.calls.map(([request]) => request.headers.get('x-csrf-token'));
+    expect(sent).toEqual([first, second]);
+  });
+
+  it('sends the header with mutations to its own /api only, never with a read', async () => {
+    setCsrfCookie(crypto.randomUUID());
+    const fetchMock = stubFetchEach(ok);
+
+    await apiGet('/healthz', HealthResponse);
+    await apiFetch('/healthz', parseHealth, { method: 'HEAD' });
+    await apiSend('POST', '/runs/r1/cancel', undefined, HealthResponse);
+
+    expect(fetchMock.mock.calls.map(([request]) => request.headers.has('x-csrf-token'))).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    for (const [request] of fetchMock.mock.calls) {
+      expect(new URL(request.url).origin).toBe(globalThis.location.origin);
+      expect(new URL(request.url).pathname.startsWith('/api/v1/')).toBe(true);
+    }
+  });
+
+  it('asks GET /me once when the cookie is missing, then sends with the token it issued', async () => {
+    const issued = crypto.randomUUID();
+    const fetchMock = stubFetchEach((request) => {
+      if (new URL(request.url).pathname === '/api/v1/me') setCsrfCookie(issued);
+      return ok();
+    });
+
+    await Promise.all([
+      apiSend('POST', '/runs/r1/cancel', undefined, HealthResponse),
+      apiSend('POST', '/runs/r2/cancel', undefined, HealthResponse),
+    ]);
+
+    const [first, ...rest] = pathsOf(fetchMock);
+    expect(first).toBe('GET /api/v1/me');
+    expect(rest.toSorted()).toEqual(['POST /api/v1/runs/r1/cancel', 'POST /api/v1/runs/r2/cancel']);
+    const posted = fetchMock.mock.calls.filter(([request]) => request.method === 'POST');
+    expect(posted.map(([request]) => request.headers.get('x-csrf-token'))).toEqual([
+      issued,
+      issued,
+    ]);
+  });
+
+  it('sends without a header when GET /me issues none, and asks no more', async () => {
+    const fetchMock = stubFetchEach((request) =>
+      new URL(request.url).pathname === '/api/v1/me' ? jsonResponse(401, {}) : ok(),
+    );
+
+    await apiSend('POST', '/runs/r1/cancel', undefined, HealthResponse);
+
+    expect(pathsOf(fetchMock)).toEqual(['GET /api/v1/me', 'POST /api/v1/runs/r1/cancel']);
+    expect(sentWith(fetchMock, 'POST').headers.has('x-csrf-token')).toBe(false);
+  });
+
+  it('signs in without asking for a token', async () => {
+    const fetchMock = stubFetchEach(ok);
+
+    await apiSend('POST', '/auth/sign-in/email', { email: 'a@b.example' }, HealthResponse);
+
+    expect(pathsOf(fetchMock)).toEqual(['POST /api/v1/auth/sign-in/email']);
+    expect(sentWith(fetchMock, 'POST').headers.has('x-csrf-token')).toBe(false);
+  });
+
+  it('never sends a refused mutation again, and names the refusal', async () => {
+    setCsrfCookie(crypto.randomUUID());
+    const fetchMock = stubFetchEach(() => jsonResponse(403, NOT_VERIFIED));
+
+    const error = await apiSend('POST', '/runs/r1/cancel', undefined, HealthResponse).catch(
+      (e: unknown) => e,
+    );
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(isRequestNotVerified(error)).toBe(true);
+    expect(pathsOf(fetchMock)).toEqual(['POST /api/v1/runs/r1/cancel']);
+  });
+
+  it('tells a refused token from every other 403', () => {
+    expect(isRequestNotVerified(new ApiError(403, NOT_VERIFIED))).toBe(true);
+    const denied = { error: { ...NOT_VERIFIED.error, code: 'action_denied' } };
+    const role = { error: { ...NOT_VERIFIED.error, message: 'Not allowed for your role' } };
+    expect(isRequestNotVerified(new ApiError(403, denied))).toBe(false);
+    expect(isRequestNotVerified(new ApiError(403, role))).toBe(false);
+    expect(isRequestNotVerified(new ApiError(401, NOT_VERIFIED))).toBe(false);
+    expect(isRequestNotVerified(new TypeError('Failed to fetch'))).toBe(false);
   });
 });

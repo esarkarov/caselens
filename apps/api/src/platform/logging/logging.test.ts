@@ -232,6 +232,32 @@ describe('createLogger', () => {
     expect(output).toContain('[REDACTED]');
   });
 
+  it('redacts the CSRF token header, and its cookie with the other cookies', () => {
+    const lines: string[] = [];
+    const sink = new Writable({
+      write(chunk: Buffer, _encoding, callback) {
+        lines.push(chunk.toString());
+        callback();
+      },
+    });
+    const logger = createLogger({ log: { level: 'info' } }, sink);
+    const token = randomUUID();
+
+    logger.info(
+      { req: { headers: { 'x-csrf-token': token, cookie: `caselens-csrf=${token}` } } },
+      'probe',
+    );
+    logger.info({ headers: { 'x-csrf-token': token } }, 'probe');
+    logger.info(
+      { res: { headers: { 'set-cookie': [`caselens-csrf=${token}; Path=/`] } } },
+      'probe',
+    );
+
+    const output = lines.join('');
+    expect(output).not.toContain(token);
+    expect(output.match(/\[REDACTED\]/g)).toHaveLength(4);
+  });
+
   it('describes an error object passed under err or error instead of serializing it', () => {
     const lines: string[] = [];
     const sink = new Writable({

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { defaultRateLimits } from '../../testing/unit-deps';
 import { registerErrorHandling } from '../errors';
 import { createRateLimiter } from '../rate-limit';
+import { createCsrfTokens } from './csrf';
 import { authRoutes } from './http';
 
 const APP_BASE_URL = 'http://web.test';
@@ -31,8 +32,13 @@ describe('authRoutes', () => {
           forwarded.push(request);
           return Promise.resolve(Response.json({ ok: true }));
         },
-        port: { resolvePrincipal: () => Promise.resolve(null) },
+        port: { resolveSession: () => Promise.resolve(null) },
+        csrf: createCsrfTokens({
+          secret: 'unit-test-auth-secret'.padEnd(32, '-'),
+          appBaseUrl: APP_BASE_URL,
+        }),
       },
+      checkToken: () => null,
       recordSignIn: () => Promise.resolve(),
     });
     await app.ready();

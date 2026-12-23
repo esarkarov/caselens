@@ -10,9 +10,48 @@ import { ApiContractError, type ApiPath } from './contract-error';
 
 export { ApiContractError, type ApiPath } from './contract-error';
 export { deniedReasonOf } from './denied-reason';
+export { isRequestNotVerified } from './request-not-verified';
 export { tooManyRequestsWait } from './too-many-requests';
 
 export const API_BASE_PATH = '/api/v1';
+
+const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
+const CSRF_HEADER = 'x-csrf-token';
+/** Sign-in has no session yet, so it needs no token and asks for none. */
+const SIGN_IN_PATH = '/auth/sign-in/email';
+
+/** The API names the cookie `__Host-caselens-csrf` when it is served over HTTPS (ADR 0014, D1). */
+const csrfCookieName = () =>
+  globalThis.location.protocol === 'https:' ? '__Host-caselens-csrf' : 'caselens-csrf';
+
+/** Read from the cookie each time, so a sign-in in another tab is seen by the next request. */
+function readCsrfToken(): string | null {
+  const name = csrfCookieName();
+  for (const pair of document.cookie.split(';')) {
+    const at = pair.indexOf('=');
+    if (at !== -1 && pair.slice(0, at).trim() === name) return pair.slice(at + 1).trim();
+  }
+  return null;
+}
+
+let tokenRequest: Promise<void> | null = null;
+
+/** Without a cookie, asks `GET /me` once, which issues one to a signed-in session. */
+async function csrfTokenFor(path: ApiPath): Promise<string | null> {
+  const token = readCsrfToken();
+  if (token !== null || path === SIGN_IN_PATH) return token;
+  tokenRequest ??= transport
+    .request({ url: `${API_BASE_PATH}/me`, method: 'GET', headers: requestHeaders(undefined) })
+    .then(
+      () => undefined,
+      () => undefined,
+    )
+    .finally(() => {
+      tokenRequest = null;
+    });
+  await tokenRequest;
+  return readCsrfToken();
+}
 
 export type ResponseParser<T> = (body: unknown) => T;
 
@@ -101,10 +140,15 @@ export async function apiFetch<T>(
   init: RequestInit = {},
 ): Promise<T> {
   const { method = 'GET', headers, body, signal, ...fetchOptions } = init;
+  const sent = requestHeaders(headers);
+  if (!SAFE_METHODS.has(method.toUpperCase())) {
+    const token = await csrfTokenFor(path);
+    if (token !== null) sent.set(CSRF_HEADER, token);
+  }
   const config: AxiosRequestConfig = {
     url: `${API_BASE_PATH}${path}`,
     method,
-    headers: requestHeaders(headers),
+    headers: sent,
     fetchOptions,
   };
   if (body !== undefined && body !== null) {

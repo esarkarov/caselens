@@ -5,6 +5,7 @@ export {
   type AuthModule,
   type AuthOptions,
   type AuthPort,
+  type AuthSession,
   type OrganizationMember,
   type StoredMember,
 } from './better-auth';
@@ -13,7 +14,16 @@ export {
   authenticate,
   meRoutes,
   principalOf,
+  requireCsrfToken,
   type AuthRoutesOptions,
   type MeRoutesOptions,
   type SignIn,
 } from './http';
+export {
+  CSRF_HEADER,
+  createCsrfCheck,
+  createCsrfTokens,
+  type CsrfCheck,
+  type CsrfTokens,
+  type TokenSession,
+} from './csrf';

@@ -222,6 +222,15 @@ describe('MemberSettings', () => {
   it.each<[string, Answer, string]>([
     ['400', refused(400, 'validation_failed'), 'Not changed: the server did not accept this role.'],
     ['403', refused(403, 'forbidden'), 'Not changed: your role cannot change roles.'],
+    [
+      '403 for a refused CSRF token',
+      refused(
+        403,
+        'forbidden',
+        'The request could not be verified. Reload the page and try again.',
+      ),
+      'Not changed: this page is out of date. Reload the page, then try again.',
+    ],
     ['404', refused(404, 'not_found'), 'Not changed: this member is not in your organization.'],
     [
       '409 for the last admin',

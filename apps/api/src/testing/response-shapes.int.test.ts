@@ -41,7 +41,7 @@ import {
 } from './action-support';
 import { createAgentBed, waitFor, type AgentBed } from './agent-support';
 import { question, serve, type Api } from './api-support';
-import { TEST_PASSWORD } from './integration';
+import { TEST_PASSWORD, browserHeaders } from './integration';
 
 interface Fixture {
   readonly bed: AgentBed;
@@ -352,7 +352,10 @@ const CASES: Readonly<Record<string, ShapeCase>> = {
         return happy.app.inject({
           method: 'PATCH',
           url: `${API_PREFIX}/members/${memberId ?? 'missing'}`,
-          headers: { cookie: await happy.cookie('admin'), origin: config.auth.appBaseUrl },
+          headers: {
+            ...browserHeaders(bed.harness, await happy.cookie('admin')),
+            origin: config.auth.appBaseUrl,
+          },
           payload: { role: 'tier2' },
         });
       },

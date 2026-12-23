@@ -39,6 +39,7 @@ describe('sign-in limits', () => {
       database: harness.database,
       auth: {
         port: harness.auth.port,
+        csrf: harness.auth.csrf,
         handler: async (request) => {
           const body: unknown = await request.clone().json();
           if (typeof body === 'object' && body !== null && 'email' in body) {

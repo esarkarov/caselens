@@ -10,7 +10,12 @@ import {
   type Surface,
 } from '@caselens/contracts';
 
-import { ApiError, deniedReasonOf, tooManyRequestsWait } from '@/shared/api-client';
+import {
+  ApiError,
+  deniedReasonOf,
+  isRequestNotVerified,
+  tooManyRequestsWait,
+} from '@/shared/api-client';
 import { DENIAL_WORDS } from '@/shared/lib/action-words';
 import type { Tone } from '@/shared/ui/notice';
 
@@ -34,6 +39,7 @@ export type Outcome =
   | { readonly kind: 'gone' }
   | { readonly kind: 'changed' }
   | { readonly kind: 'forbidden' }
+  | { readonly kind: 'not_verified' }
   | { readonly kind: 'signed_out' }
   | { readonly kind: 'unreached' }
   | { readonly kind: 'rate_limited'; readonly wait: string }
@@ -86,6 +92,8 @@ export function describeOutcome(outcome: Outcome): string {
       return 'Not done: the proposed values changed. Review the updated view.';
     case 'forbidden':
       return 'Not done: your role cannot do this.';
+    case 'not_verified':
+      return 'Not done: this page is out of date. Reload the page, then try again.';
     case 'signed_out':
       return 'Not done: you are signed out.';
     case 'unreached':
@@ -166,6 +174,7 @@ export function errorOutcome(error: unknown, route: 'action' | 'agent'): Outcome
     case 401:
       return { kind: 'signed_out' };
     case 403:
+      if (isRequestNotVerified(error)) return { kind: 'not_verified' };
       return error.code === 'action_denied'
         ? { kind: 'denied', reason: denialReasonOf(error) }
         : { kind: 'forbidden' };

@@ -10,7 +10,7 @@ export const API_PREFIX = '/api/v1';
 
 const READINESS_TIMEOUT_MS = 2_000;
 
-const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
+export const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Every route under it, the auth mount included, wherever it is registered. */
 const ORIGIN_CHECKED_PATHS = '/api/';

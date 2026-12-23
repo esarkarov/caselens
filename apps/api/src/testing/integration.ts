@@ -7,7 +7,7 @@ import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fas
 import type { Logger } from 'pino';
 
 import { buildApp, type AppDeps } from '../app';
-import { createAuth, type AuthModule } from '../platform/auth';
+import { CSRF_HEADER, createAuth, type AuthModule } from '../platform/auth';
 import {
   loadConfig,
   requireAdminUrl,
@@ -213,6 +213,16 @@ export async function signIn(harness: Harness, email: string): Promise<string> {
   const header = response.headers['set-cookie'];
   const cookies = Array.isArray(header) ? header : header === undefined ? [] : [header];
   return cookies.map((cookie) => cookie.split(';')[0]).join('; ');
+}
+
+/** What a page sends with a mutation: its cookies, and the token it reads from them as the header. */
+export function browserHeaders(
+  harness: Pick<Harness, 'auth'>,
+  cookie: string | undefined,
+): Record<string, string> {
+  if (!cookie) return {};
+  const token = harness.auth.csrf.cookieOf(cookie);
+  return { cookie, ...(token === null ? {} : { [CSRF_HEADER]: token }) };
 }
 
 export function get(
