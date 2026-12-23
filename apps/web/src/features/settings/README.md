@@ -7,5 +7,6 @@ The `/settings` screen, for `admin` only. It holds the organization's members an
 - `use-role-change.ts`: one change at a time; the list is read again after every answer.
 - `components/member-settings.tsx`: a table of members. The caller's own row offers no change. Another row offers a role and a button, and the change runs after one confirmation that names the member and both roles. Other roles see that members are not available for them.
 - A role change answered `429` (P7-S2, any role is limited) is the `rate_limited` outcome: not changed, with the wait from `Retry-After`.
+- A role change whose CSRF token was refused (P7-S3) is the `not_verified` outcome: not changed, and the person is asked to reload the page.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

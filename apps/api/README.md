@@ -45,6 +45,8 @@ Routes (all under `/api/v1`; everything except `healthz`, `readyz` and `auth/*` 
 
 A mutating request under `/api`, sign-in and sign-out included, gets `403` unless its `Origin` is `APP_BASE_URL`; one without an `Origin` is refused too.
 
+CSRF token (P7-S3): a mutating request with a session, sign-out included, also needs `x-csrf-token` equal to the `caselens-csrf` cookie (`__Host-caselens-csrf` with an `https` base) and valid for its session, or it gets `403` and nothing is stored. The token is issued at sign-in and by `GET /me` when missing, cleared at sign-out (`platform/auth/csrf.ts`). Hook order for a mutating request: `Origin` (`403`), `authenticate` (`401`), token (`403`), limiter (`429`), body (`400`). `src/csrf.test.ts` lists every mutating route; a new one fails it until it is listed. Integration tests send the token as the web does, read from the cookie (`browserHeaders` in `src/testing/integration.ts`; `Api.post` does it for you). Details: [ADR 0014 status note](../../docs/adr/0014-phase-7-security-observability.md#status-note-2026-12-23-p7-s3-built-d1).
+
 Agent runs: the `runs` feature drives them; `pnpm agent:run-fake <caseExternalRef> [scenario]` still works from the command line. A stale-run reaper starts with the API (`RUN_*` variables in `.env.example`), and so does the approval expiry sweep, once a minute. `AGENT_RUNNER` selects the fake (default) or SDK runner. Routes and the event stream: [ADR 0011](../../docs/adr/0011-sse-gateway.md).
 
 Scripts: `pnpm dev` (tsx watch), `pnpm build` (tsup → `dist/main.js`, workspace packages bundled), `pnpm start`, `pnpm test` (unit, no database), `pnpm test:integration` (needs PostgreSQL), `pnpm db:migrate`, `pnpm db:seed`, `pnpm db:reset`, `pnpm typecheck`, `pnpm lint`.

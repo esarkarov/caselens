@@ -31,3 +31,11 @@ The catch-all route is gone. The mount is now an allowlist of two routes, `POST 
 ## Status note (2026-12-18): AuthPort writes the member row
 
 Phase 6 slice S10b adds three methods to `AuthPort`, decided by the owner in the [ADR 0013 status note](0013-actions-and-approvals.md#status-note-2026-12-18-slice-s10b-members-and-roles): `listMembers` reads an organization's members, `lockMembersForRoleChange` locks its admin rows and one target row in id order inside the caller's transaction, and `setMemberRole` writes `member.role`. They query Better Auth's `member` and `user` tables through Drizzle inside `platform/auth`, each filtered by organization. Better Auth's organization endpoints stay closed: the mount allowlist is unchanged, and the role change is the product route `PATCH /api/v1/members/:id`. `ensureUser` now also refuses an email longer than 320 characters.
+
+## Status note (2026-12-23): the mount and the CSRF token (P7-S3)
+
+The allowlist is unchanged: the same two routes, no new path. What the two routes do around Better Auth changed ([ADR 0014 status note](0014-phase-7-security-observability.md#status-note-2026-12-23-p7-s3-built-d1)):
+
+- **Sign-in** reads the new session through `AuthPort.resolveSession` (new: the session's id and end, and the principal or `null`) and adds the token cookie to Better Auth's cookies. A failure there does not undo the sign-in; `GET /me` issues the token later.
+- **Sign-out** with a session needs that session's token before Better Auth is called, and its answer always clears the token cookie. Without a session it reaches Better Auth as before.
+- The token's key is derived from the auth secret (HKDF, a fixed label); Better Auth's own use of the secret is unchanged. `resolvePrincipal` stays, built on `resolveSession`.

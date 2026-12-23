@@ -8,5 +8,6 @@ The queue where `tier2` and `manager` decide requests above the requester's limi
 - `refund-request.ts` — the order and amount of a stored refund.
 - `components/` — the queue with its two dialogs, and a row. A row shows server-stored fields and the server-written summary, never text the model wrote.
 - A decision answered `429` (P7-S2) is the `rate_limited` outcome: nothing was decided, and the wait comes from `Retry-After`.
+- A decision whose CSRF token was refused (P7-S3) is the `not_verified` outcome: nothing was decided, and the person is asked to reload the page.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

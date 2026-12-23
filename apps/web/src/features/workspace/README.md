@@ -18,4 +18,6 @@ A reject, from the `ApprovalCard` or from the actions panel's "Reject this reque
 
 A `429` (P7-S2) on a command is the `rate_limited` outcome: nothing is shown as done, the wait comes from `Retry-After`, and the request is kept for "Retry the request" with the same idempotency key. On the event stream a `429` closes the browser's `EventSource` like any answer that is not a stream; `session-stream.ts` then reads the snapshot and reconnects later from the last applied event, with its backoff, for as long as the run is active (`session-stream.test.ts`, "waits out a 429 on a reconnect").
 
+A command or run control whose CSRF token was refused (P7-S3) is the `not_verified` outcome: nothing is shown as done, the person is asked to reload the page, and nothing is sent again (it is not kept for Retry).
+
 The workspace links to the case's log and replay, which the `audit` feature owns. For it, `index.ts` also exports the session and actions queries, the dataset page read and `canonicalJson`. The policy clause read moved to the `policies` feature (M-6).

@@ -163,3 +163,10 @@ Decided by the owner with [ADR 0014](0014-phase-7-security-observability.md) (D1
 - **Key space.** The order lock uses the two-`int4` form, `pg_advisory_xact_lock(hashtext(org), hashtext(order))`; the dedupe lock uses the single-`bigint` form, `pg_advisory_xact_lock(hashtextextended(key, 0))`. PostgreSQL keeps the two forms apart, so a dedupe key never waits on an order lock. A hash collision between two dedupe keys only makes them wait for each other.
 - **Inside a transaction.** Called with a caller's transaction, it runs in a savepoint of it, so the lock is held until the caller commits; called alone, it opens its own.
 - **Test.** `lock.test.ts` lists `audit/service.ts` as the one more file allowed to call `.transaction(`, beside the four it listed; `audit.int.test.ts` holds a key in an open transaction and shows that the same key waits and another does not.
+
+## Status note (2026-12-23): the CSRF token is built (P7-S3)
+
+The CSRF part of the [amendment of 2026-12-22](#amendment-2026-12-22-csrf-token-and-the-organization-lock) is built; "A CSRF token is still Phase 7" and "the CSRF token stays in Phase 7" have ended. The organization lock for run caps is still P7-S6's.
+
+- The `Origin` rule of the [status note of 2026-12-04](#status-note-2026-12-04) is unchanged, with its tests. The token is a second check after it: a mutating `/api` request that carries a session must send `x-csrf-token` equal to the token cookie and valid for that session, or it gets `403` and nothing is stored. Sign-in keeps the `Origin` check alone; a request without a session still gets `401`.
+- The amendment put the token in "the hook under _Origin check_". It has its own hook instead, right after `authenticate`, because the `Origin` hook runs before the session is known. Order, the answers at each stage and what the token adds and does not: [ADR 0014 status note](0014-phase-7-security-observability.md#status-note-2026-12-23-p7-s3-built-d1).
