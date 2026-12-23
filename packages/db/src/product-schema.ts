@@ -48,18 +48,38 @@ const organizationId = () =>
     .notNull()
     .references(() => organization.id);
 
-export const organizationSettings = pgTable('organization_settings', {
-  organizationId: organizationId().primaryKey(),
-  runMaxSteps: integer('run_max_steps').notNull(),
-  runMaxToolCalls: integer('run_max_tool_calls').notNull(),
-  runMaxOutputTokens: integer('run_max_output_tokens').notNull(),
-  runTimeoutMs: integer('run_timeout_ms').notNull(),
-  repairAttempts: integer('repair_attempts').notNull(),
-  retentionDays: integer('retention_days').notNull(),
-  approvalTtlMs: integer('approval_ttl_ms').notNull().default(86_400_000),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+/** The caps of an organization without a settings row, and the column defaults (ADR 0014, D9). */
+export const RUN_CAP_DEFAULTS = {
+  dailyRunCap: 200,
+  monthlySpendCeilingMicros: 50_000_000,
+} as const;
+
+export const organizationSettings = pgTable(
+  'organization_settings',
+  {
+    organizationId: organizationId().primaryKey(),
+    runMaxSteps: integer('run_max_steps').notNull(),
+    runMaxToolCalls: integer('run_max_tool_calls').notNull(),
+    runMaxOutputTokens: integer('run_max_output_tokens').notNull(),
+    runTimeoutMs: integer('run_timeout_ms').notNull(),
+    repairAttempts: integer('repair_attempts').notNull(),
+    retentionDays: integer('retention_days').notNull(),
+    approvalTtlMs: integer('approval_ttl_ms').notNull().default(86_400_000),
+    dailyRunCap: integer('daily_run_cap').notNull().default(RUN_CAP_DEFAULTS.dailyRunCap),
+    monthlySpendCeilingMicros: bigint('monthly_spend_ceiling_micros', { mode: 'number' })
+      .notNull()
+      .default(RUN_CAP_DEFAULTS.monthlySpendCeilingMicros),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('organization_settings_daily_run_cap_ck', sql`${t.dailyRunCap} >= 0`),
+    check(
+      'organization_settings_monthly_spend_ceiling_ck',
+      sql`${t.monthlySpendCeilingMicros} >= 0`,
+    ),
+  ],
+);
 
 export const cases = pgTable(
   'cases',

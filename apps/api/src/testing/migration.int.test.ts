@@ -443,6 +443,74 @@ describe('migration 0001 (runs, messages, surfaces, tool executions)', () => {
     });
   });
 
+  describe('migration 0009 on a database with settings rows', () => {
+    it('gives every existing row the default caps and refuses a negative one', async () => {
+      await resetDatabase(adminUrl);
+      const previous = migrationsUpTo(8);
+      try {
+        await runMigrations(adminUrl, previous.folder);
+      } finally {
+        previous.dispose();
+      }
+      const auth = createAuth({
+        db: handle.db,
+        secret: config.auth.secret,
+        appBaseUrl: config.auth.appBaseUrl,
+      });
+      const organizationIds: string[] = [];
+      for (const key of ['caps-a', 'caps-b']) {
+        const userId = await auth.admin.ensureUser({
+          email: `${key}@it.example`,
+          password: 'migration-test-password',
+          name: key,
+        });
+        const organizationId = await auth.admin.ensureOrganization({
+          slug: key,
+          name: key,
+          creatorUserId: userId,
+        });
+        organizationIds.push(organizationId);
+        await handle.db.execute(sql`
+          insert into organization_settings (organization_id, run_max_steps, run_max_tool_calls,
+            run_max_output_tokens, run_timeout_ms, repair_attempts, retention_days)
+          values (${organizationId}, 12, 20, 8000, 120000, 2, 30)`);
+      }
+
+      await runMigrations(adminUrl);
+
+      const { rows } = await handle.db.execute<{
+        organization_id: string;
+        run_max_steps: number;
+        daily_run_cap: number;
+        monthly_spend_ceiling_micros: string;
+      }>(sql`
+        select organization_id, run_max_steps, daily_run_cap,
+          monthly_spend_ceiling_micros::text as monthly_spend_ceiling_micros
+        from organization_settings order by organization_id`);
+      expect(rows).toEqual(
+        [...organizationIds].sort().map((organizationId) => ({
+          organization_id: organizationId,
+          run_max_steps: 12,
+          daily_run_cap: 200,
+          monthly_spend_ceiling_micros: '50000000',
+        })),
+      );
+      const [first] = organizationIds;
+      for (const column of [sql`daily_run_cap`, sql`monthly_spend_ceiling_micros`]) {
+        expect(
+          await violation(
+            handle.db.execute(
+              sql`update organization_settings set ${column} = -1 where organization_id = ${first ?? ''}`,
+            ),
+          ),
+        ).toMatchObject({ code: '23514' });
+      }
+      await handle.db.execute(sql`
+        update organization_settings set daily_run_cap = 0, monthly_spend_ceiling_micros = 0
+        where organization_id = ${first ?? ''}`);
+    });
+  });
+
   describe('from an empty database', () => {
     it('applies every migration and lets the application role use the new tables', async () => {
       await resetDatabase(adminUrl);
@@ -486,6 +554,49 @@ describe('migration 0001 (runs, messages, surfaces, tool executions)', () => {
         select indexdef as definition from pg_indexes
         where indexname = 'runs_organization_started_idx'`);
       expect(found.rows[0]?.definition).toMatch(/\(organization_id, started_at\)$/);
+    });
+
+    it('adds the run caps with their defaults and non-negative checks (migration 0009)', async () => {
+      const columns = await handle.db.execute<{
+        column_name: string;
+        data_type: string;
+        is_nullable: string;
+        column_default: string;
+      }>(sql`
+        select column_name, data_type, is_nullable, column_default
+        from information_schema.columns
+        where table_name = 'organization_settings'
+          and column_name in ('daily_run_cap', 'monthly_spend_ceiling_micros')
+        order by column_name`);
+      expect(columns.rows).toEqual([
+        {
+          column_name: 'daily_run_cap',
+          data_type: 'integer',
+          is_nullable: 'NO',
+          column_default: '200',
+        },
+        {
+          column_name: 'monthly_spend_ceiling_micros',
+          data_type: 'bigint',
+          is_nullable: 'NO',
+          column_default: '50000000',
+        },
+      ]);
+      const checks = await handle.db.execute<{ name: string; definition: string }>(sql`
+        select conname as name, pg_get_constraintdef(oid) as definition from pg_constraint
+        where conname in ('organization_settings_daily_run_cap_ck',
+          'organization_settings_monthly_spend_ceiling_ck')
+        order by conname`);
+      expect(checks.rows).toEqual([
+        {
+          name: 'organization_settings_daily_run_cap_ck',
+          definition: 'CHECK ((daily_run_cap >= 0))',
+        },
+        {
+          name: 'organization_settings_monthly_spend_ceiling_ck',
+          definition: 'CHECK ((monthly_spend_ceiling_micros >= 0))',
+        },
+      ]);
     });
   });
 });
