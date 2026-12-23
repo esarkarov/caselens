@@ -10,6 +10,7 @@ import {
   user,
   type Executor,
   type SQL,
+  type Transaction,
 } from '@caselens/db';
 
 export type AuditInsert = Omit<typeof auditLog.$inferInsert, 'organizationId' | 'createdAt'>;
@@ -40,13 +41,36 @@ export async function insertAuditEntry(
   await executor.insert(auditLog).values({ ...entry, organizationId });
 }
 
+export type DedupeKey = Pick<AuditInsert, 'type' | 'subjectType' | 'subjectId'> & {
+  actorUserId: string;
+  reason: string;
+};
+
+/**
+ * Holds the key until the transaction ends. The single `bigint` form never shares a key with the
+ * two-`int4` order lock, so the two cannot wait on each other by a hash collision.
+ */
+export async function lockDedupeKey(
+  tx: Transaction,
+  organizationId: string,
+  key: DedupeKey,
+): Promise<void> {
+  const name = JSON.stringify([
+    'audit_once',
+    organizationId,
+    key.actorUserId,
+    key.type,
+    key.subjectType,
+    key.subjectId,
+    key.reason,
+  ]);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${name}, 0))`);
+}
+
 export async function hasAuditEntry(
   executor: Executor,
   organizationId: string,
-  entry: Pick<AuditInsert, 'type' | 'subjectType' | 'subjectId'> & {
-    actorUserId: string;
-    reason: string;
-  },
+  entry: DedupeKey,
 ): Promise<boolean> {
   const [row] = await executor
     .select({ id: auditLog.id })

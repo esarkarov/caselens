@@ -1,8 +1,16 @@
-import { auditLog, eq, sql } from '@caselens/db';
+import { randomUUID } from 'node:crypto';
+
+import { and, auditLog, eq, sql } from '@caselens/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createAuditService } from '../features/audit';
-import { createHarness, createTenant, type Harness, type Tenant } from './integration';
+import {
+  createHarness,
+  createTenant,
+  HARNESS_POOL_SIZE,
+  type Harness,
+  type Tenant,
+} from './integration';
 
 const INSUFFICIENT_PRIVILEGE = '42501';
 
@@ -14,6 +22,82 @@ function postgresCode(error: unknown): string | undefined {
   }
   return undefined;
 }
+
+describe('appendOnce (ADR 0013, 2026-12-22)', () => {
+  let harness: Harness;
+  let tenant: Tenant;
+
+  const refusal = (subjectId: string) => ({
+    actorUserId: tenant.users.tier2.id,
+    type: 'action.not_offered',
+    subjectType: 'action_offer',
+    subjectId,
+    requestId: 'req-append-once',
+    details: { reason: 'unknown_element' },
+  });
+
+  const rowsFor = (subjectId: string) =>
+    harness.database.db
+      .select({ id: auditLog.id })
+      .from(auditLog)
+      .where(
+        and(eq(auditLog.organizationId, tenant.organizationId), eq(auditLog.subjectId, subjectId)),
+      );
+
+  beforeAll(async () => {
+    harness = await createHarness();
+    tenant = await createTenant(harness);
+  });
+
+  afterAll(async () => {
+    await harness.close();
+  });
+
+  it('writes one row for 20 identical calls at once', async () => {
+    const audit = createAuditService(harness.database.db);
+    const subjectId = `case-view/${randomUUID()}`;
+    await Promise.all(
+      Array.from({ length: HARNESS_POOL_SIZE }, () =>
+        harness.database.db.execute(sql`select pg_sleep(0.05)`),
+      ),
+    );
+
+    await Promise.all(
+      Array.from({ length: 20 }, () => audit.appendOnce(tenant.organizationId, refusal(subjectId))),
+    );
+
+    expect(await rowsFor(subjectId)).toHaveLength(1);
+  });
+
+  it('makes an identical call wait for the holder of its key, and a different key not wait', async () => {
+    const audit = createAuditService(harness.database.db);
+    const held = `case-view/${randomUUID()}`;
+    const other = `case-view/${randomUUID()}`;
+    const locked = Promise.withResolvers<undefined>();
+    const release = Promise.withResolvers<undefined>();
+
+    const holder = harness.database.db.transaction(async (tx) => {
+      await audit.appendOnce(tenant.organizationId, refusal(held), tx);
+      locked.resolve(undefined);
+      await release.promise;
+    });
+    await locked.promise;
+
+    await audit.appendOnce(tenant.organizationId, refusal(other));
+    expect(await rowsFor(other)).toHaveLength(1);
+    const identical = audit.appendOnce(tenant.organizationId, refusal(held));
+    const state = await Promise.race([
+      identical.then(() => 'written'),
+      new Promise((resolve) => setTimeout(resolve, 500, 'waiting')),
+    ]);
+    expect(state).toBe('waiting');
+
+    release.resolve(undefined);
+    await holder;
+    await identical;
+    expect(await rowsFor(held)).toHaveLength(1);
+  });
+});
 
 describe('audit_log is append-only for the application role', () => {
   let harness: Harness;

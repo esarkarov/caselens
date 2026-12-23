@@ -15,10 +15,12 @@ const filesOpeningTransactions = () =>
     .sort();
 
 // ADR 0011, session lock order. A file that appears here writes outside `inLockedTransaction`
-// and has to show why that cannot meet another session writer.
+// and has to show why that cannot meet another session writer. `audit/service.ts` locks only an
+// audit dedupe key, last, and writes one audit row.
 describe('transactions in feature code', () => {
   it('are opened only by the lock helper, a read-only snapshot and a nested savepoint', () => {
     expect(filesOpeningTransactions()).toEqual([
+      'audit/service.ts',
       'datasets/repository.ts',
       'organizations/members.ts',
       'sessions/service.ts',

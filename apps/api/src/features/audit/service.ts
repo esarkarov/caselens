@@ -2,7 +2,7 @@ import { JsonObject, newId } from '@caselens/contracts';
 import type { Database, Executor } from '@caselens/db';
 import { z } from 'zod';
 
-import { hasAuditEntry, insertAuditEntry } from './repository';
+import { hasAuditEntry, insertAuditEntry, lockDedupeKey } from './repository';
 
 const AuditEntryInput = z.object({
   /** `null` when the system acted, such as the approval expiry sweep. */
@@ -38,20 +38,29 @@ export function createAuditService(db: Database) {
       return { id };
     },
 
-    /** Appends a refusal once per actor, subject and `details.reason` (ADR 0013, audit of refusals). */
+    /**
+     * Appends a refusal once per actor, subject and `details.reason` (ADR 0013, audit of refusals).
+     * The dedupe key is locked in the transaction, after any lock the caller already holds, so
+     * identical refusals at once write one row (ADR 0011, lock order).
+     */
     async appendOnce(
       organizationId: string,
       input: AuditEntryInput & { actorUserId: string; details: { reason: string } },
       executor: Executor = db,
     ): Promise<void> {
-      const seen = await hasAuditEntry(executor, organizationId, {
+      const once = {
         actorUserId: input.actorUserId,
         type: input.type,
         subjectType: input.subjectType,
         subjectId: input.subjectId,
         reason: input.details.reason,
+      };
+      await executor.transaction(async (tx) => {
+        await lockDedupeKey(tx, organizationId, once);
+        if (!(await hasAuditEntry(tx, organizationId, once))) {
+          await service.append(organizationId, input, tx);
+        }
       });
-      if (!seen) await service.append(organizationId, input, executor);
     },
   };
   return service;
