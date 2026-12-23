@@ -426,6 +426,11 @@ export const VIOLATIONS = [
     source: 'export const GET = (): Response => new Response();\n',
   },
   {
+    rule: 'web-proxy-headers-only',
+    file: 'apps/web/src/proxy.ts',
+    source: "import { client } from '@/shared/api-client';\n\nexport const proxy = client;\n",
+  },
+  {
     rule: 'config-is-tooling-only',
     file: 'apps/api/src/platform/uses-config.ts',
     source:

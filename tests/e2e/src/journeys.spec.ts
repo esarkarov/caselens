@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import type { Browser, Locator, Page } from '@playwright/test';
 
+import { expect, test } from './policy-watch';
 import {
   HARNESS_URL,
   JOURNEY_CASES,

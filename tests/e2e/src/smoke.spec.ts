@@ -1,9 +1,16 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './policy-watch';
+
+test('next dev adds only its own needs to the page policy', async ({ page }) => {
+  const response = await page.goto('/');
+
+  expect(response?.headers()['content-security-policy']).toMatch(
+    /script-src 'nonce-[^']+' 'strict-dynamic' 'unsafe-eval'; style-src 'self' 'unsafe-inline';.* font-src 'self';/,
+  );
+});
 
 test('placeholder page identifies CaseLens', async ({ page }) => {
   await page.goto('/');
-
   await expect(page).toHaveTitle('CaseLens');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Agentic case resolution for support teams',

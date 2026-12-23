@@ -1,9 +1,10 @@
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 
 import type { StreamRecord } from './harness/server';
+import { expect, test } from './policy-watch';
 import {
   CASES,
   HARNESS_URL,
@@ -186,6 +187,9 @@ test('the stream passes next start unbuffered and uncompressed, and cancel ends 
     expect(seen['cache-control']).toBe('no-cache, no-transform');
     expect(seen['x-accel-buffering']).toBe('no');
     expect(seen['content-encoding']).toBeUndefined();
+    expect(seen['x-content-type-options']).toBe('nosniff');
+    expect(seen['content-security-policy']).toBe("default-src 'none'; frame-ancestors 'none'");
+    expect(seen['x-frame-options']).toBeUndefined();
   }
 
   await button(page, 'Cancel run').click();

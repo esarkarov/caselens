@@ -43,6 +43,9 @@ const WEB_ROUTE_HANDLERS = [
   `${WEB}app/api/`,
 ];
 
+/** The request interceptor and the policy it sets. */
+const WEB_PROXY = `${WEB}(proxy|content-security-policy)\\.ts$`;
+
 const WEB_NO_ROUTE_HANDLERS_COMMENT =
   'The web app has no route handlers and no app/api/: /api is rewritten to Fastify (ADR 0009).';
 
@@ -140,6 +143,14 @@ module.exports = {
       severity: 'error',
       from: { path: '^apps/web/src/app/layout\\.tsx$' },
       to: { path: ['^packages/contracts/', npm('axios|zod')], reachable: true },
+    },
+    {
+      name: 'web-proxy-headers-only',
+      comment:
+        'The Next.js proxy sets headers and the CSP nonce only: it reaches Next.js and its policy module, nothing that reads data (ADR 0009, amendment of 2026-12-22).',
+      severity: 'error',
+      from: { path: WEB_PROXY },
+      to: { pathNot: [npm('next'), WEB_PROXY] },
     },
     {
       name: 'api-feature-isolation',

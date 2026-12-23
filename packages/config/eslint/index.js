@@ -25,35 +25,38 @@ const ENV_RESTRICTED_IMPORT_PATHS = [
   { name: 'node:process', message: ENV_MESSAGE },
 ];
 
+const PROXY_MESSAGE =
+  'The Next.js proxy sets headers and the CSP nonce only: no data, cookies, redirect, rewrite or body of its own (ADR 0009, amendment of 2026-12-22).';
+
 const WEB_DEEP_RELATIVE_MESSAGE =
   'Use the @/ alias for imports that leave the current folder (docs/frontend-architecture.md). Relative imports stay within ./ or one level up.';
 
+const ENV_RESTRICTED_SYNTAX = [
+  {
+    selector: "MemberExpression[object.name='process'][property.name='env']",
+    message: ENV_MESSAGE,
+  },
+  {
+    selector: "MemberExpression[object.name='process'][property.value='env']",
+    message: ENV_MESSAGE,
+  },
+  {
+    selector: "MemberExpression[object.property.name='process'][property.name='env']",
+    message: ENV_MESSAGE,
+  },
+  {
+    selector: "MemberExpression[object.type='MetaProperty'][property.name='env']",
+    message: ENV_MESSAGE,
+  },
+  {
+    selector: "VariableDeclarator[init.name='process'] > ObjectPattern > Property[key.name='env']",
+    message: ENV_MESSAGE,
+  },
+];
+
 /** @type {import("eslint").Linter.RulesRecord} */
 export const envAccessRules = {
-  'no-restricted-syntax': [
-    'error',
-    {
-      selector: "MemberExpression[object.name='process'][property.name='env']",
-      message: ENV_MESSAGE,
-    },
-    {
-      selector: "MemberExpression[object.name='process'][property.value='env']",
-      message: ENV_MESSAGE,
-    },
-    {
-      selector: "MemberExpression[object.property.name='process'][property.name='env']",
-      message: ENV_MESSAGE,
-    },
-    {
-      selector: "MemberExpression[object.type='MetaProperty'][property.name='env']",
-      message: ENV_MESSAGE,
-    },
-    {
-      selector:
-        "VariableDeclarator[init.name='process'] > ObjectPattern > Property[key.name='env']",
-      message: ENV_MESSAGE,
-    },
-  ],
+  'no-restricted-syntax': ['error', ...ENV_RESTRICTED_SYNTAX],
   'no-restricted-imports': ['error', { paths: ENV_RESTRICTED_IMPORT_PATHS }],
 };
 
@@ -146,6 +149,31 @@ export function createRepoConfig({ rootDir }) {
             paths: ENV_RESTRICTED_IMPORT_PATHS,
             patterns: [{ group: ['../../*'], message: WEB_DEEP_RELATIVE_MESSAGE }],
           },
+        ],
+      },
+    },
+    {
+      // Repeats the env-access selectors, which this block's `no-restricted-syntax` replaces.
+      name: 'caselens/web-proxy',
+      files: ['apps/web/src/proxy.ts', 'apps/web/src/content-security-policy.ts'],
+      rules: {
+        'no-restricted-properties': [
+          'error',
+          ...['redirect', 'rewrite', 'json'].flatMap((property) =>
+            ['NextResponse', 'Response'].map((object) => ({
+              object,
+              property,
+              message: PROXY_MESSAGE,
+            })),
+          ),
+        ],
+        'no-restricted-globals': ['error', { name: 'fetch', message: PROXY_MESSAGE }],
+        'no-restricted-syntax': [
+          'error',
+          ...ENV_RESTRICTED_SYNTAX,
+          { selector: "MemberExpression[property.name='cookies']", message: PROXY_MESSAGE },
+          { selector: "NewExpression[callee.name='NextResponse']", message: PROXY_MESSAGE },
+          { selector: "NewExpression[callee.name='Response']", message: PROXY_MESSAGE },
         ],
       },
     },
