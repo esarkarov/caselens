@@ -53,6 +53,8 @@ export interface RunEnv {
   readonly caseData: Pick<CaseDataSource, 'forCase'>;
   readonly heartbeatIntervalMs: number;
   readonly estimateCost?: (usage: RunUsage) => number | null;
+  /** The kill switch: no session is created, so no model is called. */
+  readonly modelCallsOff: boolean;
   now(): Date;
 }
 
@@ -106,6 +108,9 @@ const NO_SURFACE: SurfaceIssue = {
   code: 'no_surface',
   message: 'No surface was accepted. Call publishSurface with the complete surface.',
 };
+
+const MODEL_OFF_TEXT =
+  'The AI model is switched off on this server, so this view was made from the case facts without it. No analysis or proposed actions are included.';
 
 const CUT_OFF: SurfaceIssue = {
   path: '',
@@ -192,9 +197,16 @@ export function startRunExecutor(
     outputTokens: ctx.baseUsage.outputTokens + state.outputTokens,
   });
 
+  /** With the model off, no token is used, so a run without earlier tokens costs nothing. */
+  const costOf = (total: RunUsage): number | null | undefined => {
+    const estimated = env.estimateCost?.(total);
+    if (!env.modelCallsOff || (estimated !== undefined && estimated !== null)) return estimated;
+    return total.inputTokens === 0 && total.outputTokens === 0 ? 0 : null;
+  };
+
   const usageFields = () => {
     const total = usage();
-    const cost = env.estimateCost?.(total);
+    const cost = costOf(total);
     return { ...total, ...(cost === undefined ? {} : { costMicros: cost }) };
   };
 
@@ -313,7 +325,7 @@ export function startRunExecutor(
       );
     },
 
-    onStep(step) {
+    async onStep(step) {
       state.steps += 1;
       state.inputTokens += step.inputTokens;
       state.outputTokens += step.outputTokens;
@@ -321,7 +333,18 @@ export function startRunExecutor(
       else if (state.outputTokens > budgets.maxOutputTokens) {
         stopRun({ kind: 'budget', detail: 'output tokens' });
       }
-      return Promise.resolve();
+      await write(() =>
+        owned(async (tx) => {
+          const held = await env.repository.recordUsage(
+            tx,
+            ctx.organizationId,
+            ctx.runId,
+            ctx.attempt,
+            usageFields(),
+          );
+          if (!held) throw new RunLostError();
+        }),
+      );
     },
   };
 
@@ -420,7 +443,26 @@ export function startRunExecutor(
     return undefined;
   };
 
+  /** The kill switch: the case facts go into the template fallback, with a sentence that says so. */
+  const runWithoutModel = async () => {
+    if (options.enterGathering) await moveTo('gathering', PHASE_LABELS.gathering);
+    state.finalText = MODEL_OFF_TEXT;
+    await write(() =>
+      owned((tx) =>
+        env.events.appendServerEvent(tx, {
+          ...scope,
+          type: 'text.delta',
+          payload: { runId: ctx.runId, text: MODEL_OFF_TEXT },
+        }),
+      ),
+    );
+  };
+
   const runPhases = async () => {
+    if (env.modelCallsOff) {
+      await runWithoutModel();
+      return;
+    }
     const session = env.runner.createSession({
       caseSummary: ctx.caseSummary,
       userMessage: ctx.userMessage,
@@ -598,6 +640,7 @@ export function startRunExecutor(
       return { to: 'failed', errorCode: code };
     }
     if (state.surfaceOk) return { to: 'awaiting_user', message: true };
+    if (env.modelCallsOff) return { to: 'awaiting_user', fallback: true, message: true };
     return { to: 'failed', errorCode: 'internal_error' };
   };
 

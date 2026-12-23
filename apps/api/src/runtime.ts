@@ -45,6 +45,8 @@ export interface AgentRuntimeOptions {
   readonly heartbeatIntervalMs: number;
   readonly staleAfterMs: number;
   readonly estimateCost?: (usage: RunUsage) => number | null;
+  readonly modelCallsOff?: boolean;
+  readonly costUnknown?: boolean;
   readonly businessData?: Readonly<Record<string, FixtureBusinessData>>;
   readonly now?: () => Date;
   readonly actionExecutor?: ActionExecutorPort;
@@ -96,6 +98,8 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
     heartbeatIntervalMs: options.heartbeatIntervalMs,
     staleAfterMs: options.staleAfterMs,
     ...(options.estimateCost ? { estimateCost: options.estimateCost } : {}),
+    ...(options.modelCallsOff === undefined ? {} : { modelCallsOff: options.modelCallsOff }),
+    ...(options.costUnknown === undefined ? {} : { costUnknown: options.costUnknown }),
     ...(options.now ? { now: options.now } : {}),
   });
   return {
@@ -118,7 +122,16 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
 
 export type AgentRuntime = ReturnType<typeof createAgentRuntime>;
 
+/** Stored as the run's model while the kill switch is on; its sessions are never created. */
+export const MODEL_OFF_RUNNER: AgentRunner = {
+  model: 'none:model-calls-off',
+  createSession: () => {
+    throw new Error('Model calls are off (AGENT_KILL_SWITCH=on)');
+  },
+};
+
 export function createRunner(agent: Config['agent']): AgentRunner {
+  if (agent.modelCallsOff) return MODEL_OFF_RUNNER;
   if (agent.runner === 'fake') return createFakeRunner(fakeRunnerOptions(agent.fake));
   if (agent.model === undefined || agent.apiKey === undefined) {
     throw new Error('AGENT_RUNNER=sdk requires AGENT_MODEL and AGENT_API_KEY');
@@ -140,6 +153,37 @@ function fakeRunnerOptions(fake: Config['agent']['fake']): FakeRunnerOptions {
   };
 }
 
-export function createCostEstimator(agent: Config['agent']) {
-  return (usage: RunUsage) => estimateCostMicros(usage, agent.prices);
+export type RunCostPolicy = Required<
+  Pick<AgentRuntimeOptions, 'estimateCost' | 'modelCallsOff' | 'costUnknown'>
+>;
+
+/**
+ * How a run's cost is counted (ADR 0014, D9): from the prices; zero with the fake runner, whose
+ * tokens cost nothing; with the SDK runner and no prices, unknown, so no run starts. The kill
+ * switch calls no model, so it needs no prices either.
+ */
+export function runCostPolicy(
+  agent: Config['agent'],
+  runner: Config['agent']['runner'] = agent.runner,
+): RunCostPolicy {
+  const { prices, modelCallsOff } = agent;
+  if (runner === 'fake') return { estimateCost: () => 0, modelCallsOff, costUnknown: false };
+  return {
+    estimateCost: (usage: RunUsage) => estimateCostMicros(usage, prices),
+    modelCallsOff,
+    costUnknown: prices === undefined,
+  };
+}
+
+/** One line at start for an operator when runs will not call the model or will not start. */
+export function logRunCostPolicy(logger: Logger, policy: RunCostPolicy): void {
+  if (policy.modelCallsOff) {
+    logger.warn(
+      'kill switch on (AGENT_KILL_SWITCH=on): no model is called; every run publishes the template fallback, at no cost',
+    );
+  } else if (policy.costUnknown) {
+    logger.warn(
+      'run starts refused: AGENT_RUNNER=sdk needs AGENT_PRICE_INPUT_MICROS_PER_MTOK and AGENT_PRICE_OUTPUT_MICROS_PER_MTOK to count what a run costs',
+    );
+  }
 }

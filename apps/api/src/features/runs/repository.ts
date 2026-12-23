@@ -12,6 +12,7 @@ import {
   asc,
   desc,
   eq,
+  gte,
   inArray,
   lt,
   messages,
@@ -20,6 +21,7 @@ import {
   sql,
   toolExecutions,
   type Executor,
+  type Transaction,
 } from '@caselens/db';
 
 export type RunRow = typeof runs.$inferSelect;
@@ -71,6 +73,60 @@ export function createRunsRepository() {
         heartbeatAt: now,
         startedAt: now,
       });
+    },
+
+    /**
+     * Serializes the cap check of every run start in one organization until the transaction ends.
+     * Taken after the session lock and before any order lock (ADR 0011 amendment of 2026-12-22).
+     * The key is not JSON, so it never equals an audit dedupe key of the same `bigint` space.
+     */
+    async lockOrganizationRunStarts(tx: Transaction, organizationId: string): Promise<void> {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`run starts ${organizationId}`}, 0))`,
+      );
+    },
+
+    /** Runs started in `[from, to)`, whatever became of them. */
+    async countStarted(
+      executor: Executor,
+      organizationId: string,
+      from: Date,
+      to: Date,
+    ): Promise<number> {
+      const [row] = await executor
+        .select({ started: sql<string>`count(*)::text` })
+        .from(runs)
+        .where(
+          and(
+            eq(runs.organizationId, organizationId),
+            gte(runs.startedAt, from),
+            lt(runs.startedAt, to),
+          ),
+        );
+      return Number(row?.started ?? 0);
+    },
+
+    /** The recorded cost of runs started in `[from, to)`, exact, and how many have none. */
+    async sumCost(
+      executor: Executor,
+      organizationId: string,
+      from: Date,
+      to: Date,
+    ): Promise<{ readonly costMicros: bigint; readonly uncosted: number }> {
+      const [row] = await executor
+        .select({
+          costMicros: sql<string>`coalesce(sum(${runs.costMicros}), 0)::text`,
+          uncosted: sql<string>`(count(*) - count(${runs.costMicros}))::text`,
+        })
+        .from(runs)
+        .where(
+          and(
+            eq(runs.organizationId, organizationId),
+            gte(runs.startedAt, from),
+            lt(runs.startedAt, to),
+          ),
+        );
+      return { costMicros: BigInt(row?.costMicros ?? '0'), uncosted: Number(row?.uncosted ?? 0) };
     },
 
     async find(
@@ -156,6 +212,25 @@ export function createRunsRepository() {
         .where(and(scoped(organizationId, runId), inArray(runs.status, [...change.from])))
         .returning();
       return row;
+    },
+
+    async recordUsage(
+      executor: Executor,
+      organizationId: string,
+      runId: string,
+      attempt: number,
+      usage: Pick<RunTransition, 'inputTokens' | 'outputTokens' | 'costMicros'>,
+    ): Promise<boolean> {
+      const updated = await executor
+        .update(runs)
+        .set({
+          ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
+          ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
+          ...(usage.costMicros === undefined ? {} : { costMicros: usage.costMicros }),
+        })
+        .where(heldBy(organizationId, runId, attempt))
+        .returning({ id: runs.id });
+      return updated.length > 0;
     },
 
     async isHeldBy(

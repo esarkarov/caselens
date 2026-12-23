@@ -2,7 +2,7 @@ import { createDatabase } from '@caselens/db';
 
 import { buildApp } from './app';
 import { createDatabaseEventFeed } from './features/events';
-import { createAgentRuntime, createCostEstimator, createRunner } from './runtime';
+import { createAgentRuntime, createRunner, logRunCostPolicy, runCostPolicy } from './runtime';
 import { createAuth } from './platform/auth';
 import { loadConfig } from './platform/config';
 import { createLogger, describeFailure } from './platform/logging';
@@ -24,12 +24,14 @@ async function main(): Promise<void> {
     secret: config.auth.secret,
     appBaseUrl: config.auth.appBaseUrl,
   });
+  const costPolicy = runCostPolicy(config.agent);
+  logRunCostPolicy(logger, costPolicy);
   const runtime = createAgentRuntime({
     db: database.db,
     logger,
     runner: createRunner(config.agent),
     members: auth.port,
-    estimateCost: createCostEstimator(config.agent),
+    ...costPolicy,
     heartbeatIntervalMs: config.runs.heartbeatIntervalMs,
     staleAfterMs: config.runs.staleAfterMs,
   });

@@ -1,6 +1,7 @@
 import { FAKE_SCENARIOS, createFakeRunner, type FakeScenario } from '@caselens/agent';
 
 import { ConfigError, refuseProduction } from '../platform/config';
+import { runCostPolicy } from '../runtime';
 import { printEvents, runSeededCase } from './agent-case';
 import { runScript } from './run-script';
 
@@ -24,6 +25,7 @@ runScript('agent:run-fake', async (config, logger) => {
     logger,
     externalRef,
     runner: createFakeRunner({ scenario }),
+    costPolicy: runCostPolicy(config.agent, 'fake'),
   });
   printEvents(result);
   const { summary } = result;

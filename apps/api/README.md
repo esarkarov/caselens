@@ -63,6 +63,8 @@ The harness sets every rate limit to 100,000 through the same settings (`harness
 
 `pnpm agent:smoke` prints a `provider failure:` line with the status, the provider's error type, the reason from `@caselens/agent`'s fixed list and the request id, never the provider's text.
 
+`pnpm agent:smoke` and `pnpm agent:run-fake` start their run through the runs service with the same cost policy as the API (`runCostPolicy` in `src/runtime.ts`), so the run caps, the refusal without prices and the kill switch apply; they skip the HTTP rate limits. A refused start prints `run refused (<status> <code>): <message>` and exits `1`; with `AGENT_KILL_SWITCH=on` the smoke run calls no model and needs no key. `run-caps.int.test.ts` holds the caps, the kill switch and the unknown-cost tests.
+
 ## Security headers (P7-S4)
 
 The first `onRequest` hook in `app.ts` sets `SECURITY_HEADERS` from `platform/http` on every answer, errors, `404` and `429` included: `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` and `Cache-Control: no-store`. The event stream copies them before `writeHead`, whose `cache-control: no-cache, no-transform` wins. Answers that Fastify sends before any hook (`503` while closing) carry none. `security-headers.int.test.ts` holds the table; `session-cookie.int.test.ts` the session cookie's attributes with an `https` and an `http` base.

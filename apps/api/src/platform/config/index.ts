@@ -53,6 +53,7 @@ const EnvSchema = z.object({
   RUN_STALE_AFTER_MS: z.coerce.number().int().min(1_000).default(30_000),
   RUN_REAPER_INTERVAL_MS: z.coerce.number().int().min(1_000).default(15_000),
   AGENT_RUNNER: z.enum(['fake', 'sdk']).default('fake'),
+  AGENT_KILL_SWITCH: z.enum(['on', 'off']).default('off'),
   AGENT_PROVIDER: z.enum(['anthropic']).default('anthropic'),
   AGENT_MODEL: blankAsUnset(z.string().min(1).optional()),
   AGENT_API_KEY: blankAsUnset(z.string().min(1).optional()),
@@ -89,8 +90,12 @@ const ConfigSchema = EnvSchema.superRefine((env, ctx) => {
   .refine(
     (env) =>
       env.AGENT_RUNNER === 'fake' ||
+      env.AGENT_KILL_SWITCH === 'on' ||
       (env.AGENT_MODEL !== undefined && env.AGENT_API_KEY !== undefined),
-    { path: ['AGENT_RUNNER'], error: 'AGENT_RUNNER=sdk requires AGENT_MODEL and AGENT_API_KEY' },
+    {
+      path: ['AGENT_RUNNER'],
+      error: 'AGENT_RUNNER=sdk requires AGENT_MODEL and AGENT_API_KEY unless AGENT_KILL_SWITCH=on',
+    },
   )
   .refine(
     (env) =>
@@ -115,6 +120,7 @@ const ConfigSchema = EnvSchema.superRefine((env, ctx) => {
     seedPassword: env.SEED_PASSWORD,
     agent: {
       runner: env.AGENT_RUNNER,
+      modelCallsOff: env.AGENT_KILL_SWITCH === 'on',
       provider: env.AGENT_PROVIDER,
       model: env.AGENT_MODEL,
       apiKey: env.AGENT_API_KEY,

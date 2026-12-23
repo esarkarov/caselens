@@ -26,7 +26,7 @@ import {
   validationFailed,
 } from '../../platform/errors';
 import { canonicalJson } from '../../platform/hashing';
-import { describeFailure } from '../../platform/logging';
+import { createRefusalLog, describeFailure } from '../../platform/logging';
 import type { ActionsService, DecisionNote } from '../actions';
 import type { AuditService } from '../audit';
 import type { CaseDataSource, CasesService } from '../cases';
@@ -36,6 +36,7 @@ import type { OrganizationsService } from '../organizations';
 import type { PolicyService } from '../policy';
 import type { Session, SessionsService } from '../sessions';
 import type { SurfacesService } from '../surfaces';
+import { RunCapReachedError, utcDay, utcMonth, type RunCap, type Window } from './caps';
 import { startRunExecutor, type RunContext, type RunEnv, type RunExecutor } from './executor';
 import { readInteraction, type StoredInteraction } from './interactions';
 import { ERROR_MESSAGES, PHASE_LABELS } from './messages';
@@ -46,6 +47,8 @@ const CLIENT_MSG_CONSTRAINT = 'messages_session_client_msg_uq';
 const ACTIVE_RUN_MESSAGE = 'A run is already active for this session';
 const REAP_BATCH = 50;
 const SNAPSHOT_MESSAGES = 200;
+const UNKNOWN_COST_MESSAGE =
+  'Runs cannot start: the server cannot count what a run costs. An operator must set the model prices.';
 
 const StartRunInput = z.strictObject({
   sessionId: z.string().min(1),
@@ -64,6 +67,7 @@ export type RunSummary = Readonly<
 >;
 
 interface Admission {
+  readonly how: Exclude<RunStartKind, 'retry'>;
   readonly content: string;
   readonly clientMsgId: string;
   readonly requestId: string;
@@ -88,7 +92,7 @@ export interface RunsDeps {
     'findOwnPendingRequest' | 'rejectOwnRequest' | 'listRecentDecisions'
   >;
   readonly cases: Pick<CasesService, 'getVisible'>;
-  readonly organizations: Pick<OrganizationsService, 'getSettings'>;
+  readonly organizations: Pick<OrganizationsService, 'getSettings' | 'getRunCaps'>;
   readonly policy: Pick<PolicyService, 'getActiveVersion' | 'searchClauses'>;
   readonly events: Pick<EventsService, 'appendServerEvent'>;
   readonly surfaces: Pick<SurfacesService, 'publishSurface' | 'patchSurface' | 'getCurrent'>;
@@ -98,8 +102,14 @@ export interface RunsDeps {
   readonly heartbeatIntervalMs: number;
   readonly staleAfterMs: number;
   readonly estimateCost?: (usage: RunUsage) => number | null;
+  /** The kill switch: every run publishes the template fallback and calls no model. */
+  readonly modelCallsOff?: boolean;
+  /** The model's prices are not set, so a run's cost could not be counted: no run starts. */
+  readonly costUnknown?: boolean;
   readonly now?: () => Date;
 }
+
+export type RunStartKind = 'message' | 'interaction' | 'retry';
 
 export function toRunSummary(row: RunRow): RunSummary {
   return {
@@ -141,7 +151,74 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     caseData: deps.caseData,
     heartbeatIntervalMs: deps.heartbeatIntervalMs,
     ...(deps.estimateCost ? { estimateCost: deps.estimateCost } : {}),
+    modelCallsOff: deps.modelCallsOff === true,
     now,
+  };
+  const refusals = createRefusalLog();
+
+  /**
+   * Refuses a start the model's cost could not be counted for, before anything is stored. The
+   * kill switch calls no model, so it needs no prices.
+   */
+  const requireKnownCost = (
+    organizationId: string,
+    how: RunStartKind,
+    requestId: string,
+    userId: string,
+  ) => {
+    if (deps.costUnknown !== true || deps.modelCallsOff === true) return;
+    refusals(
+      deps.logger,
+      { requestId, organizationId, userId, start: how, reason: 'prices_not_set' },
+      'run start refused: AGENT_RUNNER=sdk has no AGENT_PRICE_* set, so its cost is unknown',
+    );
+    throw serviceUnavailable(UNKNOWN_COST_MESSAGE);
+  };
+
+  /**
+   * The organization's caps, under its lock and after the session lock, in the transaction that
+   * starts the run (ADR 0014, D9). A refusal throws, so the transaction stores nothing.
+   */
+  const checkCaps = async (
+    tx: Transaction,
+    principal: Principal,
+    sessionId: string,
+    how: RunStartKind,
+    requestId: string,
+  ): Promise<{ readonly uncostedRuns: number }> => {
+    const { organizationId } = principal;
+    await repository.lockOrganizationRunStarts(tx, organizationId);
+    const caps = await deps.organizations.getRunCaps(organizationId, tx);
+    const at = now();
+    const day = utcDay(at);
+    const month = utcMonth(at);
+    const started = await repository.countStarted(tx, organizationId, day.start, day.end);
+    const spent = await repository.sumCost(tx, organizationId, month.start, month.end);
+    const reached: { cap: RunCap; window: Window } | undefined =
+      started >= caps.dailyRunCap
+        ? { cap: 'daily_runs', window: day }
+        : spent.costMicros >= BigInt(caps.monthlySpendCeilingMicros)
+          ? { cap: 'monthly_spend', window: month }
+          : undefined;
+    if (reached) {
+      const refused = new RunCapReachedError(reached.cap, reached.window, at);
+      refusals(
+        deps.logger,
+        {
+          requestId,
+          organizationId,
+          userId: principal.userId,
+          sessionId,
+          start: how,
+          cap: reached.cap,
+          retryAfterSeconds: refused.retryAfterSeconds,
+          ...(spent.uncosted > 0 ? { uncostedRuns: spent.uncosted } : {}),
+        },
+        'run start refused: an organization cap is reached',
+      );
+      throw refused;
+    }
+    return { uncostedRuns: spent.uncosted };
   };
 
   const observed = (runId: string, done: Promise<RunSummary>): Promise<RunSummary> => {
@@ -321,10 +398,26 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     };
     const runId = newId('run');
     const messageId = newId('message');
-    const startedAt = now();
+    requireKnownCost(organizationId, admission.how, admission.requestId, principal.userId);
 
+    let admitted: { readonly uncostedRuns: number } | 'replay';
     try {
-      await deps.sessions.inLockedTransaction(organizationId, session.id, async (tx) => {
+      admitted = await deps.sessions.inLockedTransaction(organizationId, session.id, async (tx) => {
+        const stored = await repository.findMessageByClientId(
+          tx,
+          organizationId,
+          session.id,
+          admission.clientMsgId,
+        );
+        if (stored) return 'replay' as const;
+        const checked = await checkCaps(
+          tx,
+          principal,
+          session.id,
+          admission.how,
+          admission.requestId,
+        );
+        const startedAt = now();
         if (admission.beforeRun) {
           if (await repository.findActive(tx, organizationId, session.id)) {
             throw conflict(ACTIVE_RUN_MESSAGE);
@@ -371,6 +464,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
           },
           tx,
         );
+        return checked;
       });
     } catch (error) {
       if (isUniqueViolation(error, ACTIVE_RUN_CONSTRAINT)) throw conflict(ACTIVE_RUN_MESSAGE);
@@ -379,6 +473,11 @@ export function createRunsService(db: Database, deps: RunsDeps) {
         if (concurrent) return concurrent;
       }
       throw error;
+    }
+    if (admitted === 'replay') {
+      const replayed = await findDuplicate(organizationId, session.id, admission.clientMsgId);
+      if (!replayed) throw conflict(ACTIVE_RUN_MESSAGE);
+      return replayed;
     }
 
     const row = await repository.find(db, organizationId, runId);
@@ -401,7 +500,10 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       baseUsage: { inputTokens: 0, outputTokens: 0 },
       log: runLog(row, admission.requestId),
     };
-    context.log.info('run started');
+    context.log.info(
+      admitted.uncostedRuns > 0 ? { uncostedRunsThisMonth: admitted.uncostedRuns } : {},
+      'run started',
+    );
     const done = track(runId, startRunExecutor(env, context, { enterGathering: true }));
     return { run: toRunSummary(row), messageId, duplicate: false, done };
   };
@@ -416,6 +518,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     if (earlier) return earlier;
 
     return launch(principal, session, found, {
+      how: 'message',
       content: input.content,
       clientMsgId: input.clientMsgId,
       requestId: input.requestId,
@@ -475,6 +578,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     }
 
     return launch(principal, session, found, {
+      how: 'interaction',
       content: read.content,
       clientMsgId: request.clientEventId,
       requestId: input.requestId,
@@ -494,6 +598,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     const userMessage = await repository.findUserMessageForRun(db, run.organizationId, run.id);
     const notes = await deps.actions.listRecentDecisions(run.organizationId, run.sessionId);
     const priorDatasets = await deps.datasets.listForRun(run.organizationId, run.sessionId, run.id);
+    requireKnownCost(run.organizationId, 'retry', requestId, principal.userId);
 
     let resumed: RunRow | undefined;
     try {
@@ -501,6 +606,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
         run.organizationId,
         run.sessionId,
         async (tx) => {
+          await checkCaps(tx, principal, run.sessionId, 'retry', requestId);
           const row = await repository.transition(tx, run.organizationId, run.id, {
             from: ['interrupted'],
             to: 'gathering',

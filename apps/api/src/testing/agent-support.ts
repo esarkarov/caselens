@@ -48,6 +48,8 @@ export interface RuntimeOptions {
   staleAfterMs?: number;
   now?: () => Date;
   estimateCost?: (usage: RunUsage) => number | null;
+  modelCallsOff?: boolean;
+  costUnknown?: boolean;
   businessData?: Readonly<Record<string, FixtureBusinessData>>;
   actionExecutor?: ActionExecutorPort;
 }
@@ -154,6 +156,8 @@ export async function createAgentBed(): Promise<AgentBed> {
           [slug]: BUSINESS_DATA['harbor-goods'] as FixtureBusinessData,
         },
         ...(options.estimateCost ? { estimateCost: options.estimateCost } : {}),
+        ...(options.modelCallsOff === undefined ? {} : { modelCallsOff: options.modelCallsOff }),
+        ...(options.costUnknown === undefined ? {} : { costUnknown: options.costUnknown }),
         ...(options.now ? { now: options.now } : {}),
         ...(options.actionExecutor ? { actionExecutor: options.actionExecutor } : {}),
       });

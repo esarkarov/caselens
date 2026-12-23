@@ -1,4 +1,4 @@
-import { eq, organization, organizationSettings, type Database } from '@caselens/db';
+import { eq, organization, organizationSettings, type Database, type Executor } from '@caselens/db';
 
 export type OrganizationSettingsRow = typeof organizationSettings.$inferSelect;
 
@@ -13,8 +13,11 @@ export function createOrganizationsRepository(db: Database) {
       return row?.slug;
     },
 
-    async findSettings(organizationId: string): Promise<OrganizationSettingsRow | undefined> {
-      const [row] = await db
+    async findSettings(
+      organizationId: string,
+      executor: Executor = db,
+    ): Promise<OrganizationSettingsRow | undefined> {
+      const [row] = await executor
         .select()
         .from(organizationSettings)
         .where(eq(organizationSettings.organizationId, organizationId))

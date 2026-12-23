@@ -8,7 +8,7 @@ import type { Logger } from 'pino';
 import type { RunSummary } from '../features/runs';
 import { createAuth } from '../platform/auth';
 import { ConfigError, type Config } from '../platform/config';
-import { createAgentRuntime, createCostEstimator } from '../runtime';
+import { createAgentRuntime, type RunCostPolicy } from '../runtime';
 
 export interface CaseRunResult {
   readonly summary: RunSummary;
@@ -16,14 +16,19 @@ export interface CaseRunResult {
   readonly events: readonly { seq: number; type: string; payload: Record<string, unknown> }[];
 }
 
+/**
+ * Starts one run on a seeded case through the runs service, so the same checks apply as to a
+ * request: the kill switch, unknown costs and the organization's caps.
+ */
 export async function runSeededCase(options: {
   config: Config;
   logger: Logger;
   externalRef: string;
   runner: AgentRunner;
+  costPolicy: RunCostPolicy;
   content?: string;
 }): Promise<CaseRunResult> {
-  const { config, logger, externalRef, runner } = options;
+  const { config, logger, externalRef, runner, costPolicy } = options;
   const database = createDatabase(config.database.url, { maxConnections: 4 });
   try {
     const { db } = database;
@@ -56,7 +61,7 @@ export async function runSeededCase(options: {
       logger,
       runner,
       members: auth.port,
-      estimateCost: createCostEstimator(config.agent),
+      ...costPolicy,
       heartbeatIntervalMs: config.runs.heartbeatIntervalMs,
       staleAfterMs: config.runs.staleAfterMs,
     });

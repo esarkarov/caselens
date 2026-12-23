@@ -1,9 +1,14 @@
 import { DEFAULT_ORGANIZATION_SETTINGS, type OrganizationSettings } from '@caselens/contracts';
-import type { Database } from '@caselens/db';
+import { RUN_CAP_DEFAULTS, type Database, type Executor } from '@caselens/db';
 
 import { createOrganizationsRepository } from './repository';
 
 const DEFAULT_APPROVAL_TTL_MS = 24 * 60 * 60 * 1000;
+
+export interface RunCaps {
+  readonly dailyRunCap: number;
+  readonly monthlySpendCeilingMicros: number;
+}
 
 export function createOrganizationsService(db: Database) {
   const repository = createOrganizationsRepository(db);
@@ -23,6 +28,16 @@ export function createOrganizationsService(db: Database) {
         runTimeoutMs: row.runTimeoutMs,
         repairAttempts: row.repairAttempts,
         retentionDays: row.retentionDays,
+      };
+    },
+
+    /** The run caps; not part of the settings contract, and no route changes them. */
+    async getRunCaps(organizationId: string, executor?: Executor): Promise<RunCaps> {
+      const row = await repository.findSettings(organizationId, executor);
+      return {
+        dailyRunCap: row?.dailyRunCap ?? RUN_CAP_DEFAULTS.dailyRunCap,
+        monthlySpendCeilingMicros:
+          row?.monthlySpendCeilingMicros ?? RUN_CAP_DEFAULTS.monthlySpendCeilingMicros,
       };
     },
 

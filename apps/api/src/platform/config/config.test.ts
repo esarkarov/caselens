@@ -20,6 +20,7 @@ describe('loadConfig', () => {
       seedPassword: undefined,
       agent: {
         runner: 'fake',
+        modelCallsOff: false,
         provider: 'anthropic',
         model: undefined,
         apiKey: undefined,
@@ -189,6 +190,43 @@ describe('loadConfig', () => {
       });
       expect(() => loadConfig({ ...REQUIRED, AGENT_RUNNER: 'live' })).toThrow(ConfigError);
       expect(() => loadConfig({ ...REQUIRED, AGENT_PROVIDER: 'other' })).toThrow(ConfigError);
+    });
+
+    it('turns model calls off with the kill switch, which needs neither a model nor a key', () => {
+      expect(loadConfig(REQUIRED).agent.modelCallsOff).toBe(false);
+      expect(
+        loadConfig({ ...REQUIRED, AGENT_RUNNER: 'sdk', AGENT_KILL_SWITCH: 'on' }).agent,
+      ).toMatchObject({ runner: 'sdk', modelCallsOff: true, model: undefined, apiKey: undefined });
+      expect(() => loadConfig({ ...REQUIRED, AGENT_RUNNER: 'sdk' })).toThrow(
+        /unless AGENT_KILL_SWITCH=on/,
+      );
+      for (const value of ['true', '1', 'ON', '']) {
+        expect(() => loadConfig({ ...REQUIRED, AGENT_KILL_SWITCH: value })).toThrow(
+          /AGENT_KILL_SWITCH/,
+        );
+      }
+    });
+
+    it('reads prices as micro-units of the currency per million tokens', () => {
+      expect(
+        loadConfig({
+          ...REQUIRED,
+          AGENT_PRICE_INPUT_MICROS_PER_MTOK: '2000000',
+          AGENT_PRICE_OUTPUT_MICROS_PER_MTOK: '10000000',
+        }).agent.prices,
+      ).toEqual({
+        inputMicrosPerMillionTokens: 2_000_000,
+        outputMicrosPerMillionTokens: 10_000_000,
+      });
+      for (const value of ['-1', '2.5', 'two']) {
+        expect(() =>
+          loadConfig({
+            ...REQUIRED,
+            AGENT_PRICE_INPUT_MICROS_PER_MTOK: value,
+            AGENT_PRICE_OUTPUT_MICROS_PER_MTOK: '1',
+          }),
+        ).toThrow(/AGENT_PRICE_INPUT_MICROS_PER_MTOK/);
+      }
     });
 
     it('does not echo the key in a validation error', () => {

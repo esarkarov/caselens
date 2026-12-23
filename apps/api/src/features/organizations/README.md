@@ -1,6 +1,6 @@
 # Feature slice: organizations
 
-`getSettings(orgId)` reads `organization_settings` and falls back to `DEFAULT_ORGANIZATION_SETTINGS` from `@caselens/contracts` when the row is missing. `getApprovalTtlMs(orgId)` reads the approval lifetime (`approval_ttl_ms`, 24 hours by default), which has no contract and no screen ([ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md)). Organizations and members themselves belong to Better Auth (`platform/auth`).
+`getSettings(orgId)` reads `organization_settings` and falls back to `DEFAULT_ORGANIZATION_SETTINGS` from `@caselens/contracts` when the row is missing. `getApprovalTtlMs(orgId)` reads the approval lifetime (`approval_ttl_ms`, 24 hours by default), which has no contract and no screen ([ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md)). `getRunCaps(orgId, executor?)` reads the daily run cap and the monthly spend ceiling (P7-S6), with `RUN_CAP_DEFAULTS` from `@caselens/db` when the row is missing; the runs service calls it inside its locked transaction. They have no contract or screen either; the [runbook](../../../../../docs/runbook.md#agent-runs) changes them with SQL. Organizations and members themselves belong to Better Auth (`platform/auth`).
 
 Members ([ADR 0013 status note](../../../../../docs/adr/0013-actions-and-approvals.md#status-note-2026-12-18-slice-s10b-members-and-roles)):
 
