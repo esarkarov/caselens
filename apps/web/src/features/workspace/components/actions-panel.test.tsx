@@ -655,7 +655,10 @@ describe('draft editor and missing facts', () => {
                 : [200, server.snapshot];
         return new Response(JSON.stringify(payload), {
           status,
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            ...(status === 429 ? { 'retry-after': '90' } : {}),
+          },
         });
       }),
     );
@@ -727,6 +730,32 @@ describe('draft editor and missing facts', () => {
       route: 'agent',
       payload: { trackingNumber: 'TRK-1' },
     });
+  });
+
+  it('names a reached monthly ceiling and when it opens, and shows nothing as sent', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-31T23:58:30.000Z'));
+    try {
+      const user = show();
+      server.onInteraction = () =>
+        refused(
+          429,
+          'too_many_requests',
+          "Your organization has reached this month's spending limit for agent runs. Runs can start again on the first day of next month (UTC).",
+        );
+
+      await user.type(await screen.findByLabelText('Tracking number'), 'TRK-1');
+      await user.click(screen.getByRole('button', { name: 'Send answers' }));
+
+      await announced(
+        "Not started: your organization has reached this month's spending limit for agent runs, so no run was started. Runs can start again on 1 January 2027 at 00:00 UTC.",
+      );
+      expect(result()).not.toHaveTextContent(/sent to the agent/i);
+      expect(screen.queryByRole('button', { name: 'Retry the request' })).toBeNull();
+      expect(FakeEventSource.instances).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([

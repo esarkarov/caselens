@@ -20,6 +20,7 @@ import { DENIAL_WORDS } from '@/shared/lib/action-words';
 import type { Tone } from '@/shared/ui/notice';
 
 import { canonicalJson } from './canonical-json';
+import { describeRunCap, runCapReached, type RunCapReached } from './run-cap';
 import { isActiveRun } from './session-stream';
 
 export type OfferBlock = NonNullable<ActionOffer['blocked']> | 'answered';
@@ -43,6 +44,7 @@ export type Outcome =
   | { readonly kind: 'signed_out' }
   | { readonly kind: 'unreached' }
   | { readonly kind: 'rate_limited'; readonly wait: string }
+  | { readonly kind: 'run_cap'; readonly reached: RunCapReached }
   | { readonly kind: 'busy' }
   | { readonly kind: 'agent_started' }
   | { readonly kind: 'agent_busy' }
@@ -100,6 +102,8 @@ export function describeOutcome(outcome: Outcome): string {
       return 'No answer from the server, so nothing is shown as done. Retry sends the same request again.';
     case 'rate_limited':
       return `Not done: too many requests in a short time, so the server did nothing. Retry ${outcome.wait}.`;
+    case 'run_cap':
+      return describeRunCap(outcome.reached);
     case 'busy':
       return 'Not sent: wait for the answer to the previous request.';
     case 'agent_started':
@@ -168,6 +172,8 @@ function denialReasonOf(error: ApiError): DenialReason | null {
 /** Maps a failed command; a `409` needs a fresh read of the session to say what changed. */
 export function errorOutcome(error: unknown, route: 'action' | 'agent'): Outcome | 'conflict' {
   if (!(error instanceof ApiError)) return { kind: 'unreached' };
+  const reached = runCapReached(error);
+  if (reached !== null) return { kind: 'run_cap', reached };
   const wait = tooManyRequestsWait(error);
   if (wait !== null) return { kind: 'rate_limited', wait };
   switch (error.status) {

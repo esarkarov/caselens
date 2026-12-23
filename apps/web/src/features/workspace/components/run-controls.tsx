@@ -7,6 +7,7 @@ import { ApiError, isRequestNotVerified, tooManyRequestsWait } from '@/shared/ap
 import { Button } from '@/shared/ui/button';
 
 import { useCancelRun, useRetryRun, useStartRun } from '../queries';
+import { describeRunCap, runCapReached } from '../run-cap';
 import { isActiveRun } from '../session-stream';
 
 const STATUS_LABELS: Readonly<Record<NonNullable<SessionState['run']>['status'], string>> = {
@@ -23,6 +24,8 @@ const STATUS_LABELS: Readonly<Record<NonNullable<SessionState['run']>['status'],
 };
 
 const describe = (error: unknown): string => {
+  const cap = runCapReached(error);
+  if (cap !== null) return describeRunCap(cap);
   const wait = tooManyRequestsWait(error);
   if (wait !== null) {
     return `Not started: too many requests in a short time, so the server did nothing. Try again ${wait}.`;

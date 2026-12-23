@@ -182,6 +182,46 @@ describe('Investigation', () => {
     expect(runStatus()).toHaveTextContent('No investigation yet');
   });
 
+  it.each([
+    ['a question', snapshot(0), 'Investigate'],
+    ['a retry', snapshot(1, 'interrupted'), 'Retry run'],
+  ] as const)(
+    'names the reached daily cap of %s and when it opens, and shows no run as started',
+    async (_what, first, control) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-24T23:59:40.000Z'));
+      try {
+        const user = show(first);
+        server.command = () => [
+          429,
+          {
+            error: {
+              code: 'too_many_requests',
+              message:
+                'Your organization has reached its daily limit of agent runs. Runs can start again after midnight UTC.',
+              requestId: 'r',
+            },
+          },
+        ];
+
+        if (control === 'Investigate') {
+          await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+        }
+        await user.click(screen.getByRole('button', { name: control }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          'Not started: your organization has reached its daily limit of agent runs, so no run was started. Runs can start again on 25 December 2026 at 00:00 UTC.',
+        );
+        expect(runStatus()).toHaveTextContent(
+          control === 'Investigate' ? 'No investigation yet' : 'Interrupted',
+        );
+        expect(FakeEventSource.instances).toHaveLength(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it('asks for a reload after a refused CSRF token and sends nothing again', async () => {
     const user = show(snapshot(0));
     server.command = () => [
