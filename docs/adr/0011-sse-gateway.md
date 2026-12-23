@@ -154,3 +154,12 @@ Decided by the owner with [ADR 0014](0014-phase-7-security-observability.md) (D1
 - **With the order lock.** Run starts take no order lock, and action requests take no organization lock. A future transaction that needs both takes session, then organization, then order.
 - **Cost.** Run starts of one organization wait for each other during the check only.
 - **Overshoot.** The spend ceiling is checked when a run starts, so runs already running can pass it, each by at most its per-run limits.
+
+## Status note (2026-12-23): the audit dedupe lock (P7-S5)
+
+[ADR 0013](0013-actions-and-approvals.md#status-note-2026-12-23-p7-s5-repeated-denials-appendonce-and-refusals) made `appendOnce` take a transaction-scoped advisory lock on its dedupe key. The lock order grows by one:
+
+- **Order.** Session lock, then the organization lock (when it is built, P7-S3's run caps), then the order lock, then the audit dedupe lock. The dedupe lock is always last: `appendOnce` takes no other lock while holding it, and it is released only when the outermost transaction ends.
+- **Key space.** The order lock uses the two-`int4` form, `pg_advisory_xact_lock(hashtext(org), hashtext(order))`; the dedupe lock uses the single-`bigint` form, `pg_advisory_xact_lock(hashtextextended(key, 0))`. PostgreSQL keeps the two forms apart, so a dedupe key never waits on an order lock. A hash collision between two dedupe keys only makes them wait for each other.
+- **Inside a transaction.** Called with a caller's transaction, it runs in a savepoint of it, so the lock is held until the caller commits; called alone, it opens its own.
+- **Test.** `lock.test.ts` lists `audit/service.ts` as the one more file allowed to call `.transaction(`, beside the four it listed; `audit.int.test.ts` holds a key in an open transaction and shows that the same key waits and another does not.

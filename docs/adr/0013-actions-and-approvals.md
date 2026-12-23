@@ -595,3 +595,26 @@ _Sweeps (D-15)_ stands: the recovery sweep stays deferred until an executor othe
 
 - **One's own request.** The screen hides Approve, with a sentence, when the viewer is the requester. This replaces the S8 judgment call "The approver's own request keeps its controls". The server rule stays the authority: the self-approval journey asserts that the control is absent and sends the decision through the API with the same signed-in session, which still answers `403` `self_approval`.
 - **A re-planned card** still can't be rejected by its requester (S8 known limit); an approver can reject it, or it expires.
+
+## Status note (2026-12-23): P7-S5, repeated denials, appendOnce and refusals
+
+Built as the amendment of 2026-12-22 decided; the sign-in row, the read lines and the stream cap are in the [ADR 0014 status note](0014-phase-7-security-observability.md#status-note-2026-12-23-p7-s5-built).
+
+### Repeated denials
+
+- **Rules first.** A request runs every rule as before. Only when the outcome is a denial does the service look, in the same transaction under the session lock, for a stored denial of the session with the same requester, action, arguments hash and reason. When it finds one it answers that denial's `403` `action_denied` with its reason and writes no action row and no audit row; a line `repeated denial answered with the stored one` names the stored row's id. Otherwise the denial is stored and audited as before.
+- **Scope.** The window is the session, as decided. The lookup filters by the caller's organization and the session.
+- **Concurrency.** Five identical requests at once store one denial and one `action.denied` row, because the session lock serializes them.
+- **Idempotency check.** The `idempotencyKey` of a repeated denial is not stored: the answer is the stored row's, and nothing is written under the new key. So a key answered with a stored denial is still free. Tested: after the rules change, the same request under that key executes once (`200`); the same key again answers the same action id; the same request under a fresh key is `409`, an identical action already executed; the first key still answers its stored denial; the executor is called once. Nothing executes twice, and no key answers a request it did not store.
+- **Web.** A repeated denial gets the same `403` body as the first one, so the panel shows the same reason notice, and the session's actions list holds the one stored denial.
+- **Existing test changed.** "denies with 403 action_denied, records the reason and audits every denial" expected two denied rows and two `action.denied` rows for two identical requests; it now expects one of each and two identical `403` answers. The amendment decided this.
+
+### `appendOnce`
+
+`appendOnce` takes `pg_advisory_xact_lock` on its dedupe key (organization, actor, type, subject and reason), then checks and writes in one transaction, or in a savepoint of the caller's transaction, so the lock lasts until the caller commits. Twenty identical calls at once write one row; while one transaction holds a key, a call with the same key waits and a call with another key does not. This closes the S3 known limit. Lock order: [ADR 0011 status note](0011-sse-gateway.md#status-note-2026-12-23-the-audit-dedupe-lock-p7-s5).
+
+### Refusals
+
+- **Role changes.** As decided; the rows are described in the ADR 0014 status note. The judgment under _Rules as built_ of the S10b status note is replaced for `403` and `409`.
+- **Closed case.** An action request on a closed case now writes the line `action request refused: the case is closed` with the request id, organization and session, and stays `409` with no row, like the approval decision on a closed case.
+- **Escalation.** The summary quotes the reason as the agent's proposal, on one line and at most 300 UTF-16 units, the measure of the contract's bound, without splitting a character: `Escalate this case. Reason proposed by the agent, not checked by the server: “…”`. It is plain text, and the web shows it as text. This closes the S7 known limit "The escalation summary hides the reason". No audit row or replay step gains case text: audit rows hold no summary, and the replay reads the session log, which case readers already get.
