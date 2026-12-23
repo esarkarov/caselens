@@ -95,6 +95,19 @@ describe('workspace package manifests', () => {
     ]);
   });
 
+  it('bounds the workers of every unit suite through a shared Vitest preset', () => {
+    const unbounded = workspacePackages
+      .filter(({ pkg }) => pkg.scripts?.test !== undefined)
+      .filter(
+        ({ dir }) =>
+          !/\b(nodeTestConfig|jsdomTestConfig)\b/.test(
+            readFileSync(path.join(REPO_ROOT, dir, 'vitest.config.ts'), 'utf8'),
+          ),
+      )
+      .map(({ dir }) => dir);
+    expect(unbounded).toEqual([]);
+  });
+
   it('pins every dependency to an exact version or the workspace protocol', () => {
     const loose = [rootPackage, ...workspacePackages.map(({ pkg }) => pkg)].flatMap((pkg) =>
       [pkg.dependencies, pkg.devDependencies, pkg.peerDependencies].flatMap((deps) =>
