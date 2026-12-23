@@ -118,6 +118,7 @@ describe('describeFailure', () => {
       providerStatus: 400,
       providerErrorType: 'invalid_request_error',
       providerRequestId: requestId,
+      providerReason: 'tool_choice',
       responseBody: SENTENCE,
     });
     const failure = new Error(SENTENCE, { cause: provider });
@@ -129,6 +130,7 @@ describe('describeFailure', () => {
       providerStatus: 400,
       providerErrorType: 'invalid_request_error',
       providerRequestId: requestId,
+      providerReason: 'tool_choice',
     });
     expect(JSON.stringify(fields)).not.toContain(SENTENCE);
   });
@@ -139,11 +141,13 @@ describe('describeFailure', () => {
       providerStatus: 4000,
       providerErrorType: SENTENCE,
       providerRequestId: SENTENCE,
+      providerReason: SENTENCE,
     });
 
     const fields = describeFailure(provider);
 
     expect(fields).not.toHaveProperty('providerStatus');
+    expect(fields).not.toHaveProperty('providerReason');
     expect(JSON.stringify(fields)).not.toContain(SENTENCE);
   });
 

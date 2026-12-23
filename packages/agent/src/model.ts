@@ -3,7 +3,7 @@ import type { LanguageModel } from 'ai';
 
 export const AGENT_PROVIDERS = ['anthropic'] as const;
 export type AgentProvider = (typeof AGENT_PROVIDERS)[number];
-export type AgentLanguageModel = LanguageModel;
+export type AgentLanguageModel = Exclude<LanguageModel, string>;
 
 export interface LanguageModelConfig {
   readonly provider: AgentProvider;

@@ -47,7 +47,8 @@ export interface PhaseRequest {
   readonly repairIssues?: readonly SurfaceIssue[];
 }
 
-export type PhaseStop = 'done' | 'step_limit' | 'token_limit';
+/** `cut_off`: a composing response reached the output limit, so none of its calls ran. */
+export type PhaseStop = 'done' | 'step_limit' | 'token_limit' | 'cut_off';
 
 export interface PhaseOutcome {
   readonly stop: PhaseStop;

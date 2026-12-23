@@ -70,7 +70,7 @@ describe('sdk runner', () => {
     expect(hooks.texts).toEqual(['I have what I need.', 'The order was ten days late.']);
   });
 
-  it('offers only the phase tool set and requires a tool call while composing', async () => {
+  it('offers only the phase tool set and never forces a tool call', async () => {
     const model = scriptedModel([
       ...gatherScript,
       { text: 'Analysis.' },
@@ -86,8 +86,11 @@ describe('sdk runner', () => {
     expect(offered.slice(0, 3)).toEqual([[...READ_TOOLS], [...READ_TOOLS], [...READ_TOOLS]]);
     expect(offered[3]).toEqual([]);
     expect(offered[4]).toEqual([...UI_TOOLS]);
-    expect(model.doStreamCalls[4]?.toolChoice).toEqual({ type: 'required' });
+    expect(model.doStreamCalls[4]?.toolChoice).toEqual({ type: 'auto' });
     expect(model.doStreamCalls[0]?.toolChoice).toEqual({ type: 'auto' });
+    expect(model.doStreamCalls.map((call) => call.toolChoice?.type)).toEqual(
+      Array.from({ length: 5 }, () => 'auto'),
+    );
   });
 
   it('never reaches a UI tool while gathering or a read tool while composing', async () => {
@@ -132,6 +135,62 @@ describe('sdk runner', () => {
 
     expect(await run('composing')).toEqual({ stop: 'done' });
     expect(recorded.published).toEqual([]);
+  });
+
+  it('runs only the first accepted surface when one response calls the tool twice', async () => {
+    const twice = { surface: { ...EXAMPLE_SURFACE, surfaceId: 'second' } };
+    const { run, hooks, recorded } = start(
+      scriptedModel([
+        {
+          calls: [
+            { name: 'publishSurface', input: { surface: EXAMPLE_SURFACE } },
+            { name: 'publishSurface', input: twice },
+          ],
+        },
+      ]),
+    );
+
+    expect(await run('composing')).toEqual({ stop: 'done' });
+
+    expect(recorded.published).toEqual([EXAMPLE_SURFACE]);
+    expect(hooks.started.map((event) => event.tool)).toEqual(['publishSurface']);
+  });
+
+  it('accepts the first valid surface after a rejected one in the same response', async () => {
+    const broken = { ...EXAMPLE_SURFACE, root: 'missing' };
+    const { run, hooks, recorded } = start(
+      scriptedModel([
+        {
+          calls: [
+            { name: 'publishSurface', input: { surface: broken } },
+            { name: 'publishSurface', input: { surface: EXAMPLE_SURFACE } },
+            { name: 'publishSurface', input: { surface: EXAMPLE_SURFACE } },
+          ],
+        },
+      ]),
+    );
+
+    expect(await run('composing')).toEqual({ stop: 'done' });
+
+    expect(recorded.published).toEqual([broken, EXAMPLE_SURFACE]);
+    expect(hooks.finished.map((event) => event.ok)).toEqual([false, true]);
+  });
+
+  it('runs no call of a composing response cut off by the output limit', async () => {
+    const { run, hooks, recorded } = start(
+      scriptedModel([
+        {
+          text: 'Here is the surface',
+          calls: [{ name: 'publishSurface', input: { surface: EXAMPLE_SURFACE } }],
+          finish: 'length',
+        },
+      ]),
+    );
+
+    expect(await run('composing')).toEqual({ stop: 'cut_off' });
+
+    expect(recorded.published).toEqual([]);
+    expect(hooks.started).toEqual([]);
   });
 
   it('reports a step budget stop instead of swallowing it', async () => {

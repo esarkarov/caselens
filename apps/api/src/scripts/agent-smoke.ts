@@ -1,7 +1,9 @@
 import { createLanguageModel, createSdkRunner } from '@caselens/agent';
 
 import { refuseProduction } from '../platform/config';
+import type { FailureFields } from '../platform/logging';
 import { printEvents, runSeededCase } from './agent-case';
+import { providerFailureLine, recordingFailures } from './provider-failure-line';
 import { runScript } from './run-script';
 
 const DEFAULT_CASE = 'HG-1001';
@@ -17,11 +19,15 @@ runScript('agent:smoke', async (config, logger) => {
   }
   const externalRef = process.argv[2] ?? DEFAULT_CASE;
   const configured = createLanguageModel({ provider, model, apiKey });
+  const failures: FailureFields[] = [];
   const result = await runSeededCase({
     config,
     logger,
     externalRef,
-    runner: createSdkRunner({ model: configured.model, name: configured.name }),
+    runner: recordingFailures(
+      createSdkRunner({ model: configured.model, name: configured.name }),
+      failures,
+    ),
   });
   printEvents(result);
 
@@ -34,6 +40,7 @@ runScript('agent:smoke', async (config, logger) => {
   const lines = [
     `case: ${externalRef}  model: ${summary.model}`,
     `status: ${summary.status}${summary.errorCode ? ` (${summary.errorCode})` : ''}`,
+    providerFailureLine(failures.at(-1)),
     `surface valid on first attempt: ${String(publishes.length > 0 && rejected === 0 && publishes[0]?.payload.ok === true)}`,
     `publish attempts: ${String(publishes.length)} (rejected: ${String(rejected)})`,
     `tool calls: ${String(steps)}`,

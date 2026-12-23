@@ -206,6 +206,120 @@ describe('agent runs with the SDK runner on a mock language model', () => {
     expect(Object.keys(rows.surface?.document.elements ?? {})).toContain('notice');
   });
 
+  describe('composing without a forced tool call', () => {
+    const before: ScriptEntry[] = [READS, { text: 'ok' }, { text: 'analysis' }];
+    const shown = (events: readonly { type: string; payload: Record<string, unknown> }[]) =>
+      events.filter((event) => event.type === 'text.delta').map((event) => event.payload.text);
+    const composingCalls = (model: ReturnType<typeof scriptedModel>) =>
+      model.doStreamCalls.length - before.length;
+    const surfaceEvents = (events: readonly { type: string }[]) =>
+      events.filter((event) => event.type === 'surface.snapshot');
+
+    it('repairs a reply in words only and shows none of its text', async () => {
+      const model = scriptedModel([...before, { text: 'Half an answer in words.' }, publishValid]);
+
+      const { summary, events, logs, sessionId } = await runWith(model);
+
+      expect(summary.status).toBe('awaiting_user');
+      expect(composingCalls(model)).toBe(2);
+      expect(JSON.stringify(model.doStreamCalls.at(-1)?.prompt)).toContain('no_surface');
+      expect(logs.lines.filter((line) => line.msg === 'no surface published')).toHaveLength(1);
+      expect(shown(events)).toEqual(['ok', 'analysis']);
+      const rows = await bed.rowsOf(summary.id, sessionId);
+      expect(rows.messages.map((row) => row.content)).not.toContain('Half an answer in words.');
+      expect(rows.messages.at(-1)?.content).toBe('analysis');
+    });
+
+    it('ends in the fallback after the last attempt when every reply is words only', async () => {
+      await bed.setSettings({ repairAttempts: 1 });
+      const model = scriptedModel([
+        ...before,
+        ...Array.from({ length: 6 }, () => ({ text: 'Only words.' })),
+      ]);
+
+      const { summary, events, sessionId } = await runWith(model);
+
+      expect(summary).toMatchObject({ status: 'failed', errorCode: 'surface_invalid' });
+      expect(composingCalls(model)).toBe(2);
+      expect(shown(events)).toEqual(['ok', 'analysis']);
+      expect(typesOf(events).slice(-2)).toEqual(['surface.snapshot', 'run.error']);
+      const rows = await bed.rowsOf(summary.id, sessionId);
+      expect(Object.keys(rows.surface?.document.elements ?? {})).toContain('notice');
+      expect(rows.messages.map((row) => row.role)).toEqual(['user']);
+    });
+
+    it('counts a cut-off response as a failed attempt and runs none of its calls', async () => {
+      const cutOff: ScriptEntry = (prompt) => ({
+        text: 'Here it comes',
+        calls: [{ name: 'publishSurface', input: { surface: validSurface(prompt) } }],
+        finish: 'length',
+      });
+      const model = scriptedModel([...before, cutOff, publishValid]);
+
+      const { summary, events, logs } = await runWith(model);
+
+      expect(summary.status).toBe('awaiting_user');
+      expect(composingCalls(model)).toBe(2);
+      expect(surfaceEvents(events)).toHaveLength(1);
+      expect(
+        events.filter(
+          (event) => event.type === 'tool.started' && event.payload.tool === 'publishSurface',
+        ),
+      ).toHaveLength(1);
+      expect(JSON.stringify(model.doStreamCalls.at(-1)?.prompt)).toContain('response_cut_off');
+      expect(logs.lines).toContainEqual(
+        expect.objectContaining({
+          msg: 'composing response cut off',
+          issueCodes: ['response_cut_off'],
+        }),
+      );
+      expect(shown(events)).not.toContain('Here it comes');
+    });
+
+    it('publishes one surface when one response calls the tool twice', async () => {
+      const twice: ScriptEntry = (prompt) => ({
+        calls: [
+          { name: 'publishSurface', input: { surface: validSurface(prompt) } },
+          { name: 'publishSurface', input: { surface: validSurface(prompt) } },
+        ],
+      });
+      const model = scriptedModel([...before, twice]);
+
+      const { summary, events } = await runWith(model);
+
+      expect(summary.status).toBe('awaiting_user');
+      expect(surfaceEvents(events)).toHaveLength(1);
+      expect(
+        events.filter(
+          (event) => event.type === 'tool.started' && event.payload.tool === 'publishSurface',
+        ),
+      ).toHaveLength(1);
+    });
+
+    it('keeps every mix of failed attempts inside the repair budget', async () => {
+      await bed.setSettings({ repairAttempts: 2 });
+      const cutOff: ScriptEntry = (prompt) => ({
+        calls: [{ name: 'publishSurface', input: { surface: validSurface(prompt) } }],
+        finish: 'length',
+      });
+      const model = scriptedModel([
+        ...before,
+        { text: 'Words.' },
+        cutOff,
+        publishBroken,
+        publishValid,
+        publishValid,
+      ]);
+
+      const { summary, sessionId } = await runWith(model);
+
+      expect(summary).toMatchObject({ status: 'failed', errorCode: 'surface_invalid' });
+      expect(composingCalls(model)).toBe(3);
+      const rows = await bed.rowsOf(summary.id, sessionId);
+      expect(Object.keys(rows.surface?.document.elements ?? {})).toContain('notice');
+    });
+  });
+
   it('reports a budget stop from the runner as budget_exceeded', async () => {
     await bed.setSettings({ runMaxSteps: 1 });
 
@@ -300,6 +414,7 @@ describe('agent runs with the SDK runner on a mock language model', () => {
         code: 'provider_error',
         errorName: 'AgentRunError',
         causeName: 'ProviderFailure',
+        providerReason: 'other',
       }),
     );
     expect(JSON.stringify(outcome.logs.lines)).not.toContain('planted-');

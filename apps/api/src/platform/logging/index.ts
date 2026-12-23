@@ -40,6 +40,7 @@ export interface FailureFields {
   readonly providerStatus?: number;
   readonly providerErrorType?: string;
   readonly providerRequestId?: string;
+  readonly providerReason?: string;
   readonly stack?: string;
 }
 
@@ -90,17 +91,23 @@ function issueCodesOf(chain: readonly Error[]): string[] | undefined {
 
 type ProviderFields = Pick<
   FailureFields,
-  'providerStatus' | 'providerErrorType' | 'providerRequestId'
+  'providerStatus' | 'providerErrorType' | 'providerRequestId' | 'providerReason'
 >;
 
-/** The status, error type and request id `@caselens/agent` keeps of a model provider failure. */
+const PROVIDER_REASON = /^[a-z_]{1,32}$/;
+
+/**
+ * The status, error type, request id and reason `@caselens/agent` keeps of a model provider
+ * failure. The reason is a value from that package's fixed list, never provider text.
+ */
 function providerFieldsOf(chain: readonly Error[]): ProviderFields {
   const link = chain.find((error) => error.name === 'ProviderFailure');
   if (link === undefined) return {};
-  const { providerStatus, providerErrorType, providerRequestId } = link as {
+  const { providerStatus, providerErrorType, providerRequestId, providerReason } = link as {
     providerStatus?: unknown;
     providerErrorType?: unknown;
     providerRequestId?: unknown;
+    providerReason?: unknown;
   };
   const status =
     typeof providerStatus === 'number' &&
@@ -111,10 +118,15 @@ function providerFieldsOf(chain: readonly Error[]): ProviderFields {
       : undefined;
   const type = identifier(providerErrorType);
   const requestId = identifier(providerRequestId);
+  const reason =
+    typeof providerReason === 'string' && PROVIDER_REASON.test(providerReason)
+      ? providerReason
+      : undefined;
   return {
     ...(status === undefined ? {} : { providerStatus: status }),
     ...(type === undefined ? {} : { providerErrorType: type }),
     ...(requestId === undefined ? {} : { providerRequestId: requestId }),
+    ...(reason === undefined ? {} : { providerReason: reason }),
   };
 }
 

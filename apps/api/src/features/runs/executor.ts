@@ -107,6 +107,13 @@ const NO_SURFACE: SurfaceIssue = {
   message: 'No surface was accepted. Call publishSurface with the complete surface.',
 };
 
+const CUT_OFF: SurfaceIssue = {
+  path: '',
+  code: 'response_cut_off',
+  message:
+    'Your response reached the output limit before it ended, so nothing in it was run. Call publishSurface once with a shorter surface.',
+};
+
 export function startRunExecutor(
   env: RunEnv,
   ctx: RunContext,
@@ -293,6 +300,7 @@ export function startRunExecutor(
 
     async onText(text) {
       if (text.trim().length === 0) return;
+      if (state.agentPhase === 'composing' && !state.surfaceOk) return;
       state.finalText = text;
       await write(() =>
         owned((tx) =>
@@ -394,23 +402,22 @@ export function startRunExecutor(
     session: AgentSession,
     phase: AgentPhase,
     repairIssues?: readonly SurfaceIssue[],
-  ): Promise<boolean> => {
+  ): Promise<'done' | 'cut_off' | undefined> => {
     const limits = remaining();
     if (limits.maxSteps <= 0) stopRun({ kind: 'budget', detail: 'steps' });
     else if (limits.maxOutputTokens <= 0) stopRun({ kind: 'budget', detail: 'output tokens' });
-    if (isStopped()) return false;
+    if (isStopped()) return undefined;
     const outcome = await session.runPhase({
       phase,
       tools: PHASE_TOOLS[phase],
       limits,
       ...(repairIssues ? { repairIssues } : {}),
     });
-    if (isStopped()) return false;
-    if (outcome.stop !== 'done') {
-      stopRun({ kind: 'budget', detail: outcome.stop });
-      return false;
-    }
-    return true;
+    if (isStopped()) return undefined;
+    if (outcome.stop === 'done') return 'done';
+    if (outcome.stop === 'cut_off' && phase === 'composing') return 'cut_off';
+    stopRun({ kind: 'budget', detail: outcome.stop });
+    return undefined;
   };
 
   const runPhases = async () => {
@@ -425,21 +432,25 @@ export function startRunExecutor(
     });
 
     if (options.enterGathering) await moveTo('gathering', PHASE_LABELS.gathering);
-    if (!(await runAgentPhase(session, 'gathering'))) return;
+    if ((await runAgentPhase(session, 'gathering')) === undefined) return;
 
     state.agentPhase = 'analyzing';
     await moveTo('analyzing', PHASE_LABELS.analyzing);
-    if (!(await runAgentPhase(session, 'analyzing'))) return;
+    if ((await runAgentPhase(session, 'analyzing')) === undefined) return;
 
     state.agentPhase = 'composing';
     await moveTo('composing', PHASE_LABELS.composing);
     let issues: readonly SurfaceIssue[] | undefined;
     for (;;) {
-      if (!(await runAgentPhase(session, 'composing', issues))) return;
-      if (state.surfaceOk) return;
-      issues = [NO_SURFACE];
+      const ended = await runAgentPhase(session, 'composing', issues);
+      if (ended === undefined || state.surfaceOk) return;
+      const issue = ended === 'cut_off' ? CUT_OFF : NO_SURFACE;
+      issues = [issue];
       state.repairsUsed += 1;
-      log.warn({ issueCodes: ['no_surface'], attempt: state.repairsUsed }, 'no surface published');
+      log.warn(
+        { issueCodes: [issue.code], attempt: state.repairsUsed },
+        ended === 'cut_off' ? 'composing response cut off' : 'no surface published',
+      );
       if (state.repairsUsed > budgets.repairAttempts) {
         stopRun({ kind: 'surface_invalid' });
         return;
@@ -563,10 +574,24 @@ export function startRunExecutor(
       if (code === 'internal_error') {
         log.error(describeFailure(state.failure), 'run failed unexpectedly');
       } else {
-        const { errorName, causeName, providerStatus, providerErrorType, providerRequestId } =
-          describeFailure(state.failure);
+        const {
+          errorName,
+          causeName,
+          providerStatus,
+          providerErrorType,
+          providerRequestId,
+          providerReason,
+        } = describeFailure(state.failure);
         log.warn(
-          { code, errorName, causeName, providerStatus, providerErrorType, providerRequestId },
+          {
+            code,
+            errorName,
+            causeName,
+            providerStatus,
+            providerErrorType,
+            providerRequestId,
+            providerReason,
+          },
           'agent run failed',
         );
       }

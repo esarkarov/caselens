@@ -1,13 +1,12 @@
-import { UI_TOOLS, type RunUsage, type ToolName } from '@caselens/contracts';
-import {
-  ToolChoiceViolationError,
-  isStepCount,
-  jsonSchema,
-  pruneMessages,
-  streamText,
-  tool,
+import { UI_TOOLS, type AgentPhase, type RunUsage, type ToolName } from '@caselens/contracts';
+import { isStepCount, jsonSchema, pruneMessages, streamText, tool, wrapLanguageModel } from 'ai';
+import type {
+  JSONSchema7,
+  LanguageModelMiddleware,
+  ModelMessage,
+  StopCondition,
+  ToolSet,
 } from 'ai';
-import type { JSONSchema7, ModelMessage, StopCondition, ToolSet } from 'ai';
 import { z } from 'zod';
 
 import type { AgentLanguageModel } from './model';
@@ -31,6 +30,53 @@ export interface SdkRunnerOptions {
 
 const DEFAULT_RETRIES = 1;
 
+type StreamResult = Awaited<
+  ReturnType<Parameters<NonNullable<LanguageModelMiddleware['wrapStream']>>[0]['doStream']>
+>;
+type StreamPart = StreamResult['stream'] extends ReadableStream<infer Part> ? Part : never;
+
+const TOOL_CALL_PARTS: ReadonlySet<string> = new Set([
+  'tool-input-start',
+  'tool-input-delta',
+  'tool-input-end',
+  'tool-call',
+]);
+
+/**
+ * Drops the tool calls of a response cut off by the output limit. The SDK runs none of them but
+ * would keep them in the history without a result, which the next request cannot carry.
+ */
+const holdCallsUntilFinish: LanguageModelMiddleware = {
+  wrapStream: async ({ doStream }) => {
+    const result = await doStream();
+    const held: StreamPart[] = [];
+    const stream = result.stream.pipeThrough(
+      new TransformStream<StreamPart, StreamPart>({
+        transform(part, controller) {
+          if (TOOL_CALL_PARTS.has(part.type)) {
+            held.push(part);
+            return;
+          }
+          if (part.type === 'finish') {
+            const calls = held.splice(0);
+            if (part.finishReason.unified !== 'length') {
+              for (const call of calls) controller.enqueue(call);
+            }
+          }
+          controller.enqueue(part);
+        },
+      }),
+    );
+    return { ...result, stream };
+  },
+};
+
+const IGNORED_CALL = {
+  ok: false,
+  code: 'ignored',
+  message: 'A surface was already accepted in this response; this call was not run.',
+} as const;
+
 function abortReason(signal: AbortSignal): Error {
   const reason: unknown = signal.reason;
   return reason instanceof Error ? reason : new Error('The run was aborted');
@@ -49,14 +95,16 @@ const sumOutput = (steps: readonly { usage: { outputTokens: number | undefined }
   steps.reduce((total, step) => total + (step.usage.outputTokens ?? 0), 0);
 
 export function createSdkRunner(options: SdkRunnerOptions): AgentRunner {
+  const model = wrapLanguageModel({ model: options.model, middleware: holdCallsUntilFinish });
   return {
     model: options.name,
-    createSession: (input) => new SdkSession(input, options),
+    createSession: (input) => new SdkSession(input, { ...options, model }),
   };
 }
 
 class SdkSession implements AgentSession {
   private messages: ModelMessage[];
+  private phase: AgentPhase | undefined;
   private readonly toolbox: Toolbox;
 
   constructor(
@@ -75,7 +123,10 @@ class SdkSession implements AgentSession {
   async runPhase(request: PhaseRequest): Promise<PhaseOutcome> {
     const { signal, hooks } = this.input;
     signal.throwIfAborted();
-    this.messages = pruneMessages({ messages: this.messages, reasoning: 'all' });
+    if (request.phase !== this.phase) {
+      this.messages = pruneMessages({ messages: this.messages, reasoning: 'all' });
+      this.phase = request.phase;
+    }
     this.messages.push({
       role: 'user',
       content: buildPhaseMessage(request.phase, {
@@ -85,9 +136,7 @@ class SdkSession implements AgentSession {
     });
 
     const progress = { accepted: false };
-    const tools = this.buildTools(request, () => {
-      progress.accepted = true;
-    });
+    const tools = this.buildTools(request, progress);
     const surfaceAccepted: StopCondition<ToolSet> = () => progress.accepted;
     const outputBudgetSpent: StopCondition<ToolSet> = ({ steps }) =>
       sumOutput(steps) >= request.limits.maxOutputTokens;
@@ -101,7 +150,7 @@ class SdkSession implements AgentSession {
         ? {
             prepareStep: () => ({
               activeTools: [...request.tools],
-              toolChoice: request.phase === 'composing' ? ('required' as const) : ('auto' as const),
+              toolChoice: 'auto' as const,
             }),
           }
         : {}),
@@ -130,7 +179,9 @@ class SdkSession implements AgentSession {
 
       if (progress.accepted) return { stop: 'done' };
       const last = steps.at(-1);
-      if (last?.finishReason === 'length') return { stop: 'token_limit' };
+      if (last?.finishReason === 'length') {
+        return { stop: request.phase === 'composing' ? 'cut_off' : 'token_limit' };
+      }
       if (last?.finishReason === 'tool-calls') {
         return {
           stop: sumOutput(steps) >= request.limits.maxOutputTokens ? 'token_limit' : 'step_limit',
@@ -139,31 +190,39 @@ class SdkSession implements AgentSession {
       return { stop: 'done' };
     } catch (error) {
       if (signal.aborted) throw abortReason(signal);
-      if (ToolChoiceViolationError.isInstance(error)) return { stop: 'done' };
       throw toRunError(error);
     }
   }
 
-  private buildTools(request: PhaseRequest, onSurfaceAccepted: () => void): ToolSet {
+  private buildTools(request: PhaseRequest, progress: { accepted: boolean }): ToolSet {
+    let surfaceTurn: Promise<unknown> = Promise.resolve();
     const entries = request.tools.map((name: ToolName) => {
       const definition = TOOL_DEFINITIONS[name];
       const inputSchema = jsonSchema(
         z.toJSONSchema(definition.schema, { io: 'input', target: 'draft-7' }) as JSONSchema7,
       );
       const isUiTool = UI_TOOLS.some((candidate) => candidate === name);
+      const run = async (args: unknown, toolCallId: string): Promise<unknown> => {
+        const output = await this.toolbox.execute({ toolCallId, tool: name, args }, request.tools);
+        const view = modelView(output);
+        return output.ok && !isUiTool ? wrapToolData(name, view) : view;
+      };
+      const runSurface = async (args: unknown, toolCallId: string): Promise<unknown> => {
+        if (progress.accepted) return IGNORED_CALL;
+        const output = await this.toolbox.execute({ toolCallId, tool: name, args }, request.tools);
+        if (output.ok) progress.accepted = true;
+        return modelView(output);
+      };
       return [
         name,
         tool({
           description: definition.description,
           inputSchema,
-          execute: async (args: unknown, { toolCallId }) => {
-            const output = await this.toolbox.execute(
-              { toolCallId, tool: name, args },
-              request.tools,
-            );
-            if (output.ok && isUiTool) onSurfaceAccepted();
-            const view = modelView(output);
-            return output.ok && !isUiTool ? wrapToolData(name, view) : view;
+          execute: (args: unknown, { toolCallId }) => {
+            if (!isUiTool) return run(args, toolCallId);
+            const turn = surfaceTurn.then(() => runSurface(args, toolCallId));
+            surfaceTurn = turn.catch(() => undefined);
+            return turn;
           },
         }),
       ] as const;

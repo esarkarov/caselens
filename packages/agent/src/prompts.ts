@@ -133,7 +133,7 @@ const PHASE_INSTRUCTIONS: Readonly<Record<AgentPhase, string>> = {
   analyzing:
     'Phase: analyzing. No tools are available. In at most 120 words, say what the evidence shows, which policy clause applies, and what you recommend. Mention gaps in the evidence.',
   composing:
-    'Phase: composing. Call publishSurface once with the complete surface for this case. If the server returns issues, fix every issue and call publishSurface again. Do not describe the surface in text before it is accepted.',
+    'Phase: composing. Give your answer only by calling publishSurface, exactly once, with the complete surface for this case. A reply without that call is not an answer: nobody sees its text. If the server returns issues, fix every issue and call publishSurface again. Do not describe the surface in text before it is accepted.',
 };
 
 export function buildPhaseMessage(
