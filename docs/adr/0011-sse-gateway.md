@@ -170,3 +170,12 @@ The CSRF part of the [amendment of 2026-12-22](#amendment-2026-12-22-csrf-token-
 
 - The `Origin` rule of the [status note of 2026-12-04](#status-note-2026-12-04) is unchanged, with its tests. The token is a second check after it: a mutating `/api` request that carries a session must send `x-csrf-token` equal to the token cookie and valid for that session, or it gets `403` and nothing is stored. Sign-in keeps the `Origin` check alone; a request without a session still gets `401`.
 - The amendment put the token in "the hook under _Origin check_". It has its own hook instead, right after `authenticate`, because the `Origin` hook runs before the session is known. Order, the answers at each stage and what the token adds and does not: [ADR 0014 status note](0014-phase-7-security-observability.md#status-note-2026-12-23-p7-s3-built-d1).
+
+## Status note (2026-12-24): the organization lock is built (P7-S6)
+
+The organization lock of the [amendment of 2026-12-22](#amendment-2026-12-22-csrf-token-and-the-organization-lock) is built as written; "The organization lock for run caps is still P7-S6's" has ended. Caps, answers and overshoot: [ADR 0014 status note](0014-phase-7-security-observability.md#status-note-2026-12-24-p7-s6-built-d9).
+
+- **Where.** Every transaction that starts a run, from a message, an interaction or a retry, takes `pg_advisory_xact_lock(hashtextextended('run starts ' || organizationId, 0))` inside `sessions.inLockedTransaction`, after the session lock, then reads the caps, the day's count and the month's spend. A replay of a message or an interaction is found before the lock and takes none.
+- **Order.** Session, organization, order, audit dedupe, as the status note of 2026-12-23 lists. Run starts take no order lock and action requests and approval decisions take no organization lock (`run-caps.int.test.ts` holds the lock in a run start and shows both finish while a second run start waits).
+- **Key space.** The single-`bigint` form, like the dedupe lock. A dedupe key is a JSON text and never equals `run starts …`; a hash collision only makes the two wait for each other.
+- **Test.** With the lock removed, the test that holds one run start at its last daily place and sends a second fails (both start).

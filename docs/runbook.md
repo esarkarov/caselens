@@ -113,12 +113,37 @@ Scenarios: `happy`, `repair`, `invalid`, `tool-failure`, `slow`, `stall`, `runaw
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AGENT_RUNNER`                                        | `fake` (default) or `sdk`. The API wires the runner from this value at start.                                                                   |
 | `AGENT_PROVIDER`, `AGENT_MODEL`, `AGENT_API_KEY`      | Needed for `sdk` (and `agent:smoke`). The key is never logged or stored. Keep it in `.env` or the shell only.                                   |
-| `AGENT_PRICE_INPUT_MICROS_PER_MTOK`, `..._OUTPUT_...` | Optional, both or neither. Set them to record `cost_micros`; otherwise it stays null (tokens are always recorded).                              |
+| `AGENT_PRICE_INPUT_MICROS_PER_MTOK`, `..._OUTPUT_...` | Both or neither; required for `sdk`, or no run starts. See _Model prices_ below. The fake runner and the kill switch record a cost of 0.        |
+| `AGENT_KILL_SWITCH`                                   | `off` (default) or `on`. With `on` no model is called; see _Kill switch_ below.                                                                 |
 | `RUN_HEARTBEAT_INTERVAL_MS`, `RUN_STALE_AFTER_MS`     | A running run refreshes its heartbeat; the reaper marks a run interrupted when it is older than the stale threshold (at least 2x the interval). |
 | `RUN_REAPER_INTERVAL_MS`                              | How often the reaper looks for stale runs. It also runs once at API start.                                                                      |
 | `AGENT_FAKE_SCENARIOS`, `AGENT_FAKE_STEP_DELAY_MS`    | Test settings for the fake runner, e.g. `HG-1002=slow,HG-1003=stall`. The API refuses to start with either when `NODE_ENV=production`.          |
 
 **Rate limits.** Thirteen `RATE_LIMIT_*` settings, each a number of requests per window from 1 to 1,000,000; the API refuses to start with any other value, and no value turns a limit off. Defaults and windows are in `.env.example` and the [ADR 0014 status note](adr/0014-phase-7-security-observability.md#status-note-2026-12-23-p7-s2-built). A refused request is answered `429 too_many_requests` with `Retry-After` in seconds and does no work. The counts live in the API process: a restart empties them, and a second process would count separately. A refusal is logged as `rate limit refused a request` with the route, the limit's name, the request id and, after sign-in, the user and organization ids, at most 60 lines a minute (`suppressedBefore` counts the lines left out); sign-in refusals never log the email.
+
+**Model prices.** `AGENT_PRICE_INPUT_MICROS_PER_MTOK` and `AGENT_PRICE_OUTPUT_MICROS_PER_MTOK` are whole micro-units (millionths) of a currency per million tokens. The currency is whatever the prices are written in; nothing converts it, and `cost_micros`, the usage screen and the monthly ceiling are in the same unit. At 2 and 10 US dollars per million tokens, write `2000000` and `10000000`; a run of 53,111 input and 2,183 output tokens then records `128052`, 0.128052 dollars. Input counts the cached tokens the provider reports (CaseLens sends no cache markers today) and output counts thinking tokens; the cost is computed in integers and rounded half up to a whole micro-unit. With `AGENT_RUNNER=sdk` and no prices, the API starts, logs `run starts refused: AGENT_RUNNER=sdk needs AGENT_PRICE_INPUT_MICROS_PER_MTOK and AGENT_PRICE_OUTPUT_MICROS_PER_MTOK …` once, and answers every run start `503 service_unavailable` with a log line `run start refused: …` (`reason: prices_not_set`). Prices are read at start: change them, then restart.
+
+**Cost caps.** Each organization has a daily run cap and a monthly spend ceiling in `organization_settings` (`daily_run_cap`, default 200; `monthly_spend_ceiling_micros`, default 50,000,000, in the unit of the prices). An organization without a settings row gets the same defaults. A run start (message, interaction or retry) checks both under the organization's lock: the runs started this UTC day, whatever their result, and the `cost_micros` of runs started this UTC month, where a run without a cost counts as zero (the log line names how many with `uncostedRunsThisMonth` or `uncostedRuns`). At either cap the start is answered `429 too_many_requests` with `Retry-After` until the next UTC day or month and stores nothing; it is logged as `run start refused: an organization cap is reached` with the cap's name, at most 60 lines a minute. A replay of a request already answered returns its run. A retry is checked but does not add to the day's count, because it continues its run. The ceiling is checked at the start only, so runs already running can pass it by their own limits. There is no screen for the caps; an operator changes them with SQL through `DATABASE_ADMIN_URL` (the application role has the same table rights, but no route or script writes these columns):
+
+```sql
+-- One organization; 0 stops every start. Negative values are refused by a check constraint.
+insert into organization_settings (organization_id, run_max_steps, run_max_tool_calls,
+  run_max_output_tokens, run_timeout_ms, repair_attempts, retention_days,
+  daily_run_cap, monthly_spend_ceiling_micros)
+values ('<organizationId>', 12, 20, 8000, 120000, 2, 30, 100, 20000000)
+on conflict (organization_id) do update
+  set daily_run_cap = excluded.daily_run_cap,
+      monthly_spend_ceiling_micros = excluded.monthly_spend_ceiling_micros;
+-- What the check sees today and this month (UTC):
+select count(*) as runs_today from runs
+  where organization_id = '<organizationId>' and started_at >= date_trunc('day', now() at time zone 'UTC') at time zone 'UTC';
+select coalesce(sum(cost_micros), 0) as spent, count(*) - count(cost_micros) as uncosted from runs
+  where organization_id = '<organizationId>' and started_at >= date_trunc('month', now() at time zone 'UTC') at time zone 'UTC';
+```
+
+The next start reads the new values; no restart is needed. The insert's other columns are the defaults of the run budgets; with a row already there only the two caps change.
+
+**Kill switch.** `AGENT_KILL_SWITCH=on` turns every model call off. The API starts without `AGENT_MODEL` or `AGENT_API_KEY` and logs `kill switch on (AGENT_KILL_SWITCH=on): …` once at start. A run still starts and counts toward the daily cap: it enters `gathering`, says in the run's text and in an agent message that the view was made from the case facts without the AI model, publishes the template fallback and ends `awaiting_user` with 0 tokens and a cost of 0. No request leaves for the provider. `pnpm agent:smoke` honours it too. The setting is read at start: change it in `.env`, then restart. The restart is a graceful shutdown, so runs active at that moment end `interrupted`; a retry after the restart runs under the new setting (with the switch on, it publishes the fallback).
 
 **Interrupted runs.** After an API crash the reaper marks the run `interrupted` (event `run.error {interrupted}`) once its heartbeat is stale; a graceful shutdown does it at once. A run holds the session's single active slot until it ends or is interrupted. Retry (`POST /runs/:id/retry`) resumes an interrupted run from `gathering` and keeps the datasets already stored. To inspect, query `runs` where `status = 'interrupted'`. The API must be started after `pnpm db:migrate` (the reaper reads `runs`).
 
