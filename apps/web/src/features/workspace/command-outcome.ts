@@ -10,7 +10,7 @@ import {
   type Surface,
 } from '@caselens/contracts';
 
-import { ApiError, deniedReasonOf } from '@/shared/api-client';
+import { ApiError, deniedReasonOf, tooManyRequestsWait } from '@/shared/api-client';
 import { DENIAL_WORDS } from '@/shared/lib/action-words';
 import type { Tone } from '@/shared/ui/notice';
 
@@ -36,6 +36,7 @@ export type Outcome =
   | { readonly kind: 'forbidden' }
   | { readonly kind: 'signed_out' }
   | { readonly kind: 'unreached' }
+  | { readonly kind: 'rate_limited'; readonly wait: string }
   | { readonly kind: 'busy' }
   | { readonly kind: 'agent_started' }
   | { readonly kind: 'agent_busy' }
@@ -89,6 +90,8 @@ export function describeOutcome(outcome: Outcome): string {
       return 'Not done: you are signed out.';
     case 'unreached':
       return 'No answer from the server, so nothing is shown as done. Retry sends the same request again.';
+    case 'rate_limited':
+      return `Not done: too many requests in a short time, so the server did nothing. Retry ${outcome.wait}.`;
     case 'busy':
       return 'Not sent: wait for the answer to the previous request.';
     case 'agent_started':
@@ -120,8 +123,9 @@ export function toneOf(outcome: Outcome): Tone {
     : 'problem';
 }
 
-/** Only an answer that may never have reached the server keeps the request for a retry. */
-export const isTerminal = (outcome: Outcome): boolean => outcome.kind !== 'unreached';
+/** No answer, or a `429` that did nothing yet, keeps the request for a retry. */
+export const isTerminal = (outcome: Outcome): boolean =>
+  outcome.kind !== 'unreached' && outcome.kind !== 'rate_limited';
 
 /** After these answers the proposal on screen may not be sent again. */
 export const settlesOffer = (outcome: Outcome): boolean =>
@@ -156,6 +160,8 @@ function denialReasonOf(error: ApiError): DenialReason | null {
 /** Maps a failed command; a `409` needs a fresh read of the session to say what changed. */
 export function errorOutcome(error: unknown, route: 'action' | 'agent'): Outcome | 'conflict' {
   if (!(error instanceof ApiError)) return { kind: 'unreached' };
+  const wait = tooManyRequestsWait(error);
+  if (wait !== null) return { kind: 'rate_limited', wait };
   switch (error.status) {
     case 401:
       return { kind: 'signed_out' };

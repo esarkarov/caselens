@@ -179,7 +179,10 @@ describe('ApprovalQueue', () => {
         const [status, body] = await answer;
         return new Response(JSON.stringify(body), {
           status,
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            ...(status === 429 ? { 'retry-after': '30' } : {}),
+          },
         });
       }),
     );
@@ -516,6 +519,11 @@ describe('ApprovalQueue', () => {
       ['404', () => refused(404, 'not_found'), 'Not done: this request no longer exists'],
       ['400', () => refused(400, 'validation_failed'), 'the server did not accept this decision.'],
       ['401', () => refused(401, 'unauthenticated'), 'Not done: you are signed out.'],
+      [
+        '429',
+        () => refused(429, 'too_many_requests'),
+        'Not done: too many decisions in a short time, so the server did nothing. Try again in 30 seconds.',
+      ],
       ['500', () => refused(500, 'internal_error'), 'No answer from the server'],
       [
         'network failure',

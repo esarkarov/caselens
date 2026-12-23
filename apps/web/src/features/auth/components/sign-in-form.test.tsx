@@ -8,7 +8,7 @@ import { SignInForm } from './sign-in-form';
 const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
-const server = { status: 200 };
+const server: { status: number; retryAfter?: string } = { status: 200 };
 const sent: { method: string; path: string; body: string }[] = [];
 
 function show() {
@@ -42,7 +42,10 @@ describe('SignInForm', () => {
         });
         return new Response(JSON.stringify({ code: 'INVALID_EMAIL_OR_PASSWORD' }), {
           status: server.status,
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            ...(server.retryAfter === undefined ? {} : { 'retry-after': server.retryAfter }),
+          },
         });
       }),
     );
@@ -50,6 +53,29 @@ describe('SignInForm', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    delete server.retryAfter;
+  });
+
+  it('names the wait of a 429 with the same words for any email, and signs nobody in', async () => {
+    server.status = 429;
+    server.retryAfter = '60';
+    const { user } = show();
+
+    await signIn(user);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Too many sign-in attempts. Nothing was checked. Try again in 1 minute.',
+    );
+    const shown = alert.textContent;
+    await user.clear(screen.getByLabelText('Email'));
+    await user.type(screen.getByLabelText('Email'), 'nobody-at-all@harbor.example');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => {
+      expect(sent).toHaveLength(2);
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(shown);
+    expect(push).not.toHaveBeenCalled();
   });
 
   it('signs in through the API, drops cached data and opens the case list', async () => {

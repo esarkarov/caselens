@@ -213,6 +213,36 @@ describe('createSessionStream', () => {
       expect(waited).toEqual([500, 1000, 2000, 4000, 8000, 10_000, 10_000]);
     });
 
+    it('waits out a 429 on a reconnect and resumes from the last applied event', async () => {
+      const { server, latest, sources, urls, connection, sequencer } = following();
+      latest().send(3, events.text);
+      server.current = snapshot(3, 'gathering');
+
+      // The browser's own reconnect is refused with 429 (stream opens per minute), and an
+      // EventSource closes for good on any answer that is not a stream.
+      latest().drop();
+      latest().fail();
+      let refused = 0;
+      for (let elapsed = 0; elapsed < 60_000; elapsed += 500) {
+        await wait(500);
+        expect(connection()).toBe('reconnecting');
+        const source = latest();
+        if (source.readyState === 0) {
+          refused += 1;
+          source.fail();
+        }
+      }
+      expect(refused).toBeGreaterThan(3);
+      await wait(10_000);
+      latest().open();
+      latest().send(4, events.text);
+
+      expect(new Set(urls().slice(1))).toEqual(new Set(['after=3']));
+      expect(sources.filter((source) => source.readyState !== 2)).toHaveLength(1);
+      expect(connection()).toBe('live');
+      expect(sequencer.get()).toMatchObject({ lastSeq: 4 });
+    });
+
     it('keeps trying while the snapshot cannot be read', async () => {
       const { server, latest, urls, connection } = following();
       server.failure = new Error('offline');

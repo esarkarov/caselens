@@ -11,6 +11,7 @@ import {
   SCENARIOS,
   SCENARIOS_FOR_RETRY,
   SEED_PASSWORD,
+  USERS,
   WEB_ORIGIN,
 } from './runs-setup';
 
@@ -272,6 +273,40 @@ test('keepalives hold a silent stream open past the proxy timeout', async ({ pag
   await expect(runStatus(page)).toHaveText('Cancelled');
   await expect(investigation(page)).toHaveAttribute('data-last-seq', String(before + 3));
   expect((await streamsOf(request, sessionId)).slice(already)).toHaveLength(1);
+});
+
+test('sign-in names a 429 and its wait, alike for any email', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await harness(request, 'restart', {
+    rateLimits: 'RATE_LIMIT_SIGN_IN_FAILURES_PER_EMAIL_MINUTE=1',
+  });
+  try {
+    const attempt = async (email: string) => {
+      await page.getByLabel('Email').fill(email);
+      await page.getByLabel('Password').fill('not-the-password');
+      await button(page, 'Sign in').click();
+    };
+    const limited = 'Too many sign-in attempts. Nothing was checked. Try again in 1 minute.';
+    const problem = page.getByRole('main').getByRole('alert');
+    await page.goto('/sign-in');
+
+    for (const email of [USERS.tier2.email, 'nobody@harbor.example']) {
+      await attempt(email);
+      await expect(problem).toHaveText('The email or password is incorrect.');
+      const refused = page.waitForResponse((response) => response.url().endsWith('/sign-in/email'));
+      await attempt(email);
+      expect((await refused).status()).toBe(429);
+      await expect(problem).toHaveText(limited);
+    }
+
+    await page.getByLabel('Email').fill(USERS.tier2.email);
+    await page.getByLabel('Password').fill(SEED_PASSWORD);
+    await button(page, 'Sign in').click();
+    await expect(problem).toHaveText(limited);
+    await expect(page).toHaveURL(/\/sign-in$/);
+  } finally {
+    await harness(request, 'restart', { scenarios: SCENARIOS });
+  }
 });
 
 // Last in the file: it restarts the API the other tests use.

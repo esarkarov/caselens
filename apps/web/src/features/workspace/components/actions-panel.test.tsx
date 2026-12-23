@@ -269,7 +269,10 @@ describe('workspace actions', () => {
         const [status, payload] = answer;
         return new Response(JSON.stringify(payload), {
           status,
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            ...(status === 429 ? { 'retry-after': '90' } : {}),
+          },
         });
       }),
     );
@@ -278,6 +281,27 @@ describe('workspace actions', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('names a 429 and its wait, shows nothing as done, and keeps the same request for a retry', async () => {
+    const user = show();
+    const answers: (() => Answer)[] = [
+      () => refused(429, 'too_many_requests'),
+      () => answered('executed'),
+    ];
+    server.onAction = () => answers.shift()?.() ?? [500, {}];
+
+    await approve(user);
+    await announced(
+      'Not done: too many requests in a short time, so the server did nothing. Retry in 2 minutes.',
+    );
+    expect(result()).not.toHaveTextContent(/done\./i);
+    await user.click(screen.getByRole('button', { name: 'Retry the request' }));
+    await announced('Done. The server ran the action.');
+
+    const keys = actionBodies().map((body) => body.idempotencyKey);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
   });
 
   it('requests an action with the strict body taken from the stored surface', async () => {

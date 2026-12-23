@@ -71,7 +71,10 @@ describe('Investigation', () => {
           entry.method === 'POST' ? server.command(entry) : [200, server.current];
         return new Response(JSON.stringify(body), {
           status,
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            ...(status === 429 ? { 'retry-after': '20' } : {}),
+          },
         });
       }),
     );
@@ -163,6 +166,20 @@ describe('Investigation', () => {
 
     const [first, second] = commands().map((request) => StartRunRequest.parse(request.body));
     expect(second?.clientMsgId).not.toBe(first?.clientMsgId);
+  });
+
+  it('names a 429 and its wait, and keeps the question for later', async () => {
+    const user = show(snapshot(0));
+    server.command = () => refused(429, 'too_many_requests');
+
+    await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+    await user.click(screen.getByRole('button', { name: 'Investigate' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Not started: too many requests in a short time, so the server did nothing. Try again in 20 seconds.',
+    );
+    expect(screen.getByLabelText('Question for the agent')).toHaveValue('Why?');
+    expect(runStatus()).toHaveTextContent('No investigation yet');
   });
 
   it('explains a conflict', async () => {

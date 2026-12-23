@@ -6,7 +6,7 @@ import type {
   SessionActionsResponse,
 } from '@caselens/contracts';
 
-import { ApiError, deniedReasonOf } from '@/shared/api-client';
+import { ApiError, deniedReasonOf, tooManyRequestsWait } from '@/shared/api-client';
 import { DENIAL_WORDS } from '@/shared/lib/action-words';
 import type { Tone } from '@/shared/ui/notice';
 
@@ -32,6 +32,7 @@ export type DecisionOutcome =
   | { readonly kind: 'expired' }
   | { readonly kind: 'closed' }
   | { readonly kind: 'not_decidable' }
+  | { readonly kind: 'rate_limited'; readonly wait: string }
   | { readonly kind: 'unreached' };
 
 export function describeDecision(outcome: DecisionOutcome): string {
@@ -72,6 +73,8 @@ export function describeDecision(outcome: DecisionOutcome): string {
       return 'Not done: the case is closed.';
     case 'not_decidable':
       return 'Not done: this request can no longer be decided.';
+    case 'rate_limited':
+      return `Not done: too many decisions in a short time, so the server did nothing. Try again ${outcome.wait}.`;
     case 'unreached':
       return 'No answer from the server, so nothing is shown as done. Your decision may have arrived: check whether the request is still listed before you try again.';
   }
@@ -115,6 +118,8 @@ export function recordedOutcome(record: ActionRecord): DecisionOutcome {
 /** Maps a failed decision; a `409` needs a fresh read of the request to say what happened. */
 export function refusedOutcome(error: unknown): DecisionOutcome | 'conflict' {
   if (!(error instanceof ApiError)) return { kind: 'unreached' };
+  const wait = tooManyRequestsWait(error);
+  if (wait !== null) return { kind: 'rate_limited', wait };
   switch (error.status) {
     case 400:
       return { kind: 'invalid' };

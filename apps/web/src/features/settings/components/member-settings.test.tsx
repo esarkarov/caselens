@@ -109,7 +109,10 @@ describe('MemberSettings', () => {
         }
         return new Response(JSON.stringify(answer[1]), {
           status: answer[0],
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            ...(answer[0] === 429 ? { 'retry-after': '45' } : {}),
+          },
         });
       }),
     );
@@ -231,6 +234,11 @@ describe('MemberSettings', () => {
       'Not changed: You cannot change your own role.',
     ],
     ['401', refused(401, 'unauthenticated'), 'Not changed: you are signed out.'],
+    [
+      '429',
+      refused(429, 'too_many_requests'),
+      'Not changed: too many role changes in a short time. Try again in 45 seconds.',
+    ],
     [
       '500',
       refused(500, 'internal_error'),

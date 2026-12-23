@@ -10,6 +10,7 @@ import { ApiContractError, type ApiPath } from './contract-error';
 
 export { ApiContractError, type ApiPath } from './contract-error';
 export { deniedReasonOf } from './denied-reason';
+export { tooManyRequestsWait } from './too-many-requests';
 
 export const API_BASE_PATH = '/api/v1';
 
@@ -21,6 +22,11 @@ export interface ResponseSchema<T> {
 
 export type ApiSendMethod = 'POST' | 'PATCH';
 
+/** `Retry-After` in whole seconds, as the API sends it; any other form counts as unknown. */
+function secondsOf(header: unknown): number | null {
+  return typeof header === 'string' && /^\d{1,7}$/.test(header) ? Number(header) : null;
+}
+
 export class ApiError extends Error {
   override readonly name = 'ApiError';
   readonly code: ErrorCode | null;
@@ -29,6 +35,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly body: unknown,
+    /** How long the server asked to wait before trying again, when it said so. */
+    readonly retryAfterSeconds: number | null = null,
   ) {
     super(`API request failed with status ${String(status)}`);
     const envelope = ErrorEnvelope.safeParse(body);
@@ -116,7 +124,7 @@ export async function apiFetch<T>(
   const responseBody = readBody(response);
 
   if (response.status < 200 || response.status > 299) {
-    throw new ApiError(response.status, responseBody);
+    throw new ApiError(response.status, responseBody, secondsOf(response.headers['retry-after']));
   }
   return parse(responseBody);
 }

@@ -78,6 +78,25 @@ describe('api-client under Providers', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('does not retry a 429: the screen names the wait instead', async () => {
+    const fetchMock = stubFetch(() =>
+      Promise.resolve(
+        Response.json(
+          { error: { code: 'too_many_requests', message: 'Too many', requestId: 'req-1' } },
+          { status: 429, headers: { 'retry-after': '30' } },
+        ),
+      ),
+    );
+
+    const getClient = renderHealthQuery();
+
+    await waitFor(() => {
+      expect(queryState(getClient).status).toBe('error');
+    });
+    expect(queryState(getClient).error).toMatchObject({ status: 429, retryAfterSeconds: 30 });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it('retries a network failure once, as before', async () => {
     const fetchMock = stubFetch(() => Promise.reject(new TypeError('Failed to fetch')));
 

@@ -3,7 +3,14 @@ import axios, { getAdapter, isAxiosError } from 'axios';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import { ApiContractError as LeanApiContractError } from './contract-error';
-import { ApiContractError, ApiError, apiFetch, apiGet, apiSend } from './index';
+import {
+  ApiContractError,
+  ApiError,
+  apiFetch,
+  apiGet,
+  apiSend,
+  tooManyRequestsWait,
+} from './index';
 
 type FetchMock = Mock<(input: Request, init?: RequestInit) => Promise<Response>>;
 
@@ -127,6 +134,42 @@ describe('apiFetch', () => {
 
     await expect(failure).rejects.toBeInstanceOf(ApiError);
     await expect(failure).rejects.toMatchObject({ status: 404, body: envelope });
+  });
+
+  it.each([
+    ['45', 45],
+    ['0', 0],
+    [undefined, null],
+    ['Wed, 23 Dec 2026 10:00:00 GMT', null],
+    ['-5', null],
+    ['1.5', null],
+  ])('reads Retry-After %s on a 429 as %s seconds', async (header, seconds) => {
+    stubFetch(
+      new Response('{}', {
+        status: 429,
+        headers: {
+          'content-type': 'application/json',
+          ...(header === undefined ? {} : { 'retry-after': header }),
+        },
+      }),
+    );
+    await expect(apiFetch('/audit', parseHealth)).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: seconds,
+    });
+  });
+
+  it('names the wait of a 429 in words, and nothing for any other error', () => {
+    const limited = (seconds: number | null) => new ApiError(429, {}, seconds);
+    expect(tooManyRequestsWait(limited(1))).toBe('in 1 second');
+    expect(tooManyRequestsWait(limited(59))).toBe('in 59 seconds');
+    expect(tooManyRequestsWait(limited(60))).toBe('in 1 minute');
+    expect(tooManyRequestsWait(limited(61))).toBe('in 2 minutes');
+    expect(tooManyRequestsWait(limited(null))).toBe('in a moment');
+    expect(tooManyRequestsWait(limited(0))).toBe('in a moment');
+    expect(tooManyRequestsWait(new ApiError(503, {}, 30))).toBeNull();
+    expect(tooManyRequestsWait(new TypeError('Failed to fetch'))).toBeNull();
+    expect(tooManyRequestsWait(undefined)).toBeNull();
   });
 
   it('builds an ApiError with an empty body for a 4xx or 5xx without content', async () => {

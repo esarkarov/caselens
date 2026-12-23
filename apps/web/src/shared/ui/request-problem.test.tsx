@@ -18,6 +18,20 @@ describe('RequestProblem', () => {
   });
 
   it.each([
+    ['45', 'Reload the page in 45 seconds.'],
+    ['3600', 'Reload the page in 60 minutes.'],
+    [null, 'Reload the page in a moment.'],
+  ])('names a 429 and its wait (Retry-After %s)', (retryAfter, wait) => {
+    const seconds = retryAfter === null ? null : Number(retryAfter);
+    render(<RequestProblem error={new ApiError(429, envelope('too_many_requests'), seconds)} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      `Too many requests in a short time, so nothing was loaded. ${wait}`,
+    );
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Internal detail');
+  });
+
+  it.each([
     [400, 'bad_request', 'That page does not exist.'],
     [403, 'forbidden', 'Your role has no access to this.'],
     [404, 'not_found', 'That page does not exist.'],

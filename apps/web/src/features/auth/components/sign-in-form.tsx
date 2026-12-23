@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useId, useState, type SubmitEvent } from 'react';
 
-import { ApiError } from '@/shared/api-client';
+import { ApiError, tooManyRequestsWait } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
 
 import { useSignIn } from '../queries';
@@ -31,6 +31,14 @@ export function SignInForm() {
   };
 
   const rejected = signIn.error instanceof ApiError && signIn.error.status === 401;
+  // The same words for every email, so the limit says nothing about whether an account exists.
+  const wait = tooManyRequestsWait(signIn.error);
+  const problem =
+    wait !== null
+      ? `Too many sign-in attempts. Nothing was checked. Try again ${wait}.`
+      : rejected
+        ? 'The email or password is incorrect.'
+        : 'Sign-in failed. Try again.';
 
   return (
     <form className="flex flex-col gap-3" onSubmit={submit}>
@@ -67,7 +75,7 @@ export function SignInForm() {
       </Button>
       {signIn.error ? (
         <p role="alert" className="text-sm text-red-800">
-          {rejected ? 'The email or password is incorrect.' : 'Sign-in failed. Try again.'}
+          {problem}
         </p>
       ) : null}
     </form>

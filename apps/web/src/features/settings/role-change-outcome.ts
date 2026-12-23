@@ -1,6 +1,6 @@
 import { ErrorEnvelope, type Member } from '@caselens/contracts';
 
-import { ApiError } from '@/shared/api-client';
+import { ApiError, tooManyRequestsWait } from '@/shared/api-client';
 import { ROLE_LABELS } from '@/shared/lib/role-labels';
 import type { Tone } from '@/shared/ui/notice';
 
@@ -12,11 +12,14 @@ export type RoleChangeOutcome =
   | { readonly kind: 'gone' }
   | { readonly kind: 'conflict'; readonly reason: string | null }
   | { readonly kind: 'signed_out' }
+  | { readonly kind: 'rate_limited'; readonly wait: string }
   | { readonly kind: 'failed' };
 
 /** What a refusal or failure means; the server's own words for a conflict. */
 export function refusedOutcome(error: unknown): RoleChangeOutcome {
   if (!(error instanceof ApiError)) return { kind: 'failed' };
+  const wait = tooManyRequestsWait(error);
+  if (wait !== null) return { kind: 'rate_limited', wait };
   switch (error.status) {
     case 400:
       return { kind: 'invalid' };
@@ -53,6 +56,8 @@ export function describeRoleChange(outcome: RoleChangeOutcome): string {
         : `Not changed: ${outcome.reason}.`;
     case 'signed_out':
       return 'Not changed: you are signed out.';
+    case 'rate_limited':
+      return `Not changed: too many role changes in a short time. Try again ${outcome.wait}.`;
     case 'failed':
       return 'Not changed, or not known: the server could not answer. The list shows the roles as they are now.';
   }
@@ -69,6 +74,7 @@ export function toneOfRoleChange(outcome: RoleChangeOutcome): Tone {
     case 'gone':
     case 'conflict':
     case 'signed_out':
+    case 'rate_limited':
     case 'failed':
       return 'problem';
   }
