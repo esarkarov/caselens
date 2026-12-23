@@ -6,5 +6,6 @@ The `/settings` screen, for `admin` only. It holds the organization's members an
 - `role-change-outcome.ts`: every answer to a role change as a named outcome and its sentence. Only a `200` is shown as changed; a `409` shows the server's reason, and a request with no answer says the change may or may not have happened.
 - `use-role-change.ts`: one change at a time; the list is read again after every answer.
 - `components/member-settings.tsx`: a table of members. The caller's own row offers no change. Another row offers a role and a button, and the change runs after one confirmation that names the member and both roles. Other roles see that members are not available for them.
+- A role change answered `429` (P7-S2, any role is limited) is the `rate_limited` outcome: not changed, with the wait from `Retry-After`.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

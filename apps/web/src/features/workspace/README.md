@@ -16,4 +16,6 @@ The model never emits React or HTML: only validated catalog data reaches the ren
 
 A reject, from the `ApprovalCard` or from the actions panel's "Reject this request", opens `components/reject-dialog.tsx`, which asks for a required reason (at most 500 characters) and sends `{ actionId, reason }` through the interactions route; Escape cancels and sends nothing. If the card no longer offers what the person chose to reject, nothing is sent either, and the notice says that the card changed. The `DraftEditor` also takes its effect summary from `describeAction`, so a blocked draft can't be sent.
 
+A `429` (P7-S2) on a command is the `rate_limited` outcome: nothing is shown as done, the wait comes from `Retry-After`, and the request is kept for "Retry the request" with the same idempotency key. On the event stream a `429` closes the browser's `EventSource` like any answer that is not a stream; `session-stream.ts` then reads the snapshot and reconnects later from the last applied event, with its backoff, for as long as the run is active (`session-stream.test.ts`, "waits out a 429 on a reconnect").
+
 The workspace links to the case's log and replay, which the `audit` feature owns. For it, `index.ts` also exports the session and actions queries, the dataset page read and `canonicalJson`. The policy clause read moved to the `policies` feature (M-6).

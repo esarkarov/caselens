@@ -7,5 +7,6 @@ Generic, product-agnostic UI used by more than one feature, built on Radix UI (`
 - `reason-dialog.tsx` — `ReasonDialog`, a `Modal` that asks for a reason of 1 to 500 characters.
 - `notice.tsx` — `Notice`, the live region that announces the answer to a command and takes focus.
 - `request-problem.tsx` — what a page shows for a failed request: `401` (with a sign-in link), `403`, `404` and anything else, in plain words. It never shows the server's message, code or request id.
+- `request-problem.tsx`, `429` (P7-S2): its own words with the wait from `Retry-After` (`tooManyRequestsWait` in `shared/api-client`, which the screens with commands, sign-in included, use too). Queries do not retry a `429` (`shared/lib/providers.tsx`).
 
 Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barrel.

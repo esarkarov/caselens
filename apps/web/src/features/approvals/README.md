@@ -7,5 +7,6 @@ The queue where `tier2` and `manager` decide requests above the requester's limi
 - `decision-outcome.ts` — maps each answer to plain words. Only a record `executed` is shown as run.
 - `refund-request.ts` — the order and amount of a stored refund.
 - `components/` — the queue with its two dialogs, and a row. A row shows server-stored fields and the server-written summary, never text the model wrote.
+- A decision answered `429` (P7-S2) is the `rate_limited` outcome: nothing was decided, and the wait comes from `Retry-After`.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).
