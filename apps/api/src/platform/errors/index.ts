@@ -16,6 +16,16 @@ export class AppError extends Error {
   }
 }
 
+/** A rate-limit refusal. The limiter logs it at a bounded rate, so the error handler does not. */
+export class RateLimitedError extends AppError {
+  constructor(
+    message: string,
+    readonly retryAfterSeconds: number,
+  ) {
+    super('too_many_requests', 429, message);
+  }
+}
+
 export const unauthenticated = () =>
   new AppError('unauthenticated', 401, 'Authentication required');
 export const forbidden = (message = 'Not allowed for your role') =>
@@ -55,6 +65,12 @@ export function envelope(
 export function registerErrorHandling(app: FastifyInstance): void {
   app.setErrorHandler<FastifyError | AppError>((error, request, reply) => {
     const status = statusOf(error);
+    if (error instanceof RateLimitedError) {
+      return reply
+        .status(status)
+        .header('retry-after', String(error.retryAfterSeconds))
+        .send(envelope(error.code, error.message, request.id));
+    }
     if (error instanceof AppError && status < 500) {
       request.log.info({ code: error.code }, 'request rejected');
       return reply

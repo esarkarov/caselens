@@ -5,10 +5,21 @@ import { createDatabase } from '@caselens/db';
 import type { AppDeps } from '../app';
 import type { EventFeed } from '../features/events';
 import type { AuthPort } from '../platform/auth';
+import { loadConfig, type RateLimitSettings } from '../platform/config';
 import { createLogger } from '../platform/logging';
+import { createRateLimiter } from '../platform/rate-limit';
 import { createAgentRuntime } from '../runtime';
 
 export const UNREACHABLE_DATABASE_URL = 'postgres://nobody:nobody-password@127.0.0.1:1/none';
+
+/** The production defaults, read through the settings like any other start. */
+export function defaultRateLimits(): RateLimitSettings {
+  return loadConfig({
+    DATABASE_URL: UNREACHABLE_DATABASE_URL,
+    BETTER_AUTH_SECRET: 'unit-test-auth-secret'.padEnd(32, '-'),
+    APP_BASE_URL: 'http://127.0.0.1:3000',
+  }).rateLimits;
+}
 
 export function fakeAuthPort(principal: Principal | null = null): AuthPort {
   return {
@@ -52,6 +63,7 @@ export function unitTestDeps(overrides: Partial<AppDeps> = {}): AppDeps {
     appBaseUrl: 'http://127.0.0.1:3000',
     eventFeed: silentEventFeed,
     shutdownTimeoutMs: 2_000,
+    rateLimiter: createRateLimiter({ settings: defaultRateLimits() }),
     ...overrides,
   };
 }

@@ -10,7 +10,7 @@ export const auditRoutes: FastifyPluginCallback<{ auditReader: AuditReader }> = 
   { auditReader },
   done,
 ) => {
-  app.get('/sessions/:id/audit', async (request) => {
+  app.get('/sessions/:id/audit', { config: { rateLimit: 'reads' } }, async (request) => {
     const { id } = parseInput(SessionParams, request.params, 'params');
     const query = parseInput(PageQuery, request.query, 'query');
     return ListAuditResponse.parse(
@@ -18,7 +18,7 @@ export const auditRoutes: FastifyPluginCallback<{ auditReader: AuditReader }> = 
     );
   });
 
-  app.get('/audit', async (request) => {
+  app.get('/audit', { config: { rateLimit: 'reads' } }, async (request) => {
     const query = parseInput(ListAuditQuery, request.query, 'query');
     return ListAuditResponse.parse(
       await auditReader.listForOrganization(principalOf(request), query),

@@ -116,6 +116,9 @@ function createBetterAuth({ db, secret, appBaseUrl }: AuthOptions) {
     disabledPaths: ['/sign-up/email'],
     advanced: { disableOriginCheck: false, disableCSRFCheck: false },
     telemetry: { enabled: false },
+    // On in production by default, keyed on `x-forwarded-for` or one shared bucket; the API's own
+    // limiter counts sign-in instead (ADR 0014, D2).
+    rateLimit: { enabled: false },
     plugins: [
       organizationPlugin({
         ac: accessControl,

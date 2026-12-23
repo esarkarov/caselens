@@ -10,7 +10,7 @@ export const usageRoutes: FastifyPluginCallback<{ usage: UsageService }> = (
   { usage },
   done,
 ) => {
-  app.get('/usage', async (request) => {
+  app.get('/usage', { config: { rateLimit: 'reads' } }, async (request) => {
     const query = parseInput(UsageQuery, request.query, 'query');
     return UsageResponse.parse(await usage.read(principalOf(request), query));
   });

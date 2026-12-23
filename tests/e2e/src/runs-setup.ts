@@ -27,6 +27,30 @@ export const SCENARIOS = [...stalled, `${CASES.retry}=stall`].join(',');
 /** After the restart the retried run is allowed to finish. */
 export const SCENARIOS_FOR_RETRY = [...stalled, `${CASES.retry}=happy`].join(',');
 
+const E2E_RATE_LIMIT = '100000';
+
+/**
+ * Every rate-limit setting of the API, far above what the run tests and journeys send (one
+ * signed-in manager starts many runs a minute); a test that is about a limit lowers it.
+ */
+export const RATE_LIMITS: Readonly<Record<string, string>> = Object.fromEntries(
+  [
+    'RATE_LIMIT_SIGN_IN_FAILURES_PER_EMAIL_MINUTE',
+    'RATE_LIMIT_SIGN_IN_ATTEMPTS_MINUTE',
+    'RATE_LIMIT_RUN_STARTS_PER_USER_MINUTE',
+    'RATE_LIMIT_RUN_STARTS_PER_USER_HOUR',
+    'RATE_LIMIT_RUN_STARTS_PER_ORGANIZATION_HOUR',
+    'RATE_LIMIT_INTERACTIONS_PER_USER_MINUTE',
+    'RATE_LIMIT_ACTION_REQUESTS_PER_USER_MINUTE',
+    'RATE_LIMIT_ACTION_REQUESTS_PER_USER_HOUR',
+    'RATE_LIMIT_ACTION_REQUESTS_PER_ORGANIZATION_HOUR',
+    'RATE_LIMIT_APPROVAL_DECISIONS_PER_USER_MINUTE',
+    'RATE_LIMIT_ROLE_CHANGES_PER_USER_MINUTE',
+    'RATE_LIMIT_STREAM_OPENS_PER_USER_MINUTE',
+    'RATE_LIMIT_READS_PER_USER_MINUTE',
+  ].map((name) => [name, E2E_RATE_LIMIT]),
+);
+
 /** The journey tests: a scripted proposal per case, on a database reset before each journey. */
 export const JOURNEY_CASES = {
   lateDelivery: 'HG-1001',

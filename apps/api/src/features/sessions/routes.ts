@@ -10,7 +10,9 @@ export const sessionsRoutes: FastifyPluginCallback<{ sessions: SessionsService }
   { sessions },
   done,
 ) => {
-  app.post('/cases/:caseId/session', async (request) => {
+  const exempt = { exempt: 'opens the one session of a visible case, created at most once' };
+
+  app.post('/cases/:caseId/session', { config: { rateLimit: exempt } }, async (request) => {
     const { caseId } = parseInput(CaseParams, request.params, 'params');
     const session = await sessions.openForCase(principalOf(request), caseId);
     return CaseSessionResponse.parse({ session });

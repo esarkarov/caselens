@@ -1,7 +1,9 @@
 import Fastify, { type FastifyInstance, type HTTPMethods } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { defaultRateLimits } from '../../testing/unit-deps';
 import { registerErrorHandling } from '../errors';
+import { createRateLimiter } from '../rate-limit';
 import { authRoutes } from './http';
 
 const APP_BASE_URL = 'http://web.test';
@@ -23,6 +25,7 @@ describe('authRoutes', () => {
     });
     await app.register(authRoutes, {
       appBaseUrl: APP_BASE_URL,
+      limiter: createRateLimiter({ settings: defaultRateLimits() }),
       auth: {
         handler: (request) => {
           forwarded.push(request);

@@ -22,6 +22,7 @@ import { authRoutes, authenticate, meRoutes, type AuthModule } from './platform/
 import { registerErrorHandling } from './platform/errors';
 import { API_PREFIX, healthRoutes, requireAllowedOrigin } from './platform/http';
 import { REQUEST_ID_HEADER, generateRequestId } from './platform/logging';
+import { limitPrincipalRequests, type RateLimiter } from './platform/rate-limit';
 import type { AgentRuntime } from './runtime';
 
 declare module 'fastify' {
@@ -39,6 +40,7 @@ export interface AppDeps {
   /** Tells the streams that the event log has grown. */
   eventFeed: EventFeed;
   shutdownTimeoutMs: number;
+  rateLimiter: RateLimiter;
   eventStream?: Partial<EventStreamOptions>;
 }
 
@@ -53,6 +55,7 @@ export function buildApp({
   runtime,
   eventFeed,
   shutdownTimeoutMs,
+  rateLimiter,
   eventStream,
 }: AppDeps): FastifyInstance {
   const app = Fastify({
@@ -130,10 +133,11 @@ export function buildApp({
     prefix: API_PREFIX,
     checkDatabase: () => database.ping(),
   });
-  void app.register(authRoutes, { auth, appBaseUrl });
+  void app.register(authRoutes, { auth, appBaseUrl, limiter: rateLimiter });
   void app.register(
     (scope, _options, done) => {
-      scope.addHook('preHandler', authenticate(auth.port));
+      scope.addHook('onRequest', authenticate(auth.port));
+      scope.addHook('onRequest', limitPrincipalRequests(rateLimiter));
       void scope.register(meRoutes, { auth: auth.port });
       void scope.register(casesRoutes, { cases });
       void scope.register(policyRoutes, { policy });

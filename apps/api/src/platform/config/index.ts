@@ -32,6 +32,12 @@ const FakeScenarioList = z.string().transform((value, ctx) => {
 
 const FAKE_VARIABLES = ['AGENT_FAKE_SCENARIOS', 'AGENT_FAKE_STEP_DELAY_MS'] as const;
 
+const MAX_RATE_LIMIT = 1_000_000;
+
+/** A number of requests per window; at least 1, so no setting switches a limit off. */
+const rateLimit = (fallback: number) =>
+  z.coerce.number().int().min(1).max(MAX_RATE_LIMIT).default(fallback);
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_HOST: z.string().min(1).default('127.0.0.1'),
@@ -54,6 +60,19 @@ const EnvSchema = z.object({
   AGENT_PRICE_OUTPUT_MICROS_PER_MTOK: blankAsUnset(z.coerce.number().int().min(0).optional()),
   AGENT_FAKE_SCENARIOS: blankAsUnset(FakeScenarioList.optional()),
   AGENT_FAKE_STEP_DELAY_MS: blankAsUnset(z.coerce.number().int().min(0).max(60_000).optional()),
+  RATE_LIMIT_SIGN_IN_FAILURES_PER_EMAIL_MINUTE: rateLimit(5),
+  RATE_LIMIT_SIGN_IN_ATTEMPTS_MINUTE: rateLimit(300),
+  RATE_LIMIT_RUN_STARTS_PER_USER_MINUTE: rateLimit(10),
+  RATE_LIMIT_RUN_STARTS_PER_USER_HOUR: rateLimit(100),
+  RATE_LIMIT_RUN_STARTS_PER_ORGANIZATION_HOUR: rateLimit(300),
+  RATE_LIMIT_INTERACTIONS_PER_USER_MINUTE: rateLimit(20),
+  RATE_LIMIT_ACTION_REQUESTS_PER_USER_MINUTE: rateLimit(20),
+  RATE_LIMIT_ACTION_REQUESTS_PER_USER_HOUR: rateLimit(70),
+  RATE_LIMIT_ACTION_REQUESTS_PER_ORGANIZATION_HOUR: rateLimit(200),
+  RATE_LIMIT_APPROVAL_DECISIONS_PER_USER_MINUTE: rateLimit(30),
+  RATE_LIMIT_ROLE_CHANGES_PER_USER_MINUTE: rateLimit(10),
+  RATE_LIMIT_STREAM_OPENS_PER_USER_MINUTE: rateLimit(30),
+  RATE_LIMIT_READS_PER_USER_MINUTE: rateLimit(60),
 });
 
 const ConfigSchema = EnvSchema.superRefine((env, ctx) => {
@@ -120,7 +139,24 @@ const ConfigSchema = EnvSchema.superRefine((env, ctx) => {
       staleAfterMs: env.RUN_STALE_AFTER_MS,
       reaperIntervalMs: env.RUN_REAPER_INTERVAL_MS,
     },
+    rateLimits: {
+      signInFailuresPerEmailMinute: env.RATE_LIMIT_SIGN_IN_FAILURES_PER_EMAIL_MINUTE,
+      signInAttemptsMinute: env.RATE_LIMIT_SIGN_IN_ATTEMPTS_MINUTE,
+      runStartsPerUserMinute: env.RATE_LIMIT_RUN_STARTS_PER_USER_MINUTE,
+      runStartsPerUserHour: env.RATE_LIMIT_RUN_STARTS_PER_USER_HOUR,
+      runStartsPerOrganizationHour: env.RATE_LIMIT_RUN_STARTS_PER_ORGANIZATION_HOUR,
+      interactionsPerUserMinute: env.RATE_LIMIT_INTERACTIONS_PER_USER_MINUTE,
+      actionRequestsPerUserMinute: env.RATE_LIMIT_ACTION_REQUESTS_PER_USER_MINUTE,
+      actionRequestsPerUserHour: env.RATE_LIMIT_ACTION_REQUESTS_PER_USER_HOUR,
+      actionRequestsPerOrganizationHour: env.RATE_LIMIT_ACTION_REQUESTS_PER_ORGANIZATION_HOUR,
+      approvalDecisionsPerUserMinute: env.RATE_LIMIT_APPROVAL_DECISIONS_PER_USER_MINUTE,
+      roleChangesPerUserMinute: env.RATE_LIMIT_ROLE_CHANGES_PER_USER_MINUTE,
+      streamOpensPerUserMinute: env.RATE_LIMIT_STREAM_OPENS_PER_USER_MINUTE,
+      readsPerUserMinute: env.RATE_LIMIT_READS_PER_USER_MINUTE,
+    },
   }));
+
+export type RateLimitSettings = Config['rateLimits'];
 
 export type Config = z.infer<typeof ConfigSchema>;
 

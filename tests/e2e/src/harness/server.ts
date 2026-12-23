@@ -19,6 +19,8 @@ interface Settings {
   readonly proxyPort: number;
   readonly apiPort: number;
   readonly scenarios: string;
+  /** The API's rate-limit settings for every start, unless a restart lowers some of them. */
+  readonly rateLimits: Readonly<Record<string, string>>;
   readonly target: { readonly hosts: readonly string[]; readonly names: readonly string[] };
 }
 
@@ -79,7 +81,24 @@ function resetDatabase({ history }: { readonly history: boolean }): void {
 
 let api: ChildProcess | undefined;
 let scenarios = settings.scenarios;
+let rateLimits = settings.rateLimits;
 let ready = false;
+
+const RATE_LIMIT_SETTING = /^RATE_LIMIT_[A-Z_]{1,64}$/;
+const RATE_LIMIT_VALUE = /^[1-9][0-9]{0,6}$/;
+
+/** `NAME=value` pairs separated by commas, over the defaults; `null` if any pair is malformed. */
+function lowered(param: string | null): Readonly<Record<string, string>> | null {
+  if (param === null || param === '') return settings.rateLimits;
+  const pairs = param.split(',').map((pair) => pair.split('='));
+  const valid = pairs.every(
+    (pair): pair is [string, string] =>
+      pair.length === 2 &&
+      RATE_LIMIT_SETTING.test(pair[0] ?? '') &&
+      RATE_LIMIT_VALUE.test(pair[1] ?? ''),
+  );
+  return valid ? { ...settings.rateLimits, ...Object.fromEntries(pairs) } : null;
+}
 
 async function healthy(): Promise<void> {
   const deadline = Date.now() + 60_000;
@@ -97,7 +116,8 @@ async function healthy(): Promise<void> {
 }
 
 async function startApi(): Promise<void> {
-  writeFileSync(scenarioFile, `AGENT_FAKE_SCENARIOS=${scenarios}\n`);
+  const limits = Object.entries(rateLimits).map(([name, value]) => `${name}=${value}\n`);
+  writeFileSync(scenarioFile, [`AGENT_FAKE_SCENARIOS=${scenarios}\n`, ...limits].join(''));
   api = spawn(
     process.execPath,
     ['--env-file-if-exists=../../.env', `--env-file=${scenarioFile}`, `${OUT_DIR}/main.js`],
@@ -234,6 +254,12 @@ async function control(incoming: IncomingMessage, outgoing: ServerResponse): Pro
       return;
     }
     case 'restart': {
+      const limits = lowered(url.searchParams.get('rateLimits'));
+      if (limits === null) {
+        answer({ refused: 'rateLimits takes RATE_LIMIT_<NAME>=<positive integer> pairs' }, 400);
+        return;
+      }
+      rateLimits = limits;
       scenarios = url.searchParams.get('scenarios') ?? settings.scenarios;
       await killApi();
       await startApi();
@@ -247,6 +273,7 @@ async function control(incoming: IncomingMessage, outgoing: ServerResponse): Pro
         return;
       }
       scenarios = url.searchParams.get('scenarios') ?? settings.scenarios;
+      rateLimits = settings.rateLimits;
       await killApi();
       resetDatabase({ history: url.searchParams.get('history') === 'true' });
       await startApi();

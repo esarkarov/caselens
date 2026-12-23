@@ -61,27 +61,31 @@ export const eventsRoutes: FastifyPluginCallback<EventsRoutesOptions> = (
     }
   };
 
-  app.get('/sessions/:id/log', async (request) => {
+  app.get('/sessions/:id/log', { config: { rateLimit: 'reads' } }, async (request) => {
     const { id } = parseInput(SessionParams, request.params, 'params');
     const query = parseInput(LogQuery, request.query, 'query');
     return LogResponse.parse(await events.readLog(principalOf(request), id, query));
   });
 
-  app.get('/sessions/:id/events', async (request, reply) => {
-    const { id } = parseInput(SessionParams, request.params, 'params');
-    const resume = resumePoint(request);
-    const principal = principalOf(request);
-    await sessions.getVisibleSession(principal, id);
-    await gateway.open({
-      request,
-      reply,
-      principal,
-      sessionId: id,
-      resume,
-      stillAllowed: () => stillAllowed(request, principal, id),
-    });
-    return reply;
-  });
+  app.get(
+    '/sessions/:id/events',
+    { config: { rateLimit: 'streamOpens' } },
+    async (request, reply) => {
+      const { id } = parseInput(SessionParams, request.params, 'params');
+      const resume = resumePoint(request);
+      const principal = principalOf(request);
+      await sessions.getVisibleSession(principal, id);
+      await gateway.open({
+        request,
+        reply,
+        principal,
+        sessionId: id,
+        resume,
+        stillAllowed: () => stillAllowed(request, principal, id),
+      });
+      return reply;
+    },
+  );
 
   done();
 };

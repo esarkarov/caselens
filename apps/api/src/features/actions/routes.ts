@@ -26,13 +26,17 @@ export const actionsRoutes: FastifyPluginCallback<ActionsRoutesOptions> = (
   { actions },
   done,
 ) => {
-  app.post('/sessions/:id/actions', async (request, reply) => {
-    const { id } = parseInput(SessionParams, request.params, 'params');
-    const body = parseInput(ActionRequest, request.body, 'body');
-    const result = await actions.requestAction(principalOf(request), id, body, request.id);
-    void reply.status(result.status);
-    return ActionResponse.parse({ action: result.action });
-  });
+  app.post(
+    '/sessions/:id/actions',
+    { config: { rateLimit: 'actionRequests' } },
+    async (request, reply) => {
+      const { id } = parseInput(SessionParams, request.params, 'params');
+      const body = parseInput(ActionRequest, request.body, 'body');
+      const result = await actions.requestAction(principalOf(request), id, body, request.id);
+      void reply.status(result.status);
+      return ActionResponse.parse({ action: result.action });
+    },
+  );
 
   app.get('/sessions/:id/actions', async (request) => {
     const { id } = parseInput(SessionParams, request.params, 'params');
@@ -44,13 +48,22 @@ export const actionsRoutes: FastifyPluginCallback<ActionsRoutesOptions> = (
     return ListApprovalsResponse.parse(await actions.listApprovals(principalOf(request), query));
   });
 
-  app.post('/approvals/:approvalId/decision', async (request, reply) => {
-    const { approvalId } = parseInput(ApprovalParams, request.params, 'params');
-    const body = parseInput(ApprovalDecisionRequest, request.body, 'body');
-    const result = await actions.decideApproval(principalOf(request), approvalId, body, request.id);
-    void reply.status(result.status);
-    return ActionResponse.parse({ action: result.action });
-  });
+  app.post(
+    '/approvals/:approvalId/decision',
+    { config: { rateLimit: 'approvalDecisions' } },
+    async (request, reply) => {
+      const { approvalId } = parseInput(ApprovalParams, request.params, 'params');
+      const body = parseInput(ApprovalDecisionRequest, request.body, 'body');
+      const result = await actions.decideApproval(
+        principalOf(request),
+        approvalId,
+        body,
+        request.id,
+      );
+      void reply.status(result.status);
+      return ActionResponse.parse({ action: result.action });
+    },
+  );
 
   done();
 };

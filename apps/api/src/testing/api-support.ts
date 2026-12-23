@@ -8,9 +8,10 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { buildApp, type AppDeps } from '../app';
 import type { AppendServerEventInput } from '../features/events';
 import { createLogger } from '../platform/logging';
+import { createRateLimiter } from '../platform/rate-limit';
 import type { AgentRuntime } from '../runtime';
 import type { AgentBed, LogCapture, RuntimeOptions } from './agent-support';
-import { signIn, type Tenant } from './integration';
+import { harnessRateLimits, signIn, type Tenant } from './integration';
 import { silentEventFeed } from './unit-deps';
 
 export interface Api {
@@ -50,6 +51,7 @@ export async function serve(
     appBaseUrl: bed.harness.config.auth.appBaseUrl,
     eventFeed: silentEventFeed,
     shutdownTimeoutMs: 5_000,
+    rateLimiter: createRateLimiter({ settings: harnessRateLimits() }),
     runtime,
     ...overrides,
   });

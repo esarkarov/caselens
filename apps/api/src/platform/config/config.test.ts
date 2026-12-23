@@ -26,7 +26,47 @@ describe('loadConfig', () => {
         prices: undefined,
       },
       runs: { heartbeatIntervalMs: 5_000, staleAfterMs: 30_000, reaperIntervalMs: 15_000 },
+      rateLimits: {
+        signInFailuresPerEmailMinute: 5,
+        signInAttemptsMinute: 300,
+        runStartsPerUserMinute: 10,
+        runStartsPerUserHour: 100,
+        runStartsPerOrganizationHour: 300,
+        interactionsPerUserMinute: 20,
+        actionRequestsPerUserMinute: 20,
+        actionRequestsPerUserHour: 70,
+        actionRequestsPerOrganizationHour: 200,
+        approvalDecisionsPerUserMinute: 30,
+        roleChangesPerUserMinute: 10,
+        streamOpensPerUserMinute: 30,
+        readsPerUserMinute: 60,
+      },
     });
+  });
+
+  it('reads every rate limit from its setting and refuses one that would switch it off', () => {
+    const config = loadConfig({
+      ...REQUIRED,
+      RATE_LIMIT_SIGN_IN_FAILURES_PER_EMAIL_MINUTE: '3',
+      RATE_LIMIT_SIGN_IN_ATTEMPTS_MINUTE: '4',
+      RATE_LIMIT_RUN_STARTS_PER_USER_MINUTE: '5',
+      RATE_LIMIT_RUN_STARTS_PER_USER_HOUR: '6',
+      RATE_LIMIT_RUN_STARTS_PER_ORGANIZATION_HOUR: '7',
+      RATE_LIMIT_INTERACTIONS_PER_USER_MINUTE: '8',
+      RATE_LIMIT_ACTION_REQUESTS_PER_USER_MINUTE: '9',
+      RATE_LIMIT_ACTION_REQUESTS_PER_USER_HOUR: '10',
+      RATE_LIMIT_ACTION_REQUESTS_PER_ORGANIZATION_HOUR: '11',
+      RATE_LIMIT_APPROVAL_DECISIONS_PER_USER_MINUTE: '12',
+      RATE_LIMIT_ROLE_CHANGES_PER_USER_MINUTE: '13',
+      RATE_LIMIT_STREAM_OPENS_PER_USER_MINUTE: '14',
+      RATE_LIMIT_READS_PER_USER_MINUTE: '15',
+    });
+    expect(Object.values(config.rateLimits)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    for (const value of ['0', '-1', '1.5', 'off', '1000001']) {
+      const load = () => loadConfig({ ...REQUIRED, RATE_LIMIT_READS_PER_USER_MINUTE: value });
+      expect(load).toThrow(ConfigError);
+      expect(load).toThrow(/RATE_LIMIT_READS_PER_USER_MINUTE/);
+    }
   });
 
   it('parses and coerces provided values', () => {

@@ -8,8 +8,14 @@ import type { Logger } from 'pino';
 
 import { buildApp, type AppDeps } from '../app';
 import { createAuth, type AuthModule } from '../platform/auth';
-import { loadConfig, requireAdminUrl, type Config } from '../platform/config';
+import {
+  loadConfig,
+  requireAdminUrl,
+  type Config,
+  type RateLimitSettings,
+} from '../platform/config';
 import { createLogger } from '../platform/logging';
+import { createRateLimiter } from '../platform/rate-limit';
 import { silentEventFeed } from './unit-deps';
 import { createAgentRuntime, type AgentRuntime } from '../runtime';
 
@@ -52,10 +58,30 @@ export interface HarnessOptions extends Partial<Omit<AppDeps, 'logger'>> {
   readonly logger?: Logger;
   readonly runner?: AgentRunner;
   readonly maxConnections?: number;
+  /** Over the harness's high numbers; a rate-limit test lowers the ones it is about. */
+  readonly rateLimits?: Partial<RateLimitSettings>;
+  readonly now?: () => number;
+}
+
+/** Far above what any suite sends, so only a rate-limit test meets a limit. */
+const HARNESS_RATE_LIMIT = 100_000;
+
+export function harnessRateLimits(lowered: Partial<RateLimitSettings> = {}): RateLimitSettings {
+  const settings = loadConfig().rateLimits;
+  for (const name of Object.keys(settings) as (keyof RateLimitSettings)[]) {
+    settings[name] = lowered[name] ?? HARNESS_RATE_LIMIT;
+  }
+  return settings;
 }
 
 export async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
-  const { runner = createFakeRunner(), maxConnections = HARNESS_POOL_SIZE, ...overrides } = options;
+  const {
+    runner = createFakeRunner(),
+    maxConnections = HARNESS_POOL_SIZE,
+    rateLimits,
+    now,
+    ...overrides
+  } = options;
   const { config, adminUrl, appUrl } = integrationUrls();
   const database = createDatabase(appUrl, { maxConnections });
   const auth = createAuth({
@@ -80,6 +106,10 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     appBaseUrl: config.auth.appBaseUrl,
     eventFeed: silentEventFeed,
     shutdownTimeoutMs: 5_000,
+    rateLimiter: createRateLimiter({
+      settings: harnessRateLimits(rateLimits),
+      ...(now ? { now } : {}),
+    }),
     ...overrides,
     logger,
     runtime,

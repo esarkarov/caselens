@@ -19,7 +19,7 @@ export const membersRoutes: FastifyPluginCallback<{ members: MembersService }> =
     ListMembersResponse.parse(await members.list(principalOf(request))),
   );
 
-  app.patch('/members/:id', async (request) => {
+  app.patch('/members/:id', { config: { rateLimit: 'roleChanges' } }, async (request) => {
     const { id } = parseInput(MemberParams, request.params, 'params');
     const { role } = parseInput(UpdateMemberRequest, request.body, 'body');
     return MemberResponse.parse(

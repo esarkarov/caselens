@@ -3,7 +3,14 @@ import { parseEnv } from 'node:util';
 
 import { defineConfig, devices } from '@playwright/test';
 
-import { E2E_DATABASE, PORTS, SCENARIOS, SEED_PASSWORD, WEB_ORIGIN } from './src/runs-setup';
+import {
+  E2E_DATABASE,
+  PORTS,
+  RATE_LIMITS,
+  SCENARIOS,
+  SEED_PASSWORD,
+  WEB_ORIGIN,
+} from './src/runs-setup';
 
 const isCI = Boolean(process.env.CI);
 const WEB_URL = 'http://127.0.0.1:3000';
@@ -35,6 +42,7 @@ const harnessSettings = Buffer.from(
     proxyPort: PORTS.proxy,
     apiPort: PORTS.api,
     scenarios: SCENARIOS,
+    rateLimits: RATE_LIMITS,
     target: {
       hosts: databaseTargets.map((url) => url.hostname),
       names: databaseTargets.map((url) => decodeURIComponent(url.pathname.slice(1))),

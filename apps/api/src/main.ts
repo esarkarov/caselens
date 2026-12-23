@@ -6,6 +6,7 @@ import { createAgentRuntime, createCostEstimator, createRunner } from './runtime
 import { createAuth } from './platform/auth';
 import { loadConfig } from './platform/config';
 import { createLogger, describeFailure } from './platform/logging';
+import { createRateLimiter } from './platform/rate-limit';
 import { installProcessHandlers, reportStartupFailure, startServer } from './server';
 
 const APPROVAL_EXPIRY_INTERVAL_MS = 60_000;
@@ -41,6 +42,7 @@ async function main(): Promise<void> {
     runtime,
     eventFeed: createDatabaseEventFeed({ url: config.database.url, logger }),
     shutdownTimeoutMs: config.shutdownTimeoutMs,
+    rateLimiter: createRateLimiter({ settings: config.rateLimits }),
   });
   const server = await startServer({
     app,
