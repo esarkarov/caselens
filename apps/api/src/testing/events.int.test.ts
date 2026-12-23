@@ -7,6 +7,7 @@ import { createServices } from './fixtures';
 import { createHarness, createTenant, insertCase, type Harness, type Tenant } from './integration';
 
 const CONCURRENT_APPENDS = 40;
+const CONCURRENT_POOL_SIZE = 20;
 
 describe('transactional event writer', () => {
   let harness: Harness;
@@ -54,7 +55,7 @@ describe('transactional event writer', () => {
     Array.from({ length: to - from + 1 }, (_value, index) => from + index);
 
   beforeAll(async () => {
-    harness = await createHarness();
+    harness = await createHarness({ maxConnections: CONCURRENT_POOL_SIZE });
     services = createServices(harness);
     tenant = await createTenant(harness);
   });

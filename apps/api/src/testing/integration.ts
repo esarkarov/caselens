@@ -45,15 +45,19 @@ export interface Harness {
   close(): Promise<void>;
 }
 
+/** A file's harness pool; `vitest.integration.config.ts` counts it in the connection budget. */
+export const HARNESS_POOL_SIZE = 5;
+
 export interface HarnessOptions extends Partial<Omit<AppDeps, 'logger'>> {
   readonly logger?: Logger;
   readonly runner?: AgentRunner;
+  readonly maxConnections?: number;
 }
 
 export async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
-  const { runner = createFakeRunner(), ...overrides } = options;
+  const { runner = createFakeRunner(), maxConnections = HARNESS_POOL_SIZE, ...overrides } = options;
   const { config, adminUrl, appUrl } = integrationUrls();
-  const database = createDatabase(appUrl, { maxConnections: 20 });
+  const database = createDatabase(appUrl, { maxConnections });
   const auth = createAuth({
     db: database.db,
     secret: config.auth.secret,
