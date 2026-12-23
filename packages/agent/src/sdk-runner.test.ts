@@ -70,6 +70,51 @@ describe('sdk runner', () => {
     expect(hooks.texts).toEqual(['I have what I need.', 'The order was ten days late.']);
   });
 
+  it('reports cached input and thinking output in the totals a run is charged for', async () => {
+    const { run, hooks } = start(
+      scriptedModel([
+        {
+          text: 'Facts gathered.',
+          inputTokens: 1_000,
+          outputTokens: 300,
+          details: { cacheReadTokens: 600, cacheWriteTokens: 100, reasoningTokens: 250 },
+        },
+      ]),
+    );
+
+    expect(await run('gathering')).toEqual({ stop: 'done' });
+    expect(hooks.steps).toEqual([{ inputTokens: 1_000, outputTokens: 300 }]);
+  });
+
+  it('reports the usage of a response whose tool call stops the run before its step ends', async () => {
+    const controller = new AbortController();
+    const recorded = createRecordedPorts();
+    const hooks = createRecordedHooks(() => {
+      controller.abort(new Error('run stopped: budget'));
+      return { allowed: false, code: 'tool_not_allowed', message: 'The run is stopping' };
+    });
+    const session = createSdkRunner({
+      model: scriptedModel([
+        { calls: [{ name: 'getCase', input: {} }], inputTokens: 700, outputTokens: 90 },
+      ]),
+      name: 'mock:model',
+      maxRetries: 0,
+    }).createSession({
+      caseSummary: SUMMARY,
+      userMessage: 'Why is order 8f3a21 late?',
+      priorDatasets: [],
+      ports: recorded.ports,
+      hooks,
+      signal: controller.signal,
+    });
+
+    await expect(
+      session.runPhase({ phase: 'gathering', tools: PHASE_TOOLS.gathering, limits: LIMITS }),
+    ).rejects.toThrow('run stopped: budget');
+    expect(hooks.started.map((event) => event.tool)).toEqual(['getCase']);
+    expect(hooks.steps).toEqual([{ inputTokens: 700, outputTokens: 90 }]);
+  });
+
   it('offers only the phase tool set and never forces a tool call', async () => {
     const model = scriptedModel([
       ...gatherScript,

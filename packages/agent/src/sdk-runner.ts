@@ -43,21 +43,29 @@ const TOOL_CALL_PARTS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Drops the tool calls of a response cut off by the output limit. The SDK runs none of them but
- * would keep them in the history without a result, which the next request cannot carry.
+ * Holds a response's tool calls until it finishes. A response cut off by the output limit loses
+ * them: the SDK runs none but would keep them in the history without a result, which the next
+ * request cannot carry. The response's usage is reported first, while nothing of it has run, so a
+ * run stopped during one of its tool calls still counts its tokens.
  */
-const holdCallsUntilFinish: LanguageModelMiddleware = {
+const holdCallsUntilFinish = (
+  onUsage: (usage: RunUsage) => Promise<void>,
+): LanguageModelMiddleware => ({
   wrapStream: async ({ doStream }) => {
     const result = await doStream();
     const held: StreamPart[] = [];
     const stream = result.stream.pipeThrough(
       new TransformStream<StreamPart, StreamPart>({
-        transform(part, controller) {
+        async transform(part, controller) {
           if (TOOL_CALL_PARTS.has(part.type)) {
             held.push(part);
             return;
           }
           if (part.type === 'finish') {
+            await onUsage({
+              inputTokens: part.usage.inputTokens.total ?? 0,
+              outputTokens: part.usage.outputTokens.total ?? 0,
+            });
             const calls = held.splice(0);
             if (part.finishReason.unified !== 'length') {
               for (const call of calls) controller.enqueue(call);
@@ -69,7 +77,7 @@ const holdCallsUntilFinish: LanguageModelMiddleware = {
     );
     return { ...result, stream };
   },
-};
+});
 
 const IGNORED_CALL = {
   ok: false,
@@ -95,10 +103,16 @@ const sumOutput = (steps: readonly { usage: { outputTokens: number | undefined }
   steps.reduce((total, step) => total + (step.usage.outputTokens ?? 0), 0);
 
 export function createSdkRunner(options: SdkRunnerOptions): AgentRunner {
-  const model = wrapLanguageModel({ model: options.model, middleware: holdCallsUntilFinish });
   return {
     model: options.name,
-    createSession: (input) => new SdkSession(input, { ...options, model }),
+    createSession: (input) =>
+      new SdkSession(input, {
+        ...options,
+        model: wrapLanguageModel({
+          model: options.model,
+          middleware: holdCallsUntilFinish((usage) => input.hooks.onStep(usage)),
+        }),
+      }),
   };
 }
 
@@ -160,11 +174,6 @@ class SdkSession implements AgentSession {
       maxRetries: this.options.maxRetries ?? DEFAULT_RETRIES,
       onError: leaveErrorToStream,
       onStepEnd: async (step) => {
-        const usage: RunUsage = {
-          inputTokens: step.usage.inputTokens ?? 0,
-          outputTokens: step.usage.outputTokens ?? 0,
-        };
-        await hooks.onStep(usage);
         if (step.text.trim().length > 0) await hooks.onText(step.text);
       },
     });

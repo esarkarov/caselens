@@ -52,4 +52,22 @@ describe('estimateCostMicros', () => {
       ),
     ).toBe(2);
   });
+
+  it("prices the owner's live run of 2026-12-24 at the list prices of that day", () => {
+    expect(
+      estimateCostMicros(
+        { inputTokens: 53_111, outputTokens: 2_183 },
+        { inputMicrosPerMillionTokens: 2_000_000, outputMicrosPerMillionTokens: 10_000_000 },
+      ),
+    ).toBe(128_052);
+  });
+
+  it('stays exact where a floating-point product would lose units', () => {
+    expect(
+      estimateCostMicros(
+        { inputTokens: 12_462_773_689, outputTokens: 0 },
+        { inputMicrosPerMillionTokens: 1_008_791, outputMicrosPerMillionTokens: 0 },
+      ),
+    ).toBe(12_572_333_932);
+  });
 });

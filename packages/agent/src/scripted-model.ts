@@ -7,17 +7,32 @@ export interface ScriptedStep {
   readonly finish?: 'stop' | 'tool-calls' | 'length';
   readonly outputTokens?: number;
   readonly inputTokens?: number;
+  /** Parts of the totals above, as a provider reports them. */
+  readonly details?: UsageDetails;
 }
 
-export function usageOf(inputTokens = 100, outputTokens = 20) {
+export interface UsageDetails {
+  readonly cacheReadTokens?: number;
+  readonly cacheWriteTokens?: number;
+  readonly reasoningTokens?: number;
+}
+
+export function usageOf(inputTokens = 100, outputTokens = 20, details: UsageDetails = {}) {
+  const cacheRead = details.cacheReadTokens;
+  const cacheWrite = details.cacheWriteTokens;
+  const reasoning = details.reasoningTokens;
   return {
     inputTokens: {
       total: inputTokens,
-      noCache: inputTokens,
-      cacheRead: undefined,
-      cacheWrite: undefined,
+      noCache: inputTokens - (cacheRead ?? 0) - (cacheWrite ?? 0),
+      cacheRead,
+      cacheWrite,
     },
-    outputTokens: { total: outputTokens, text: outputTokens, reasoning: undefined },
+    outputTokens: {
+      total: outputTokens,
+      text: outputTokens - (reasoning ?? 0),
+      reasoning,
+    },
   };
 }
 
@@ -43,7 +58,7 @@ function chunksOf(step: ScriptedStep, offset: number) {
         unified: step.finish ?? (calls.length > 0 ? ('tool-calls' as const) : ('stop' as const)),
         raw: undefined,
       },
-      usage: usageOf(step.inputTokens, step.outputTokens),
+      usage: usageOf(step.inputTokens, step.outputTokens, step.details),
     },
   ];
 }
