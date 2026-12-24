@@ -89,7 +89,7 @@ describe('OrganizationAudit', () => {
 
     const row = within(await table()).getByRole('row', { name: /Approval granted/ });
     expect(row.querySelector('time')).toHaveAttribute('datetime', '2026-12-14T09:00:20.000Z');
-    expect(row.querySelector('time')).toHaveTextContent(/^14 Dec 2026, 09:00 UTC$/);
+    expect(row.querySelector('time')).toHaveTextContent(/^14 Dec 2026, 09:00:20 UTC$/);
     expect(row).toHaveTextContent('Blair Tier2');
     expect(row).toHaveTextContent('Action: Refund');
     expect(within(row).getByRole('link', { name: 'Log and replay' })).toHaveAttribute(

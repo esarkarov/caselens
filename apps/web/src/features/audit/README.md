@@ -10,5 +10,6 @@ The log and replay of one case, and the organization's audit log ([ADR 0013](../
 - `components/organization-audit.tsx` — the list at `/audit`, with its filters. An admin sees no details and no links to cases. Another role is told that the page is not for it, from the server's `403`.
 - `fake-case.ts` — the test double for the server.
 - Times (M0): `components/timestamp.tsx` shows "14 Dec 2026, 09:00 UTC" (`shared/lib/utc-time.ts`), without seconds. The filters' "From (UTC)" and "Before (UTC)" values are read as UTC. The tables scroll inside `shared/ui/scroll-region.tsx`.
+- Times (M9, replaces the M0 line above for audit rows): the audit table and the case log show seconds, "14 Dec 2026, 09:00:20 UTC", through `formatUtcDateTime(at, { seconds: true })`. Other screens keep times without seconds.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

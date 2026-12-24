@@ -113,7 +113,12 @@ describe('CaseLog', () => {
     expect(items[1]).toHaveTextContent('AgentStarted to gather facts');
     expect(items[3]).toHaveTextContent('SystemAnswered with the order, 1 row');
     expect(items[8]).toHaveTextContent(`Blair Tier2 (person)Approved: ${SUMMARY}`);
-    for (const item of items) expect(item.querySelector('time')).toHaveAttribute('datetime');
+    for (const item of items) {
+      expect(item.querySelector('time')).toHaveAttribute('datetime');
+      expect(item.querySelector('time')).toHaveTextContent(
+        /^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2} UTC$/,
+      );
+    }
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Log and replay: HG-1006');
     expect(screen.getByText(/Status: closed/)).toBeInTheDocument();
   });

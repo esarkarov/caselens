@@ -803,8 +803,19 @@ const UTC_TIME = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
   timeZone: 'UTC',
 });
+const UTC_TIME_SECONDS = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'UTC',
+});
 const dayText = (day: string) => UTC_DAY.format(new Date(day));
 const timeText = (at: string) => `${UTC_TIME.format(new Date(at))} UTC`;
+const secondsText = (at: string) => `${UTC_TIME_SECONDS.format(new Date(at))} UTC`;
 
 /** Avery (tier 1) and Blake (tier 2) each run the agent once, in a context of their own. */
 async function runAsTierOneAndTwo(browser: Browser): Promise<void> {
@@ -1247,9 +1258,9 @@ test('times: approvals and the audit log show every time in UTC, whatever the br
   expect(await manager.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe(zone);
   await signIn(manager, USERS.manager.email);
 
-  for (const [path, heading] of [
-    ['/approvals', 'Approvals'],
-    ['/audit', 'Audit log'],
+  for (const [path, heading, expected] of [
+    ['/approvals', 'Approvals', timeText],
+    ['/audit', 'Audit log', secondsText],
   ] as const) {
     await manager.goto(path);
     await expect(manager.getByRole('heading', { level: 1, name: heading })).toBeVisible();
@@ -1258,7 +1269,7 @@ test('times: approvals and the audit log show every time in UTC, whatever the br
     for (const time of await times.all()) {
       const at = await time.getAttribute('datetime');
       expect(at, 'a time names its instant').not.toBeNull();
-      await expect(time).toHaveText(timeText(at ?? ''));
+      await expect(time).toHaveText(expected(at ?? ''));
       await expect(time).toHaveText(/ UTC$/);
     }
     await expectNoSeriousViolations(manager);
