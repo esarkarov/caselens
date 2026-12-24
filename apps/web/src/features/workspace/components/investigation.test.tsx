@@ -34,10 +34,12 @@ const accepted = (): [number, unknown] => [
   202,
   { run, messageId: `msg_${'b'.repeat(32)}`, duplicate: false },
 ];
-const refused = (status: number, code: string): [number, unknown] => [
+const refused = (status: number, code: string, reason?: unknown): [number, unknown] => [
   status,
-  { error: { code, message: 'no', requestId: 'r' } },
+  { error: { code, message: 'no', requestId: 'r', ...(reason === undefined ? {} : { reason }) } },
 ];
+const SERVER_ERROR =
+  'The server had an error, so the result is not known. Check the case before you try again.';
 
 function show(first: SessionSnapshot) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -136,7 +138,7 @@ describe('Investigation', () => {
 
     await user.type(field, 'Why?');
     await send();
-    expect(await screen.findByRole('alert')).toHaveTextContent('That did not work. Try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(SERVER_ERROR);
     await send();
     await waitFor(() => {
       expect(commands()).toHaveLength(2);
@@ -304,6 +306,71 @@ describe('Investigation', () => {
 
       expect(await screen.findByRole('alert')).toHaveTextContent(NOT_KNOWN);
     });
+
+    const PRICES =
+      'Not started: runs are paused until an operator sets the model prices. Nothing was sent to the model.';
+
+    it.each([
+      ['a question', snapshot(0), 'Investigate'],
+      ['a retry', snapshot(1, 'interrupted'), 'Retry run'],
+    ] as const)(
+      'says runs are paused for prices for %s, only when the server gave that reason',
+      async (_what, first, control) => {
+        const user = show(first);
+        server.command = () => refused(503, 'service_unavailable', 'prices_not_set');
+
+        if (control === 'Investigate') {
+          await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+        }
+        await user.click(screen.getByRole('button', { name: control }));
+
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent(PRICES);
+        expect(alert).not.toHaveTextContent(/unavailable right now/);
+        expect(FakeEventSource.instances).toHaveLength(0);
+      },
+    );
+
+    it('keeps the M0 words for a reason this page does not know', async () => {
+      const user = show(snapshot(0));
+      server.command = () => refused(503, 'service_unavailable', 'prices_changed');
+
+      await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+      await user.click(screen.getByRole('button', { name: 'Investigate' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(NOT_STARTED);
+      expect(alert).not.toHaveTextContent(/price/i);
+    });
+
+    it('never says prices for a cancel', async () => {
+      const user = show(snapshot(4, 'gathering'));
+      server.command = () => refused(503, 'service_unavailable', 'prices_not_set');
+
+      await user.click(screen.getByRole('button', { name: 'Cancel run' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(NOT_KNOWN);
+      expect(alert).not.toHaveTextContent(/price/i);
+    });
+  });
+
+  it.each([
+    ['a question', snapshot(0), 'Investigate'],
+    ['a retry', snapshot(1, 'interrupted'), 'Retry run'],
+    ['a cancel', snapshot(4, 'gathering'), 'Cancel run'],
+  ] as const)('says the result of %s is not known after a 500', async (_what, first, control) => {
+    const user = show(first);
+    server.command = () => refused(500, 'internal_error');
+
+    if (control === 'Investigate') {
+      await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+    }
+    await user.click(screen.getByRole('button', { name: control }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(SERVER_ERROR);
+    expect(alert).not.toHaveTextContent(/did not work|nothing was/i);
   });
 
   describe('before a sign-out', () => {

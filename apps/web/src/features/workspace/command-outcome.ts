@@ -18,7 +18,7 @@ import {
   unavailableOf,
 } from '@/shared/api-client';
 import { DENIAL_WORDS } from '@/shared/lib/action-words';
-import { RESULT_NOT_KNOWN } from '@/shared/lib/result-not-known';
+import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/lib/result-not-known';
 import type { Tone } from '@/shared/ui/notice';
 
 import { canonicalJson } from './canonical-json';
@@ -46,7 +46,9 @@ export type Outcome =
   | { readonly kind: 'signed_out' }
   | { readonly kind: 'unreached' }
   | { readonly kind: 'unavailable_not_sent' }
+  | { readonly kind: 'prices_not_set' }
   | { readonly kind: 'result_not_known' }
+  | { readonly kind: 'server_error' }
   | { readonly kind: 'rate_limited'; readonly wait: string }
   | { readonly kind: 'run_cap'; readonly reached: RunCapReached }
   | { readonly kind: 'busy' }
@@ -106,8 +108,12 @@ export function describeOutcome(outcome: Outcome): string {
       return 'No answer from the server, so nothing is shown as done. Retry sends the same request again.';
     case 'unavailable_not_sent':
       return 'Not sent: the server is unavailable right now. Nothing was sent. If this continues, ask an administrator.';
+    case 'prices_not_set':
+      return 'Not sent: runs are paused until an operator sets the model prices. Nothing was sent to the model.';
     case 'result_not_known':
       return RESULT_NOT_KNOWN;
+    case 'server_error':
+      return SERVER_ERROR_NOT_KNOWN;
     case 'rate_limited':
       return `Not done: too many requests in a short time, so the server did nothing. Retry ${outcome.wait}.`;
     case 'run_cap':
@@ -150,7 +156,9 @@ export function toneOf(outcome: Outcome): Tone {
 export const isTerminal = (outcome: Outcome): boolean =>
   outcome.kind !== 'unreached' &&
   outcome.kind !== 'unavailable_not_sent' &&
+  outcome.kind !== 'prices_not_set' &&
   outcome.kind !== 'result_not_known' &&
+  outcome.kind !== 'server_error' &&
   outcome.kind !== 'rate_limited';
 
 /** After these answers the proposal on screen may not be sent again. */
@@ -193,10 +201,12 @@ export function errorOutcome(error: unknown, route: 'action' | 'agent'): Outcome
   const unavailable = unavailableOf(error);
   // Only the agent route's own 503 comes before anything is stored; an action's 503 proves nothing.
   if (unavailable !== null) {
-    return unavailable === 'reported' && route === 'agent'
-      ? { kind: 'unavailable_not_sent' }
-      : { kind: 'result_not_known' };
+    if (unavailable !== 'reported' || route !== 'agent') return { kind: 'result_not_known' };
+    return error.reason === 'prices_not_set'
+      ? { kind: 'prices_not_set' }
+      : { kind: 'unavailable_not_sent' };
   }
+  if (error.status >= 500) return { kind: 'server_error' };
   switch (error.status) {
     case 401:
       return { kind: 'signed_out' };

@@ -1,4 +1,9 @@
-import { ErrorEnvelope, type ErrorCode, type ErrorIssue } from '@caselens/contracts';
+import {
+  ErrorEnvelope,
+  type ErrorCode,
+  type ErrorIssue,
+  type ErrorReason,
+} from '@caselens/contracts';
 import axios, {
   AxiosHeaders,
   isAxiosError,
@@ -72,6 +77,8 @@ export class ApiError extends Error {
   override readonly name = 'ApiError';
   readonly code: ErrorCode | null;
   readonly issues: readonly ErrorIssue[];
+  /** Only a reason the contract names; any other is read as none. */
+  readonly reason: ErrorReason | null;
 
   constructor(
     readonly status: number,
@@ -83,6 +90,7 @@ export class ApiError extends Error {
     const envelope = ErrorEnvelope.safeParse(body);
     this.code = envelope.success ? envelope.data.error.code : null;
     this.issues = envelope.success ? (envelope.data.error.issues ?? []) : [];
+    this.reason = envelope.success ? (envelope.data.error.reason ?? null) : null;
   }
 }
 

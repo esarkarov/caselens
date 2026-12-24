@@ -598,6 +598,42 @@ test('a run start refused as unavailable says whether anything was started', asy
   }
 });
 
+test('a run start refused for unset prices says so only when the server gave that reason', async ({
+  page,
+}) => {
+  await openCase(page, CASES.happy);
+  const refusal = (reason?: string) => ({
+    status: 503,
+    json: {
+      error: {
+        code: 'service_unavailable',
+        message: 'Runs cannot start: the server cannot count what a run costs.',
+        requestId: crypto.randomUUID(),
+        ...(reason === undefined ? {} : { reason }),
+      },
+    },
+  });
+  const prices =
+    'Not started: runs are paused until an operator sets the model prices. Nothing was sent to the model.';
+  const unavailable =
+    'Not started: the server is unavailable right now. Nothing was started. If this continues, ask an administrator.';
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const { answer, shown, hidden } of [
+      { answer: refusal('prices_not_set'), shown: prices, hidden: unavailable },
+      { answer: refusal(), shown: unavailable, hidden: prices },
+    ]) {
+      await page.route('**/api/v1/sessions/*/messages', (route) => route.fulfill(answer));
+      await ask(page);
+      await expect(problem(page, shown)).toBeVisible();
+      await expect(problem(page, hidden)).toHaveCount(0);
+      await expectNoSeriousViolations(page);
+      await page.unroute('**/api/v1/sessions/*/messages');
+    }
+  }
+});
+
 // Last in the file: it restarts the API the other tests use.
 test('a run interrupted by an API crash can be retried from the UI', async ({ page, request }) => {
   test.setTimeout(90_000);

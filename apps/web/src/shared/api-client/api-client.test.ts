@@ -194,6 +194,21 @@ describe('apiFetch', () => {
     expect(tooManyRequestsWait(undefined)).toBeNull();
   });
 
+  it('reads only a reason the contract names, and keeps the code of an error with another', () => {
+    const body = (reason: unknown) => ({
+      error: { code: 'service_unavailable', message: 'Runs cannot start.', requestId: 'r', reason },
+    });
+    const known = new ApiError(503, body('prices_not_set'));
+    expect(known).toMatchObject({ code: 'service_unavailable', reason: 'prices_not_set' });
+    for (const reason of ['prices_changed', 7, undefined]) {
+      expect(new ApiError(503, body(reason))).toMatchObject({
+        code: 'service_unavailable',
+        reason: null,
+      });
+    }
+    expect(new ApiError(503, 'Service Unavailable').reason).toBeNull();
+  });
+
   it('builds an ApiError with an empty body for a 4xx or 5xx without content', async () => {
     stubFetch(new Response('', { status: 401, headers: { 'content-type': 'application/json' } }));
     await expect(apiFetch('/me', parseHealth)).rejects.toMatchObject({

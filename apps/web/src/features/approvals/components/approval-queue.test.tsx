@@ -538,7 +538,11 @@ describe('ApprovalQueue', () => {
         () => refused(429, 'too_many_requests'),
         'Not done: too many decisions in a short time, so the server did nothing. Try again in 30 seconds.',
       ],
-      ['500', () => refused(500, 'internal_error'), 'No answer from the server'],
+      [
+        '500',
+        () => refused(500, 'internal_error'),
+        'The server had an error, so the result is not known. Check the case before you try again.',
+      ],
       [
         '503 in the error body, which no decision proves came before any write',
         () => refused(503, 'service_unavailable'),

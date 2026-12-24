@@ -14,7 +14,7 @@ import {
   unavailableOf,
 } from '@/shared/api-client';
 import { DENIAL_WORDS } from '@/shared/lib/action-words';
-import { RESULT_NOT_KNOWN } from '@/shared/lib/result-not-known';
+import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/lib/result-not-known';
 import type { Tone } from '@/shared/ui/notice';
 
 export type DecisionOutcome =
@@ -42,6 +42,7 @@ export type DecisionOutcome =
   | { readonly kind: 'not_decidable' }
   | { readonly kind: 'rate_limited'; readonly wait: string }
   | { readonly kind: 'result_not_known' }
+  | { readonly kind: 'server_error' }
   | { readonly kind: 'unreached' };
 
 export function describeDecision(outcome: DecisionOutcome): string {
@@ -88,6 +89,8 @@ export function describeDecision(outcome: DecisionOutcome): string {
       return `Not done: too many decisions in a short time, so the server did nothing. Try again ${outcome.wait}.`;
     case 'result_not_known':
       return RESULT_NOT_KNOWN;
+    case 'server_error':
+      return SERVER_ERROR_NOT_KNOWN;
     case 'unreached':
       return 'No answer from the server, so nothing is shown as done. Your decision may have arrived: check whether the request is still listed before you try again.';
   }
@@ -135,6 +138,7 @@ export function refusedOutcome(error: unknown): DecisionOutcome | 'conflict' {
   if (wait !== null) return { kind: 'rate_limited', wait };
   // No decision raises a 503 of its own, so none proves that nothing was written.
   if (unavailableOf(error) !== null) return { kind: 'result_not_known' };
+  if (error.status >= 500) return { kind: 'server_error' };
   switch (error.status) {
     case 400:
       return { kind: 'invalid' };

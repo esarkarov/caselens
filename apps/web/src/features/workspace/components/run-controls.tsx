@@ -10,7 +10,7 @@ import {
   tooManyRequestsWait,
   unavailableOf,
 } from '@/shared/api-client';
-import { RESULT_NOT_KNOWN } from '@/shared/lib/result-not-known';
+import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/lib/result-not-known';
 import { Button } from '@/shared/ui/button';
 
 import { useCancelRun, useRetryRun, useStartRun } from '../queries';
@@ -42,9 +42,10 @@ const describe = (error: unknown, command: RunCommand): string => {
   const unavailable = unavailableOf(error);
   if (unavailable !== null) {
     // A run start answers its own 503 before it stores anything; a cancel never raises one.
-    return unavailable === 'reported' && command !== 'cancel'
-      ? 'Not started: the server is unavailable right now. Nothing was started. If this continues, ask an administrator.'
-      : RESULT_NOT_KNOWN;
+    if (unavailable !== 'reported' || command === 'cancel') return RESULT_NOT_KNOWN;
+    return error instanceof ApiError && error.reason === 'prices_not_set'
+      ? 'Not started: runs are paused until an operator sets the model prices. Nothing was sent to the model.'
+      : 'Not started: the server is unavailable right now. Nothing was started. If this continues, ask an administrator.';
   }
   if (error instanceof ApiError && error.code === 'conflict') {
     return 'The run changed in the meantime.';
@@ -53,6 +54,7 @@ const describe = (error: unknown, command: RunCommand): string => {
   if (isRequestNotVerified(error)) {
     return 'Not done: this page is out of date. Reload the page, then try again.';
   }
+  if (error instanceof ApiError && error.status >= 500) return SERVER_ERROR_NOT_KNOWN;
   return 'That did not work. Try again.';
 };
 

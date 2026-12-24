@@ -10,5 +10,6 @@ The queue where `tier2` and `manager` decide requests above the requester's limi
 - A decision answered `429` (P7-S2) is the `rate_limited` outcome: nothing was decided, and the wait comes from `Retry-After`.
 - A decision whose CSRF token was refused (P7-S3) is the `not_verified` outcome: nothing was decided, and the person is asked to reload the page.
 - A decision answered `502`, `503` or `504` (M0) is the `result_not_known` outcome: no decision route proves that nothing was written, so the person is asked to check before trying again. Times are in UTC (`shared/lib/utc-time.ts`).
+- A decision answered `500` (M9) is the `server_error` outcome: "The server had an error, so the result is not known. Check the case before you try again."
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

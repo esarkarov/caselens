@@ -162,6 +162,12 @@ const refused = (status: number, code: string, message = 'Refused'): Answer => [
   status,
   { error: { code, message, requestId: 'r' } },
 ];
+const refusedBecause = (reason: unknown): Answer => [
+  503,
+  { error: { code: 'service_unavailable', message: 'Refused', requestId: 'r', reason } },
+];
+const SERVER_ERROR =
+  'The server had an error, so the result is not known. Check the case before you try again.';
 
 const answered = (status: ActionStatus): Answer => [
   status === 'executing' || status === 'pending_approval' ? 202 : 200,
@@ -409,8 +415,14 @@ describe('workspace actions', () => {
     ],
     ['401', () => refused(401, 'unauthenticated'), 'Not done: you are signed out.'],
     ['503 in the error body', () => refused(503, 'service_unavailable'), NOT_KNOWN],
+    [
+      '503 with the price reason, which no action raises',
+      () => refusedBecause('prices_not_set'),
+      NOT_KNOWN,
+    ],
     ['503 without the error body', (): Answer => [503, ''], NOT_KNOWN],
     ['504 without the error body', (): Answer => [504, ''], NOT_KNOWN],
+    ['500', () => refused(500, 'internal_error'), SERVER_ERROR],
   ] as const)('explains a %s without claiming success', async (_, answer, text) => {
     const user = show();
     server.onAction = answer;
@@ -790,7 +802,18 @@ describe('draft editor and missing facts', () => {
       () => refused(503, 'service_unavailable'),
       'Not sent: the server is unavailable right now. Nothing was sent. If this continues, ask an administrator.',
     ],
+    [
+      'a 503 because the model prices are not set',
+      () => refusedBecause('prices_not_set'),
+      'Not sent: runs are paused until an operator sets the model prices. Nothing was sent to the model.',
+    ],
+    [
+      'a 503 with a reason this page does not know',
+      () => refusedBecause('prices_changed'),
+      'Not sent: the server is unavailable right now. Nothing was sent. If this continues, ask an administrator.',
+    ],
     ['a 503 without the error body', (): Answer => [503, ''], NOT_KNOWN],
+    ['a 500', () => refused(500, 'internal_error'), SERVER_ERROR],
   ] as const)('explains %s', async (_, answer, text) => {
     const user = show();
     server.onInteraction = answer;
