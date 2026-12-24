@@ -7,3 +7,5 @@ Validated surface documents built from the closed component catalog (spec 4.1, 9
 - `index.ts` — the slice's only public surface.
 
 There are no surface routes: the browser receives surfaces through the snapshot and the event stream.
+
+Origin (UI milestone M9b): `publishSurface(context, input, origin, tx?)` stores the origin its caller in the server gives in the `surface.snapshot` payload, never one from the input. `patchSurface` refuses a patch while the stored view is a CaseLens template (stored or derived through `events`), before the `baseRev` check, with one issue, `not_patchable` at `/baseRev`: "This view cannot be patched. Publish a complete view instead." `NotPatchable` is its code's type, for the executor ([ADR 0010 amendment](../../../../../docs/adr/0010-agent-integration.md#amendment-2026-12-24-the-fallback-says-why-and-a-template-is-never-patched-m9b-b78-r-2)).

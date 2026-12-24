@@ -179,3 +179,10 @@ The organization lock of the [amendment of 2026-12-22](#amendment-2026-12-22-csr
 - **Order.** Session, organization, order, audit dedupe, as the status note of 2026-12-23 lists. Run starts take no order lock and action requests and approval decisions take no organization lock (`run-caps.int.test.ts` holds the lock in a run start and shows both finish while a second run start waits).
 - **Key space.** The single-`bigint` form, like the dedupe lock. A dedupe key is a JSON text and never equals `run starts …`; a hash collision only makes the two wait for each other.
 - **Test.** With the lock removed, the test that holds one run start at its last daily place and sends a second fails (both start).
+
+## Status note (2026-12-24): the origin of a view in the event payload (M9b, GA-1)
+
+- **Payload.** `surface.snapshot` carries an optional `origin` ([ADR 0008, GA-1](0008-generative-ui-runtime.md)). New events store it. The stream (`listAfter`) and the log (`readLog`) fill in the derived origin of a snapshot stored without one before they parse it, so the live stream, the log and the session snapshot's `surfaceOrigin` agree for the same event. The stored row is not changed.
+- **Locks.** A publish and a patch already hold the session lock; the patch check reads the latest `surface.snapshot` inside that transaction, so it sees the view it is about to patch. No new lock.
+- **Release rule.** The web that reads `origin` goes out before or with the API that writes it, and the API is not rolled back past the first stored `origin`: an older web resyncs once per such event and rejects a log page that holds one, and an older API drops the event from the log and closes its stream `invalid_event` (measured in M9, Q6). There is no deployed environment yet.
+- **Web.** The renderer is unchanged. The web wraps the surface store it gives the sequencer: a new view sets the origin to `unknown` before it is shown, and the server's origin follows when the event or snapshot that brought it is applied. So "Ready for you to review" never shows over a template, whichever of the run status and the view arrives first.

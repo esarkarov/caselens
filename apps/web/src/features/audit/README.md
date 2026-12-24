@@ -11,5 +11,6 @@ The log and replay of one case, and the organization's audit log ([ADR 0013](../
 - `fake-case.ts` — the test double for the server.
 - Times (M0): `components/timestamp.tsx` shows "14 Dec 2026, 09:00 UTC" (`shared/lib/utc-time.ts`), without seconds. The filters' "From (UTC)" and "Before (UTC)" values are read as UTC. The tables scroll inside `shared/ui/scroll-region.tsx`.
 - Times (M9, replaces the M0 line above for audit rows): the audit table and the case log show seconds, "14 Dec 2026, 09:00:20 UTC", through `formatUtcDateTime(at, { seconds: true })`. Other screens keep times without seconds.
+- Who made a view (M9b): `surface-at.ts` returns the origin of the snapshot a step's view is rebuilt from (absent is `unknown`); `replayed-view.tsx` shows the workspace's caption with "It is read-only here." The timeline names a snapshot by its origin alone: the agent's "Published the case view", the system's template steps, and "Stored the case view, revision N, without a record of who made it" when the origin is unknown. It no longer guesses from a `run.error` that follows.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).
