@@ -146,6 +146,7 @@ exports[`@caselens/contracts public entry > changes its exports only through a G
   "Surface",
   "SurfaceIssue",
   "SurfaceOp",
+  "SurfaceOrigin",
   "SurfacePatch",
   "SurfacePatchPayload",
   "SurfaceSnapshotPayload",

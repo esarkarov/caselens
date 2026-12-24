@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { ServerEvent } from './events';
+import { ServerEvent, SurfaceOrigin } from './events';
 import { CaseId, MessageId, RunId, SessionId } from './ids';
 import { MessageRole, RunErrorCode, RunPhase, RunStatus } from './runs';
 import { Surface } from './surface';
@@ -83,6 +83,8 @@ export const SessionSnapshot = z.object({
   seq: EventSeq,
   session: Session,
   surface: Surface.nullable(),
+  /** `null`: there is no view. Absent: an API built before the origin existed. */
+  surfaceOrigin: SurfaceOrigin.nullable().optional(),
   messages: z.array(Message),
   run: Run.nullable(),
   activity: z.array(SequencedEvent),

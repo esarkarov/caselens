@@ -31,7 +31,20 @@ export const ToolFinishedPayload = z.strictObject({
   rowCount: z.number().int().min(0).optional(),
   summary: Summary,
 });
-export const SurfaceSnapshotPayload = z.strictObject({ rev: Rev, surface: Surface });
+/** Who made a view: the server sets it, never the model, a tool result or a request. */
+export const SurfaceOrigin = z.enum([
+  'agent',
+  'template_model_off',
+  'template_view_failed',
+  'unknown',
+]);
+export type SurfaceOrigin = z.infer<typeof SurfaceOrigin>;
+
+export const SurfaceSnapshotPayload = z.strictObject({
+  rev: Rev,
+  surface: Surface,
+  origin: SurfaceOrigin.optional(),
+});
 export const SurfacePatchPayload = z.strictObject({ rev: Rev, patch: SurfacePatch });
 export const RunFinishedPayload = z.strictObject({
   runId: RunId,

@@ -156,3 +156,24 @@ GA-2, in `packages/contracts/src/errors.ts`:
 - **Tests.** `packages/contracts/src/errors.test.ts` (new and old data both ways, an unknown reason), the export snapshot, `apps/api/src/platform/errors/index.test.ts`, `apps/api/src/testing/run-caps.int.test.ts` (reason on start, card and retry with nothing written, none for a closing server or a `403`), and the web tests of `ApiError`, the run controls and the agent card.
 
 The owner approves the snapshot by committing it with this record.
+
+## Amendment (2026-12-24): Gate A GA-1, the origin of a case view (UI milestone M9b)
+
+The owner approved B78, GA-1 and R-2 on 2026-12-24 (the M9b task), after M9 held GA-1 (amendment above). B78 makes the labels hold: an agent patch on a CaseLens template is refused ([ADR 0010](0010-agent-integration.md), amendment of this date), so a template is only ever replaced whole and a patch never changes who made a view.
+
+GA-1, in `packages/contracts/src/events.ts` and `sessions.ts`:
+
+| Export                                      | Shape                                                                        | Default           | Compatibility                                                                     |
+| ------------------------------------------- | ---------------------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------- |
+| `SurfaceOrigin` (new, schema and type)      | `z.enum(['agent', 'template_model_off', 'template_view_failed', 'unknown'])` | none              | new name; the export snapshot gains exactly `SurfaceOrigin`                       |
+| `SurfaceSnapshotPayload.origin` (new field) | `SurfaceOrigin.optional()`, in the strict payload                            | absent            | an event stored before it parses without it; an unknown value is refused (strict) |
+| `SessionSnapshot.surfaceOrigin` (new field) | `SurfaceOrigin.nullable().optional()`                                        | absent: older API | `null`: there is no view; the snapshot schema strips, so an older web drops it    |
+
+- **No other field.** The log and the replay carry the origin inside the `surface.snapshot` payload they already return, so `LogEntry` and `LogResponse` gain nothing.
+- **Who sets it.** The server only: the agent's publish port passes `agent`, the fallback passes `template_model_off` or `template_view_failed`, and `publishSurface` takes it as an argument, never from its input. A snapshot stored without it is derived by one function, `deriveSurfaceOrigin` (`apps/api/src/features/events/surface-origin.ts`): a run with the model `none:model-calls-off` gives `template_model_off`; the last view of a run that failed `surface_invalid` gives `template_view_failed`; any other view of a run gives `agent`; no run gives `unknown`. The stream, the log, the session snapshot and the patch check all read through it. A stored origin is never replaced.
+- **Consumers of the new enum.** Every reader handles all four values through a `Record<SurfaceOrigin, …>`: the web captions and run word (`apps/web/src/features/workspace/surface-origin.ts`), the timeline (`apps/web/src/features/audit/case-timeline.ts`) and the API's patch check. The renderer reads events through `ServerEvent` and needs no change.
+- **Compatibility and release rule.** As measured in M9 (Q6, amendment above): payloads, the event envelope and `LogEntry` stay strict. Deploy the web that reads `origin` before or with the API that writes it, and do not roll the API back past the first stored `origin`. An older API seen by this web sends no `surfaceOrigin` and no `origin`: the web shows no caption and the word "Finished", never the agent's caption.
+- **Catalog.** `FallbackOptions` gains a required `reason` (`model_off` | `view_failed`), the R-2 texts; no export name changes. Its one caller is the executor.
+- **Tests.** `packages/contracts/src/surface-origin.test.ts` (each value in the payload, event, sequenced event and log entry; old data with the new schema; new data with the old schema), the export snapshot, `apps/api/src/features/events/surface-origin.test.ts`, `apps/api/src/testing/surface-origin.int.test.ts`, the web tests of the tracker, the run controls, the timeline and the replay, and the e2e kill-switch test.
+
+The owner approves the snapshot by committing it with this record.
