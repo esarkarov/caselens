@@ -37,9 +37,9 @@ export function Modal({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-slate-900/40" />
+        <Dialog.Overlay className="fixed inset-0 bg-nav/65" />
         <Dialog.Content
-          className="fixed top-1/2 left-1/2 flex w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-lg bg-white p-6 text-sm text-slate-900 shadow-lg"
+          className="fixed top-1/2 left-1/2 flex w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-dialog border border-line bg-sheet p-6 text-body text-ink shadow-dialog"
           onOpenAutoFocus={() => {
             dismissed.current = undefined;
             opener.current =
@@ -51,8 +51,8 @@ export function Modal({
             opener.current = null;
           }}
         >
-          <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
-          <Dialog.Description className="text-slate-700">{description}</Dialog.Description>
+          <Dialog.Title className="text-view-heading">{title}</Dialog.Title>
+          <Dialog.Description className="text-ink2">{description}</Dialog.Description>
           {children}
         </Dialog.Content>
       </Dialog.Portal>
@@ -64,7 +64,7 @@ export function Modal({
 export function ModalCancel({ children = 'Cancel' }: Readonly<{ children?: ReactNode }>) {
   return (
     <Dialog.Close asChild>
-      <Button variant="secondary">{children}</Button>
+      <Button variant="outline">{children}</Button>
     </Dialog.Close>
   );
 }

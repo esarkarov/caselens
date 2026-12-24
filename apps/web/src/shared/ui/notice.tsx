@@ -1,13 +1,20 @@
 'use client';
 
+import { CircleAlert, CircleCheck, Info, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+
+import { cn } from '@/shared/ui/cn';
+import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 
 export type Tone = 'success' | 'progress' | 'problem';
 
-const TONES: Readonly<Record<Tone, string>> = {
-  success: 'border-emerald-300 bg-emerald-50 text-emerald-950',
-  progress: 'border-sky-300 bg-sky-50 text-sky-950',
-  problem: 'border-amber-300 bg-amber-50 text-amber-950',
+/** The icon only helps to tell notices apart; the words carry the meaning. */
+const TONES: Readonly<
+  Record<Tone, { readonly box: string; readonly icon: LucideIcon; readonly ink: string }>
+> = {
+  success: { box: 'border-ok bg-sheet', icon: CircleCheck, ink: 'text-ok' },
+  progress: { box: 'border-field bg-pane', icon: Info, ink: 'text-ink2' },
+  problem: { box: 'border-bad bg-sheet', icon: CircleAlert, ink: 'text-bad' },
 };
 
 export interface NoticeProps {
@@ -26,6 +33,8 @@ export function Notice({ label, notice }: NoticeProps) {
     if (id !== undefined) ref.current?.focus();
   }, [id]);
 
+  const tone = notice === null ? null : TONES[notice.tone];
+  const Icon = tone?.icon;
   return (
     <p
       ref={ref}
@@ -33,11 +42,18 @@ export function Notice({ label, notice }: NoticeProps) {
       role="status"
       aria-label={label}
       className={
-        notice === null
+        tone === null
           ? 'sr-only'
-          : `rounded-md border p-3 text-sm focus:outline-2 focus:outline-offset-2 focus:outline-teal-800 ${TONES[notice.tone]}`
+          : cn(
+              'flex items-start gap-2 rounded-control border-[1.5px] p-3 text-body text-ink',
+              tone.box,
+              FOCUS_RING_ANY,
+            )
       }
     >
+      {Icon === undefined ? null : (
+        <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', tone?.ink)} />
+      )}
       {notice?.text}
     </p>
   );

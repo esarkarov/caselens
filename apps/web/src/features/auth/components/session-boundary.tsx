@@ -50,7 +50,7 @@ const ENDED_WORDS: Readonly<Record<SessionEndReason, string>> = {
   user_changed: 'Someone else is signed in now. Loading the page again…',
 };
 
-const PAGE = 'mx-auto flex max-w-sm flex-col gap-4 px-4 py-16 text-sm';
+const PAGE = 'mx-auto flex max-w-sm flex-col gap-4 px-4 py-16 text-body text-ink';
 
 /** Unmounted once the session ends, so its query asks nothing afterwards. */
 function RememberUser({ onUser }: Readonly<{ onUser: (userId: string) => void }>) {

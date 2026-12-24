@@ -48,7 +48,7 @@ function OfferItem({ offer }: Readonly<{ offer: ActionOffer }>) {
   return (
     <li className="flex flex-col gap-1 py-2">
       <span className="font-medium">{summaryOf(offer)}</span>
-      <span className="text-slate-700">
+      <span className="text-ink2">
         {offer.blocked === null
           ? offer.requiredRole === null
             ? 'Can be sent from its card'
@@ -70,27 +70,28 @@ function RecordItem({
       <span>
         Status: <strong>{STATUS_WORDS[record.status]}</strong>
       </span>
-      <span className="text-slate-700">Requested by {record.requestedBy.name}</span>
+      <span className="text-ink2">Requested by {record.requestedBy.name}</span>
       {record.denialReason === null ? null : (
-        <span className="text-slate-700">Reason: {DENIAL_WORDS[record.denialReason]}</span>
+        <span className="text-ink2">Reason: {DENIAL_WORDS[record.denialReason]}</span>
       )}
       {record.decisionReason === null ? null : (
-        <span className="break-words text-slate-700">
+        <span className="break-words text-ink2">
           Rejected by the requester: {record.decisionReason}
         </span>
       )}
       {approval === null ? null : (
-        <span className="text-slate-700">
+        <span className="text-ink2">
           Approval by {ROLE_WORDS[approval.requiredRole]}: {APPROVAL_WORDS[approval.status]}
           {approval.decidedBy === null ? null : ` (${approval.decidedBy.name})`}
         </span>
       )}
       {approval?.reason == null ? null : (
-        <span className="break-words text-slate-700">Approver&apos;s note: {approval.reason}</span>
+        <span className="break-words text-ink2">Approver&apos;s note: {approval.reason}</span>
       )}
       {record.status === 'pending_approval' ? (
         <Button
-          variant="secondary"
+          variant="outline"
+          size="small"
           className="self-start"
           onClick={() => {
             onReject(record);
@@ -129,11 +130,11 @@ export function ActionsPanel({
   const headingId = useId();
   const data = actions.data;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3 text-sm">
-      <h2 id={headingId} className="text-lg font-semibold">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 text-side-pane">
+      <h2 id={headingId} className="text-view-heading">
         Actions
       </h2>
-      <p className="text-slate-700">Recorded by the server, outside the agent&apos;s case view.</p>
+      <p className="text-ink2">Recorded by the server, outside the agent&apos;s case view.</p>
       <Notice
         label="Action result"
         notice={
@@ -145,31 +146,37 @@ export function ActionsPanel({
         }
       />
       {retryable ? (
-        <Button variant="secondary" className="self-start" disabled={sending} onClick={onRetry}>
+        <Button
+          variant="outline"
+          size="small"
+          className="self-start"
+          disabled={sending}
+          onClick={onRetry}
+        >
           Retry the request
         </Button>
       ) : null}
       {data === undefined ? (
-        <p className="text-slate-700">
+        <p className="text-ink2">
           {actions.error ? 'The actions could not be loaded.' : 'Loading the actions…'}
         </p>
       ) : (
         <>
-          <h3 className="font-semibold">Proposed in the case view</h3>
+          <h3 className="text-passage-heading">Proposed in the case view</h3>
           {data.offers.length === 0 ? (
-            <p className="text-slate-700">No action is proposed.</p>
+            <p className="text-ink2">No action is proposed.</p>
           ) : (
-            <ul aria-label="Proposed actions" className="flex flex-col divide-y divide-slate-200">
+            <ul aria-label="Proposed actions" className="flex flex-col divide-y divide-line">
               {data.offers.map((offer) => (
                 <OfferItem key={offer.elementId} offer={offer} />
               ))}
             </ul>
           )}
-          <h3 className="font-semibold">Requests</h3>
+          <h3 className="text-passage-heading">Requests</h3>
           {data.actions.length === 0 ? (
-            <p className="text-slate-700">Nothing was requested yet.</p>
+            <p className="text-ink2">Nothing was requested yet.</p>
           ) : (
-            <ul aria-label="Requests" className="flex flex-col divide-y divide-slate-200">
+            <ul aria-label="Requests" className="flex flex-col divide-y divide-line">
               {data.actions.map((record) => (
                 <RecordItem key={record.id} record={record} onReject={onReject} />
               ))}

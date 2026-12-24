@@ -9,6 +9,7 @@ import { useCase } from '@/features/cases';
 import { sessionActionsQuery, sessionQuery } from '@/features/workspace';
 import { ApiError } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
+import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { buildTimeline, type Actor, type TimelineStep } from '../case-timeline';
@@ -16,9 +17,6 @@ import { caseAuditQuery, logQuery } from '../queries';
 import { AuditTable } from './audit-table';
 import { ReplayedView } from './replayed-view';
 import { Timestamp } from './timestamp';
-
-const FOCUS =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800';
 
 function actorWords(actor: Actor): string {
   switch (actor.kind) {
@@ -35,7 +33,7 @@ function Problem({ error }: Readonly<{ error: unknown }>) {
   const status = error instanceof ApiError ? error.status : 0;
   if (status === 403) {
     return (
-      <p role="alert" className="text-sm">
+      <p role="alert" className="text-body">
         The log of a case is not available for your role. Agents read it for the cases they can see,
         and managers for every case.
       </p>
@@ -43,7 +41,7 @@ function Problem({ error }: Readonly<{ error: unknown }>) {
   }
   if (status === 404) {
     return (
-      <p role="alert" className="text-sm">
+      <p role="alert" className="text-body">
         This case does not exist, or you cannot see it.
       </p>
     );
@@ -59,16 +57,16 @@ interface StepListProps {
 
 function StepList({ steps, selected, onSelect }: StepListProps) {
   return (
-    <ol aria-label="Steps" className="flex flex-col divide-y divide-slate-200 text-sm">
+    <ol aria-label="Steps" className="flex flex-col divide-y divide-line text-body">
       {steps.map((step, index) => (
         <li key={step.id} className="flex flex-col gap-1 py-2">
-          <span className="text-slate-700">
+          <span className="text-ink2">
             <Timestamp at={step.at} /> · {actorWords(step.actor)}
           </span>
           <button
             type="button"
             aria-current={index === selected ? 'step' : undefined}
-            className={`rounded-sm text-left underline-offset-4 hover:underline aria-[current=step]:border-l-4 aria-[current=step]:border-teal-800 aria-[current=step]:pl-2 aria-[current=step]:font-semibold ${FOCUS}`}
+            className={`text-left underline-offset-4 hover:underline aria-[current=step]:border-l-4 aria-[current=step]:border-accent aria-[current=step]:pl-2 aria-[current=step]:font-semibold ${FOCUS_RING}`}
             onClick={() => {
               onSelect(step.id);
             }}
@@ -77,10 +75,10 @@ function StepList({ steps, selected, onSelect }: StepListProps) {
           </button>
           {step.quote === null ? null : (
             <figure>
-              <figcaption className="text-slate-700">
+              <figcaption className="text-ink2">
                 Written by the agent, not checked by the server:
               </figcaption>
-              <blockquote className="border-l-2 border-slate-300 pl-3 break-words whitespace-pre-line">
+              <blockquote className="border-l-2 border-line pl-3 break-words whitespace-pre-line">
                 {step.quote}
               </blockquote>
             </figure>
@@ -115,24 +113,24 @@ function Replay({ sessionId, entries, steps, actions }: ReplayProps) {
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-[24rem_minmax(0,1fr)]">
       <section aria-labelledby="log-heading" className="flex flex-col gap-3">
-        <h2 id="log-heading" className="text-lg font-semibold">
+        <h2 id="log-heading" className="text-view-heading">
           What happened
         </h2>
-        <p className="text-sm text-slate-700">
+        <p className="text-body text-ink2">
           Recorded by the server, in order. Select a step to see the case as it was then.
         </p>
         <StepList steps={steps} selected={selected} onSelect={setSelectedId} />
       </section>
       <section aria-labelledby="replay-heading" className="flex min-w-0 flex-col gap-4">
-        <h2 id="replay-heading" className="text-lg font-semibold">
+        <h2 id="replay-heading" className="text-view-heading">
           Replay
         </h2>
         {/* `aria-disabled` keeps the focus on a button that has reached the end. */}
         <div role="group" aria-label="Replay controls" className="flex flex-wrap gap-2">
           <Button
-            variant="secondary"
+            variant="outline"
             aria-disabled={selected === 0}
-            className="aria-disabled:text-slate-500"
+            size="small"
             onClick={() => {
               move(selected - 1);
             }}
@@ -140,9 +138,9 @@ function Replay({ sessionId, entries, steps, actions }: ReplayProps) {
             Previous step
           </Button>
           <Button
-            variant="secondary"
+            variant="outline"
             aria-disabled={selected === steps.length - 1}
-            className="aria-disabled:text-slate-500"
+            size="small"
             onClick={() => {
               move(selected + 1);
             }}
@@ -150,21 +148,21 @@ function Replay({ sessionId, entries, steps, actions }: ReplayProps) {
             Next step
           </Button>
         </div>
-        <p role="status" aria-label="Current step" className="text-sm">
+        <p role="status" aria-label="Current step" className="text-body">
           Step {selected + 1} of {steps.length}: {actorWords(step.actor)}. {step.what}.
         </p>
         <section aria-labelledby="seen-heading" className="flex flex-col gap-3">
-          <h3 id="seen-heading" className="font-semibold">
+          <h3 id="seen-heading" className="text-passage-heading">
             What the case view showed
           </h3>
           <ReplayedView sessionId={sessionId} entries={entries} seq={step.seq} actions={actions} />
         </section>
-        <section aria-labelledby="decided-heading" className="flex flex-col gap-2 text-sm">
-          <h3 id="decided-heading" className="font-semibold">
+        <section aria-labelledby="decided-heading" className="flex flex-col gap-2 text-body">
+          <h3 id="decided-heading" className="text-passage-heading">
             What the server had decided by then
           </h3>
           {decisions.length === 0 ? (
-            <p className="text-slate-700">No action had been requested.</p>
+            <p className="text-ink2">No action had been requested.</p>
           ) : (
             <ul aria-label="Decisions so far" className="flex flex-col gap-1">
               {decisions.map((decision) => (
@@ -207,7 +205,7 @@ function SessionLog({ sessionId }: Readonly<{ sessionId: string }>) {
   if (failed) return <Problem error={failed} />;
   const unread = recorded.data ? null : recorded.error;
   if (!log.data || !audit.data || (!recorded.data && !unread)) {
-    return <p className="text-sm text-slate-700">Loading the log…</p>;
+    return <p className="text-body text-ink2">Loading the log…</p>;
   }
 
   const loadMore = async () => {
@@ -218,19 +216,19 @@ function SessionLog({ sessionId }: Readonly<{ sessionId: string }>) {
   return (
     <>
       {unread ? (
-        <p role="alert" className="text-sm">
+        <p role="alert" className="text-body">
           The summaries of the requested actions could not be loaded, so they are named by their
           kind only.
         </p>
       ) : null}
       {audit.data.complete ? null : (
-        <p role="alert" className="text-sm">
+        <p role="alert" className="text-body">
           This case has more audit entries than are shown here, so the oldest steps may not name who
           acted.
         </p>
       )}
       {steps.length === 0 ? (
-        <p className="text-sm text-slate-700">Nothing has happened in this case yet.</p>
+        <p className="text-body text-ink2">Nothing has happened in this case yet.</p>
       ) : (
         <>
           <Replay sessionId={sessionId} entries={entries} steps={steps} actions={known} />
@@ -239,20 +237,20 @@ function SessionLog({ sessionId }: Readonly<{ sessionId: string }>) {
             tabIndex={-1}
             role="status"
             aria-label="Log"
-            className="text-sm text-slate-700 focus:outline-2 focus:outline-offset-2 focus:outline-teal-800"
+            className={`text-body text-ink2 ${FOCUS_RING_ANY}`}
           >
             {complete
               ? 'The whole log is loaded.'
               : 'The log goes on. Load the next part to replay it.'}
           </p>
           {log.isFetchNextPageError ? (
-            <p role="alert" className="text-sm">
+            <p role="alert" className="text-body">
               The next part of the log could not be loaded.
             </p>
           ) : null}
           {complete ? null : (
             <Button
-              variant="secondary"
+              variant="outline"
               className="self-start"
               aria-disabled={log.isFetchingNextPage}
               onClick={() => {
@@ -265,11 +263,11 @@ function SessionLog({ sessionId }: Readonly<{ sessionId: string }>) {
         </>
       )}
       <section aria-labelledby="audit-heading" className="flex flex-col gap-3">
-        <h2 id="audit-heading" className="text-lg font-semibold">
+        <h2 id="audit-heading" className="text-view-heading">
           Audit entries
         </h2>
         {audit.data.items.length === 0 ? (
-          <p className="text-sm text-slate-700">No audit entry was written for this case.</p>
+          <p className="text-body text-ink2">No audit entry was written for this case.</p>
         ) : (
           <AuditTable caption="Audit entries of this case" entries={audit.data.items} />
         )}
@@ -286,21 +284,21 @@ export function CaseLog({ caseId }: Readonly<{ caseId: string }>) {
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8">
-      <nav aria-label="Case" className="flex gap-4 text-sm">
-        <Link className="underline" href="/cases">
+      <nav aria-label="Case" className="flex gap-4 text-body">
+        <Link className={`text-accent underline ${FOCUS_RING}`} href="/cases">
           All cases
         </Link>
         {found.data ? (
-          <Link className="underline" href={`/cases/${caseId}`}>
+          <Link className={`text-accent underline ${FOCUS_RING}`} href={`/cases/${caseId}`}>
             Investigation
           </Link>
         ) : null}
       </nav>
-      <h1 className="text-2xl font-semibold">
+      <h1 className="text-page-title">
         {found.data ? `Log and replay: ${found.data.externalRef}` : 'Log and replay'}
       </h1>
       {found.data ? (
-        <p className="text-sm text-slate-700">
+        <p className="text-body text-ink2">
           {found.data.subject} · Status: {found.data.status}
         </p>
       ) : null}
@@ -309,7 +307,7 @@ export function CaseLog({ caseId }: Readonly<{ caseId: string }>) {
       ) : session.data ? (
         <SessionLog key={session.data.session.id} sessionId={session.data.session.id} />
       ) : (
-        <p className="text-sm text-slate-700">Loading the case…</p>
+        <p className="text-body text-ink2">Loading the case…</p>
       )}
     </main>
   );

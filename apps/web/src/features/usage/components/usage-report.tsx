@@ -7,7 +7,10 @@ import { useRef, useState, useSyncExternalStore } from 'react';
 import { useMe } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
 import { formatUtcDate } from '@/shared/lib/utc-time';
+import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
+import { ScrollRegion } from '@/shared/ui/scroll-region';
+import { TABLE, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 
 import { usageQuery } from '../queries';
 import { dayRangeOf, defaultRange, toUsageQuery, utcDay, type DayRange } from '../usage-range';
@@ -61,56 +64,58 @@ function refusal(error: ApiError): string | null {
 function UsageTable({ usage }: Readonly<{ usage: UsageResponse }>) {
   const { rows, totals } = usage;
   return (
-    <table className="w-full border-collapse text-left text-sm">
-      <caption className="sr-only">Usage per person and UTC day</caption>
-      <thead>
-        <tr className="border-b border-slate-400">
-          <th scope="col" className="py-2 pr-4">
-            Day (UTC)
-          </th>
-          <th scope="col" className="py-2 pr-4">
-            Person
-          </th>
-          <th scope="col" className="py-2 pr-4 text-right">
-            Runs
-          </th>
-          <th scope="col" className="py-2 pr-4 text-right">
-            Input tokens
-          </th>
-          <th scope="col" className="py-2 pr-4 text-right">
-            Output tokens
-          </th>
-          <th scope="col" className="py-2 text-right">
-            Estimated cost (price units)
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={`${row.day} ${row.userId}`} className="border-b border-slate-200">
-            <th scope="row" className="py-2 pr-4 font-normal">
-              <time dateTime={row.day}>{formatUtcDate(row.day)}</time>
+    <ScrollRegion label="Usage per person and UTC day">
+      <table className={TABLE}>
+        <caption className="sr-only">Usage per person and UTC day</caption>
+        <thead>
+          <tr className={TABLE_HEAD_ROW}>
+            <th scope="col" className="py-2 pr-4">
+              Day (UTC)
             </th>
-            <td className="py-2 pr-4">{row.name}</td>
-            <td className="py-2 pr-4 text-right">{count(row.runs)}</td>
-            <td className="py-2 pr-4 text-right">{count(row.inputTokens)}</td>
-            <td className="py-2 pr-4 text-right">{count(row.outputTokens)}</td>
-            <td className="py-2 text-right">{costWords(row.costMicros)}</td>
+            <th scope="col" className="py-2 pr-4">
+              Person
+            </th>
+            <th scope="col" className="py-2 pr-4 text-right">
+              Runs
+            </th>
+            <th scope="col" className="py-2 pr-4 text-right">
+              Input tokens
+            </th>
+            <th scope="col" className="py-2 pr-4 text-right">
+              Output tokens
+            </th>
+            <th scope="col" className="py-2 text-right">
+              Estimated cost (price units)
+            </th>
           </tr>
-        ))}
-      </tbody>
-      <tfoot>
-        <tr className="font-semibold">
-          <th scope="row" colSpan={2} className="py-2 pr-4">
-            Total
-          </th>
-          <td className="py-2 pr-4 text-right">{count(totals.runs)}</td>
-          <td className="py-2 pr-4 text-right">{count(totals.inputTokens)}</td>
-          <td className="py-2 pr-4 text-right">{count(totals.outputTokens)}</td>
-          <td className="py-2 text-right">{costWords(totals.costMicros)}</td>
-        </tr>
-      </tfoot>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.day} ${row.userId}`} className={TABLE_ROW}>
+              <th scope="row" className="py-2 pr-4 font-normal">
+                <time dateTime={row.day}>{formatUtcDate(row.day)}</time>
+              </th>
+              <td className="py-2 pr-4">{row.name}</td>
+              <td className="py-2 pr-4 text-right">{count(row.runs)}</td>
+              <td className="py-2 pr-4 text-right">{count(row.inputTokens)}</td>
+              <td className="py-2 pr-4 text-right">{count(row.outputTokens)}</td>
+              <td className="py-2 text-right">{costWords(row.costMicros)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="font-semibold">
+            <th scope="row" colSpan={2} className="py-2 pr-4">
+              Total
+            </th>
+            <td className="py-2 pr-4 text-right">{count(totals.runs)}</td>
+            <td className="py-2 pr-4 text-right">{count(totals.inputTokens)}</td>
+            <td className="py-2 pr-4 text-right">{count(totals.outputTokens)}</td>
+            <td className="py-2 text-right">{costWords(totals.costMicros)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </ScrollRegion>
   );
 }
 
@@ -132,7 +137,7 @@ export function UsageReport() {
   const today = useSyncExternalStore(subscribeToNothing, browserToday, noDayOnTheServer);
   if (today === null) {
     return (
-      <p role="status" aria-label="Usage" className="text-sm text-slate-700">
+      <p role="status" aria-label="Usage" className="text-body text-ink2">
         Loading usage…
       </p>
     );
@@ -151,7 +156,7 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
   const refused = usage.error instanceof ApiError ? refusal(usage.error) : null;
   if (usage.error instanceof ApiError && usage.error.status === 403) {
     return (
-      <p role="alert" className="text-sm">
+      <p role="alert" className="text-body">
         {refused}
       </p>
     );
@@ -165,8 +170,8 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm">{scopeWords(role)}</p>
-      <p className="text-sm text-slate-700">
+      <p className="text-body">{scopeWords(role)}</p>
+      <p className="text-body text-ink2">
         Days are UTC days, and a run counts on the day it started. Costs are estimates in the price
         unit the server is configured with; no currency is recorded.
         {role === 'admin' ? ' Administrators see counts and costs only, never case content.' : ''}
@@ -177,7 +182,7 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
         tabIndex={-1}
         role="status"
         aria-label="Usage"
-        className="text-sm text-slate-700 focus:outline-2 focus:outline-offset-2 focus:outline-teal-800"
+        className={`text-body text-ink2 ${FOCUS_RING_ANY}`}
       >
         {statusWords(shown, usage.isError, days)}
       </p>
@@ -185,7 +190,7 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
         refused === null ? (
           <RequestProblem error={usage.error} />
         ) : (
-          <p role="alert" className="text-sm">
+          <p role="alert" className="text-body">
             {refused}
           </p>
         )
@@ -194,7 +199,7 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
         <>
           <UsageTable usage={shown} />
           {shown.totals.costMicros === null ? (
-            <p className="text-sm text-slate-700">
+            <p className="text-body text-ink2">
               “{NO_COST}” means that at least one run of that row, or of the total, has no recorded
               cost, so a partial sum is not shown as the cost.
             </p>

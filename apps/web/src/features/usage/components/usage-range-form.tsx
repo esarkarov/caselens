@@ -4,11 +4,9 @@ import type { UsageQuery } from '@caselens/contracts';
 import { useId, useState, type SyntheticEvent } from 'react';
 
 import { Button } from '@/shared/ui/button';
+import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
 
 import { toUsageQuery, type DayRange } from '../usage-range';
-
-const INPUT =
-  'rounded-md border border-slate-400 px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800';
 
 export interface UsageRangeFormProps {
   readonly initial: DayRange;
@@ -36,16 +34,16 @@ export function UsageRangeForm({ initial, onApply }: UsageRangeFormProps) {
       aria-label="Choose the days"
       noValidate
       onSubmit={submit}
-      className="flex flex-wrap items-end gap-4 text-sm"
+      className="flex flex-wrap items-end gap-4 text-body"
     >
       <div className="flex flex-col gap-1">
-        <label htmlFor={`${id}-from`} className="font-medium">
+        <label htmlFor={`${id}-from`} className={FIELD_LABEL}>
           First day (UTC)
         </label>
         <input
           id={`${id}-from`}
           type="date"
-          className={INPUT}
+          className={FIELD}
           value={fields.from}
           aria-describedby={problem === null ? undefined : `${id}-problem`}
           onChange={(event) => {
@@ -54,13 +52,13 @@ export function UsageRangeForm({ initial, onApply }: UsageRangeFormProps) {
         />
       </div>
       <div className="flex flex-col gap-1">
-        <label htmlFor={`${id}-through`} className="font-medium">
+        <label htmlFor={`${id}-through`} className={FIELD_LABEL}>
           Last day (UTC, included)
         </label>
         <input
           id={`${id}-through`}
           type="date"
-          className={INPUT}
+          className={FIELD}
           value={fields.through}
           aria-describedby={problem === null ? undefined : `${id}-problem`}
           onChange={(event) => {
@@ -70,7 +68,7 @@ export function UsageRangeForm({ initial, onApply }: UsageRangeFormProps) {
       </div>
       <Button type="submit">Show usage</Button>
       {problem === null ? null : (
-        <p id={`${id}-problem`} role="alert" className="basis-full">
+        <p id={`${id}-problem`} role="alert" className="basis-full text-bad">
           {problem}
         </p>
       )}

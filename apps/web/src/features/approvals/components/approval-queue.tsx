@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 import { ApiError } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
+import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { Modal, ModalCancel } from '@/shared/ui/modal';
 import { Notice } from '@/shared/ui/notice';
 import { ReasonDialog } from '@/shared/ui/reason-dialog';
@@ -79,7 +80,7 @@ export function ApprovalQueue() {
 
   if (queue.error instanceof ApiError && queue.error.status === 403) {
     return (
-      <p role="alert" className="text-sm">
+      <p role="alert" className="text-body">
         Approvals are not available for your role. Tier 2 agents and managers decide them.
       </p>
     );
@@ -87,7 +88,7 @@ export function ApprovalQueue() {
   if (queue.error && (isRefused(queue.error) || !queue.data)) {
     return <RequestProblem error={queue.error} />;
   }
-  if (!queue.data) return <p className="text-sm text-slate-700">Loading approvals…</p>;
+  if (!queue.data) return <p className="text-body text-ink2">Loading approvals…</p>;
 
   // The time of the last read: each poll moves it on, so an expired row loses its controls.
   const now = Math.max(queue.dataUpdatedAt, queue.errorUpdatedAt);
@@ -121,25 +122,25 @@ export function ApprovalQueue() {
         id={headingId}
         ref={heading}
         tabIndex={-1}
-        className="text-lg font-semibold focus:outline-2 focus:outline-offset-2 focus:outline-teal-800"
+        className={`text-view-heading ${FOCUS_RING_ANY}`}
       >
         Waiting for a decision
       </h2>
-      <p role="status" aria-label="Queue" className="text-sm text-slate-700">
+      <p role="status" aria-label="Queue" className="text-body text-ink2">
         {waitingText(rows.filter((row) => row.closed === null).length)}
         {queue.data.nextCursor === null
           ? null
           : ' Only the oldest are listed; the next ones follow as these are decided.'}
       </p>
       {queue.error ? (
-        <p role="alert" className="text-sm">
+        <p role="alert" className="text-body">
           The queue could not be refreshed, so this list may be out of date.
         </p>
       ) : null}
       {rows.length === 0 ? null : (
         <ul
           aria-label="Pending approvals"
-          className="flex flex-col divide-y divide-slate-200"
+          className="flex flex-col divide-y divide-line"
           onFocus={(event) => {
             focused.current = event.target;
           }}

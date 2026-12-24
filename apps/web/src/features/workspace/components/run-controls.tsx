@@ -13,6 +13,7 @@ import {
 } from '@/shared/api-client';
 import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/lib/result-not-known';
 import { Button } from '@/shared/ui/button';
+import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
 
 import { useCancelRun, useRetryRun, useStartRun } from '../queries';
 import { describeRunCap, runCapReached } from '../run-cap';
@@ -120,11 +121,11 @@ export function RunControls({ sessionId, run, surfaceOrigin, onCommand }: RunCon
 
   return (
     <div className="flex flex-col gap-3">
-      <p role="status" aria-label="Run status" className="text-sm font-medium">
+      <p role="status" aria-label="Run status" className="text-body font-semibold">
         {run === null ? 'No investigation yet' : statusWord(run.status, surfaceOrigin)}
       </p>
       {run?.status === 'failed' || interrupted ? (
-        <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+        <p className="rounded-control border-[1.5px] border-bad bg-sheet p-3 text-body text-ink">
           {run.errorMessage ??
             (interrupted ? 'The run was interrupted. You can retry it.' : 'The run failed.')}
         </p>
@@ -143,7 +144,7 @@ export function RunControls({ sessionId, run, surfaceOrigin, onCommand }: RunCon
             </Button>
           ) : null}
           <Button
-            variant="secondary"
+            variant="outline"
             disabled={cancel.isPending}
             onClick={() => {
               reset();
@@ -156,12 +157,12 @@ export function RunControls({ sessionId, run, surfaceOrigin, onCommand }: RunCon
       ) : null}
       {active ? null : (
         <form className="flex flex-col gap-2" onSubmit={submit}>
-          <label htmlFor={fieldId} className="text-sm font-medium">
+          <label htmlFor={fieldId} className={FIELD_LABEL}>
             Question for the agent
           </label>
           <textarea
             id={fieldId}
-            className="rounded-md border border-slate-400 p-2 text-sm"
+            className={FIELD}
             rows={3}
             maxLength={4000}
             value={question}
@@ -179,7 +180,7 @@ export function RunControls({ sessionId, run, surfaceOrigin, onCommand }: RunCon
         </form>
       )}
       {failure ? (
-        <p role="alert" className="text-sm text-red-800">
+        <p role="alert" className="text-body text-bad">
           {describe(failure.error, failure.command)}
         </p>
       ) : null}

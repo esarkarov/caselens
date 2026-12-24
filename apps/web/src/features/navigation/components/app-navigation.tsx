@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { ROLE_LABELS } from '@/shared/lib/role-labels';
+import { FOCUS_RING } from '@/shared/ui/focus-ring';
 
 import { linksFor } from '../links';
 import { useMe } from '../queries';
@@ -23,11 +24,11 @@ export function AppNavigation() {
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
       {links.length === 0 ? null : (
         <nav aria-label="Main">
-          <ul className="flex gap-4 text-sm">
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-body">
             {links.map((link) => (
               <li key={link.href}>
                 <Link
-                  className="font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800 aria-[current=page]:underline"
+                  className={`font-medium text-ink underline-offset-4 hover:text-accent hover:underline aria-[current=page]:text-accent aria-[current=page]:underline aria-[current=page]:decoration-2 ${FOCUS_RING}`}
                   href={link.href}
                   aria-current={isCurrent(pathname, link.href) ? 'page' : undefined}
                 >
@@ -38,7 +39,7 @@ export function AppNavigation() {
           </ul>
         </nav>
       )}
-      <p className="text-sm text-slate-700">
+      <p className="text-label text-ink2">
         {organization.name} · {ROLE_LABELS[principal.role]}
       </p>
     </div>

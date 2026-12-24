@@ -47,11 +47,11 @@ export function ReplayedView({ sessionId, entries, seq, actions }: ReplayedViewP
   );
 
   if (surface.kind === 'none') {
-    return <p className="text-sm text-slate-700">There was no case view yet at this step.</p>;
+    return <p className="text-body text-ink2">There was no case view yet at this step.</p>;
   }
   if (surface.kind === 'unknown') {
     return (
-      <p className="text-sm text-slate-700">
+      <p className="text-body text-ink2">
         The case view at this step cannot be rebuilt: a part of the log is missing.
       </p>
     );
@@ -59,13 +59,13 @@ export function ReplayedView({ sessionId, entries, seq, actions }: ReplayedViewP
   const caption = SURFACE_CAPTIONS[surface.origin];
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-slate-700" data-testid="case-view-caption">
+      <p className="text-body text-ink2" data-testid="case-view-caption">
         {caption === null ? 'It is read-only here.' : `${caption} It is read-only here.`}
       </p>
       <fieldset
         disabled
         aria-label="Case view at this step"
-        className="min-w-0 rounded-lg border border-dashed border-slate-400 p-4"
+        className="min-w-0 border-[1.5px] border-dashed border-field p-4"
       >
         <SurfaceRenderer key={seq} store={surface.store} host={host} />
       </fieldset>

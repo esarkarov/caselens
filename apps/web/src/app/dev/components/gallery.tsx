@@ -45,17 +45,17 @@ export function ComponentGallery() {
         <SurfaceRenderer store={store} host={host} />
       </div>
       <aside aria-labelledby="interaction-log" className="flex flex-col gap-3">
-        <h2 id="interaction-log" className="text-lg font-semibold">
+        <h2 id="interaction-log" className="text-view-heading">
           Interaction log
         </h2>
-        <p className="text-sm text-slate-700">
+        <p className="text-body text-ink2">
           Events the renderer passed to <code>dispatch</code> or <code>onUnsupported</code>. Nothing
           leaves the browser.
         </p>
         <ol aria-label="Logged events" className="flex flex-col gap-2">
           {log.map((entry, index) => (
-            <li key={index} className="rounded-md border border-slate-200 bg-slate-50 p-2">
-              <pre className="text-xs break-all whitespace-pre-wrap">
+            <li key={index} className="rounded-control border border-line bg-pane p-2">
+              <pre className="font-mono text-detail break-all whitespace-pre-wrap">
                 {entry.kind === 'interaction'
                   ? `${entry.value.route} · ${entry.value.elementId}.${entry.value.event}\n${JSON.stringify(entry.value.payload)}`
                   : `unsupported · ${entry.value.elementId} (${entry.value.type}@${String(entry.value.v)}): ${entry.value.reason}`}

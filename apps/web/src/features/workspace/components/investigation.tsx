@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 
 import { useUnsentWarning } from '@/features/auth';
+import { FOCUS_RING } from '@/shared/ui/focus-ring';
 
 import { useSessionActions } from '../action-queries';
 import type { Connection } from '../session-stream';
@@ -70,15 +71,15 @@ export function Investigation({ sessionId, snapshot }: InvestigationProps) {
       data-resyncs={status.resyncs}
     >
       <section aria-labelledby="investigation-heading" className="flex flex-col gap-4">
-        <h2 id="investigation-heading" className="text-lg font-semibold">
+        <h2 id="investigation-heading" className="text-view-heading">
           Investigation
         </h2>
-        <p role="status" aria-label="Connection" className="text-sm text-slate-700">
+        <p role="status" aria-label="Connection" className="text-body text-ink2">
           {CONNECTION_LABELS[status.connection]}
           {status.connection === 'signed_out' ? (
             <>
               {' · '}
-              <Link className="underline" href="/sign-in">
+              <Link className={`text-accent underline ${FOCUS_RING}`} href="/sign-in">
                 Sign in
               </Link>
             </>
@@ -92,8 +93,8 @@ export function Investigation({ sessionId, snapshot }: InvestigationProps) {
         />
         <RunActivity session={session} />
         {snapshot.messages.length === 0 ? null : (
-          <section aria-labelledby="messages-heading" className="text-sm">
-            <h3 id="messages-heading" className="font-semibold">
+          <section aria-labelledby="messages-heading" className="text-side-pane">
+            <h3 id="messages-heading" className="text-passage-heading">
               Messages
             </h3>
             <ul aria-label="Message list" className="flex flex-col gap-2">
@@ -121,20 +122,20 @@ export function Investigation({ sessionId, snapshot }: InvestigationProps) {
         />
       </section>
       <section aria-labelledby="view-heading" className="flex min-w-0 flex-col gap-4">
-        <h2 id="view-heading" className="text-lg font-semibold">
+        <h2 id="view-heading" className="text-view-heading">
           Case view
         </h2>
         {published ? (
           <>
             {caption === null ? null : (
-              <p className="text-sm text-slate-700" data-testid="case-view-caption">
+              <p className="text-body text-ink2" data-testid="case-view-caption">
                 {caption}
               </p>
             )}
             <SurfaceRenderer key={generation} store={store} host={host} />
           </>
         ) : (
-          <p className="text-sm text-slate-700">No case view yet.</p>
+          <p className="text-body text-ink2">No case view yet.</p>
         )}
       </section>
     </div>

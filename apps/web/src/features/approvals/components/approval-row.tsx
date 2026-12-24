@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { ACTION_LABELS } from '@/shared/lib/action-words';
 import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { Button } from '@/shared/ui/button';
+import { FOCUS_RING } from '@/shared/ui/focus-ring';
 
 import { refundRequestOf } from '../refund-request';
 
@@ -16,7 +17,7 @@ const Time = ({ at }: Readonly<{ at: string }>) => (
 
 const Fact = ({ label, children }: Readonly<{ label: string; children: ReactNode }>) => (
   <div>
-    <dt className="text-slate-700">{label}</dt>
+    <dt className="text-label text-muted">{label}</dt>
     <dd className="font-medium">{children}</dd>
   </div>
 );
@@ -37,13 +38,13 @@ export function ApprovalRow({ item, closed, sending, onApprove, onReject }: Appr
   const label = ACTION_LABELS[action.actionId];
   const name = action.summary ?? `${label} for ${item.caseRef}`;
   return (
-    <li className="flex flex-col gap-3 py-4 text-sm">
-      <p className="text-base font-semibold">
+    <li className="flex flex-col gap-3 py-4 text-body">
+      <p className="text-passage-heading">
         {action.summary ?? `${label}: the server could not describe it, so it cannot be approved`}
       </p>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Fact label="Case">
-          <Link className="underline" href={`/cases/${item.caseId}`}>
+          <Link className={`text-accent underline ${FOCUS_RING}`} href={`/cases/${item.caseId}`}>
             {item.caseRef}
           </Link>
         </Fact>
@@ -68,7 +69,7 @@ export function ApprovalRow({ item, closed, sending, onApprove, onReject }: Appr
             Approve
           </Button>
           <Button
-            variant="secondary"
+            variant="outline"
             aria-label={`Reject: ${name}`}
             disabled={sending}
             onClick={onReject}
@@ -77,7 +78,7 @@ export function ApprovalRow({ item, closed, sending, onApprove, onReject }: Appr
           </Button>
         </div>
       ) : (
-        <p className="text-slate-700">{closed}</p>
+        <p className="text-ink2">{closed}</p>
       )}
     </li>
   );

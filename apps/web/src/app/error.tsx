@@ -8,8 +8,8 @@ import { Button } from '@/shared/ui/button';
 export default function ErrorPage({ retry }: Readonly<{ error: unknown; retry: () => void }>) {
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-16">
-      <h1 className="text-2xl font-semibold">Something went wrong</h1>
-      <p className="text-sm text-slate-700">
+      <h1 className="text-page-title">Something went wrong</h1>
+      <p className="text-body text-ink2">
         This page could not be shown. Try again, or start over from the home page.
       </p>
       <div className="flex flex-wrap gap-2">
@@ -20,7 +20,7 @@ export default function ErrorPage({ retry }: Readonly<{ error: unknown; retry: (
         >
           Try again
         </Button>
-        <Button variant="secondary" asChild>
+        <Button variant="outline" asChild>
           <Link href="/">Go to the home page</Link>
         </Button>
       </div>

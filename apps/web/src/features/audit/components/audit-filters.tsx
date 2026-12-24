@@ -3,6 +3,7 @@
 import { useId, useState, type SyntheticEvent } from 'react';
 
 import { Button } from '@/shared/ui/button';
+import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
 
 import { AUDIT_TYPES, typeWords } from '../audit-words';
 import type { AuditFilter } from '../queries';
@@ -13,9 +14,6 @@ export interface AuditFiltersProps {
   readonly onApply: (filter: FormFilter) => void;
   readonly onClear: () => void;
 }
-
-const INPUT =
-  'rounded-md border border-slate-400 px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800';
 
 const EMPTY = { type: '', from: '', to: '' };
 
@@ -43,14 +41,14 @@ export function AuditFilters({ onApply, onClear }: AuditFiltersProps) {
 
   return (
     <form aria-label="Filter the audit log" onSubmit={submit} className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-4 text-sm">
+      <div className="flex flex-wrap gap-4 text-body">
         <div className="flex flex-col gap-1">
-          <label htmlFor={`${id}-type`} className="font-medium">
+          <label htmlFor={`${id}-type`} className={FIELD_LABEL}>
             What
           </label>
           <select
             id={`${id}-type`}
-            className={INPUT}
+            className={FIELD}
             value={fields.type}
             onChange={(event) => {
               change('type', event.target.value);
@@ -65,13 +63,13 @@ export function AuditFilters({ onApply, onClear }: AuditFiltersProps) {
           </select>
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor={`${id}-from`} className="font-medium">
+          <label htmlFor={`${id}-from`} className={FIELD_LABEL}>
             From (UTC)
           </label>
           <input
             id={`${id}-from`}
             type="datetime-local"
-            className={INPUT}
+            className={FIELD}
             value={fields.from}
             onChange={(event) => {
               change('from', event.target.value);
@@ -79,13 +77,13 @@ export function AuditFilters({ onApply, onClear }: AuditFiltersProps) {
           />
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor={`${id}-to`} className="font-medium">
+          <label htmlFor={`${id}-to`} className={FIELD_LABEL}>
             Before (UTC)
           </label>
           <input
             id={`${id}-to`}
             type="datetime-local"
-            className={INPUT}
+            className={FIELD}
             value={fields.to}
             onChange={(event) => {
               change('to', event.target.value);
@@ -96,7 +94,7 @@ export function AuditFilters({ onApply, onClear }: AuditFiltersProps) {
       <div className="flex flex-wrap gap-2">
         <Button type="submit">Apply filters</Button>
         <Button
-          variant="secondary"
+          variant="outline"
           onClick={() => {
             setFields(EMPTY);
             onClear();

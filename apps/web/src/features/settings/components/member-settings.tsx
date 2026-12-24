@@ -7,10 +7,13 @@ import { useMe } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
 import { ROLE_LABELS } from '@/shared/lib/role-labels';
 import { Button } from '@/shared/ui/button';
+import { FIELD } from '@/shared/ui/field';
+import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { Modal, ModalCancel } from '@/shared/ui/modal';
 import { Notice } from '@/shared/ui/notice';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { ScrollRegion } from '@/shared/ui/scroll-region';
+import { TABLE, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 
 import { useMembers } from '../queries';
 import { describeRoleChange, toneOfRoleChange } from '../role-change-outcome';
@@ -45,7 +48,7 @@ function RoleChoice({
           const chosen = ROLES.find((known) => known === event.target.value);
           if (chosen !== undefined) setRole(chosen);
         }}
-        className="rounded-md border border-slate-400 px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
+        className={FIELD}
       >
         {ROLES.map((known) => (
           <option key={known} value={known}>
@@ -54,7 +57,8 @@ function RoleChoice({
         ))}
       </select>
       <Button
-        variant="secondary"
+        variant="outline"
+        size="small"
         aria-label={`Change role: ${member.name}`}
         disabled={sending || role === member.role}
         onClick={() => {
@@ -78,14 +82,14 @@ export function MemberSettings() {
 
   if (members.error instanceof ApiError && members.error.status === 403) {
     return (
-      <p role="alert" className="text-sm">
+      <p role="alert" className="text-body">
         Members are not available for your role. Administrators manage members and roles.
       </p>
     );
   }
   if (members.error && !members.data) return <RequestProblem error={members.error} />;
   if (me.error) return <RequestProblem error={me.error} />;
-  if (!members.data || !me.data) return <p className="text-sm text-slate-700">Loading members…</p>;
+  if (!members.data || !me.data) return <p className="text-body text-ink2">Loading members…</p>;
 
   const ownUserId = me.data.principal.userId;
   const rows = members.data.members;
@@ -96,11 +100,11 @@ export function MemberSettings() {
         id={headingId}
         ref={heading}
         tabIndex={-1}
-        className="text-lg font-semibold focus:outline-2 focus:outline-offset-2 focus:outline-teal-800"
+        className={`text-view-heading ${FOCUS_RING_ANY}`}
       >
         Members
       </h2>
-      <p className="text-sm text-slate-700">
+      <p className="text-body text-ink2">
         Choose a new role for a member and confirm it. Nobody changes their own role, the
         organization always keeps an administrator, and a new role applies from the member’s next
         request. Members are not invited or removed here.
@@ -116,15 +120,15 @@ export function MemberSettings() {
         }
       />
       {members.error ? (
-        <p role="alert" className="text-sm">
+        <p role="alert" className="text-body">
           The list could not be refreshed, so it may be out of date.
         </p>
       ) : null}
       <ScrollRegion label={MEMBERS_CAPTION}>
-        <table className="w-full border-collapse text-left text-sm">
+        <table className={TABLE}>
           <caption className="sr-only">{MEMBERS_CAPTION}</caption>
           <thead>
-            <tr className="border-b border-slate-400">
+            <tr className={TABLE_HEAD_ROW}>
               <th scope="col" className="py-2 pr-4">
                 Name
               </th>
@@ -141,7 +145,7 @@ export function MemberSettings() {
           </thead>
           <tbody>
             {rows.map((member) => (
-              <tr key={member.id} className="border-b border-slate-200">
+              <tr key={member.id} className={TABLE_ROW}>
                 <th scope="row" className="py-2 pr-4 font-normal">
                   {member.name}
                 </th>
@@ -149,7 +153,7 @@ export function MemberSettings() {
                 <td className="py-2 pr-4">{ROLE_LABELS[member.role]}</td>
                 <td className="py-2">
                   {member.userId === ownUserId ? (
-                    <span className="text-slate-700">You. Your own role cannot be changed.</span>
+                    <span className="text-ink2">You. Your own role cannot be changed.</span>
                   ) : (
                     <RoleChoice
                       key={member.role}

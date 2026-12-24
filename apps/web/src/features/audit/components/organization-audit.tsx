@@ -8,14 +8,14 @@ import { useRef, useState } from 'react';
 import { useMe } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
+import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { organizationAuditQuery, type AuditFilter } from '../queries';
 import { AuditFilters, type FormFilter } from './audit-filters';
 import { AuditTable, actorName } from './audit-table';
 
-const LINK_BUTTON =
-  'text-left underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800';
+const LINK_BUTTON = `text-left text-accent underline ${FOCUS_RING}`;
 
 /** A filter set from a row, with the words that say what it narrows the list to. */
 interface Narrowed {
@@ -38,7 +38,7 @@ export function OrganizationAudit() {
 
   if (audit.error instanceof ApiError && audit.error.status === 403) {
     return (
-      <p role="alert" className="text-sm">
+      <p role="alert" className="text-body">
         The audit log is not available for your role. Managers and administrators read it.
       </p>
     );
@@ -77,9 +77,9 @@ export function OrganizationAudit() {
   const caseCell = ({ caseId, sessionId }: AuditEntry) => {
     if (caseId === null || sessionId === null) return 'None';
     return (
-      <span className="flex flex-col items-start gap-1">
+      <span className="flex flex-col items-start gap-1 whitespace-nowrap">
         {metadataOnly ? null : (
-          <Link className="underline" href={`/cases/${caseId}/log`}>
+          <Link className={LINK_BUTTON} href={`/cases/${caseId}/log`}>
             Log and replay
           </Link>
         )}
@@ -99,7 +99,7 @@ export function OrganizationAudit() {
   return (
     <div className="flex flex-col gap-4">
       {metadataOnly ? (
-        <p className="text-sm text-slate-700">
+        <p className="text-body text-ink2">
           Administrators see who did what and when, without details or case content.
         </p>
       ) : null}
@@ -111,7 +111,7 @@ export function OrganizationAudit() {
         }}
       />
       {narrowed === null ? null : (
-        <p className="flex flex-wrap items-center gap-3 text-sm">
+        <p className="flex flex-wrap items-center gap-3 text-body">
           {narrowed.words}
           <button
             type="button"
@@ -130,7 +130,7 @@ export function OrganizationAudit() {
         tabIndex={-1}
         role="status"
         aria-label="Audit log"
-        className="text-sm text-slate-700 focus:outline-2 focus:outline-offset-2 focus:outline-teal-800"
+        className={`text-body text-ink2 ${FOCUS_RING_ANY}`}
       >
         {audit.data
           ? countText(entries.length, audit.hasNextPage)
@@ -148,7 +148,7 @@ export function OrganizationAudit() {
         />
       )}
       {audit.error && audit.data ? (
-        <p role="alert" className="text-sm">
+        <p role="alert" className="text-body">
           {audit.isFetchNextPageError
             ? 'Older entries could not be loaded.'
             : 'The audit log could not be refreshed, so this list may be out of date.'}
@@ -156,7 +156,7 @@ export function OrganizationAudit() {
       ) : null}
       {audit.hasNextPage ? (
         <Button
-          variant="secondary"
+          variant="outline"
           className="self-start"
           aria-disabled={audit.isFetchingNextPage}
           onClick={() => {

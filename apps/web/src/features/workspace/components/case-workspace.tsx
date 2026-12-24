@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 
 import { useCase } from '@/features/cases';
+import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { sessionQuery, snapshotQuery } from '../queries';
@@ -22,17 +23,17 @@ export function CaseWorkspace({ caseId }: Readonly<{ caseId: string }>) {
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8">
-      <nav aria-label="Case" className="flex gap-4 text-sm">
-        <Link className="underline" href="/cases">
+      <nav aria-label="Case" className="flex gap-4 text-body">
+        <Link className={`text-accent underline ${FOCUS_RING}`} href="/cases">
           All cases
         </Link>
         {found.data ? (
-          <Link className="underline" href={`/cases/${caseId}/log`}>
+          <Link className={`text-accent underline ${FOCUS_RING}`} href={`/cases/${caseId}/log`}>
             Log and replay
           </Link>
         ) : null}
       </nav>
-      <h1 className="text-2xl font-semibold">
+      <h1 className="text-case-title">
         {found.data ? `${found.data.externalRef}: ${found.data.subject}` : 'Case'}
       </h1>
       {error ? (
@@ -40,7 +41,7 @@ export function CaseWorkspace({ caseId }: Readonly<{ caseId: string }>) {
       ) : sessionId !== undefined && snapshot.data ? (
         <Investigation key={sessionId} sessionId={sessionId} snapshot={snapshot.data} />
       ) : (
-        <p className="text-sm text-slate-700">Loading the case…</p>
+        <p className="text-body text-ink2">Loading the case…</p>
       )}
     </main>
   );

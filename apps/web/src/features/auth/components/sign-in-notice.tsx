@@ -5,7 +5,10 @@ export function SignInNotice({ reason }: Readonly<{ reason: unknown }>) {
   const notice = signInNotice(reason);
   if (notice === null) return null;
   return (
-    <p role="status" className="rounded-md border border-slate-300 bg-slate-50 p-3 text-sm">
+    <p
+      role="status"
+      className="rounded-control border-[1.5px] border-field bg-pane p-3 text-body text-ink"
+    >
       {notice}
     </p>
   );

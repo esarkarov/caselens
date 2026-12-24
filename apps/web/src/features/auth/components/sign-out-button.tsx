@@ -42,7 +42,8 @@ export function SignOutButton() {
     <div className="flex flex-col items-end gap-1">
       <Button
         ref={button}
-        variant="secondary"
+        variant="outline"
+        size="small"
         aria-disabled={pending}
         onClick={() => {
           if (pending) return;
@@ -53,7 +54,7 @@ export function SignOutButton() {
         {pending ? 'Signing out…' : 'Sign out'}
       </Button>
       {signOut.error ? (
-        <p role="alert" className="max-w-xs text-right text-sm text-red-800">
+        <p role="alert" className="max-w-xs text-right text-body text-bad">
           {problemOf(signOut.error)}
         </p>
       ) : null}

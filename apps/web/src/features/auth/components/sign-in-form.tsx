@@ -5,10 +5,9 @@ import { useId, useState, type SubmitEvent } from 'react';
 
 import { ApiError, tooManyRequestsWait } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
+import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
 
 import { useSignIn } from '../queries';
-
-const FIELD = 'rounded-md border border-slate-400 p-2 text-sm';
 
 export function SignInForm() {
   const router = useRouter();
@@ -42,7 +41,7 @@ export function SignInForm() {
 
   return (
     <form className="flex flex-col gap-3" onSubmit={submit}>
-      <label htmlFor={emailId} className="text-sm font-medium">
+      <label htmlFor={emailId} className={FIELD_LABEL}>
         Email
       </label>
       <input
@@ -56,7 +55,7 @@ export function SignInForm() {
           setEmail(event.target.value);
         }}
       />
-      <label htmlFor={passwordId} className="text-sm font-medium">
+      <label htmlFor={passwordId} className={FIELD_LABEL}>
         Password
       </label>
       <input
@@ -74,7 +73,7 @@ export function SignInForm() {
         Sign in
       </Button>
       {signIn.error ? (
-        <p role="alert" className="text-sm text-red-800">
+        <p role="alert" className="text-body text-bad">
           {problem}
         </p>
       ) : null}

@@ -3,6 +3,7 @@
 import { useId, useState, type SyntheticEvent } from 'react';
 
 import { Button } from '@/shared/ui/button';
+import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
 import { Modal, ModalCancel, type ModalProps } from '@/shared/ui/modal';
 
 /** The bound of a reject reason on the server: 1 to 500 characters after trimming. */
@@ -32,7 +33,7 @@ function ReasonForm({
 
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-3">
-      <label htmlFor={fieldId} className="font-medium">
+      <label htmlFor={fieldId} className={FIELD_LABEL}>
         Reason
       </label>
       <textarea
@@ -47,10 +48,10 @@ function ReasonForm({
           setReason(event.target.value);
           if (missing) setMissing(false);
         }}
-        className="w-full rounded-md border border-slate-400 p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
+        className={`w-full ${FIELD}`}
       />
       {missing ? (
-        <p id={errorId} className="font-medium text-red-800">
+        <p id={errorId} className="font-medium text-bad">
           Enter a reason before you reject.
         </p>
       ) : null}
