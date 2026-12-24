@@ -7,5 +7,6 @@ The usage screen at `/usage`, linked for every role: runs, tokens and estimated 
 - `components/usage-report.tsx` — the starting days come from the browser's clock only after hydration (`useSyncExternalStore` with no day on the server), so the server's HTML and the first browser render are the same on either side of UTC midnight and say only "Loading usage…". Then the scope ("Your usage" for `tier1` and `tier2`, "Organization usage" for `manager` and `admin`), the days form, a status region and a table of the server's rows with its totals. A `null` cost reads "Cost not available for some runs". Costs are the server's micro-units placed as decimals, without rounding and without a currency, because none is recorded. A `403` says that usage is not available for the role, a `400` gives the server's reason, other failures the shared request problem; none of them shows a table.
 - `components/usage-range-form.tsx` — the two UTC days.
 - M0: day cells and the status sentence write a day as "15 Dec 2026" (`formatUtcDate` in `shared/lib/utc-time.ts`); the form keeps the browser's date fields.
+- M10: the table scrolls sideways inside a `ScrollRegion` named "Usage per person and UTC day", like the other tables, so the page does not at 320 px; classes are design tokens.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

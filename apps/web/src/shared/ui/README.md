@@ -13,4 +13,16 @@ Generic, product-agnostic UI used by more than one feature, built on Radix UI (`
 - `scroll-region.tsx` (M0) — `ScrollRegion`, a labelled, focusable region that scrolls a wide table sideways instead of the page; `relative`, so a visually hidden label inside cannot widen the page. Used by the audit, policies and members tables.
 - `modal.tsx` (M0): `ModalCancel` takes its words as children, "Cancel" by default.
 
+## Design system (M10)
+
+Every class is a token name from `src/app/globals.css` (colours, type roles, `rounded-control`, `rounded-dialog`, `shadow-dialog`); `tests/repo/src/design-tokens.test.ts` refuses a raw palette class, hex, `dark:`, default size, radius, shadow or `tabular-nums`.
+
+- `button.tsx` (M10, replaces the line above): variants `primary`, `outline` (the former `secondary`) and `quiet`; sizes `normal` (42 px, 46 px below 1024 px) and `small` (34 px); built with `class-variance-authority`. `disabledReason` keeps the button focusable with `aria-disabled="true"`, ignores clicks and shows the reason as visible text tied by `aria-describedby`.
+- `cn.ts` — `clsx` plus `tailwind-merge`, taught the token names so a size and a colour on the same `text-` prefix both survive.
+- `focus-ring.ts` — `FOCUS_RING` (`focus-visible`) and `FOCUS_RING_ANY` (`focus`, for elements focused by script): a 3 px `focus` outline, 2 px off.
+- `field.ts` — `FIELD` and `FIELD_LABEL` for inputs, selects and text areas (`aria-invalid` turns the border `bad`).
+- `table.ts` — `TABLE`, `TABLE_HEAD_ROW`, `TABLE_ROW`, `TABLE_CELL`.
+- `notice.tsx` (M10): tones `success` (`ok`), `progress` (ink on pane), `problem` (`bad`), each with a `lucide-react` icon that is `aria-hidden` and never alone.
+- `theme-choice.tsx` — the labelled System, Light and Dark radio group (state in `shared/lib/theme-provider.tsx`, cookie rules in `shared/lib/theme.ts`).
+
 Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barrel.

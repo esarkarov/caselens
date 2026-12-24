@@ -7,3 +7,5 @@ The signed-in shell's navigation, built from the principal (`GET /api/v1/me`).
 - `queries.ts` — the `/me` query and its key. `useMe` is exported for a screen that explains what the role can see.
 
 There is no sign-out control yet.
+
+- M10: the link list wraps (at 320 px with the 15 px body size it widened the page); the current link is the accent colour with a 2 px underline, which stays under forced colours.

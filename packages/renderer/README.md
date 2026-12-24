@@ -40,6 +40,21 @@ Stack, Grid, Card, Tabs (Radix), Heading, Text, Badge, KeyValueList, PolicyCitat
 
 Model text is only ever a React text child. Classes come from enumerated tokens. Tailwind sees these files through `@source` in `apps/web/src/app/globals.css`. Formatting uses `en-US` and `UTC`.
 
+## Styling contract (M10, ADR 0008 R-1)
+
+The renderer imports nothing from the web. It uses only these token names, which the host defines in `@theme` (`apps/web/src/app/globals.css`):
+
+- **Colours** (`bg-`, `text-`, `border-`, `outline-`, `accent-`): `ground`, `sheet`, `pane`, `raise`, `ink`, `ink2`, `muted`, `line`, `field`, `accent`, `accenth`, `onacc`, `focus`, `mark`, `markink`, `markline`, `bad`, `ok`.
+- **Type roles** (`text-`): `view-heading`, `passage-heading`, `case-title`, `body`, `label`, `detail`.
+- **Radius:** `rounded-control`. Badges keep `rounded-full`.
+- **Fonts:** `font-mono` for ids; no tabular figures.
+
+Tones: `danger` → `bad`, `success` → `ok`, `info` and `neutral` → ink on pane. Only Text with tone `warning` gets `bg-mark text-markink`; a `warning` Badge or Card uses a `markline` border with normal ink. Buttons repeat the product's primary and outline styles (`components/styles.ts`). With `forced-colors`, the active tab is underlined.
+
+## Author labels (M10, ADR 0008 R-3)
+
+`components/authorship.tsx` (internal): a visible label above the passage that names its `group`, never a heading. Record (DataTable, Timeline), Policy with the clause key (a resolved PolicyCitation's clause), "Agent's reading, not policy" (its note), "Proposed by the agent" (ApprovalCard), "Drafted by the agent" (DraftEditor with `sendReply`, withdrawn while a person's edit is in the box). No other component is labelled.
+
 ## Tests
 
 Vitest + React Testing Library + jsdom (`pnpm --filter @caselens/renderer test`):

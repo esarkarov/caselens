@@ -25,6 +25,11 @@ The gallery route uses the `.dev.tsx` page extension, which `next.config.ts` reg
 
 Scripts: `pnpm dev` (port 3000), `pnpm build`, `pnpm start`, `pnpm test`, `pnpm typecheck` (`next typegen && tsc`), `pnpm lint`.
 
+## Design system and fonts (M10)
+
+- Tokens, themes and the `cl-theme` cookie: [frontend architecture](../../docs/frontend-architecture.md#design-system-foundation-added-2026-12-24-ui-milestone-m10). The gallery has a theme choice and a shared-components section.
+- `fonts/` holds the font files and their OFL licences, copied unchanged (`.gitattributes` marks `*.woff2` binary). It sits outside `src/`, whose naming test refuses the files' names. `src/app/fonts.ts` loads them with `next/font/local`; the policy allows `font-src 'self'` and nothing more, so since M10 the overlay's fonts need no development addition.
+
 ## Content-Security-Policy and headers (P7-S4)
 
 - `src/proxy.ts` gives every document a policy with a new nonce (`src/content-security-policy.ts`); Next.js stamps that nonce on its own scripts. It sets headers only (`web-proxy-headers-only`, ESLint `caselens/web-proxy`) and never runs for `/api/`, static files or prefetches. The root layout awaits `connection()`, so every page renders per request and no document is cached.
