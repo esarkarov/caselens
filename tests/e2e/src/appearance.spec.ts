@@ -1,0 +1,468 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { APIRequestContext, Browser, BrowserContext, Locator, Page } from '@playwright/test';
+
+import { expect, test } from './policy-watch';
+import {
+  HARNESS_URL,
+  JOURNEY_CASES,
+  JOURNEY_SCENARIOS,
+  SEED_PASSWORD,
+  USERS,
+  WEB_ORIGIN,
+} from './runs-setup';
+
+/**
+ * Design-system milestone M10 on the production build (`next start`): the theme's first frame,
+ * the `cl-theme` cookie, the self-hosted fonts, axe in both themes, reflow and forced colours.
+ */
+
+type Theme = 'light' | 'dark';
+
+const THEME_COOKIE = 'cl-theme';
+const SHEET: Readonly<Record<Theme, string>> = {
+  light: 'rgb(255, 255, 255)',
+  dark: 'rgb(19, 32, 30)',
+};
+const ONE_YEAR_SECONDS = 31_536_000;
+
+const button = (scope: Page | Locator, name: string) => scope.getByRole('button', { name });
+const runStatus = (page: Page) => page.getByRole('status', { name: 'Run status' });
+const sheet = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+const pageScrollsSideways = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+
+async function harness(request: APIRequestContext, action: string, params: Record<string, string>) {
+  const response = await request.get(`${HARNESS_URL}/${action}`, { params, timeout: 120_000 });
+  expect(response.ok(), `harness ${action}`).toBe(true);
+}
+
+test.beforeEach(async ({ request }) => {
+  await harness(request, 'reset', { scenarios: JOURNEY_SCENARIOS, history: 'true' });
+});
+
+async function themedContext(
+  browser: Browser,
+  theme: Theme | null,
+  options: Parameters<Browser['newContext']>[0] = {},
+): Promise<BrowserContext> {
+  const context = await browser.newContext({ baseURL: WEB_ORIGIN, ...options });
+  if (theme !== null) {
+    await context.addCookies([{ name: THEME_COOKIE, value: theme, url: WEB_ORIGIN }]);
+  }
+  return context;
+}
+
+async function signIn(page: Page, email: string): Promise<void> {
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(SEED_PASSWORD);
+  await button(page, 'Sign in').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Cases' })).toBeVisible();
+}
+
+async function openCase(page: Page, externalRef: string): Promise<string> {
+  await page.goto('/cases');
+  await page.getByRole('link', { name: new RegExp(`^${externalRef}:`) }).click();
+  await expect(page.getByTestId('investigation')).toBeVisible();
+  return page.url();
+}
+
+async function ask(page: Page, done = 'Ready for you to review'): Promise<void> {
+  await page.getByLabel('Question for the agent').fill('Why is this case open?');
+  await button(page, 'Investigate').click();
+  await expect(runStatus(page)).toHaveText(done, { timeout: 30_000 });
+}
+
+async function caseIdOf(page: Page, externalRef: string): Promise<string> {
+  const response = await page.request.get('/api/v1/cases?limit=100&status=closed');
+  const { items } = (await response.json()) as { items: { id: string; externalRef: string }[] };
+  const found = items.find((item) => item.externalRef === externalRef)?.id;
+  if (found === undefined) throw new Error(`${externalRef} is not listed`);
+  return found;
+}
+
+/** Runs in contexts that reduce motion: axe reads computed colours, never a transition halfway. */
+async function expectNoSeriousViolations(page: Page, where: string): Promise<void> {
+  const results = await new AxeBuilder({ page }).analyze();
+  const serious = results.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map(
+      (violation) =>
+        `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`,
+    );
+  expect(serious, where).toEqual([]);
+}
+
+test('the first frame has the cookie theme against the system, and the system theme without one', async ({
+  browser,
+}) => {
+  for (const [cookie, system, expected] of [
+    ['dark', 'light', 'dark'],
+    ['light', 'dark', 'light'],
+    [null, 'dark', 'dark'],
+    [null, 'light', 'light'],
+  ] as const) {
+    // No script runs: what shows is the server's HTML and the stylesheet alone.
+    const context = await themedContext(browser, cookie, {
+      javaScriptEnabled: false,
+      colorScheme: system,
+    });
+    const page = await context.newPage();
+    await page.goto('/sign-in');
+    const label = `cookie ${String(cookie)}, system ${system}`;
+    expect(await sheet(page), label).toBe(SHEET[expected]);
+    expect(
+      await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme),
+      label,
+    ).toBe(expected);
+    if (cookie === null) await expect(page.locator('html')).not.toHaveAttribute('data-theme');
+    else await expect(page.locator('html')).toHaveAttribute('data-theme', cookie);
+    await context.close();
+  }
+});
+
+test('a theme cookie that is not light or dark is never written into the page', async ({
+  request,
+}) => {
+  for (const value of ['system', 'Dark', 'bluetheme7', '"x7onfocus=alert(1)', 'dark%3B%20x7=1']) {
+    const response = await request.get(`${WEB_ORIGIN}/sign-in`, {
+      headers: { cookie: `${THEME_COOKIE}=${value}` },
+    });
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    const root = /<html\b[^>]*>/.exec(html)?.[0] ?? '';
+    expect(root, value).not.toContain('data-theme');
+    expect(html, value).not.toContain(value);
+  }
+});
+
+test('the theme choice changes the page at once, writes the cookie, survives sign-out, and System follows the system live', async ({
+  browser,
+}) => {
+  const context = await themedContext(browser, null, { colorScheme: 'light' });
+  const page = await context.newPage();
+  await signIn(page, USERS.manager.email);
+  const choice = page.getByRole('radiogroup', { name: 'Theme' });
+  await expect(choice.getByRole('radio', { name: 'System' })).toBeChecked();
+  await page.evaluate(() => {
+    (window as unknown as { __sameDocument?: boolean }).__sameDocument = true;
+  });
+
+  await choice.getByRole('radio', { name: 'Dark' }).check();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(await sheet(page)).toBe(SHEET.dark);
+  expect(
+    await page.evaluate(() => (window as unknown as { __sameDocument?: boolean }).__sameDocument),
+  ).toBe(true);
+  const written = (await context.cookies()).find((cookie) => cookie.name === THEME_COOKIE);
+  expect(written).toMatchObject({ value: 'dark', path: '/', sameSite: 'Lax', secure: false });
+  expect(written?.expires ?? 0).toBeGreaterThan(Date.now() / 1000 + ONE_YEAR_SECONDS - 120);
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(choice.getByRole('radio', { name: 'Dark' })).toBeChecked();
+
+  await button(page, 'Sign out').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+  expect((await context.cookies()).find((cookie) => cookie.name === THEME_COOKIE)?.value).toBe(
+    'dark',
+  );
+  expect(await sheet(page)).toBe(SHEET.dark);
+
+  await signIn(page, USERS.manager.email);
+  await choice.getByRole('radio', { name: 'System' }).check();
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme');
+  expect((await context.cookies()).some((cookie) => cookie.name === THEME_COOKIE)).toBe(false);
+  expect(await sheet(page)).toBe(SHEET.light);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(() => sheet(page)).toBe(SHEET.dark);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect.poll(() => sheet(page)).toBe(SHEET.light);
+  await context.close();
+});
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`every page, dialog and notice passes axe in the ${theme} theme`, async ({ browser }) => {
+    test.setTimeout(240_000);
+    const other = theme === 'light' ? 'dark' : 'light';
+    const open = async (email: string) => {
+      const context = await themedContext(browser, theme, {
+        colorScheme: other,
+        reducedMotion: 'reduce',
+      });
+      const page = await context.newPage();
+      await page.goto('/sign-in');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expectNoSeriousViolations(page, 'sign-in');
+      await signIn(page, email);
+      return { context, page };
+    };
+
+    const requester = await open(USERS.tier1.email);
+    await openCase(requester.page, JOURNEY_CASES.aboveLimit);
+    await ask(requester.page);
+    const refund = requester.page.getByRole('region', { name: 'Refund the full order' });
+    await expect(refund.getByRole('button', { name: 'Approve' })).toBeEnabled();
+    await refund.getByRole('button', { name: 'Approve' }).click();
+    await expect(requester.page.getByRole('status', { name: 'Action result' })).toHaveText(
+      'Waiting for approval. Nothing has run yet.',
+    );
+    await expectNoSeriousViolations(requester.page, 'case with a proposal and a notice');
+    await requester.context.close();
+
+    const { context, page } = await open(USERS.manager.email);
+    await page.goto('/');
+    await expectNoSeriousViolations(page, 'home');
+    await page.goto('/cases');
+    await expectNoSeriousViolations(page, 'cases');
+    await openCase(page, JOURNEY_CASES.lateDelivery);
+    await ask(page);
+    await button(page.getByRole('region', { name: 'Refund the shipping fee' }), 'Approve').click();
+    await expect(page.getByRole('status', { name: 'Action result' })).toHaveText(
+      'Done. The server ran the action.',
+    );
+    await expectNoSeriousViolations(page, 'case after an action ran');
+
+    await page.goto('/approvals');
+    await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible();
+    await expectNoSeriousViolations(page, 'approvals');
+    for (const [verb, title] of [
+      ['Approve', 'Approve this request'],
+      ['Reject', 'Reject this request'],
+    ] as const) {
+      await page.getByRole('button', { name: new RegExp(`^${verb}: `) }).click();
+      const dialog = page.getByRole('dialog', { name: title });
+      await expect(dialog).toBeVisible();
+      await expectNoSeriousViolations(page, `${verb} dialog`);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+    }
+
+    const closed = await caseIdOf(page, JOURNEY_CASES.closed);
+    await page.goto(`/cases/${closed}/log`);
+    await page
+      .getByRole('list', { name: 'Steps' })
+      .getByRole('button', { name: /^Published the case view/ })
+      .first()
+      .click();
+    await expect(page.getByRole('group', { name: 'Case view at this step' })).toBeVisible();
+    await expectNoSeriousViolations(page, 'replay');
+
+    for (const path of ['/audit', '/policies', '/usage', '/no-such-page']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expectNoSeriousViolations(page, path);
+    }
+    await context.close();
+
+    const admin = await open(USERS.admin.email);
+    await admin.page.goto('/settings');
+    await expect(admin.page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expectNoSeriousViolations(admin.page, 'settings');
+    await admin.context.close();
+  });
+
+  test(`the kill-switch view passes axe in the ${theme} theme`, async ({ browser, request }) => {
+    test.setTimeout(120_000);
+    await harness(request, 'restart', { scenarios: JOURNEY_SCENARIOS, killSwitch: 'on' });
+    try {
+      const context = await themedContext(browser, theme, { reducedMotion: 'reduce' });
+      const page = await context.newPage();
+      await signIn(page, USERS.manager.email);
+      await openCase(page, JOURNEY_CASES.accountAccess);
+      await ask(page, 'Finished without the AI model');
+      await expectNoSeriousViolations(page, 'kill-switch view');
+      await context.close();
+    } finally {
+      await harness(request, 'restart', { scenarios: JOURNEY_SCENARIOS });
+    }
+  });
+}
+
+test('fonts come from the app with a long cache time, and nothing leaves the origin', async ({
+  browser,
+}) => {
+  const context = await themedContext(browser, null);
+  const page = await context.newPage();
+  const requested: string[] = [];
+  const fonts: { url: string; status: number; cache: string; type: string }[] = [];
+  page.on('request', (request) => {
+    if (!request.url().startsWith('data:')) requested.push(request.url());
+  });
+  page.on('response', (response) => {
+    if (response.request().resourceType() === 'font') {
+      const headers = response.headers();
+      fonts.push({
+        url: response.url(),
+        status: response.status(),
+        cache: headers['cache-control'] ?? '',
+        type: headers['content-type'] ?? '',
+      });
+    }
+  });
+
+  await signIn(page, USERS.manager.email);
+  await openCase(page, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+  expect(requested.filter((url) => new URL(url).origin !== WEB_ORIGIN)).toEqual([]);
+  expect(fonts.length).toBeGreaterThan(0);
+  for (const font of fonts) {
+    expect(new URL(font.url).origin).toBe(WEB_ORIGIN);
+    expect(font.url).toMatch(/\/_next\/static\/media\/[^/]+\.woff2$/);
+    expect(font).toMatchObject({ status: 200, type: 'font/woff2' });
+    expect(font.cache).toContain(`max-age=${String(ONE_YEAR_SECONDS)}`);
+    expect(font.cache).toContain('immutable');
+  }
+  const loaded = await page.evaluate(() =>
+    [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.weight),
+  );
+  expect(loaded.length).toBeGreaterThan(0);
+  await context.close();
+});
+
+test('with the font files blocked, every page is readable and a case can be read and an action approved', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const context = await themedContext(browser, null);
+  let blocked = 0;
+  await context.route('**/*.woff2', async (route) => {
+    blocked += 1;
+    await route.abort();
+  });
+  const page = await context.newPage();
+  await signIn(page, USERS.tier1.email);
+  for (const path of ['/approvals', '/audit', '/policies', '/usage', '/cases']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await pageScrollsSideways(page), path).toBe(false);
+  }
+  await openCase(page, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+  const refund = page.getByRole('region', { name: 'Refund the shipping fee' });
+  await expect(refund).toContainText('Refund 6.00 USD on order ORD-8F3A21');
+  await expect(page.getByText('Proposed by the agent').first()).toBeVisible();
+  await button(refund, 'Approve').click();
+  await expect(page.getByRole('status', { name: 'Action result' })).toHaveText(
+    'Done. The server ran the action.',
+  );
+  expect(blocked).toBeGreaterThan(0);
+  await context.close();
+});
+
+test('layout shift on the queue and on a case page stays small, with and without the fonts', async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const shifts: Record<string, number> = {};
+  for (const fontsBlocked of [false, true]) {
+    const context = await themedContext(browser, null);
+    if (fontsBlocked) await context.route('**/*.woff2', (route) => route.abort());
+    await context.addInitScript(() => {
+      const record = window as unknown as { __shift: number };
+      record.__shift = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries() as (PerformanceEntry & {
+          value: number;
+          hadRecentInput: boolean;
+        })[]) {
+          if (!entry.hadRecentInput) record.__shift += entry.value;
+        }
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    const page = await context.newPage();
+    await signIn(page, USERS.tier2.email);
+    const measure = async (name: string) => {
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await page.waitForTimeout(1000);
+      const value = await page.evaluate(() => (window as unknown as { __shift: number }).__shift);
+      shifts[`${name}, fonts ${fontsBlocked ? 'blocked' : 'served'}`] = value;
+      expect(value, name).toBeLessThan(0.1);
+    };
+    await page.goto('/cases');
+    await expect(
+      page.getByRole('link', { name: new RegExp(`^${JOURNEY_CASES.lateDelivery}:`) }),
+    ).toBeVisible();
+    await measure('/cases');
+    await page.goto(await openCase(page, JOURNEY_CASES.lateDelivery));
+    await expect(page.getByTestId('investigation')).toBeVisible();
+    await measure('case page');
+    await context.close();
+  }
+  await testInfo.attach('layout-shift.json', {
+    body: JSON.stringify(shifts, null, 2),
+    contentType: 'application/json',
+  });
+});
+
+for (const width of [390, 320]) {
+  test(`no page scrolls sideways at ${String(width)} px`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const context = await themedContext(browser, null, { viewport: { width, height: 800 } });
+    const page = await context.newPage();
+    await page.goto('/sign-in');
+    expect(await pageScrollsSideways(page), 'sign-in').toBe(false);
+    await signIn(page, USERS.manager.email);
+    await openCase(page, JOURNEY_CASES.lateDelivery);
+    await ask(page);
+    expect(await pageScrollsSideways(page), 'case with a proposal').toBe(false);
+    const closed = await caseIdOf(page, JOURNEY_CASES.closed);
+    for (const path of [
+      '/',
+      '/cases',
+      '/approvals',
+      '/audit',
+      '/policies',
+      '/usage',
+      `/cases/${closed}/log`,
+    ]) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      expect(await pageScrollsSideways(page), path).toBe(false);
+    }
+    await context.clearCookies();
+    await signIn(page, USERS.admin.email);
+    await page.goto('/settings');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await pageScrollsSideways(page), '/settings').toBe(false);
+    await context.close();
+  });
+}
+
+test('with forced colours, focus, borders and the selected state stay visible', async ({
+  browser,
+}) => {
+  const context = await themedContext(browser, null);
+  const page = await context.newPage();
+  await page.emulateMedia({ forcedColors: 'active' });
+  await signIn(page, USERS.tier2.email);
+
+  const toggle = button(page, 'Assigned to me');
+  await toggle.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(toggle).toBeFocused();
+  const focus = await toggle.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+  });
+  expect(focus.style).not.toBe('none');
+  expect(focus.width).toBeGreaterThan(0);
+  expect(await toggle.evaluate((element) => getComputedStyle(element).borderTopStyle)).not.toBe(
+    'none',
+  );
+
+  await page.keyboard.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(
+    await toggle.evaluate((element) => getComputedStyle(element).textDecorationLine),
+  ).toContain('underline');
+
+  await expect(page.getByRole('radio', { name: 'System' })).toBeChecked();
+  await expect(
+    page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Cases' }),
+  ).toHaveCSS('text-decoration-line', /underline/);
+  await context.close();
+});

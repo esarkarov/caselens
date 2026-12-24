@@ -5,6 +5,17 @@ import { expect, test } from './policy-watch';
 
 const GALLERY = '/dev/components';
 
+async function expectNoSeriousViolations(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page }).analyze();
+  const serious = results.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map(
+      (violation) =>
+        `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`,
+    );
+  expect(serious).toEqual([]);
+}
+
 async function tabTo(page: Page, target: Locator, limit = 150): Promise<void> {
   for (let presses = 0; presses < limit; presses++) {
     await page.keyboard.press('Tab');
@@ -32,18 +43,55 @@ test.describe('component gallery (development only)', () => {
     const priceCell = page.getByRole('cell', { name: '$18.00' });
     expect(
       await priceCell.evaluate((element) => getComputedStyle(element).fontVariantNumeric),
-    ).toBe('tabular-nums');
+    ).toBe('normal');
+    const warningBadge = page.locator('span').getByText('Late delivery', { exact: true });
+    expect(await warningBadge.evaluate((element) => getComputedStyle(element).borderTopColor)).toBe(
+      'rgb(181, 121, 0)',
+    );
 
-    const results = await new AxeBuilder({ page }).analyze();
-    const serious = results.violations
-      .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
-      .map(
-        (violation) =>
-          `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`,
-      );
-    expect(serious).toEqual([]);
+    await expectNoSeriousViolations(page);
     expect(apiRequests).toEqual([]);
   });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`the catalog and shared components pass axe in the ${theme} theme, dialogs open`, async ({
+      page,
+      baseURL,
+    }) => {
+      await page.context().addCookies([{ name: 'cl-theme', value: theme, url: baseURL ?? '' }]);
+      // axe reads computed colours, so a colour transition must not be caught halfway.
+      await page.emulateMedia({
+        colorScheme: theme === 'light' ? 'dark' : 'light',
+        reducedMotion: 'reduce',
+      });
+      await page.goto(GALLERY);
+      await expect(page.getByRole('list', { name: 'Logged events' })).toContainText('unsupported', {
+        timeout: 30_000,
+      });
+      await expect(page.getByText(/Refunds \$8\.50/)).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(
+        page.getByRole('radio', { name: theme === 'light' ? 'Light' : 'Dark' }),
+      ).toBeChecked();
+      const shared = page.getByRole('region', { name: 'Shared components' });
+      await expect(
+        shared.getByText('Only a manager can approve a refund above USD 100.00.'),
+      ).toBeVisible();
+      await expectNoSeriousViolations(page);
+
+      for (const [opener, title] of [
+        ['Open the example dialog', 'Approve this refund?'],
+        ['Open the reason dialog', 'Reject this request?'],
+      ] as const) {
+        await shared.getByRole('button', { name: opener }).click();
+        const dialog = page.getByRole('dialog', { name: title });
+        await expect(dialog).toBeVisible();
+        await expectNoSeriousViolations(page);
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+      }
+    });
+  }
 
   test('approves an action and requests a draft revision with the keyboard only', async ({
     page,
