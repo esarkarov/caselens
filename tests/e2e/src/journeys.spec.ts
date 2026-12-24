@@ -788,6 +788,24 @@ const costText = (micros: number | null): string => {
 };
 const countText = (value: number) => value.toLocaleString('en');
 
+const UTC_DAY = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const UTC_TIME = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'UTC',
+});
+const dayText = (day: string) => UTC_DAY.format(new Date(day));
+const timeText = (at: string) => `${UTC_TIME.format(new Date(at))} UTC`;
+
 /** Avery (tier 1) and Blake (tier 2) each run the agent once, in a context of their own. */
 async function runAsTierOneAndTwo(browser: Browser): Promise<void> {
   for (const [who, externalRef] of [
@@ -820,7 +838,7 @@ async function usageOnScreen(page: Page): Promise<UsageAnswer> {
   await expect(rows).toHaveCount(usage.rows.length + 2);
   for (const [index, row] of usage.rows.entries()) {
     await expect(rows.nth(index + 1).locator('th, td')).toHaveText([
-      row.day,
+      dayText(row.day),
       row.name,
       countText(row.runs),
       countText(row.inputTokens),
@@ -1209,7 +1227,7 @@ test('filters and policies: a tier 2 agent narrows the queue to their cases, the
         .getByRole('cell'),
     ).toHaveText([
       `${version.status.charAt(0).toUpperCase()}${version.status.slice(1)}`,
-      version.createdAt.slice(0, 16).replace('T', ' '),
+      timeText(version.createdAt),
       ...[limits.tier1, limits.tier2, limits.manager, limits.admin].map((value) =>
         value.toLocaleString('en'),
       ),
@@ -1217,3 +1235,73 @@ test('filters and policies: a tier 2 agent narrows the queue to their cases, the
   }
   await expectNoSeriousViolations(page);
 });
+
+test('times: approvals and the audit log show every time in UTC, whatever the browser zone', async ({
+  page,
+  browser,
+}) => {
+  await requestAboveLimit(page);
+  const zone = 'Pacific/Kiritimati';
+  const context = await browser.newContext({ baseURL: WEB_ORIGIN, timezoneId: zone });
+  const manager = await context.newPage();
+  expect(await manager.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe(zone);
+  await signIn(manager, USERS.manager.email);
+
+  for (const [path, heading] of [
+    ['/approvals', 'Approvals'],
+    ['/audit', 'Audit log'],
+  ] as const) {
+    await manager.goto(path);
+    await expect(manager.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+    const times = manager.getByRole('main').locator('time');
+    await expect(times.first()).toBeVisible();
+    for (const time of await times.all()) {
+      const at = await time.getAttribute('datetime');
+      expect(at, 'a time names its instant').not.toBeNull();
+      await expect(time).toHaveText(timeText(at ?? ''));
+      await expect(time).toHaveText(/ UTC$/);
+    }
+    await expectNoSeriousViolations(manager);
+  }
+  await context.close();
+});
+
+/** True when the page itself scrolls sideways. */
+const pageScrollsSideways = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+
+for (const width of [390, 320]) {
+  test(`reflow at ${String(width)} px: policies and members scroll inside their own regions`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      baseURL: WEB_ORIGIN,
+      viewport: { width, height: 800 },
+    });
+    const reader = await context.newPage();
+
+    for (const [email, path, region] of [
+      [USERS.tier2.email, '/policies', 'Refund approval limit per role, in minor units'],
+      [USERS.admin.email, '/settings', 'Members and their roles'],
+    ] as const) {
+      await signIn(reader, email);
+      await reader.goto(path);
+      const scroller = reader.getByRole('region', { name: region });
+      await expect(scroller.getByRole('table')).toBeVisible();
+      expect(await pageScrollsSideways(reader), `${path} scrolls sideways`).toBe(false);
+
+      await tabTo(reader, scroller);
+      const wide = await scroller.evaluate((element) => element.scrollWidth > element.clientWidth);
+      if (path === '/policies' && width === 320) expect(wide, 'seven columns fit').toBe(true);
+      if (wide) {
+        await reader.keyboard.press('ArrowRight');
+        await expect
+          .poll(() => scroller.evaluate((element) => element.scrollLeft))
+          .toBeGreaterThan(0);
+      }
+      await expectNoSeriousViolations(reader);
+      await context.clearCookies();
+    }
+    await context.close();
+  });
+}

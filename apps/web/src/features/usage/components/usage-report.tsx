@@ -6,6 +6,7 @@ import { useRef, useState, useSyncExternalStore } from 'react';
 
 import { useMe } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
+import { formatUtcDate } from '@/shared/lib/utc-time';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { usageQuery } from '../queries';
@@ -37,7 +38,9 @@ const scopeWords = (role: Role | undefined): string => {
 };
 
 const rangeWords = ({ from, through }: DayRange) =>
-  from === through ? `on ${from}` : `from ${from} to ${through}, both included`;
+  from === through
+    ? `on ${formatUtcDate(from)}`
+    : `from ${formatUtcDate(from)} to ${formatUtcDate(through)}, both included`;
 
 function statusWords(usage: UsageResponse | undefined, failed: boolean, days: DayRange): string {
   if (usage === undefined) return failed ? 'No usage is shown.' : 'Loading usage…';
@@ -86,7 +89,7 @@ function UsageTable({ usage }: Readonly<{ usage: UsageResponse }>) {
         {rows.map((row) => (
           <tr key={`${row.day} ${row.userId}`} className="border-b border-slate-200">
             <th scope="row" className="py-2 pr-4 font-normal">
-              {row.day}
+              <time dateTime={row.day}>{formatUtcDate(row.day)}</time>
             </th>
             <td className="py-2 pr-4">{row.name}</td>
             <td className="py-2 pr-4 text-right">{count(row.runs)}</td>

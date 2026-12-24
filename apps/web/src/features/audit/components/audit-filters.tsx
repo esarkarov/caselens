@@ -19,9 +19,9 @@ const INPUT =
 
 const EMPTY = { type: '', from: '', to: '' };
 
-/** A `datetime-local` value is in the reader's own time zone; the API takes UTC. */
-const toInstant = (local: string): string | undefined =>
-  local === '' ? undefined : new Date(local).toISOString();
+/** The page shows every time in UTC, so a `datetime-local` value is read as UTC too. */
+const toInstant = (utc: string): string | undefined =>
+  utc === '' ? undefined : new Date(`${utc}Z`).toISOString();
 
 export function AuditFilters({ onApply, onClear }: AuditFiltersProps) {
   const [fields, setFields] = useState(EMPTY);
@@ -66,7 +66,7 @@ export function AuditFilters({ onApply, onClear }: AuditFiltersProps) {
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-from`} className="font-medium">
-            From
+            From (UTC)
           </label>
           <input
             id={`${id}-from`}
@@ -80,7 +80,7 @@ export function AuditFilters({ onApply, onClear }: AuditFiltersProps) {
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-to`} className="font-medium">
-            Before
+            Before (UTC)
           </label>
           <input
             id={`${id}-to`}

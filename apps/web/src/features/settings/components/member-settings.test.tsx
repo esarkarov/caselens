@@ -146,6 +146,16 @@ describe('MemberSettings', () => {
     ]);
   });
 
+  it('scrolls the members sideways inside a named region the keyboard can reach', async () => {
+    show();
+    const members = await table();
+
+    const region = screen.getByRole('region', { name: 'Members and their roles' });
+    expect(region).toContainElement(members);
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toHaveClass('overflow-x-auto');
+  });
+
   it('offers no role change on the signed-in administrator’s own row', async () => {
     show();
 

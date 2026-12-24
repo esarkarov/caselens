@@ -143,15 +143,15 @@ describe('UsageReport', () => {
         'Output tokens',
         'Estimated cost (price units)',
       ],
-      ['2026-12-15', 'Avery Tier1', '2', '1,250', '300', '0.004500'],
-      ['2026-12-16', 'Blair Tier2', '1', '10', '5', 'Cost not available for some runs'],
+      ['15 Dec 2026', 'Avery Tier1', '2', '1,250', '300', '0.004500'],
+      ['16 Dec 2026', 'Blair Tier2', '1', '10', '5', 'Cost not available for some runs'],
       ['Total', '3', '1,260', '305', 'Cost not available for some runs'],
     ]);
     expect(
       await screen.findByText('Organization usage: the runs every member started.'),
     ).toBeInTheDocument();
     expect(status()).toHaveTextContent(
-      '2 rows for the runs started from 2026-12-11 to 2026-12-17, both included, oldest day first. Every row of these days is shown.',
+      '2 rows for the runs started from 11 Dec 2026 to 17 Dec 2026, both included, oldest day first. Every row of these days is shown.',
     );
     expect(
       screen.getByText(/at least one run of that row, or of the total, has no recorded cost/),
@@ -189,7 +189,7 @@ describe('UsageReport', () => {
 
     await waitFor(() => {
       expect(status()).toHaveTextContent(
-        'No run was started from 2026-12-11 to 2026-12-17, both included.',
+        'No run was started from 11 Dec 2026 to 17 Dec 2026, both included.',
       );
     });
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
@@ -269,7 +269,7 @@ describe('UsageReport', () => {
     });
     expect(status()).toHaveFocus();
     await waitFor(() => {
-      expect(status()).toHaveTextContent('from 2026-11-01 to 2026-11-30, both included');
+      expect(status()).toHaveTextContent('from 1 Nov 2026 to 30 Nov 2026, both included');
     });
   });
 

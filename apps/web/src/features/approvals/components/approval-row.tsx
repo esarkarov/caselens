@@ -5,21 +5,13 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { ACTION_LABELS } from '@/shared/lib/action-words';
+import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { Button } from '@/shared/ui/button';
 
 import { refundRequestOf } from '../refund-request';
 
-const TIME = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  timeZoneName: 'short',
-});
-
 const Time = ({ at }: Readonly<{ at: string }>) => (
-  <time dateTime={at}>{TIME.format(new Date(at))}</time>
+  <time dateTime={at}>{formatUtcDateTime(at)}</time>
 );
 
 const Fact = ({ label, children }: Readonly<{ label: string; children: ReactNode }>) => (

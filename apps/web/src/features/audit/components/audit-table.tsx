@@ -1,6 +1,8 @@
 import type { AuditEntry } from '@caselens/contracts';
 import type { ReactNode } from 'react';
 
+import { ScrollRegion } from '@/shared/ui/scroll-region';
+
 import { detailFacts, typeWords } from '../audit-words';
 import { Timestamp } from './timestamp';
 
@@ -19,13 +21,7 @@ const CELL = 'py-2 pr-4 align-top';
 /** Audit entries as the server recorded them: codes put into words, names and ids. */
 export function AuditTable({ caption, entries, caseCell, actorCell = actorName }: AuditTableProps) {
   return (
-    // Scrollable regions need a tab stop, or a keyboard cannot scroll them.
-    <div
-      role="region"
-      aria-label={caption}
-      tabIndex={0}
-      className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
-    >
+    <ScrollRegion label={caption}>
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -84,6 +80,6 @@ export function AuditTable({ caption, entries, caseCell, actorCell = actorName }
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

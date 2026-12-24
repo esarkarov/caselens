@@ -89,6 +89,7 @@ describe('OrganizationAudit', () => {
 
     const row = within(await table()).getByRole('row', { name: /Approval granted/ });
     expect(row.querySelector('time')).toHaveAttribute('datetime', '2026-12-14T09:00:20.000Z');
+    expect(row.querySelector('time')).toHaveTextContent(/^14 Dec 2026, 09:00 UTC$/);
     expect(row).toHaveTextContent('Blair Tier2');
     expect(row).toHaveTextContent('Action: Refund');
     expect(within(row).getByRole('link', { name: 'Log and replay' })).toHaveAttribute(
@@ -227,8 +228,12 @@ describe('OrganizationAudit', () => {
     await table();
 
     await user.selectOptions(screen.getByLabelText('What'), 'Action executed');
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-14T08:00' } });
-    fireEvent.change(screen.getByLabelText('Before'), { target: { value: '2026-12-15T08:00' } });
+    fireEvent.change(screen.getByLabelText('From (UTC)'), {
+      target: { value: '2026-12-14T08:00' },
+    });
+    fireEvent.change(screen.getByLabelText('Before (UTC)'), {
+      target: { value: '2026-12-15T08:00' },
+    });
     expect(searches).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Apply filters' }));
 
@@ -236,14 +241,14 @@ describe('OrganizationAudit', () => {
       expect(lastSearch()).toEqual({
         limit: '25',
         type: 'action.executed',
-        from: new Date('2026-12-14T08:00').toISOString(),
-        to: new Date('2026-12-15T08:00').toISOString(),
+        from: '2026-12-14T08:00:00.000Z',
+        to: '2026-12-15T08:00:00.000Z',
       });
     });
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByLabelText('What')).toHaveValue('');
-    expect(screen.getByLabelText('From')).toHaveValue('');
+    expect(screen.getByLabelText('From (UTC)')).toHaveValue('');
     expect(await table()).toBeInTheDocument();
   });
 

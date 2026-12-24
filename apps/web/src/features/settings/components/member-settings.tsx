@@ -10,10 +10,13 @@ import { Button } from '@/shared/ui/button';
 import { Modal, ModalCancel } from '@/shared/ui/modal';
 import { Notice } from '@/shared/ui/notice';
 import { RequestProblem } from '@/shared/ui/request-problem';
+import { ScrollRegion } from '@/shared/ui/scroll-region';
 
 import { useMembers } from '../queries';
 import { describeRoleChange, toneOfRoleChange } from '../role-change-outcome';
 import { useRoleChange } from '../use-role-change';
+
+const MEMBERS_CAPTION = 'Members and their roles';
 
 interface Asked {
   readonly member: Member;
@@ -117,50 +120,52 @@ export function MemberSettings() {
           The list could not be refreshed, so it may be out of date.
         </p>
       ) : null}
-      <table className="w-full border-collapse text-left text-sm">
-        <caption className="sr-only">Members and their roles</caption>
-        <thead>
-          <tr className="border-b border-slate-400">
-            <th scope="col" className="py-2 pr-4">
-              Name
-            </th>
-            <th scope="col" className="py-2 pr-4">
-              Email
-            </th>
-            <th scope="col" className="py-2 pr-4">
-              Role
-            </th>
-            <th scope="col" className="py-2">
-              Change role
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((member) => (
-            <tr key={member.id} className="border-b border-slate-200">
-              <th scope="row" className="py-2 pr-4 font-normal">
-                {member.name}
+      <ScrollRegion label={MEMBERS_CAPTION}>
+        <table className="w-full border-collapse text-left text-sm">
+          <caption className="sr-only">{MEMBERS_CAPTION}</caption>
+          <thead>
+            <tr className="border-b border-slate-400">
+              <th scope="col" className="py-2 pr-4">
+                Name
               </th>
-              <td className="py-2 pr-4">{member.email}</td>
-              <td className="py-2 pr-4">{ROLE_LABELS[member.role]}</td>
-              <td className="py-2">
-                {member.userId === ownUserId ? (
-                  <span className="text-slate-700">You. Your own role cannot be changed.</span>
-                ) : (
-                  <RoleChoice
-                    key={member.role}
-                    member={member}
-                    sending={sending}
-                    onAsk={(role) => {
-                      setAsked({ member, role });
-                    }}
-                  />
-                )}
-              </td>
+              <th scope="col" className="py-2 pr-4">
+                Email
+              </th>
+              <th scope="col" className="py-2 pr-4">
+                Role
+              </th>
+              <th scope="col" className="py-2">
+                Change role
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((member) => (
+              <tr key={member.id} className="border-b border-slate-200">
+                <th scope="row" className="py-2 pr-4 font-normal">
+                  {member.name}
+                </th>
+                <td className="py-2 pr-4">{member.email}</td>
+                <td className="py-2 pr-4">{ROLE_LABELS[member.role]}</td>
+                <td className="py-2">
+                  {member.userId === ownUserId ? (
+                    <span className="text-slate-700">You. Your own role cannot be changed.</span>
+                  ) : (
+                    <RoleChoice
+                      key={member.role}
+                      member={member}
+                      sending={sending}
+                      onAsk={(role) => {
+                        setAsked({ member, role });
+                      }}
+                    />
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollRegion>
       <Modal
         open={asked !== null}
         title="Change this member’s role"

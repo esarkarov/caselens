@@ -120,6 +120,18 @@ describe('PolicyList', () => {
     expect(policyKeys.version(activeId)).toEqual(['workspace', 'policies', activeId]);
   });
 
+  it('scrolls the limits sideways inside a named region the keyboard can reach', async () => {
+    show();
+    const table = await limitsTable();
+
+    const region = screen.getByRole('region', {
+      name: 'Refund approval limit per role, in minor units',
+    });
+    expect(region).toContainElement(table);
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toHaveClass('overflow-x-auto');
+  });
+
   it('says it is loading until the server answers', async () => {
     show();
 
@@ -147,12 +159,12 @@ describe('PolicyList', () => {
     const [active, retired] = server.versions as [PolicyVersionSummary, PolicyVersionSummary];
     expect(cellsOf(table, 2)).toEqual([
       'Active',
-      '2026-12-02 09:30',
+      '2 Dec 2026, 09:30 UTC',
       ...shown(active.limits.refundApprovalLimitMinor),
     ]);
     expect(cellsOf(table, 1)).toEqual([
       'Retired',
-      '2026-12-01 09:30',
+      '1 Dec 2026, 09:30 UTC',
       ...shown(retired.limits.refundApprovalLimitMinor),
     ]);
     expect(table.textContent).not.toMatch(/[$€£¥]|USD|EUR|GBP/);

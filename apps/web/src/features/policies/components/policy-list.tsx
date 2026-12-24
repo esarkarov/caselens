@@ -6,9 +6,13 @@ import { useId, useState } from 'react';
 
 import { ApiError } from '@/shared/api-client';
 import { ROLE_LABELS } from '@/shared/lib/role-labels';
+import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { RequestProblem } from '@/shared/ui/request-problem';
+import { ScrollRegion } from '@/shared/ui/scroll-region';
 
 import { policiesQuery, policyVersionQuery } from '../queries';
+
+const LIMITS_CAPTION = 'Refund approval limit per role, in minor units';
 
 const minorUnits = (value: number) => value.toLocaleString('en');
 
@@ -17,49 +21,47 @@ const statusWords = (status: PolicyVersionSummary['status']) =>
 
 function LimitsTable({ versions }: Readonly<{ versions: readonly PolicyVersionSummary[] }>) {
   return (
-    <table className="w-full border-collapse text-left text-sm">
-      <caption className="pb-2 text-left font-semibold">
-        Refund approval limit per role, in minor units
-      </caption>
-      <thead>
-        <tr className="border-b border-slate-400">
-          <th scope="col" className="py-2 pr-4">
-            Version
-          </th>
-          <th scope="col" className="py-2 pr-4">
-            Status
-          </th>
-          <th scope="col" className="py-2 pr-4">
-            Created (UTC)
-          </th>
-          {ROLES.map((role) => (
-            <th key={role} scope="col" className="py-2 pr-4 text-right">
-              {ROLE_LABELS[role]}
+    <ScrollRegion label={LIMITS_CAPTION}>
+      <table className="w-full border-collapse text-left text-sm">
+        <caption className="pb-2 text-left font-semibold">{LIMITS_CAPTION}</caption>
+        <thead>
+          <tr className="border-b border-slate-400">
+            <th scope="col" className="py-2 pr-4">
+              Version
             </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {versions.map((version) => (
-          <tr key={version.id} className="border-b border-slate-200">
-            <th scope="row" className="py-2 pr-4 font-normal">
-              Version {version.version}
+            <th scope="col" className="py-2 pr-4">
+              Status
             </th>
-            <td className="py-2 pr-4">{statusWords(version.status)}</td>
-            <td className="py-2 pr-4">
-              <time dateTime={version.createdAt}>
-                {version.createdAt.slice(0, 16).replace('T', ' ')}
-              </time>
-            </td>
+            <th scope="col" className="py-2 pr-4">
+              Created (UTC)
+            </th>
             {ROLES.map((role) => (
-              <td key={role} className="py-2 pr-4 text-right">
-                {minorUnits(version.limits.refundApprovalLimitMinor[role])}
-              </td>
+              <th key={role} scope="col" className="py-2 pr-4 text-right">
+                {ROLE_LABELS[role]}
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {versions.map((version) => (
+            <tr key={version.id} className="border-b border-slate-200">
+              <th scope="row" className="py-2 pr-4 font-normal">
+                Version {version.version}
+              </th>
+              <td className="py-2 pr-4">{statusWords(version.status)}</td>
+              <td className="py-2 pr-4">
+                <time dateTime={version.createdAt}>{formatUtcDateTime(version.createdAt)}</time>
+              </td>
+              {ROLES.map((role) => (
+                <td key={role} className="py-2 pr-4 text-right">
+                  {minorUnits(version.limits.refundApprovalLimitMinor[role])}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollRegion>
   );
 }
 
