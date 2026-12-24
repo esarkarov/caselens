@@ -21,6 +21,7 @@ import {
   selectLatestRunId,
   type StoredEvent,
 } from './repository';
+import { currentSurfaceOrigin, withSurfaceOrigins } from './surface-origin';
 
 const MAX_ACTIVITY_EVENTS = 500;
 
@@ -83,13 +84,18 @@ export function createEventsService(
       });
     },
 
-    listAfter(
+    async listAfter(
       organizationId: string,
       sessionId: string,
       after: number,
       limit: number,
     ): Promise<StoredEvent[]> {
-      return selectEventsAfter(db, organizationId, sessionId, after, limit);
+      const rows = await selectEventsAfter(db, organizationId, sessionId, after, limit);
+      return withSurfaceOrigins(db, organizationId, rows);
+    },
+
+    currentSurfaceOrigin(executor: Executor, organizationId: string, sessionId: string) {
+      return currentSurfaceOrigin(executor, organizationId, sessionId);
     },
 
     /**
@@ -106,7 +112,11 @@ export function createEventsService(
         query.after,
         query.limit + 1,
       );
-      const page = rows.slice(0, query.limit);
+      const page = await withSurfaceOrigins(
+        db,
+        principal.organizationId,
+        rows.slice(0, query.limit),
+      );
       return {
         entries: page.flatMap((row) => {
           const event = toServerEvent(row);

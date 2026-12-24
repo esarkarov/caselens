@@ -12,7 +12,7 @@ import { BUSINESS_DATA, type FixtureBusinessData } from '@caselens/fixtures';
 import type { Logger } from 'pino';
 
 import type { AuthPort } from './platform/auth';
-import type { Config } from './platform/config';
+import { MODEL_CALLS_OFF, type Config } from './platform/config';
 
 import {
   createActionsService,
@@ -124,7 +124,7 @@ export type AgentRuntime = ReturnType<typeof createAgentRuntime>;
 
 /** Stored as the run's model while the kill switch is on; its sessions are never created. */
 export const MODEL_OFF_RUNNER: AgentRunner = {
-  model: 'none:model-calls-off',
+  model: MODEL_CALLS_OFF,
   createSession: () => {
     throw new Error('Model calls are off (AGENT_KILL_SWITCH=on)');
   },

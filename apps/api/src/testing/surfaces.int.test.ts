@@ -61,7 +61,7 @@ describe('surfaces service', () => {
     it('stores the parsed surface and writes the snapshot event in the same transaction', async () => {
       const context = await fresh();
 
-      const result = await services.surfaces.publishSurface(context, surfaceWith());
+      const result = await services.surfaces.publishSurface(context, surfaceWith(), 'agent');
 
       expect(result).toEqual({ ok: true, rev: 0 });
       const row = await stored(context.sessionId);
@@ -75,8 +75,12 @@ describe('surfaces service', () => {
     it('assigns the next revision itself and ignores the one the model sent', async () => {
       const context = await fresh();
 
-      await services.surfaces.publishSurface(context, surfaceWith());
-      const second = await services.surfaces.publishSurface(context, { ...surfaceWith(), rev: 99 });
+      await services.surfaces.publishSurface(context, surfaceWith(), 'agent');
+      const second = await services.surfaces.publishSurface(
+        context,
+        { ...surfaceWith(), rev: 99 },
+        'agent',
+      );
 
       expect(second).toEqual({ ok: true, rev: 1 });
       expect((await stored(context.sessionId))?.document.rev).toBe(1);
@@ -92,7 +96,7 @@ describe('surfaces service', () => {
       const withUnknownType = surfaceWith({ y: element('y', 'Script', { text: 'a' }) });
 
       for (const input of [withExtraKey, withUnknownProp, withUnknownType]) {
-        const result = await services.surfaces.publishSurface(context, input);
+        const result = await services.surfaces.publishSurface(context, input, 'agent');
         expect(result.ok).toBe(false);
         if (!result.ok) {
           expect(result.issues.length).toBeGreaterThan(0);
@@ -112,7 +116,7 @@ describe('surfaces service', () => {
         ]),
       );
 
-      const result = await services.surfaces.publishSurface(context, surfaceWith(extras));
+      const result = await services.surfaces.publishSurface(context, surfaceWith(extras), 'agent');
 
       expect(result).toMatchObject({ ok: false, issues: [{ code: 'too_many_elements' }] });
       expect(await stored(context.sessionId)).toBeUndefined();
@@ -122,7 +126,7 @@ describe('surfaces service', () => {
       const context = await fresh();
       const huge = { ...surfaceWith(), padding: 'x'.repeat(MAX_SURFACE_BYTES) };
 
-      const result = await services.surfaces.publishSurface(context, huge);
+      const result = await services.surfaces.publishSurface(context, huge, 'agent');
 
       expect(result).toMatchObject({ ok: false, issues: [{ code: 'too_large' }] });
     });
@@ -130,11 +134,14 @@ describe('surfaces service', () => {
     it('leaves no row and no event when the event write fails', async () => {
       const context = await fresh();
       const failing = createSurfacesService(bed.harness.database.db, {
-        events: { appendServerEvent: () => Promise.reject(new Error('event store down')) },
+        events: {
+          appendServerEvent: () => Promise.reject(new Error('event store down')),
+          currentSurfaceOrigin: (...args) => services.events.currentSurfaceOrigin(...args),
+        },
         sessions: services.sessions,
       });
 
-      await expect(failing.publishSurface(context, surfaceWith())).rejects.toThrow(
+      await expect(failing.publishSurface(context, surfaceWith(), 'agent')).rejects.toThrow(
         'event store down',
       );
 
@@ -156,7 +163,7 @@ describe('surfaces service', () => {
 
     it('applies a valid patch, bumps the revision and writes the patch event', async () => {
       const context = await fresh();
-      await services.surfaces.publishSurface(context, surfaceWith());
+      await services.surfaces.publishSurface(context, surfaceWith(), 'agent');
 
       const result = await services.surfaces.patchSurface(
         context,
@@ -178,7 +185,7 @@ describe('surfaces service', () => {
 
     it('reports a revision mismatch as a structured issue and changes nothing', async () => {
       const context = await fresh();
-      await services.surfaces.publishSurface(context, surfaceWith());
+      await services.surfaces.publishSurface(context, surfaceWith(), 'agent');
 
       const result = await services.surfaces.patchSurface(
         context,
@@ -195,7 +202,7 @@ describe('surfaces service', () => {
 
     it('rejects a patch whose result would be an invalid surface', async () => {
       const context = await fresh();
-      await services.surfaces.publishSurface(context, surfaceWith());
+      await services.surfaces.publishSurface(context, surfaceWith(), 'agent');
 
       const orphan = await services.surfaces.patchSurface(
         context,
@@ -213,7 +220,7 @@ describe('surfaces service', () => {
 
     it('rejects unknown keys and oversized patches', async () => {
       const context = await fresh();
-      await services.surfaces.publishSurface(context, surfaceWith());
+      await services.surfaces.publishSurface(context, surfaceWith(), 'agent');
 
       const unknownKey = await services.surfaces.patchSurface(context, {
         ...patch(0, [upsertText('n', 'x')]),
@@ -245,11 +252,14 @@ describe('surfaces service', () => {
 
     it('leaves the stored surface and the event log unchanged when the event write fails', async () => {
       const context = await fresh();
-      await services.surfaces.publishSurface(context, surfaceWith());
+      await services.surfaces.publishSurface(context, surfaceWith(), 'agent');
       const before = await stored(context.sessionId);
       const eventCount = (await bed.eventsOf(context.sessionId)).length;
       const failing = createSurfacesService(bed.harness.database.db, {
-        events: { appendServerEvent: () => Promise.reject(new Error('event store down')) },
+        events: {
+          appendServerEvent: () => Promise.reject(new Error('event store down')),
+          currentSurfaceOrigin: (...args) => services.events.currentSurfaceOrigin(...args),
+        },
         sessions: services.sessions,
       });
 
@@ -263,7 +273,7 @@ describe('surfaces service', () => {
 
     it('serialises concurrent patches so exactly one wins per revision', async () => {
       const context = await fresh();
-      await services.surfaces.publishSurface(context, surfaceWith());
+      await services.surfaces.publishSurface(context, surfaceWith(), 'agent');
 
       const results = await Promise.all(
         Array.from({ length: 6 }, (_v, index) =>
@@ -280,7 +290,7 @@ describe('surfaces service', () => {
 
   it('keeps the events table free of surface rows from failed writes', async () => {
     const context = await fresh();
-    await services.surfaces.publishSurface(context, { nope: true });
+    await services.surfaces.publishSurface(context, { nope: true }, 'agent');
     const rows = await bed.harness.database.db
       .select()
       .from(events)

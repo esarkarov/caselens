@@ -225,9 +225,9 @@ describe('session lock order', () => {
       const context = { organizationId: bed.tenant.organizationId, sessionId };
       const current = await on.surfaces.getCurrent(context.organizationId, sessionId);
       if (!current) throw new Error('expected a surface');
-      const write = (tx?: Parameters<AgentRuntime['surfaces']['publishSurface']>[2]) =>
+      const write = (tx?: Parameters<AgentRuntime['surfaces']['publishSurface']>[3]) =>
         kind === 'publish'
-          ? on.surfaces.publishSurface(context, current, tx)
+          ? on.surfaces.publishSurface(context, current, 'agent', tx)
           : on.surfaces.patchSurface(
               context,
               {

@@ -34,7 +34,7 @@ import type { DatasetsService } from '../datasets';
 import type { EventsService } from '../events';
 import type { PolicyService } from '../policy';
 import type { SessionsService } from '../sessions';
-import type { SurfacesService } from '../surfaces';
+import type { NotPatchable, SurfacesService } from '../surfaces';
 import { ERROR_MESSAGES, FALLBACK_SURFACE_ID, PHASE_LABELS } from './messages';
 import { summarizeArgs } from './redact';
 import type { RunRow, createRunsRepository } from './repository';
@@ -111,6 +111,20 @@ const NO_SURFACE: SurfaceIssue = {
 
 const MODEL_OFF_TEXT =
   'The AI model is switched off on this server, so this view was made from the case facts without it. No analysis or proposed actions are included.';
+
+const NOT_PATCHABLE: NotPatchable = 'not_patchable';
+
+/** Known by the code in the server's own result, never by its text or by what the model sent. */
+const isRefusedPatch = (result: SurfaceToolResult): boolean =>
+  !result.ok && result.issues.length === 1 && result.issues[0]?.code === NOT_PATCHABLE;
+
+class PatchRefused extends Error {
+  override readonly name = 'PatchRefused';
+
+  constructor(readonly result: SurfaceToolResult) {
+    super('The stored view is a CaseLens template');
+  }
+}
 
 const CUT_OFF: SurfaceIssue = {
   path: '',
@@ -351,10 +365,19 @@ export function startRunExecutor(
   const surfaceCall = (apply: (tx: Transaction) => Promise<SurfaceToolResult>) =>
     write(async (): Promise<SurfaceToolResult> => {
       signal.throwIfAborted();
-      const result = await owned(async (tx) => {
-        await enterPhase(tx, 'validating', PHASE_LABELS.validating);
-        return apply(tx);
-      });
+      let result: SurfaceToolResult;
+      try {
+        result = await owned(async (tx) => {
+          await enterPhase(tx, 'validating', PHASE_LABELS.validating);
+          const applied = await apply(tx);
+          if (isRefusedPatch(applied)) throw new PatchRefused(applied);
+          return applied;
+        });
+      } catch (error) {
+        // Rolled back: the run stays where it was, and the refusal costs no repair attempt.
+        if (error instanceof PatchRefused) return error.result;
+        throw error;
+      }
       if (result.ok) {
         state.surfaceOk = true;
         return result;
@@ -416,7 +439,8 @@ export function startRunExecutor(
         const current = await env.surfaces.getCurrent(ctx.organizationId, ctx.sessionId);
         return current === null ? null : { surfaceId: current.surfaceId, rev: current.rev };
       },
-      publish: (surface) => surfaceCall((tx) => env.surfaces.publishSurface(scope, surface, tx)),
+      publish: (surface) =>
+        surfaceCall((tx) => env.surfaces.publishSurface(scope, surface, 'agent', tx)),
       patch: (patch) => surfaceCall((tx) => env.surfaces.patchSurface(scope, patch, tx)),
     },
   };
@@ -504,7 +528,7 @@ export function startRunExecutor(
   interface Ending {
     to: RunStatus;
     errorCode?: RunErrorCode;
-    fallback?: boolean;
+    fallback?: 'model_off' | 'view_failed';
     message?: boolean;
     by?: Actor;
   }
@@ -515,7 +539,11 @@ export function startRunExecutor(
         if (ending.fallback) {
           const fallback = await env.surfaces.publishSurface(
             scope,
-            buildFallbackSurface(ctx.caseSummary, { surfaceId: FALLBACK_SURFACE_ID }),
+            buildFallbackSurface(ctx.caseSummary, {
+              surfaceId: FALLBACK_SURFACE_ID,
+              reason: ending.fallback,
+            }),
+            ending.fallback === 'model_off' ? 'template_model_off' : 'template_view_failed',
             tx,
           );
           if (!fallback.ok) throw new Error('The fallback surface was rejected');
@@ -606,7 +634,7 @@ export function startRunExecutor(
       case 'budget':
         return { to: 'failed', errorCode: 'budget_exceeded' };
       case 'surface_invalid':
-        return { to: 'failed', errorCode: 'surface_invalid', fallback: true };
+        return { to: 'failed', errorCode: 'surface_invalid', fallback: 'view_failed' };
       case undefined:
         break;
     }
@@ -640,7 +668,7 @@ export function startRunExecutor(
       return { to: 'failed', errorCode: code };
     }
     if (state.surfaceOk) return { to: 'awaiting_user', message: true };
-    if (env.modelCallsOff) return { to: 'awaiting_user', fallback: true, message: true };
+    if (env.modelCallsOff) return { to: 'awaiting_user', fallback: 'model_off', message: true };
     return { to: 'failed', errorCode: 'internal_error' };
   };
 

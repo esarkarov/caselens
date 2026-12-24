@@ -53,6 +53,7 @@ describe('GET /sessions/:id/snapshot', () => {
       seq: 0,
       session: { id: sessionId, caseId, status: 'active', lastSeq: 0 },
       surface: null,
+      surfaceOrigin: null,
       messages: [],
       run: null,
       activity: [],
@@ -126,6 +127,7 @@ describe('GET /sessions/:id/snapshot', () => {
         const published = await happy.runtime.surfaces.publishSurface(
           { organizationId, sessionId: id },
           replacement,
+          'agent',
         );
         expect(published.ok).toBe(true);
         return read(organizationId, id, executor);

@@ -95,6 +95,7 @@ export async function publishOffers(
       },
       state: {},
     },
+    'agent',
   );
   if (!result.ok) throw new Error(`surface rejected: ${JSON.stringify(result.issues)}`);
   return result.rev;

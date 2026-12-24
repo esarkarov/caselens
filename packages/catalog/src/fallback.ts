@@ -15,9 +15,18 @@ const humanize = (value: string): string => {
 
 const textValue = (value: string) => ({ kind: 'text', text: clip(value, 500) });
 
+const NOTICES = {
+  model_off:
+    'The AI model is switched off on this server. CaseLens made this view from the case record. It holds no analysis and no proposed action. Asking again gives the same view until the model is switched on.',
+  view_failed:
+    "CaseLens made this view from the case record, because the agent's view did not pass a check. It holds no analysis and no proposed action. You can ask again.",
+} as const;
+
 export interface FallbackOptions {
   readonly surfaceId: string;
   readonly rev?: number;
+  /** Why CaseLens, not the agent, made the view. */
+  readonly reason: keyof typeof NOTICES;
 }
 
 export function buildFallbackSurface(input: CaseSummary, options: FallbackOptions): Surface {
@@ -53,9 +62,7 @@ export function buildFallbackSurface(input: CaseSummary, options: FallbackOption
       'notice-text': {
         id: 'notice-text',
         type: 'Text',
-        props: {
-          text: 'The assistant could not build a tailored view for this case. The case facts are below. You can ask the assistant again with a new message, or continue manually.',
-        },
+        props: { text: NOTICES[options.reason] },
       },
       facts: { id: 'facts', type: 'KeyValueList', props: { title: 'Case facts', items: facts } },
     },

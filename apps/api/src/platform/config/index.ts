@@ -164,6 +164,9 @@ const ConfigSchema = EnvSchema.superRefine((env, ctx) => {
 
 export type RateLimitSettings = Config['rateLimits'];
 
+/** The model a run records while `AGENT_KILL_SWITCH` is on. */
+export const MODEL_CALLS_OFF = 'none:model-calls-off';
+
 export type Config = z.infer<typeof ConfigSchema>;
 
 export type Environment = Readonly<Record<string, string | undefined>>;

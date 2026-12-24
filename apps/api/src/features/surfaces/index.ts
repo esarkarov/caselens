@@ -1,3 +1,4 @@
+export type { NotPatchable } from './service';
 export {
   MAX_SURFACE_BYTES,
   createSurfacesService,

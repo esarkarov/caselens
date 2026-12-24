@@ -157,7 +157,7 @@ describe('agent isolation between organizations', () => {
         state: {},
       };
 
-      await expect(runtime.surfaces.publishSurface(foreign, valid)).rejects.toThrow();
+      await expect(runtime.surfaces.publishSurface(foreign, valid, 'agent')).rejects.toThrow();
       await expect(
         runtime.datasets.createDataset(other.organizationId, {
           sessionId: run.sessionId,

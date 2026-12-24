@@ -3,6 +3,7 @@ import {
   MAX_SURFACE_ISSUES,
   type Surface,
   type SurfaceIssue,
+  type SurfaceOrigin,
   type SurfaceToolResult,
 } from '@caselens/contracts';
 import type { Database, Executor, Transaction } from '@caselens/db';
@@ -24,6 +25,20 @@ const issue = (path: string, code: string, message: string): SurfaceToolResult =
   ok: false,
   issues: [{ path, code, message }],
 });
+
+const NOT_PATCHABLE = 'not_patchable';
+/** The code of the refusal, which the executor does not count as a repair attempt. */
+export type NotPatchable = typeof NOT_PATCHABLE;
+
+/** A CaseLens template is only ever replaced whole, so that its author stays true. */
+const NOT_PATCHABLE_RESULT = issue(
+  '/baseRev',
+  NOT_PATCHABLE,
+  'This view cannot be patched. Publish a complete view instead.',
+);
+
+const isTemplate = (origin: SurfaceOrigin | null): boolean =>
+  origin === 'template_model_off' || origin === 'template_view_failed';
 
 const clipIssues = (
   issues: readonly { path: string; code: string; message: string }[],
@@ -55,7 +70,7 @@ export function createSurfacesService(
     events,
     sessions,
   }: {
-    events: Pick<EventsService, 'appendServerEvent'>;
+    events: Pick<EventsService, 'appendServerEvent' | 'currentSurfaceOrigin'>;
     sessions: Pick<SessionsService, 'inLockedTransaction'>;
   },
 ) {
@@ -69,9 +84,11 @@ export function createSurfacesService(
     tx ? work(tx) : sessions.inLockedTransaction(context.organizationId, context.sessionId, work);
 
   return {
+    /** `origin` comes from the caller in the server, never from the input. */
     async publishSurface(
       context: SurfaceWriteContext,
       input: unknown,
+      origin: SurfaceOrigin,
       tx?: Transaction,
     ): Promise<SurfaceToolResult> {
       const tooLarge = sizeIssue(input);
@@ -91,7 +108,7 @@ export function createSurfacesService(
           sessionId: context.sessionId,
           ...(context.runId === undefined ? {} : { runId: context.runId }),
           type: 'surface.snapshot',
-          payload: { rev: row.rev, surface: row.document },
+          payload: { rev: row.rev, surface: row.document, origin },
         });
         return { ok: true, rev: row.rev } as const;
       });
@@ -114,6 +131,12 @@ export function createSurfacesService(
           context.sessionId,
         );
         if (!row) return issue('', 'no_surface', 'No surface has been published yet');
+        const origin = await events.currentSurfaceOrigin(
+          executor,
+          context.organizationId,
+          context.sessionId,
+        );
+        if (isTemplate(origin)) return NOT_PATCHABLE_RESULT;
 
         let applied: Surface;
         try {
