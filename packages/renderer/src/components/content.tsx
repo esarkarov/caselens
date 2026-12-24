@@ -7,13 +7,14 @@ import { useHost } from '../context';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '../format';
 import type { NodeProps, PropsOf } from '../registry';
 import { safeHref } from '../safe-href';
+import { AuthorLabel, authorLine } from './authorship';
 import { FOCUS_RING, TONE_BADGE, cx } from './styles';
 import { useAsync } from './use-async';
 
 const HEADING_CLASS = {
-  2: 'text-xl font-semibold text-slate-900',
-  3: 'text-lg font-semibold text-slate-900',
-  4: 'text-base font-semibold text-slate-900',
+  2: 'text-view-heading text-ink',
+  3: 'text-passage-heading text-ink',
+  4: 'text-body font-semibold text-ink',
 } as const;
 
 export function Heading({ props }: NodeProps<PropsOf<typeof defs.Heading>>) {
@@ -22,12 +23,13 @@ export function Heading({ props }: NodeProps<PropsOf<typeof defs.Heading>>) {
   return <h4 className={HEADING_CLASS[4]}>{props.text}</h4>;
 }
 
+/** The warning passage is the only one marked: yellow means a person must look here. */
 const TEXT_TONE = {
-  default: { className: 'text-slate-900', prefix: null },
-  muted: { className: 'text-slate-600', prefix: null },
-  success: { className: 'text-emerald-800', prefix: 'Success:' },
-  warning: { className: 'text-amber-900', prefix: 'Warning:' },
-  danger: { className: 'text-red-800', prefix: 'Important:' },
+  default: { className: 'text-ink', prefix: null },
+  muted: { className: 'text-muted', prefix: null },
+  success: { className: 'text-ok', prefix: 'Success:' },
+  warning: { className: 'bg-mark px-2 py-1 text-markink', prefix: 'Warning:' },
+  danger: { className: 'text-bad', prefix: 'Important:' },
 } as const;
 
 export function Text({ props }: NodeProps<PropsOf<typeof defs.Text>>) {
@@ -36,7 +38,7 @@ export function Text({ props }: NodeProps<PropsOf<typeof defs.Text>>) {
     <p
       className={cx(
         'break-words whitespace-pre-line',
-        props.size === 'sm' ? 'text-sm' : 'text-base',
+        props.size === 'sm' ? 'text-label' : 'text-body',
         tone.className,
       )}
     >
@@ -50,7 +52,7 @@ export function Badge({ props }: NodeProps<PropsOf<typeof defs.Badge>>) {
   return (
     <span
       className={cx(
-        'inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-xs font-medium',
+        'inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-label font-medium',
         TONE_BADGE[props.tone],
       )}
     >
@@ -65,9 +67,9 @@ function DisplayValue({ value }: { readonly value: DisplayValueData }) {
     case 'text':
       return <span className="break-words">{value.text}</span>;
     case 'number':
-      return <span className="tabular-nums">{formatNumber(value.value)}</span>;
+      return <span>{formatNumber(value.value)}</span>;
     case 'money':
-      return <span className="tabular-nums">{formatMoney(value)}</span>;
+      return <span>{formatMoney(value)}</span>;
     case 'date':
       return <time dateTime={value.value}>{formatDate(value.value) ?? value.value}</time>;
     case 'datetime':
@@ -77,7 +79,7 @@ function DisplayValue({ value }: { readonly value: DisplayValueData }) {
       if (href === null) {
         return (
           <span>
-            {value.text} <span className="text-slate-600">(link removed)</span>
+            {value.text} <span className="text-muted">(link removed)</span>
           </span>
         );
       }
@@ -85,7 +87,7 @@ function DisplayValue({ value }: { readonly value: DisplayValueData }) {
         <a
           href={href}
           rel="noreferrer"
-          className={cx('text-sky-800 underline underline-offset-2', FOCUS_RING)}
+          className={cx('text-accent underline underline-offset-2', FOCUS_RING)}
         >
           {value.text}
         </a>
@@ -102,15 +104,15 @@ export function KeyValueList({ props }: NodeProps<PropsOf<typeof defs.KeyValueLi
       className="flex flex-col gap-2"
     >
       {props.title !== undefined && (
-        <h3 id={titleId} className="text-base font-semibold text-slate-900">
+        <h3 id={titleId} className="text-passage-heading text-ink">
           {props.title}
         </h3>
       )}
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(8rem,auto)_1fr]">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-body sm:grid-cols-[minmax(8rem,auto)_1fr]">
         {props.items.map((item, index) => (
           <div key={index} className="contents">
-            <dt className="font-medium text-slate-700">{item.label}</dt>
-            <dd className="text-slate-900">
+            <dt className="text-label text-muted">{item.label}</dt>
+            <dd className="font-semibold text-ink">
               <DisplayValue value={item.value} />
             </dd>
           </div>
@@ -121,15 +123,36 @@ export function KeyValueList({ props }: NodeProps<PropsOf<typeof defs.KeyValueLi
 }
 
 function ClauseBody({ clause }: { readonly clause: PolicyClause }) {
+  const labelId = useId();
   return (
-    <>
-      <p className="text-sm font-semibold text-slate-900">
-        <span className="font-mono text-xs text-slate-700">{clause.clauseKey}</span> {clause.title}
+    <div
+      role="group"
+      aria-labelledby={labelId}
+      className={cx('flex flex-col gap-1', authorLine('policy'))}
+    >
+      <AuthorLabel id={labelId} author="policy" clauseKey={clause.clauseKey} />
+      <p className="text-passage-heading text-ink">
+        <span className="font-mono text-label text-ink2">{clause.clauseKey}</span> {clause.title}
       </p>
-      <blockquote className="border-l-2 border-slate-300 pl-3 text-sm whitespace-pre-line text-slate-800">
-        {clause.text}
-      </blockquote>
-    </>
+      <blockquote className="text-body whitespace-pre-line text-ink">{clause.text}</blockquote>
+    </div>
+  );
+}
+
+function ReadingCaption({ note }: { readonly note: string }) {
+  const labelId = useId();
+  return (
+    <figcaption
+      role="group"
+      aria-labelledby={labelId}
+      className={cx('flex flex-col gap-1 text-body text-ink2', authorLine('reading'))}
+    >
+      <AuthorLabel id={labelId} author="reading" />
+      <p>
+        <span className="font-medium">How it applies: </span>
+        {note}
+      </p>
+    </figcaption>
   );
 }
 
@@ -145,28 +168,22 @@ export function PolicyCitation({ props }: NodeProps<PropsOf<typeof defs.PolicyCi
     <figure
       aria-label="Policy citation"
       aria-busy={clause.status === 'loading'}
-      className="flex flex-col gap-2 rounded-md border border-slate-200 bg-slate-50 p-3"
+      className="flex flex-col gap-2"
     >
-      {clause.status === 'loading' && (
-        <p className="text-sm text-slate-700">Loading policy clause…</p>
-      )}
+      {clause.status === 'loading' && <p className="text-body text-ink2">Loading policy clause…</p>}
       {clause.status === 'error' && (
-        <p className="text-sm text-red-800">The policy clause could not be loaded.</p>
+        <p className="text-body text-bad">The policy clause could not be loaded.</p>
       )}
       {clause.status === 'success' &&
         (clause.value === null ? (
-          <p className="text-sm text-slate-800">
-            Policy clause not found <span className="font-mono text-xs">({props.clauseId})</span>.
+          <p className="text-body text-ink">
+            Policy clause not found <span className="font-mono text-label">({props.clauseId})</span>
+            .
           </p>
         ) : (
           <ClauseBody clause={clause.value} />
         ))}
-      {props.note !== undefined && (
-        <figcaption className="text-sm text-slate-700">
-          <span className="font-medium">How it applies: </span>
-          {props.note}
-        </figcaption>
-      )}
+      {props.note !== undefined && <ReadingCaption note={props.note} />}
     </figure>
   );
 }

@@ -1,41 +1,58 @@
 import type { Tone } from '@caselens/catalog';
 
+/**
+ * Every class here is a design token name the host defines (README, "Styling contract"); the
+ * renderer imports nothing from the web app.
+ */
 export const cx = (...classes: (string | false | null | undefined)[]): string =>
   classes.filter((value): value is string => typeof value === 'string' && value !== '').join(' ');
 
 export const FOCUS_RING =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700';
+  'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
+const BUTTON_BASE = cx(
+  'inline-flex min-h-10.5 items-center justify-center gap-2 rounded-control border-[1.5px] px-5 text-body font-semibold whitespace-nowrap max-lg:min-h-11.5',
+  'disabled:cursor-not-allowed disabled:border-line disabled:bg-ground disabled:text-muted',
+  'motion-safe:transition-colors motion-safe:duration-120',
+  FOCUS_RING,
+);
+
+/** The product's primary and outline buttons (design system sections 7 and 8), repeated here. */
 export const BUTTON = {
   primary: cx(
-    'inline-flex items-center justify-center rounded-md bg-sky-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-900 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-700',
-    FOCUS_RING,
+    BUTTON_BASE,
+    'border-accent bg-accent text-onacc hover:border-accenth hover:bg-accenth disabled:hover:border-line disabled:hover:bg-ground',
   ),
-  secondary: cx(
-    'inline-flex items-center justify-center rounded-md border border-slate-400 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-500',
-    FOCUS_RING,
+  outline: cx(
+    BUTTON_BASE,
+    'border-field bg-raise text-ink hover:border-ink disabled:hover:border-line',
   ),
 } as const;
 
 export const INPUT = cx(
-  'rounded-md border border-slate-400 bg-white px-2 py-1.5 text-sm text-slate-900 aria-invalid:border-red-700',
+  'rounded-control border-[1.5px] border-field bg-sheet px-3 py-2 text-body text-ink aria-invalid:border-bad',
   FOCUS_RING,
 );
 
+/**
+ * Yellow means a person must look, so no tone here uses `mark`: `warning` is a word the model chose
+ * for a status and gets the `markline` border with normal ink. `info` and `neutral` are ink on
+ * pane.
+ */
 export const TONE_BADGE: Readonly<Record<Tone, string>> = {
-  neutral: 'border-slate-300 bg-slate-100 text-slate-800',
-  info: 'border-sky-300 bg-sky-50 text-sky-900',
-  success: 'border-emerald-300 bg-emerald-50 text-emerald-900',
-  warning: 'border-amber-400 bg-amber-50 text-amber-900',
-  danger: 'border-red-300 bg-red-50 text-red-900',
+  neutral: 'border-line bg-pane text-ink',
+  info: 'border-field bg-pane text-ink',
+  success: 'border-ok bg-sheet text-ok',
+  warning: 'border-markline bg-sheet text-ink',
+  danger: 'border-bad bg-sheet text-bad',
 };
 
 export const TONE_BORDER: Readonly<Record<Tone, string>> = {
-  neutral: 'border-l-slate-300',
-  info: 'border-l-sky-600',
-  success: 'border-l-emerald-600',
-  warning: 'border-l-amber-500',
-  danger: 'border-l-red-600',
+  neutral: 'border-l-field',
+  info: 'border-l-ink2',
+  success: 'border-l-ok',
+  warning: 'border-l-markline',
+  danger: 'border-l-bad',
 };
 
 export const TONE_LABEL: Readonly<Record<Tone, string | null>> = {

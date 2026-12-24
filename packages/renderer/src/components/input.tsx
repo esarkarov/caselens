@@ -4,7 +4,7 @@ import { useId, useState, type SubmitEvent } from 'react';
 
 import { useStateValue, useStore } from '../context';
 import type { NodeProps, PropsOf } from '../registry';
-import { BUTTON, INPUT, cx } from './styles';
+import { BUTTON, FOCUS_RING, INPUT, cx } from './styles';
 
 type FormProps = PropsOf<typeof defs.Form>;
 type FormField = FormProps['fields'][number];
@@ -105,7 +105,7 @@ function Control({ item, id, value, describedBy, invalid, onChange }: ControlPro
           onChange={(event) => {
             onChange(event.target.checked);
           }}
-          className="size-4 accent-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+          className={cx('size-4 accent-accent', FOCUS_RING)}
         />
       );
     case 'textarea':
@@ -211,15 +211,15 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
       noValidate
       aria-labelledby={`${baseId}-title`}
       onSubmit={submit}
-      className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-4"
+      className="flex flex-col gap-4 border border-line bg-sheet p-4"
     >
-      <h3 id={`${baseId}-title`} className="text-base font-semibold text-slate-900">
+      <h3 id={`${baseId}-title`} className="text-passage-heading text-ink">
         {props.title}
       </h3>
       {props.description !== undefined && (
-        <p className="text-sm text-slate-700">{props.description}</p>
+        <p className="text-body text-ink2">{props.description}</p>
       )}
-      <p role="alert" className="text-sm font-medium text-red-800">
+      <p role="alert" className="text-body font-medium text-bad">
         {errorCount > 0
           ? `Check ${String(errorCount)} ${errorCount === 1 ? 'field' : 'fields'} below.`
           : ''}
@@ -235,9 +235,9 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
             .filter((value) => value !== null)
             .join(' ') || undefined;
         const label = (
-          <label htmlFor={id} className="text-sm font-medium text-slate-900">
+          <label htmlFor={id} className="text-label font-semibold text-ink">
             {item.label}
-            {item.required && <span className="font-normal text-slate-700"> (required)</span>}
+            {item.required && <span className="font-normal text-ink2"> (required)</span>}
           </label>
         );
         const control = (
@@ -266,12 +266,12 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
               </>
             )}
             {item.help !== undefined && (
-              <p id={`${id}-help`} className="text-xs text-slate-600">
+              <p id={`${id}-help`} className="text-detail text-muted">
                 {item.help}
               </p>
             )}
             {error !== undefined && (
-              <p id={`${id}-error`} className="text-sm text-red-800">
+              <p id={`${id}-error`} className="text-body text-bad">
                 {error}
               </p>
             )}
@@ -282,7 +282,7 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
         <button type="submit" className={BUTTON.primary}>
           {props.submitLabel}
         </button>
-        <p role="status" className="text-sm text-slate-700">
+        <p role="status" className="text-body text-ink2">
           {submitted ? 'Your answers were sent to the agent.' : ''}
         </p>
       </div>
@@ -310,7 +310,7 @@ export function FilterBar({ props, emit }: NodeProps<PropsOf<typeof defs.FilterB
       role="search"
       aria-label={props.label}
       onSubmit={apply}
-      className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3"
+      className="flex flex-wrap items-end gap-3 border border-line bg-pane p-3"
     >
       {props.filters.map((item) => {
         const id = `${baseId}-${item.name}`;
@@ -321,7 +321,7 @@ export function FilterBar({ props, emit }: NodeProps<PropsOf<typeof defs.FilterB
         };
         return (
           <div key={item.name} className="flex flex-col gap-1">
-            <label htmlFor={id} className="text-sm font-medium text-slate-900">
+            <label htmlFor={id} className="text-label font-semibold text-ink">
               {item.label}
             </label>
             {item.kind === 'select' ? (

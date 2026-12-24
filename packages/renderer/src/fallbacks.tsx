@@ -26,7 +26,7 @@ export function Unsupported({ elementId, type, v, reason }: UnsupportedProps) {
     <div
       role="note"
       data-fallback={reason}
-      className="rounded-md border border-dashed border-slate-400 bg-slate-50 px-3 py-2 text-sm text-slate-700"
+      className="rounded-control border-[1.5px] border-dashed border-field bg-pane px-3 py-2 text-body text-ink2"
     >
       This part of the view can’t be shown ({REASON_TEXT[reason]}).
     </div>
@@ -38,7 +38,7 @@ export function Skeleton() {
     <div
       aria-busy="true"
       data-fallback="pending"
-      className="h-12 animate-pulse rounded-md bg-slate-100 motion-reduce:animate-none"
+      className="h-12 bg-line motion-safe:animate-pulse"
     >
       <span className="sr-only">Loading…</span>
     </div>

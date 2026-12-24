@@ -51,20 +51,18 @@ export function Card({ props, children }: NodeProps<PropsOf<typeof defs.Card>>) 
     <section
       aria-labelledby={props.title === undefined ? undefined : titleId}
       className={cx(
-        'flex flex-col gap-3 rounded-lg border border-l-4 border-slate-200 bg-white p-4',
+        'flex flex-col gap-3 border border-l-4 border-line bg-sheet p-4',
         TONE_BORDER[props.tone],
       )}
     >
-      {toneLabel !== null && (
-        <p className="text-xs font-semibold tracking-wide text-slate-700 uppercase">{toneLabel}</p>
-      )}
+      {toneLabel !== null && <p className="text-label font-semibold text-ink2">{toneLabel}</p>}
       {props.title !== undefined && (
-        <h3 id={titleId} className="text-base font-semibold text-slate-900">
+        <h3 id={titleId} className="text-passage-heading text-ink">
           {props.title}
         </h3>
       )}
       {props.description !== undefined && (
-        <p className="text-sm text-slate-700">{props.description}</p>
+        <p className="text-body text-ink2">{props.description}</p>
       )}
       {children.length > 0 && <div className="flex flex-col gap-4">{children}</div>}
     </section>
@@ -82,14 +80,14 @@ export function Tabs({ props, children, emit }: NodeProps<PropsOf<typeof defs.Ta
     >
       <RadixTabs.List
         aria-label={props.label}
-        className="flex flex-wrap gap-1 border-b border-slate-300"
+        className="flex flex-wrap gap-1 border-b border-line"
       >
         {props.tabs.map((tab, index) => (
           <RadixTabs.Trigger
             key={index}
             value={String(index)}
             className={cx(
-              '-mb-px border-b-2 border-transparent px-3 py-2 text-sm font-medium text-slate-700 hover:text-slate-900 data-[state=active]:border-sky-800 data-[state=active]:text-slate-900',
+              '-mb-px border-b-3 border-transparent px-3 py-2 text-body font-medium text-ink2 hover:text-ink data-[state=active]:border-accent data-[state=active]:text-ink forced-colors:data-[state=active]:underline forced-colors:data-[state=active]:decoration-2',
               FOCUS_RING,
             )}
           >
@@ -98,11 +96,7 @@ export function Tabs({ props, children, emit }: NodeProps<PropsOf<typeof defs.Ta
         ))}
       </RadixTabs.List>
       {props.tabs.map((_tab, index) => (
-        <RadixTabs.Content
-          key={index}
-          value={String(index)}
-          className={cx('rounded-sm', FOCUS_RING)}
-        >
+        <RadixTabs.Content key={index} value={String(index)} className={FOCUS_RING}>
           {children[index] ?? <Skeleton />}
         </RadixTabs.Content>
       ))}

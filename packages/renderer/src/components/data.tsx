@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { useHost } from '../context';
 import { formatCell, formatDateTime, formatNumber, type CellKind } from '../format';
 import type { NodeProps, PropsOf } from '../registry';
+import { Authored } from './authorship';
 import { BUTTON, FOCUS_RING, TONE_BADGE, cx } from './styles';
 import { useAsync } from './use-async';
 
@@ -35,7 +36,7 @@ function SkeletonRows({ columns }: { readonly columns: number }) {
         <tr key={row} aria-hidden="true">
           {Array.from({ length: columns }, (_cell, index) => (
             <td key={index} className="px-3 py-2">
-              <div className="h-4 animate-pulse rounded bg-slate-100 motion-reduce:animate-none" />
+              <div className="h-4 bg-line motion-safe:animate-pulse" />
             </td>
           ))}
         </tr>
@@ -50,7 +51,7 @@ function Cell({ kind, value }: { readonly kind: CellKind; readonly value: JsonVa
     return (
       <span
         className={cx(
-          'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
+          'inline-flex items-center rounded-full border px-2 py-0.5 text-label font-medium',
           TONE_BADGE.neutral,
         )}
       >
@@ -106,18 +107,18 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
   const lastRow = page.status === 'success' ? page.value.items.at(-1)?.idx : undefined;
 
   return (
-    <div className="flex flex-col gap-2">
+    <Authored author="record" className="gap-2">
       <div
         role="region"
         aria-label={props.caption}
         tabIndex={0}
-        className={cx('overflow-x-auto rounded-md border border-slate-200', FOCUS_RING)}
+        className={cx('overflow-x-auto border border-line', FOCUS_RING)}
       >
-        <table className="w-full border-collapse text-left text-sm">
-          <caption className="px-3 py-2 text-left text-base font-semibold text-slate-900">
+        <table className="w-full border-collapse text-left text-body">
+          <caption className="px-3 py-2 text-left text-passage-heading text-ink">
             {props.caption}
           </caption>
-          <thead className="bg-slate-50">
+          <thead className="bg-pane">
             <tr>
               {props.selectable && (
                 <th scope="col" className="w-12 px-3 py-2">
@@ -129,14 +130,14 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
                   key={column.key}
                   scope="col"
                   aria-sort={sort?.key === column.key ? sort.direction : undefined}
-                  className="px-3 py-2 font-medium text-slate-700"
+                  className="px-3 py-2 text-label font-semibold text-ink2"
                 >
                   <button
                     type="button"
                     onClick={() => {
                       toggleSort(column.key);
                     }}
-                    className={cx('inline-flex items-center gap-1 rounded-sm', FOCUS_RING)}
+                    className={cx('inline-flex items-center gap-1', FOCUS_RING)}
                   >
                     {column.label}
                     <span aria-hidden="true">
@@ -155,20 +156,20 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
             {page.status === 'loading' && <SkeletonRows columns={columnCount} />}
             {page.status === 'error' && (
               <tr>
-                <td colSpan={columnCount} className="px-3 py-3 text-red-800">
+                <td colSpan={columnCount} className="px-3 py-3 text-bad">
                   The rows could not be loaded.
                 </td>
               </tr>
             )}
             {page.status === 'success' && rows.length === 0 && (
               <tr>
-                <td colSpan={columnCount} className="px-3 py-3 text-slate-700">
+                <td colSpan={columnCount} className="px-3 py-3 text-ink2">
                   No rows to show.
                 </td>
               </tr>
             )}
             {rows.map((row) => (
-              <tr key={row.idx} className="border-t border-slate-200">
+              <tr key={row.idx} className="border-t border-line">
                 {props.selectable && (
                   <td className="px-3 py-2">
                     <input
@@ -188,9 +189,8 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
                   <td
                     key={column.key}
                     className={cx(
-                      'px-3 py-2 text-slate-900',
-                      (column.kind === 'number' || column.kind === 'money') &&
-                        'text-right tabular-nums',
+                      'px-3 py-2 text-ink',
+                      (column.kind === 'number' || column.kind === 'money') && 'text-right',
                     )}
                   >
                     <Cell kind={column.kind} value={field(row, column.key)} />
@@ -201,7 +201,7 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
           </tbody>
         </table>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-700">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-label text-ink2">
         <p aria-live="polite">
           {page.status === 'success' && firstRow !== undefined && lastRow !== undefined
             ? `Rows ${formatNumber(firstRow + 1)}–${formatNumber(lastRow + 1)} of ${formatNumber(page.value.rowCount)}`
@@ -210,7 +210,7 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
         <div className="flex gap-2">
           <button
             type="button"
-            className={BUTTON.secondary}
+            className={BUTTON.outline}
             disabled={cursors.length <= 1}
             onClick={() => {
               goTo(cursors.slice(0, -1));
@@ -220,7 +220,7 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
           </button>
           <button
             type="button"
-            className={BUTTON.secondary}
+            className={BUTTON.outline}
             disabled={page.status !== 'success' || page.value.nextCursor === null}
             onClick={() => {
               if (page.status === 'success' && page.value.nextCursor !== null) {
@@ -232,7 +232,7 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
           </button>
         </div>
       </div>
-    </div>
+    </Authored>
   );
 }
 
@@ -289,56 +289,58 @@ export function Timeline({ props, emit }: NodeProps<PropsOf<typeof defs.Timeline
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h3 id={headingId} className="text-base font-semibold text-slate-900">
-        {props.caption}
-      </h3>
-      {items.length > 0 && (
-        <ol className="flex flex-col gap-3 border-l-2 border-slate-200 pl-4">
-          {items.map((row) => {
-            const time = field(row, props.timeField);
-            const title = field(row, props.titleField);
-            const detail =
-              props.detailField === undefined ? undefined : field(row, props.detailField);
-            return (
-              <li key={row.idx} className="flex flex-col">
-                {typeof time === 'string' ? (
-                  <time dateTime={time} className="text-xs text-slate-600 tabular-nums">
-                    {formatDateTime(time) ?? time}
-                  </time>
-                ) : (
-                  <span className="text-xs text-slate-600">Time unknown</span>
-                )}
-                <span className="text-sm font-medium text-slate-900">
-                  {formatCell('text', title)}
-                </span>
-                {detail !== undefined && detail !== null && (
-                  <span className="text-sm text-slate-700">{formatCell('text', detail)}</span>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      )}
-      <div aria-live="polite" className="text-sm">
-        {status === 'loading' && (
-          <div aria-busy="true" className="flex flex-col gap-2">
-            <span className="sr-only">Loading events…</span>
-            <div className="h-4 w-1/2 animate-pulse rounded bg-slate-100 motion-reduce:animate-none" />
-            <div className="h-4 w-1/3 animate-pulse rounded bg-slate-100 motion-reduce:animate-none" />
-          </div>
+    <Authored author="record" className="gap-1">
+      <section aria-labelledby={headingId} className="flex flex-col gap-3">
+        <h3 id={headingId} className="text-passage-heading text-ink">
+          {props.caption}
+        </h3>
+        {items.length > 0 && (
+          <ol className="flex flex-col gap-3 pl-4">
+            {items.map((row) => {
+              const time = field(row, props.timeField);
+              const title = field(row, props.titleField);
+              const detail =
+                props.detailField === undefined ? undefined : field(row, props.detailField);
+              return (
+                <li key={row.idx} className="flex flex-col">
+                  {typeof time === 'string' ? (
+                    <time dateTime={time} className="text-detail text-muted">
+                      {formatDateTime(time) ?? time}
+                    </time>
+                  ) : (
+                    <span className="text-detail text-muted">Time unknown</span>
+                  )}
+                  <span className="text-body font-semibold text-ink">
+                    {formatCell('text', title)}
+                  </span>
+                  {detail !== undefined && detail !== null && (
+                    <span className="text-body text-ink2">{formatCell('text', detail)}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
         )}
-        {status === 'error' && <p className="text-red-800">The events could not be loaded.</p>}
-        {status === 'idle' && items.length === 0 && (
-          <p className="text-slate-700">No events to show.</p>
+        <div aria-live="polite" className="text-body">
+          {status === 'loading' && (
+            <div aria-busy="true" className="flex flex-col gap-2">
+              <span className="sr-only">Loading events…</span>
+              <div className="h-4 w-1/2 bg-line motion-safe:animate-pulse" />
+              <div className="h-4 w-1/3 bg-line motion-safe:animate-pulse" />
+            </div>
+          )}
+          {status === 'error' && <p className="text-bad">The events could not be loaded.</p>}
+          {status === 'idle' && items.length === 0 && (
+            <p className="text-ink2">No events to show.</p>
+          )}
+        </div>
+        {status !== 'loading' && current?.nextCursor != null && (
+          <button type="button" className={cx(BUTTON.outline, 'w-fit')} onClick={showMore}>
+            {status === 'error' ? 'Try again' : 'Show more events'}
+          </button>
         )}
-      </div>
-      {status !== 'loading' && current?.nextCursor != null && (
-        <button type="button" className={cx(BUTTON.secondary, 'w-fit')} onClick={showMore}>
-          {status === 'error' ? 'Try again' : 'Show more events'}
-        </button>
-      )}
-    </section>
+      </section>
+    </Authored>
   );
 }
 
@@ -351,21 +353,18 @@ export function Metric({ props }: NodeProps<PropsOf<typeof defs.Metric>>) {
   const page = useAsync(load);
 
   return (
-    <dl className="flex flex-col gap-1 rounded-md border border-slate-200 bg-white p-4">
-      <dt className="text-sm text-slate-700">{props.label}</dt>
-      <dd
-        aria-busy={page.status === 'loading'}
-        className="text-3xl font-semibold text-slate-900 tabular-nums"
-      >
+    <dl className="flex flex-col gap-1 border border-line bg-sheet p-4">
+      <dt className="text-label text-ink2">{props.label}</dt>
+      <dd aria-busy={page.status === 'loading'} className="text-case-title text-ink">
         {page.status === 'loading' && (
-          <span className="text-base font-normal text-slate-600">Loading…</span>
+          <span className="text-body font-normal text-muted">Loading…</span>
         )}
         {page.status === 'error' && (
-          <span className="text-base font-normal text-red-800">Unavailable</span>
+          <span className="text-body font-normal text-bad">Unavailable</span>
         )}
         {page.status === 'success' && formatNumber(page.value.rowCount)}
       </dd>
-      {props.hint !== undefined && <dd className="text-xs text-slate-600">{props.hint}</dd>}
+      {props.hint !== undefined && <dd className="text-detail text-muted">{props.hint}</dd>}
     </dl>
   );
 }
