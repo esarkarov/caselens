@@ -15,8 +15,10 @@ import {
   deniedReasonOf,
   isRequestNotVerified,
   tooManyRequestsWait,
+  unavailableOf,
 } from '@/shared/api-client';
 import { DENIAL_WORDS } from '@/shared/lib/action-words';
+import { RESULT_NOT_KNOWN } from '@/shared/lib/result-not-known';
 import type { Tone } from '@/shared/ui/notice';
 
 import { canonicalJson } from './canonical-json';
@@ -43,6 +45,8 @@ export type Outcome =
   | { readonly kind: 'not_verified' }
   | { readonly kind: 'signed_out' }
   | { readonly kind: 'unreached' }
+  | { readonly kind: 'unavailable_not_sent' }
+  | { readonly kind: 'result_not_known' }
   | { readonly kind: 'rate_limited'; readonly wait: string }
   | { readonly kind: 'run_cap'; readonly reached: RunCapReached }
   | { readonly kind: 'busy' }
@@ -100,6 +104,10 @@ export function describeOutcome(outcome: Outcome): string {
       return 'Not done: you are signed out.';
     case 'unreached':
       return 'No answer from the server, so nothing is shown as done. Retry sends the same request again.';
+    case 'unavailable_not_sent':
+      return 'Not sent: the server is unavailable right now. Nothing was sent. If this continues, ask an administrator.';
+    case 'result_not_known':
+      return RESULT_NOT_KNOWN;
     case 'rate_limited':
       return `Not done: too many requests in a short time, so the server did nothing. Retry ${outcome.wait}.`;
     case 'run_cap':
@@ -135,9 +143,15 @@ export function toneOf(outcome: Outcome): Tone {
     : 'problem';
 }
 
-/** No answer, or a `429` that did nothing yet, keeps the request for a retry. */
+/**
+ * No answer, an unavailable server, or a `429` that did nothing yet keeps the request, and its
+ * key, for a retry.
+ */
 export const isTerminal = (outcome: Outcome): boolean =>
-  outcome.kind !== 'unreached' && outcome.kind !== 'rate_limited';
+  outcome.kind !== 'unreached' &&
+  outcome.kind !== 'unavailable_not_sent' &&
+  outcome.kind !== 'result_not_known' &&
+  outcome.kind !== 'rate_limited';
 
 /** After these answers the proposal on screen may not be sent again. */
 export const settlesOffer = (outcome: Outcome): boolean =>
@@ -176,6 +190,13 @@ export function errorOutcome(error: unknown, route: 'action' | 'agent'): Outcome
   if (reached !== null) return { kind: 'run_cap', reached };
   const wait = tooManyRequestsWait(error);
   if (wait !== null) return { kind: 'rate_limited', wait };
+  const unavailable = unavailableOf(error);
+  // Only the agent route's own 503 comes before anything is stored; an action's 503 proves nothing.
+  if (unavailable !== null) {
+    return unavailable === 'reported' && route === 'agent'
+      ? { kind: 'unavailable_not_sent' }
+      : { kind: 'result_not_known' };
+  }
   switch (error.status) {
     case 401:
       return { kind: 'signed_out' };

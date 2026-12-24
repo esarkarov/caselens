@@ -211,6 +211,10 @@ describe('ApprovalQueue', () => {
         'datetime',
         '2026-12-14T09:30:00.000Z',
       );
+      expect(fact('Requested')).toHaveTextContent('14 Dec 2026, 09:30 UTC');
+      expect(fact('Expires')?.textContent).toMatch(
+        /^\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2} UTC$/,
+      );
       expect(fact('Expires')?.querySelector('time')).toHaveAttribute(
         'datetime',
         approvalOf(item).expiresAt,
@@ -535,6 +539,16 @@ describe('ApprovalQueue', () => {
         'Not done: too many decisions in a short time, so the server did nothing. Try again in 30 seconds.',
       ],
       ['500', () => refused(500, 'internal_error'), 'No answer from the server'],
+      [
+        '503 in the error body, which no decision proves came before any write',
+        () => refused(503, 'service_unavailable'),
+        'The server is unavailable right now, so the result is not known. Check the case before you try again.',
+      ],
+      [
+        '502 without the error body',
+        (): Answer => [502, ''],
+        'The server is unavailable right now, so the result is not known. Check the case before you try again.',
+      ],
       [
         'network failure',
         () => Promise.reject(new TypeError('Failed to fetch')),

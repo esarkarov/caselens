@@ -9,5 +9,6 @@ The queue where `tier2` and `manager` decide requests above the requester's limi
 - `components/` — the queue with its two dialogs, and a row. A row shows server-stored fields and the server-written summary, never text the model wrote.
 - A decision answered `429` (P7-S2) is the `rate_limited` outcome: nothing was decided, and the wait comes from `Retry-After`.
 - A decision whose CSRF token was refused (P7-S3) is the `not_verified` outcome: nothing was decided, and the person is asked to reload the page.
+- A decision answered `502`, `503` or `504` (M0) is the `result_not_known` outcome: no decision route proves that nothing was written, so the person is asked to check before trying again. Times are in UTC (`shared/lib/utc-time.ts`).
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

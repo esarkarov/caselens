@@ -36,6 +36,8 @@ const REPLY_BODY = 'We refunded the order in full.';
 const REFUND_SUMMARY = 'Refund 57.00 EUR on order HG-1002';
 const REPLY_SUMMARY = 'Send this email reply to the customer';
 const RATIONALE = 'The parcel arrived nine days late.';
+const NOT_KNOWN =
+  'The server is unavailable right now, so the result is not known. Check the case before you try again.';
 
 const sent: Sent[] = [];
 const server: {
@@ -406,6 +408,9 @@ describe('workspace actions', () => {
       'Not done: the proposed values changed. Review the updated view.',
     ],
     ['401', () => refused(401, 'unauthenticated'), 'Not done: you are signed out.'],
+    ['503 in the error body', () => refused(503, 'service_unavailable'), NOT_KNOWN],
+    ['503 without the error body', (): Answer => [503, ''], NOT_KNOWN],
+    ['504 without the error body', (): Answer => [504, ''], NOT_KNOWN],
   ] as const)('explains a %s without claiming success', async (_, answer, text) => {
     const user = show();
     server.onAction = answer;
@@ -503,7 +508,7 @@ describe('workspace actions', () => {
     await waitFor(() => {
       expect(posted('/actions')).toHaveLength(2);
     });
-    await announced('No answer from the server');
+    await announced(NOT_KNOWN);
     await sendDraft(user);
     await announced('The action failed and changed nothing.');
     expect(screen.queryByRole('button', { name: 'Retry the request' })).toBeNull();
@@ -780,6 +785,12 @@ describe('draft editor and missing facts', () => {
       () => refused(400, 'validation_failed'),
       'Not sent: the agent route did not',
     ],
+    [
+      'a 503 in the error body, which the agent route raises before it stores anything',
+      () => refused(503, 'service_unavailable'),
+      'Not sent: the server is unavailable right now. Nothing was sent. If this continues, ask an administrator.',
+    ],
+    ['a 503 without the error body', (): Answer => [503, ''], NOT_KNOWN],
   ] as const)('explains %s', async (_, answer, text) => {
     const user = show();
     server.onInteraction = answer;

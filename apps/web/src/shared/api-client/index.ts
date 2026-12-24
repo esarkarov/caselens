@@ -11,7 +11,9 @@ import { ApiContractError, type ApiPath } from './contract-error';
 export { ApiContractError, type ApiPath } from './contract-error';
 export { deniedReasonOf } from './denied-reason';
 export { isRequestNotVerified } from './request-not-verified';
+export { unavailableOf, type Unavailable } from './service-unavailable';
 export { tooManyRequestsWait } from './too-many-requests';
+export { isUnauthenticated } from './unauthenticated';
 
 export const API_BASE_PATH = '/api/v1';
 
