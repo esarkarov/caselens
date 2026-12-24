@@ -1,12 +1,17 @@
 import type { SessionSnapshot } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { SessionBoundary } from '@/features/auth';
 
 import { FakeEventSource, events, sessionId, snapshot } from './fake-event-source';
 import { workspaceKeys } from './queries';
 import { useSessionStream } from './use-session-stream';
+
+// The clearing ends with a document load, which jsdom does not do.
+vi.mock('@/features/auth/leave-page', () => ({ leavePage: vi.fn() }));
 
 const surface = {
   schemaVersion: 1,
@@ -137,6 +142,26 @@ describe('useSessionStream', () => {
     await waitFor(() => {
       expect(hook.result.current.status.connection).toBe('signed_out');
     });
+  });
+
+  it('runs the clearing of the signed-in pages, once, when the stream finds the session gone', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>
+        <SessionBoundary>{children}</SessionBoundary>
+      </QueryClientProvider>
+    );
+    renderHook(() => useSessionStream(sessionId, snapshot(2, 'gathering')), { wrapper });
+    const [source] = FakeEventSource.instances;
+    server.status = 401;
+
+    act(() => {
+      source?.fail();
+    });
+
+    expect(await screen.findByRole('status')).toHaveTextContent('You are signed out.');
+    expect(FakeEventSource.instances.every((opened) => opened.readyState === 2)).toBe(true);
+    expect(client.getQueryCache().getAll()).toEqual([]);
   });
 
   it('starts following when a newer snapshot shows an active run', () => {

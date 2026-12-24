@@ -22,4 +22,6 @@ A `429` that names an organization cap (P7-S6, `run-cap.ts`) is the `run_cap` ou
 
 A command or run control whose CSRF token was refused (P7-S3) is the `not_verified` outcome: nothing is shown as done, the person is asked to reload the page, and nothing is sent again (it is not kept for Retry).
 
+A server that is unavailable (UI milestone M0): a `503` with the API's own error body on a run start, a retry or an agent-routed card says "Not started" or "Not sent", "Nothing was started" or "Nothing was sent", because the API raises it only before a run start writes anything. Any other `502`, `503` or `504`, and every one on an action or a cancel, says "The server is unavailable right now, so the result is not known. Check the case before you try again." Both are kept for Retry with the same key; nothing is retried by itself. The question field and a reply draft on the case view mark unsent text for sign-out (`useUnsentWarning`).
+
 The workspace links to the case's log and replay, which the `audit` feature owns. For it, `index.ts` also exports the session and actions queries, the dataset page read and `canonicalJson`. The policy clause read moved to the `policies` feature (M-6).

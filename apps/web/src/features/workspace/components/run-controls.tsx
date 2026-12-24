@@ -3,7 +3,14 @@
 import type { SessionState } from '@caselens/renderer';
 import { useId, useRef, useState, type SubmitEvent } from 'react';
 
-import { ApiError, isRequestNotVerified, tooManyRequestsWait } from '@/shared/api-client';
+import { useUnsentWarning } from '@/features/auth';
+import {
+  ApiError,
+  isRequestNotVerified,
+  tooManyRequestsWait,
+  unavailableOf,
+} from '@/shared/api-client';
+import { RESULT_NOT_KNOWN } from '@/shared/lib/result-not-known';
 import { Button } from '@/shared/ui/button';
 
 import { useCancelRun, useRetryRun, useStartRun } from '../queries';
@@ -23,12 +30,21 @@ const STATUS_LABELS: Readonly<Record<NonNullable<SessionState['run']>['status'],
   interrupted: 'Interrupted',
 };
 
-const describe = (error: unknown): string => {
+type RunCommand = 'start' | 'retry' | 'cancel';
+
+const describe = (error: unknown, command: RunCommand): string => {
   const cap = runCapReached(error);
   if (cap !== null) return describeRunCap(cap);
   const wait = tooManyRequestsWait(error);
   if (wait !== null) {
     return `Not started: too many requests in a short time, so the server did nothing. Try again ${wait}.`;
+  }
+  const unavailable = unavailableOf(error);
+  if (unavailable !== null) {
+    // A run start answers its own 503 before it stores anything; a cancel never raises one.
+    return unavailable === 'reported' && command !== 'cancel'
+      ? 'Not started: the server is unavailable right now. Nothing was started. If this continues, ask an administrator.'
+      : RESULT_NOT_KNOWN;
   }
   if (error instanceof ApiError && error.code === 'conflict') {
     return 'The run changed in the meantime.';
@@ -54,10 +70,17 @@ export function RunControls({ sessionId, run, onCommand }: RunControlsProps) {
   const [question, setQuestion] = useState('');
   const submission = useRef<{ content: string; clientMsgId: string } | null>(null);
   const fieldId = useId();
+  useUnsentWarning(question.trim() !== '');
 
   const active = isActiveRun(run?.status);
   const interrupted = run?.status === 'interrupted';
-  const failure = cancel.error ?? retry.error ?? start.error;
+  const failure: { error: Error; command: RunCommand } | null = cancel.error
+    ? { error: cancel.error, command: 'cancel' }
+    : retry.error
+      ? { error: retry.error, command: 'retry' }
+      : start.error
+        ? { error: start.error, command: 'start' }
+        : null;
 
   const reset = () => {
     start.reset();
@@ -147,7 +170,7 @@ export function RunControls({ sessionId, run, onCommand }: RunControlsProps) {
       )}
       {failure ? (
         <p role="alert" className="text-sm text-red-800">
-          {describe(failure)}
+          {describe(failure.error, failure.command)}
         </p>
       ) : null}
     </div>

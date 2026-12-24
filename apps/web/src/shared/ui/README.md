@@ -10,4 +10,7 @@ Generic, product-agnostic UI used by more than one feature, built on Radix UI (`
 - `request-problem.tsx`, `429` (P7-S2): its own words with the wait from `Retry-After` (`tooManyRequestsWait` in `shared/api-client`, which the screens with commands, sign-in included, use too). Queries do not retry a `429` (`shared/lib/providers.tsx`).
 - `request-problem.tsx`, a refused CSRF token (P7-S3): "This page is out of date. Reload the page." instead of the role words of a `403` (`isRequestNotVerified` in `shared/api-client`, which the screens with commands use too). `shared/api-client` sends the `x-csrf-token` header with every mutation to `/api/v1`, read from the cookie when the request is sent; when the cookie is missing it asks `GET /me` once first, and it never sends a refused request again.
 
+- `scroll-region.tsx` (M0) — `ScrollRegion`, a labelled, focusable region that scrolls a wide table sideways instead of the page; `relative`, so a visually hidden label inside cannot widen the page. Used by the audit, policies and members tables.
+- `modal.tsx` (M0): `ModalCancel` takes its words as children, "Cancel" by default.
+
 Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barrel.

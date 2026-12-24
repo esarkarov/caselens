@@ -365,6 +365,239 @@ test('a page on another origin cannot send a mutation, and nothing is stored', a
   await forger.close();
 });
 
+const sessionCookie = async (page: Page) =>
+  (await page.context().cookies()).find((cookie) => cookie.name.includes('session_token'));
+
+const notice = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text });
+const problem = (page: Page, text: string) => page.getByRole('alert').filter({ hasText: text });
+
+async function expectNoSeriousViolations(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(
+    results.violations
+      .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+      .map((violation) => `${violation.id}: ${violation.help}`),
+  ).toEqual([]);
+}
+
+const restoredFromCache = (page: Page) =>
+  page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+
+test('signing out ends the session on the server and opens the sign-in page', async ({
+  page,
+  playwright,
+}) => {
+  await openCase(page, CASES.happy);
+  expect(await sessionCookie(page)).toBeDefined();
+  const held = (await page.context().cookies())
+    .map((cookie) => `${cookie.name}=${cookie.value}`)
+    .join('; ');
+
+  await button(page, 'Sign out').click();
+
+  await expect(page).toHaveURL(/\/sign-in\?reason=signed-out$/);
+  await expect(notice(page, 'You are signed out.')).toBeVisible();
+  await expect(page.getByLabel('Email')).toBeVisible();
+  expect((await page.request.get('/api/v1/me')).status()).toBe(401);
+  expect(await sessionCookie(page)).toBeUndefined();
+  const stranger = await playwright.request.newContext();
+  const replayed = await stranger.get(`${WEB_ORIGIN}/api/v1/me`, { headers: { cookie: held } });
+  expect(replayed.status()).toBe(401);
+  await stranger.dispose();
+  await expectNoSeriousViolations(page);
+});
+
+test('signing out in one tab clears another tab, which sends no request of its own', async ({
+  page,
+  context,
+}) => {
+  await openCase(page, CASES.happy);
+  const other = await context.newPage();
+  await other.goto('/cases');
+  await expect(other.getByRole('link', { name: new RegExp(`^${CASES.happy}:`) })).toBeVisible();
+  const asked: string[] = [];
+  other.on('request', (sent) => {
+    if (new URL(sent.url()).pathname.startsWith('/api/')) asked.push(sent.url());
+  });
+
+  await button(page, 'Sign out').click();
+
+  await expect(other).toHaveURL(/\/sign-in\?reason=signed-out$/);
+  await expect(other.getByRole('link', { name: new RegExp(`^${CASES.happy}:`) })).toHaveCount(0);
+  expect(asked).toEqual([]);
+  await other.close();
+});
+
+test('Back after signing out shows no case data, and a page restored from the cache checks first', async ({
+  page,
+}) => {
+  await openCase(page, CASES.happy);
+  const unanswered = 'Could not check your session. Reload the page.';
+
+  await page.route('**/api/v1/me', (route) => route.abort());
+  await restoredFromCache(page);
+  await expect(investigation(page)).toBeHidden();
+  await expect(problem(page, unanswered)).toBeVisible();
+  await expectNoSeriousViolations(page);
+
+  await page.unroute('**/api/v1/me');
+  await restoredFromCache(page);
+  await expect(investigation(page)).toBeVisible();
+  await expect(problem(page, unanswered)).toHaveCount(0);
+
+  await page.route('**/api/v1/me', (route) =>
+    route.fulfill({
+      status: 401,
+      json: {
+        error: { code: 'unauthenticated', message: 'No session', requestId: crypto.randomUUID() },
+      },
+    }),
+  );
+  await restoredFromCache(page);
+  await expect(page).toHaveURL(/\/sign-in\?reason=ended$/);
+  await page.unroute('**/api/v1/me');
+
+  await openCase(page, CASES.happy);
+  await button(page, 'Sign out').click();
+  await expect(page).toHaveURL(/\/sign-in\?reason=signed-out$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/sign-in\?reason=(ended|signed-out)$/);
+  await expect(investigation(page)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: new RegExp(`^${CASES.happy}:`) })).toHaveCount(0);
+});
+
+test('a sign-out the server does not confirm keeps the session and the page, and says so', async ({
+  page,
+}) => {
+  await openCase(page, CASES.happy);
+  await page.route('**/api/v1/auth/sign-out', (route) =>
+    route.fulfill({
+      status: 500,
+      json: {
+        error: {
+          code: 'internal_error',
+          message: 'Internal detail',
+          requestId: crypto.randomUUID(),
+        },
+      },
+    }),
+  );
+
+  await button(page, 'Sign out').click();
+
+  await expect(
+    problem(page, 'Not signed out: the server did not confirm it. Try again.'),
+  ).toBeVisible();
+  await expect(investigation(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/cases\/[^/]+$/);
+  expect((await page.request.get('/api/v1/me')).status()).toBe(200);
+  await expectNoSeriousViolations(page);
+});
+
+test('a session ended elsewhere clears the page, and sign-in says unsent text was not kept', async ({
+  page,
+}) => {
+  await openCase(page, CASES.happy);
+  const unsent = 'Unsent words about the order';
+  await page.getByLabel('Question for the agent').fill(unsent);
+  const ended = await page.request.post('/api/v1/auth/sign-out', {
+    headers: { origin: WEB_ORIGIN, 'x-csrf-token': (await tokenCookie(page)) ?? '' },
+    data: {},
+  });
+  expect(ended.ok()).toBe(true);
+
+  // Not yet loaded in this tab, so it has to ask the server.
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Approvals' })
+    .click();
+
+  await expect(page).toHaveURL(/\/sign-in\?reason=ended$/);
+  await expect(
+    notice(page, 'Your session ended. Sign in to continue. Text you had not sent was not kept.'),
+  ).toBeVisible();
+  await expect(page.getByText(unsent)).toHaveCount(0);
+  await expect(page.getByLabel('Email')).toHaveValue('');
+  await expectNoSeriousViolations(page);
+});
+
+test('a wrong password says so on the sign-in page, with no redirect and nothing cleared', async ({
+  page,
+}) => {
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(USERS.tier1.email);
+  await page.getByLabel('Password').fill('not-the-password');
+  await button(page, 'Sign in').click();
+
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText(
+    'The email or password is incorrect.',
+  );
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page.getByLabel('Email')).toHaveValue(USERS.tier1.email);
+  await expect(page.getByText(/session ended|signed out/i)).toHaveCount(0);
+  await expectNoSeriousViolations(page);
+});
+
+test('the next person to sign in on this browser sees nothing of the one who signed out', async ({
+  page,
+}) => {
+  const hidden = 'Cannot sign in after password reset';
+  await openCase(page, CASES.drop);
+  const caseUrl = page.url();
+  await button(page, 'Sign out').click();
+  await expect(page).toHaveURL(/\/sign-in\?reason=signed-out$/);
+
+  await page.getByLabel('Email').fill(USERS.tier1.email);
+  await page.getByLabel('Password').fill(SEED_PASSWORD);
+  await button(page, 'Sign in').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Cases' })).toBeVisible();
+  await expect(page.getByRole('banner')).toContainText('Tier 1 agent');
+  await expect(page.getByRole('link', { name: new RegExp(`^${CASES.drop}:`) })).toHaveCount(0);
+  await expect(page.getByText(hidden)).toHaveCount(0);
+
+  await page.goto(caseUrl);
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'That page does not exist.',
+  );
+  await expect(page.getByText(hidden)).toHaveCount(0);
+  await expect(investigation(page)).toHaveCount(0);
+});
+
+test('a run start refused as unavailable says whether anything was started', async ({ page }) => {
+  await openCase(page, CASES.happy);
+  const cases = [
+    {
+      answer: {
+        status: 503,
+        json: {
+          error: {
+            code: 'service_unavailable',
+            message: 'Internal detail',
+            requestId: crypto.randomUUID(),
+          },
+        },
+      },
+      words:
+        'Not started: the server is unavailable right now. Nothing was started. If this continues, ask an administrator.',
+    },
+    {
+      answer: { status: 503, body: '' },
+      words:
+        'The server is unavailable right now, so the result is not known. Check the case before you try again.',
+    },
+  ];
+
+  for (const { answer, words } of cases) {
+    await page.route('**/api/v1/sessions/*/messages', (route) => route.fulfill(answer));
+    await ask(page);
+    await expect(problem(page, words)).toBeVisible();
+    await expectNoSeriousViolations(page);
+    await page.unroute('**/api/v1/sessions/*/messages');
+  }
+});
+
 // Last in the file: it restarts the API the other tests use.
 test('a run interrupted by an API crash can be retried from the UI', async ({ page, request }) => {
   test.setTimeout(90_000);

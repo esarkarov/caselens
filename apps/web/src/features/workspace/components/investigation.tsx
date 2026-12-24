@@ -1,9 +1,11 @@
 'use client';
 
-import type { SessionSnapshot } from '@caselens/contracts';
+import type { SessionSnapshot, Surface } from '@caselens/contracts';
 import { SurfaceRenderer } from '@caselens/renderer';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+
+import { useUnsentWarning } from '@/features/auth';
 
 import { useSessionActions } from '../action-queries';
 import type { Connection } from '../session-stream';
@@ -24,6 +26,11 @@ const CONNECTION_LABELS: Readonly<Record<Connection, string>> = {
   unavailable: 'Unavailable',
 };
 
+/** The renderer keeps the draft's text to itself; the surface says that a draft is shown. */
+const holdsReplyDraft = (surface: Surface | null): boolean =>
+  surface !== null &&
+  Object.values(surface.elements).some((element) => element.type === 'DraftEditor');
+
 export interface InvestigationProps {
   readonly sessionId: string;
   readonly snapshot: SessionSnapshot;
@@ -36,6 +43,8 @@ export function Investigation({ sessionId, snapshot }: InvestigationProps) {
   const host = useRendererHost(sessionId, commands);
   const hasSurface = useCallback(() => store.get() !== null, [store]);
   const published = useSyncExternalStore(store.subscribe, hasSurface, hasSurface);
+  const hasDraft = useCallback(() => holdsReplyDraft(store.get()), [store]);
+  useUnsentWarning(useSyncExternalStore(store.subscribe, hasDraft, hasDraft));
 
   // A request settling changes the case view too, and an idle stream does not carry it.
   const actions = useSessionActions(sessionId);

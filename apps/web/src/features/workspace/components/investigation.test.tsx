@@ -4,6 +4,8 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SessionBoundary, SignOutButton } from '@/features/auth';
+
 import { FakeEventSource, events, runId, sessionId, snapshot } from '../fake-event-source';
 import { Investigation } from './investigation';
 
@@ -242,6 +244,134 @@ describe('Investigation', () => {
       'Not done: this page is out of date. Reload the page, then try again.',
     );
     expect(commands()).toHaveLength(1);
+  });
+
+  describe('when the server is unavailable', () => {
+    const NOT_STARTED =
+      'Not started: the server is unavailable right now. Nothing was started. If this continues, ask an administrator.';
+    const NOT_KNOWN =
+      'The server is unavailable right now, so the result is not known. Check the case before you try again.';
+    const bare = (status: number) => (): [number, unknown] => [status, ''];
+
+    it.each([
+      ['a question', snapshot(0), 'Investigate'],
+      ['a retry', snapshot(1, 'interrupted'), 'Retry run'],
+    ] as const)(
+      'says nothing was started for %s, when the server said so in its error body',
+      async (_what, first, control) => {
+        const user = show(first);
+        server.command = () => refused(503, 'service_unavailable');
+
+        if (control === 'Investigate') {
+          await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+        }
+        await user.click(screen.getByRole('button', { name: control }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(NOT_STARTED);
+        expect(FakeEventSource.instances).toHaveLength(0);
+      },
+    );
+
+    it.each([
+      ['a 502 without the error body', bare(502)],
+      ['a 503 without the error body', bare(503)],
+      ['a 504 without the error body', bare(504)],
+      [
+        'the 503 of a server that is closing',
+        (): [number, unknown] => [
+          503,
+          { error: 'Service Unavailable', message: 'Service Unavailable', statusCode: 503 },
+        ],
+      ],
+    ])('says the result of a question is not known after %s', async (_what, answer) => {
+      const user = show(snapshot(0));
+      server.command = answer;
+
+      await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+      await user.click(screen.getByRole('button', { name: 'Investigate' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(NOT_KNOWN);
+      expect(alert).not.toHaveTextContent(/Nothing was started|price/i);
+      expect(screen.getByLabelText('Question for the agent')).toHaveValue('Why?');
+    });
+
+    it('says the result of a cancel is not known, even with the error body', async () => {
+      const user = show(snapshot(4, 'gathering'));
+      server.command = () => refused(503, 'service_unavailable');
+
+      await user.click(screen.getByRole('button', { name: 'Cancel run' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(NOT_KNOWN);
+    });
+  });
+
+  describe('before a sign-out', () => {
+    const DRAFT = {
+      schemaVersion: 1,
+      catalogVersion: '2026.12',
+      surfaceId: 'case-view',
+      rev: 0,
+      root: 'reply',
+      elements: {
+        reply: {
+          id: 'reply',
+          type: 'DraftEditor',
+          v: 1,
+          props: {
+            title: 'Reply to customer',
+            action: { actionId: 'sendReply', args: { body: 'Hello.' } },
+          },
+        },
+      },
+      state: {},
+    } as const;
+
+    function showSignedIn(first: SessionSnapshot) {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      server.current = first;
+      server.command = (request) =>
+        request.path.endsWith('/sign-out') ? refused(500, 'internal_error') : accepted();
+      render(
+        <QueryClientProvider client={client}>
+          <SessionBoundary>
+            <SignOutButton />
+            <Investigation sessionId={sessionId} snapshot={first} />
+          </SessionBoundary>
+        </QueryClientProvider>,
+      );
+      return userEvent.setup();
+    }
+
+    const signOut = () => screen.getByRole('button', { name: 'Sign out' });
+
+    it('asks first while the question field holds text, and not once it is empty', async () => {
+      const user = showSignedIn(snapshot(0));
+      const field = screen.getByLabelText('Question for the agent');
+
+      await user.type(field, 'Why is it late?');
+      await user.click(signOut());
+      expect(screen.getByRole('dialog', { name: 'Sign out?' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Stay' }));
+      expect(field).toHaveValue('Why is it late?');
+
+      await user.clear(field);
+      await user.click(signOut());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => {
+        expect(commands().map((request) => request.path)).toEqual(['/api/v1/auth/sign-out']);
+      });
+    });
+
+    it('asks first while the case view holds a reply draft', async () => {
+      const user = showSignedIn(snapshot(1, 'awaiting_user', { surface: DRAFT }));
+
+      await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+      expect(screen.getByRole('dialog', { name: 'Sign out?' })).toHaveTextContent(
+        'Text you have not sent will be lost.',
+      );
+    });
   });
 
   it('explains a conflict', async () => {

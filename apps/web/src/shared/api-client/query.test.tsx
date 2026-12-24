@@ -97,6 +97,18 @@ describe('api-client under Providers', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
+  it('does not retry a 401: the session has ended, and a second ask cannot change that', async () => {
+    const fetchMock = stubFetch(() => Promise.resolve(new Response(null, { status: 401 })));
+
+    const getClient = renderHealthQuery();
+
+    await waitFor(() => {
+      expect(queryState(getClient).status).toBe('error');
+    });
+    expect(queryState(getClient).error).toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it('retries a network failure once, as before', async () => {
     const fetchMock = stubFetch(() => Promise.reject(new TypeError('Failed to fetch')));
 

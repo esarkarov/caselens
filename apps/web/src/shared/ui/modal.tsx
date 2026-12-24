@@ -61,10 +61,10 @@ export function Modal({
 }
 
 /** Dismisses the surrounding `Modal`. */
-export function ModalCancel() {
+export function ModalCancel({ children = 'Cancel' }: Readonly<{ children?: ReactNode }>) {
   return (
     <Dialog.Close asChild>
-      <Button variant="secondary">Cancel</Button>
+      <Button variant="secondary">{children}</Button>
     </Dialog.Close>
   );
 }
