@@ -172,7 +172,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       { requestId, organizationId, userId, start: how, reason: 'prices_not_set' },
       'run start refused: AGENT_RUNNER=sdk has no AGENT_PRICE_* set, so its cost is unknown',
     );
-    throw serviceUnavailable(UNKNOWN_COST_MESSAGE);
+    throw serviceUnavailable(UNKNOWN_COST_MESSAGE, 'prices_not_set');
   };
 
   /**

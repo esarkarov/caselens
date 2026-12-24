@@ -1,4 +1,4 @@
-import type { ErrorCode, ErrorEnvelope, ErrorIssue } from '@caselens/contracts';
+import type { ErrorCode, ErrorEnvelope, ErrorIssue, ErrorReason } from '@caselens/contracts';
 import type { FastifyError, FastifyInstance } from 'fastify';
 
 import { describeFailure } from '../logging';
@@ -11,6 +11,7 @@ export class AppError extends Error {
     readonly statusCode: number,
     message: string,
     readonly issues?: ErrorIssue[],
+    readonly reason?: ErrorReason,
   ) {
     super(message);
   }
@@ -44,8 +45,8 @@ export const notFound = (what: string) => new AppError('not_found', 404, `${what
 export const conflict = (message: string) => new AppError('conflict', 409, message);
 export const validationFailed = (message: string, issues: ErrorIssue[]) =>
   new AppError('validation_failed', 400, message, issues);
-export const serviceUnavailable = (message: string) =>
-  new AppError('service_unavailable', 503, message);
+export const serviceUnavailable = (message: string, reason?: ErrorReason) =>
+  new AppError('service_unavailable', 503, message, undefined, reason);
 
 const CODES_BY_STATUS: Readonly<Partial<Record<number, ErrorCode>>> = {
   401: 'unauthenticated',
@@ -65,8 +66,17 @@ export function envelope(
   message: string,
   requestId: string,
   issues?: ErrorIssue[],
+  reason?: ErrorReason,
 ): ErrorEnvelope {
-  return { error: { code, message, requestId, ...(issues ? { issues } : {}) } };
+  return {
+    error: {
+      code,
+      message,
+      requestId,
+      ...(issues ? { issues } : {}),
+      ...(reason === undefined ? {} : { reason }),
+    },
+  };
 }
 
 export function registerErrorHandling(app: FastifyInstance): void {
@@ -89,9 +99,14 @@ export function registerErrorHandling(app: FastifyInstance): void {
     }
     if (status >= 500) {
       request.log.error(describeFailure(error), 'request failed');
-      const code = error instanceof AppError ? error.code : 'internal_error';
-      const message = error instanceof AppError ? error.message : 'Internal server error';
-      return reply.status(status).send(envelope(code, message, request.id));
+      if (error instanceof AppError) {
+        return reply
+          .status(status)
+          .send(envelope(error.code, error.message, request.id, undefined, error.reason));
+      }
+      return reply
+        .status(status)
+        .send(envelope('internal_error', 'Internal server error', request.id));
     }
     request.log.info(describeFailure(error), 'request rejected');
     if (!(error instanceof AppError) && error.validation) {

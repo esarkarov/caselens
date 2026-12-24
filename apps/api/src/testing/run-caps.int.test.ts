@@ -5,7 +5,7 @@ import {
   type AgentRunner,
 } from '@caselens/agent';
 import { RunResponse, StartRunResponse, newId, type RunStatus } from '@caselens/contracts';
-import { and, cases, eq, messages, organizationSettings, runs } from '@caselens/db';
+import { and, cases, eq, messages, organizationSettings, runs, surfaces } from '@caselens/db';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -117,6 +117,9 @@ describe('run caps and the kill switch (ADR 0014, D9)', () => {
     messages: (await db().select().from(messages).where(eq(messages.sessionId, sessionId))).length,
     runs: (await db().select().from(runs).where(eq(runs.sessionId, sessionId))).length,
   });
+
+  const storedSurface = async (sessionId: string) =>
+    db().select().from(surfaces).where(eq(surfaces.sessionId, sessionId));
 
   const formSession = async () => {
     const { sessionId } = await bed.newCase('HG-1001');
@@ -562,25 +565,44 @@ describe('run caps and the kill switch (ADR 0014, D9)', () => {
           status: 'interrupted',
         });
 
+        const form = await formSession();
+        const surfaceBefore = await storedSurface(form.sessionId);
+        const submit = interactionBody('form', 'submit', { note: 'A late parcel' }, form.rev);
+
         const refused = await message(sdk, sessionId);
+        const refusedCard = await interact(sdk, form.sessionId, submit);
         const refusedRetry = await retry(sdk, interrupted);
 
-        for (const answer of [refused, refusedRetry]) {
+        for (const answer of [refused, refusedCard, refusedRetry]) {
           expect(answer.statusCode, answer.body).toBe(503);
           expect(answer.json()).toMatchObject({
             error: {
               code: 'service_unavailable',
               message: expect.stringMatching(/model prices/) as unknown,
+              reason: 'prices_not_set',
             },
           });
+          expect(answer.body).not.toMatch(/AGENT_|anthropic|stub|micros/i);
         }
         expect(await storedFor(sessionId)).toEqual({ messages: 0, runs: 0 });
+        expect(await storedFor(form.sessionId)).toEqual({ messages: 0, runs: 0 });
+        expect(await storedSurface(form.sessionId)).toEqual(surfaceBefore);
+        const [keptRun] = await db().select().from(runs).where(eq(runs.id, interrupted));
+        expect(keptRun).toMatchObject({ status: 'interrupted', attempt: 1 });
         expect(model.doStreamCalls).toEqual([]);
         expect(
           unknownLogs.lines
             .filter((line) => line['reason'] === 'prices_not_set')
             .map((line) => line['start']),
-        ).toEqual(['message', 'retry']);
+        ).toEqual(['message', 'interaction', 'retry']);
+
+        const notAllowed = await sdk.post(
+          `${API_PREFIX}/sessions/${sessionId}/messages`,
+          await sdk.cookie('admin'),
+          question(),
+        );
+        expect(notAllowed.statusCode, notAllowed.body).toBe(403);
+        expect(notAllowed.json<{ error: object }>().error).not.toHaveProperty('reason');
 
         const started = await message(fake, sessionId);
         expect(started.statusCode).toBe(202);
@@ -598,6 +620,24 @@ describe('run caps and the kill switch (ADR 0014, D9)', () => {
       } finally {
         await sdk.close();
         await fake.close();
+      }
+    });
+
+    it('gives no reason when the server is closing, even without prices', async () => {
+      const sdk = await serve(bed, createSdkRunner({ model: scriptedModel([]), name: 'x:stub' }), {
+        runtimeOptions: runCostPolicy(sdkAgent({})),
+      });
+      try {
+        const { sessionId } = await bed.newCase('HG-1001');
+        await sdk.runtime.runs.shutdown(1_000);
+        const answer = await message(sdk, sessionId);
+        expect(answer.statusCode, answer.body).toBe(503);
+        const { error } = answer.json<{ error: { code: string; message: string } }>();
+        expect(error).toMatchObject({ code: 'service_unavailable' });
+        expect(error.message).not.toMatch(/model prices/);
+        expect(error).not.toHaveProperty('reason');
+      } finally {
+        await sdk.close();
       }
     });
   });

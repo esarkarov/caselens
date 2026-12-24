@@ -53,6 +53,7 @@ exports[`@caselens/contracts public entry > changes its exports only through a G
   "ErrorCode",
   "ErrorEnvelope",
   "ErrorIssue",
+  "ErrorReason",
   "EventName",
   "EventRoute",
   "EventSeq",
