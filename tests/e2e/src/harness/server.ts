@@ -82,6 +82,8 @@ function resetDatabase({ history }: { readonly history: boolean }): void {
 let api: ChildProcess | undefined;
 let scenarios = settings.scenarios;
 let rateLimits = settings.rateLimits;
+/** Set by a restart with `killSwitch=on`; every other restart and reset turns it off. */
+let modelCallsOff = false;
 let ready = false;
 
 const RATE_LIMIT_SETTING = /^RATE_LIMIT_[A-Z_]{1,64}$/;
@@ -117,7 +119,11 @@ async function healthy(): Promise<void> {
 
 async function startApi(): Promise<void> {
   const limits = Object.entries(rateLimits).map(([name, value]) => `${name}=${value}\n`);
-  writeFileSync(scenarioFile, [`AGENT_FAKE_SCENARIOS=${scenarios}\n`, ...limits].join(''));
+  const killSwitch = modelCallsOff ? ['AGENT_KILL_SWITCH=on\n'] : [];
+  writeFileSync(
+    scenarioFile,
+    [`AGENT_FAKE_SCENARIOS=${scenarios}\n`, ...limits, ...killSwitch].join(''),
+  );
   api = spawn(
     process.execPath,
     ['--env-file-if-exists=../../.env', `--env-file=${scenarioFile}`, `${OUT_DIR}/main.js`],
@@ -261,6 +267,7 @@ async function control(incoming: IncomingMessage, outgoing: ServerResponse): Pro
       }
       rateLimits = limits;
       scenarios = url.searchParams.get('scenarios') ?? settings.scenarios;
+      modelCallsOff = url.searchParams.get('killSwitch') === 'on';
       await killApi();
       await startApi();
       answer({});
@@ -274,6 +281,7 @@ async function control(incoming: IncomingMessage, outgoing: ServerResponse): Pro
       }
       scenarios = url.searchParams.get('scenarios') ?? settings.scenarios;
       rateLimits = settings.rateLimits;
+      modelCallsOff = false;
       await killApi();
       resetDatabase({ history: url.searchParams.get('history') === 'true' });
       await startApi();

@@ -111,7 +111,7 @@ async function openCase(page: Page, email: string, externalRef: string): Promise
 async function ask(page: Page, question: string): Promise<void> {
   await page.getByLabel('Question for the agent').fill(question);
   await button(page, 'Investigate').click();
-  await expect(runStatus(page)).toHaveText('Ready for review', { timeout: 30_000 });
+  await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
 }
 
 /** The records the server stored for the session, read through the API as the signed-in user. */
@@ -219,7 +219,7 @@ test('journey 1: late delivery, the draft is edited and revised, the refund and 
   await expect(button(reply, 'Send for approval')).toBeDisabled();
   await (await enabled(button(reply, 'Request revision'))).click();
   await expect(result(page)).toHaveText('Sent to the agent. It is working on it.');
-  await expect(runStatus(page)).toHaveText('Ready for review', { timeout: 30_000 });
+  await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
   await expect(card(page, 'Reply to the customer').getByLabel('Draft text')).toHaveValue(
     new RegExp(`${addition.trim()}$`),
   );
@@ -524,7 +524,7 @@ test('journey 4: missing facts, a form, a re-plan of the same surface, then a no
   await form.getByLabel('Purchase date').fill('2026-10-02');
   await button(form, 'Send to the agent').click();
   await expect(result(page)).toHaveText('Sent to the agent. It is working on it.');
-  await expect(runStatus(page)).toHaveText('Ready for review', { timeout: 30_000 });
+  await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
 
   await expect(page.getByRole('form', { name: 'Missing facts' })).toHaveCount(0);
   await expect(page.getByText('Provided by the reviewer')).toBeVisible();

@@ -168,9 +168,12 @@ test('customer and model text holding a script and an event handler is shown as 
   await link.click();
   await page.getByLabel('Question for the agent').fill('Why is this case open?');
   await page.getByRole('button', { name: 'Investigate' }).click();
-  await expect(page.getByRole('status', { name: 'Run status' })).toHaveText('Ready for review', {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole('status', { name: 'Run status' })).toHaveText(
+    'Ready for you to review',
+    {
+      timeout: 30_000,
+    },
+  );
 
   let titles = 0;
   const plant = (value: unknown): void => {

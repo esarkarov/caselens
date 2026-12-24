@@ -22,6 +22,10 @@ const connection = (page: Page) => page.getByRole('status', { name: 'Connection'
 const phases = (page: Page) => page.getByRole('list', { name: 'Phase list' });
 const tools = (page: Page) => page.getByRole('list', { name: 'Tool list' });
 const button = (page: Page, name: string) => page.getByRole('button', { name });
+const caption = (page: Page) => page.getByTestId('case-view-caption');
+
+const AGENT_CAPTION = 'Composed by the AI agent. The server checked its form, not its claims.';
+const CASELENS_CAPTION = 'Made by CaseLens from the case record.';
 
 const lastSeq = async (page: Page) =>
   Number(await investigation(page).getAttribute('data-last-seq'));
@@ -137,7 +141,8 @@ test('a run streams to completion and renders its case view', async ({ page, req
 
   await ask(page);
 
-  await expect(runStatus(page)).toHaveText('Ready for review');
+  await expect(runStatus(page)).toHaveText('Ready for you to review');
+  await expect(caption(page)).toHaveText(AGENT_CAPTION);
   await expect(connection(page)).toHaveText('Up to date');
   await expect(tools(page).getByRole('listitem')).toHaveCount(6);
   await expect(tools(page).getByRole('listitem').filter({ hasText: '· done' })).toHaveCount(6);
@@ -157,10 +162,7 @@ test('a run streams to completion and renders its case view', async ({ page, req
   const streams = (await streamsOf(request, sessionId)).slice(already);
   expect(streams.flatMap((stream) => stream.ids)).toEqual(range(before + 1, await lastSeq(page)));
 
-  const results = await new AxeBuilder({ page }).analyze();
-  expect(
-    results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'),
-  ).toEqual([]);
+  await atBothWidths(page, expectNoSeriousViolations);
 });
 
 test('the stream passes next start unbuffered and uncompressed, and cancel ends it', async ({
@@ -225,7 +227,7 @@ test('a dropped connection resumes with no event lost or repeated', async ({ pag
 test('a 204 stops EventSource from reconnecting', async ({ page, request }) => {
   const sessionId = await openCase(page, CASES.stop);
   await ask(page);
-  await expect(runStatus(page)).toHaveText('Ready for review');
+  await expect(runStatus(page)).toHaveText('Ready for you to review');
   await expect(connection(page)).toHaveText('Up to date');
   const end = await lastSeq(page);
   const already = (await streamsOf(request, sessionId)).length;
@@ -332,7 +334,7 @@ test('signing in again in another tab keeps this tab working', async ({ page, co
   const sent = page.waitForRequest((request) => request.url().endsWith('/messages'));
   await ask(page);
   expect((await sent).headers()['x-csrf-token']).toBe(await tokenCookie(page));
-  await expect(runStatus(page)).toHaveText('Ready for review');
+  await expect(runStatus(page)).toHaveText('Ready for you to review');
   await other.close();
 });
 
@@ -378,6 +380,15 @@ async function expectNoSeriousViolations(page: Page): Promise<void> {
       .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
       .map((violation) => `${violation.id}: ${violation.help}`),
   ).toEqual([]);
+}
+
+async function atBothWidths(page: Page, check: (page: Page) => Promise<void>): Promise<void> {
+  const before = page.viewportSize();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await check(page);
+  }
+  if (before) await page.setViewportSize(before);
 }
 
 const restoredFromCache = (page: Page) =>
@@ -634,6 +645,57 @@ test('a run start refused for unset prices says so only when the server gave tha
   }
 });
 
+test('with the model switched off, the page and the replay say that CaseLens made the view', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await harness(request, 'restart', { scenarios: SCENARIOS, killSwitch: 'on' });
+  try {
+    await openCase(page, CASES.happy);
+    const claimsNothingOfTheAgent = async () => {
+      for (const text of [
+        'Ready for review',
+        'Ready for you to review',
+        'could not build a tailored view',
+        'ask again',
+        AGENT_CAPTION,
+      ]) {
+        await expect(page.getByText(text)).toHaveCount(0);
+      }
+    };
+    const showsTheTemplate = async () => {
+      await expect(runStatus(page)).toHaveText('Finished without the AI model');
+      await expect(caption(page)).toHaveText(CASELENS_CAPTION);
+      await expect(
+        page.getByText('The AI model is switched off on this server. CaseLens made this view'),
+      ).toBeVisible();
+      await claimsNothingOfTheAgent();
+      await atBothWidths(page, expectNoSeriousViolations);
+    };
+
+    await ask(page);
+    await showsTheTemplate();
+
+    await page.reload();
+    await expect(connection(page)).toHaveText('Up to date');
+    await showsTheTemplate();
+
+    await page.getByRole('link', { name: 'Log and replay' }).click();
+    const made = page
+      .getByRole('list', { name: 'Steps' })
+      .getByRole('button', { name: /^Made a plain case view from the case record/ })
+      .last();
+    await made.click();
+    await expect(made).toHaveAttribute('aria-current', 'step');
+    await expect(caption(page)).toHaveText(`${CASELENS_CAPTION} It is read-only here.`);
+    await claimsNothingOfTheAgent();
+    await atBothWidths(page, expectNoSeriousViolations);
+  } finally {
+    await harness(request, 'restart', { scenarios: SCENARIOS });
+  }
+});
+
 // Last in the file: it restarts the API the other tests use.
 test('a run interrupted by an API crash can be retried from the UI', async ({ page, request }) => {
   test.setTimeout(90_000);
@@ -650,7 +712,7 @@ test('a run interrupted by an API crash can be retried from the UI', async ({ pa
 
   await button(page, 'Retry run').click();
 
-  await expect(runStatus(page)).toHaveText('Ready for review');
+  await expect(runStatus(page)).toHaveText('Ready for you to review');
   await expect(
     page.getByRole('heading', { name: new RegExp(`^Case ${CASES.retry}`) }),
   ).toBeVisible();
