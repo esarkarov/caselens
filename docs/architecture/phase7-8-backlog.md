@@ -310,3 +310,16 @@ Found in M0:
 - **B75, Low (renderer, Gate A):** the renderer formats dates on its own: en-US, in UTC, without the zone name ("Nov 20, 2026", "Nov 20, 2026, 1:05 PM"), unlike the product's "20 Nov 2026, 13:05 UTC" (`packages/renderer/src/format.ts`). Not changed in M0.
 - **B76, Low (Phase 8):** a tab whose session ended without a sign-out in this browser (expiry, a removed membership, a sign-out elsewhere) keeps the data it shows until its next request; on an open case the stream's keepalive ends it within 15 s. A browser without BroadcastChannel misses another tab's sign-out the same way. Proposal: ask `/me` when the tab becomes visible again.
 - **B77, Low (P7-S12):** no API test asserts the session cookie's own `Set-Cookie` at sign-out; e2e 1 checks only that the browser no longer holds it.
+
+## Closed in M9 (2026-12-24)
+
+UI milestone M9, partly built ([ADR 0008 amendment](../adr/0008-generative-ui-runtime.md#amendment-2026-12-24-gate-a-ga-2-the-error-reason-ui-milestone-m9)).
+
+| Item                             | Evidence                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B74, a `500` keeps the old words | `investigation.test.tsx` (start, retry and cancel after a `500`), `actions-panel.test.tsx` (an action and an agent card), `approval-queue.test.tsx` (a decision): each says "The server had an error, so the result is not known. Check the case before you try again." The role change keeps its own "Not changed, or not known" words. |
+
+Found in M9:
+
+- **B78, Medium (GA-1, before M10):** an agent run can patch a view that CaseLens made. The `patchSurface` tool is offered in every composing phase, the template uses the surfaceId `case-view` like the agent's views, and a wrong `baseRev` is answered with the current one, so a later run can patch the template and end `awaiting_user`. A label kept on the view ("Made by CaseLens", or the agent's) would then be false, so GA-1 and R-2 are held. Proposal: the executor's patch port refuses a patch while the stored view is a CaseLens template, with an issue telling the model to publish a complete surface; this changes a tool result, so it needs the owner's decision.
+- B75 stays open (renderer dates, M13).
