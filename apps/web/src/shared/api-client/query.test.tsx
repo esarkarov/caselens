@@ -24,7 +24,7 @@ function renderHealthQuery() {
     return null;
   }
   render(
-    <Providers>
+    <Providers theme={null}>
       <Health />
     </Providers>,
   );

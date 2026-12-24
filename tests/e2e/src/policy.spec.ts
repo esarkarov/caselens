@@ -17,7 +17,7 @@ import {
 
 const NONCE = "'nonce-([A-Za-z0-9+/]+={0,2})'";
 const ENFORCED = new RegExp(
-  `^default-src 'self'; script-src ${NONCE} 'strict-dynamic'; style-src 'self' 'nonce-\\1'; connect-src 'self'; img-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'$`,
+  `^default-src 'self'; script-src ${NONCE} 'strict-dynamic'; style-src 'self' 'nonce-\\1'; connect-src 'self'; img-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'$`,
 );
 
 const PLANTED = `<script>window.__planted = 'script'</script><img src="x" onerror="window.__planted = 'handler'">`;

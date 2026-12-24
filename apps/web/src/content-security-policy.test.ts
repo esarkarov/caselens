@@ -21,7 +21,7 @@ const productionPolicy = (nonce: string) =>
     `style-src 'self' 'nonce-${nonce}'`,
     "connect-src 'self'",
     "img-src 'none'",
-    "font-src 'none'",
+    "font-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
@@ -45,8 +45,7 @@ describe('the page policy', () => {
     expect(contentSecurityPolicy(nonce, true)).toBe(
       productionPolicy(nonce)
         .replace("'strict-dynamic'", "'strict-dynamic' 'unsafe-eval'")
-        .replace(`style-src 'self' 'nonce-${nonce}'`, "style-src 'self' 'unsafe-inline'")
-        .replace("font-src 'none'", "font-src 'self'"),
+        .replace(`style-src 'self' 'nonce-${nonce}'`, "style-src 'self' 'unsafe-inline'"),
     );
   });
 

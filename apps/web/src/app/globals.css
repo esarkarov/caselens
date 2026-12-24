@@ -1,2 +1,174 @@
 @import 'tailwindcss';
 @source '../../../../packages/renderer/src';
+
+/*
+ * Marked file, design system sections 2 to 4. These names are the only colours, text sizes,
+ * radii and shadows the app and the renderer may use. Dark values are written twice, once for an
+ * explicit choice and once for the system preference; globals.test.ts proves the copies equal.
+ */
+@theme {
+  --color-*: initial;
+  --color-ground: #e6ecea;
+  --color-sheet: #ffffff;
+  --color-pane: #f2f6f4;
+  --color-raise: #ffffff;
+  --color-ink: #13211f;
+  --color-ink2: #394a47;
+  --color-muted: #566764;
+  --color-line: #cdd8d5;
+  --color-field: #758683;
+  --color-nav: #11312d;
+  --color-nav2: #1c4640;
+  --color-navink: #f0f7f5;
+  --color-navmut: #a9c4be;
+  --color-accent: #0b5f56;
+  --color-accenth: #084a43;
+  --color-onacc: #ffffff;
+  --color-focus: #0b5f56;
+  --color-mark: #ffe27a;
+  --color-markink: #3a2b00;
+  --color-markline: #b57900;
+  --color-bad: #a5291d;
+  --color-ok: #1b6a3b;
+
+  --text-*: initial;
+  --text-amount: 58px;
+  --text-amount--line-height: 1.05;
+  --text-amount--letter-spacing: -0.05em;
+  --text-amount--font-weight: 750;
+  --text-action: 34px;
+  --text-action--line-height: 1.15;
+  --text-action--letter-spacing: -0.035em;
+  --text-action--font-weight: 750;
+  --text-page-title: 34px;
+  --text-page-title--line-height: 1.15;
+  --text-page-title--letter-spacing: -0.035em;
+  --text-page-title--font-weight: 750;
+  --text-case-title: 28px;
+  --text-case-title--line-height: 1.2;
+  --text-case-title--letter-spacing: -0.03em;
+  --text-case-title--font-weight: 750;
+  --text-view-heading: 21px;
+  --text-view-heading--line-height: 1.25;
+  --text-view-heading--letter-spacing: -0.015em;
+  --text-view-heading--font-weight: 700;
+  --text-queue-subject: 18px;
+  --text-queue-subject--line-height: 1.35;
+  --text-queue-subject--letter-spacing: -0.015em;
+  --text-queue-subject--font-weight: 680;
+  --text-lead: 17px;
+  --text-lead--line-height: 1.5;
+  --text-passage-heading: 16px;
+  --text-passage-heading--line-height: 1.4;
+  --text-passage-heading--letter-spacing: -0.005em;
+  --text-passage-heading--font-weight: 680;
+  --text-body: 15px;
+  --text-body--line-height: 1.55;
+  --text-side-pane: 14px;
+  --text-side-pane--line-height: 1.5;
+  --text-label: 13px;
+  --text-label--line-height: 1.5;
+  --text-detail: 12px;
+  --text-detail--line-height: 1.35;
+
+  --radius-*: initial;
+  --radius-control: 4px;
+  --radius-dialog: 8px;
+
+  --shadow-*: initial;
+  --shadow-dialog: 0 12px 40px #0d211d2e;
+  --shadow-drawer: 0 12px 40px #0d211d2e;
+}
+
+/* The `next/font` variables are set on <html>, so these resolve where they are used. */
+@theme inline {
+  --font-sans: var(--font-schibsted);
+  --font-mono: var(--font-plex-mono);
+}
+
+:root {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-ground: #0a1211;
+  --color-sheet: #13201e;
+  --color-pane: #0e1918;
+  --color-raise: #1a2927;
+  --color-ink: #e8f0ee;
+  --color-ink2: #bfceca;
+  --color-muted: #96a8a4;
+  --color-line: #283a37;
+  --color-field: #6d837f;
+  --color-nav: #071110;
+  --color-nav2: #17312d;
+  --color-navink: #e8f0ee;
+  --color-navmut: #93aba6;
+  --color-accent: #63cbbc;
+  --color-accenth: #86dccf;
+  --color-onacc: #05211d;
+  --color-focus: #86dccf;
+  --color-mark: #57430a;
+  --color-markink: #ffeeb8;
+  --color-markline: #e2ae35;
+  --color-bad: #ff9a8d;
+  --color-ok: #74d39a;
+  --shadow-dialog: 0 12px 40px #000000aa;
+  --shadow-drawer: 0 12px 40px #000000aa;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --color-ground: #0a1211;
+    --color-sheet: #13201e;
+    --color-pane: #0e1918;
+    --color-raise: #1a2927;
+    --color-ink: #e8f0ee;
+    --color-ink2: #bfceca;
+    --color-muted: #96a8a4;
+    --color-line: #283a37;
+    --color-field: #6d837f;
+    --color-nav: #071110;
+    --color-nav2: #17312d;
+    --color-navink: #e8f0ee;
+    --color-navmut: #93aba6;
+    --color-accent: #63cbbc;
+    --color-accenth: #86dccf;
+    --color-onacc: #05211d;
+    --color-focus: #86dccf;
+    --color-mark: #57430a;
+    --color-markink: #ffeeb8;
+    --color-markline: #e2ae35;
+    --color-bad: #ff9a8d;
+    --color-ok: #74d39a;
+    --shadow-dialog: 0 12px 40px #000000aa;
+    --shadow-drawer: 0 12px 40px #000000aa;
+  }
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --text-case-title: 24px;
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    --text-amount: 48px;
+    --text-action: 30px;
+    --text-page-title: 28px;
+    --text-queue-subject: 17px;
+    --text-lead: 16px;
+  }
+}
+
+@layer base {
+  body {
+    background-color: var(--color-sheet);
+    color: var(--color-ink);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+}

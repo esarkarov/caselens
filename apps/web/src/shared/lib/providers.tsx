@@ -7,6 +7,9 @@ import { ApiContractError } from '@/shared/api-client/contract-error';
 import { tooManyRequestsWait } from '@/shared/api-client/too-many-requests';
 import { isUnauthenticated } from '@/shared/api-client/unauthenticated';
 
+import type { ExplicitTheme } from './theme';
+import { ThemeProvider } from './theme-provider';
+
 const MAX_RETRIES = 1;
 
 /**
@@ -22,7 +25,10 @@ export function shouldRetry(failureCount: number, error: Error): boolean {
   );
 }
 
-export function Providers({ children }: Readonly<{ children: ReactNode }>) {
+export function Providers({
+  theme,
+  children,
+}: Readonly<{ theme: ExplicitTheme | null; children: ReactNode }>) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -30,5 +36,9 @@ export function Providers({ children }: Readonly<{ children: ReactNode }>) {
       }),
   );
 
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider initial={theme}>{children}</ThemeProvider>
+    </QueryClientProvider>
+  );
 }

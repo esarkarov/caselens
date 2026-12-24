@@ -7,14 +7,11 @@ export const POLICY_HEADER = 'Content-Security-Policy';
 /** Next.js takes the nonce from either; one sent by the client must never choose it. */
 const CLIENT_POLICY_HEADERS = ['Content-Security-Policy', 'Content-Security-Policy-Report-Only'];
 
-/**
- * `next dev` only: React rebuilds server error stacks with `eval`, and the overlay styles inline and
- * loads its own fonts.
- */
+/** `next dev` only: React rebuilds server error stacks with `eval`, and the overlay styles inline. */
 function developmentAdditions(development: boolean) {
   return development
-    ? { script: " 'unsafe-eval'", style: "'self' 'unsafe-inline'", font: "'self'" }
-    : { script: '', style: null, font: "'none'" };
+    ? { script: " 'unsafe-eval'", style: "'self' 'unsafe-inline'" }
+    : { script: '', style: null };
 }
 
 export function contentSecurityPolicy(nonce: string, development: boolean): string {
@@ -25,7 +22,7 @@ export function contentSecurityPolicy(nonce: string, development: boolean): stri
     `style-src ${additions.style ?? `'self' 'nonce-${nonce}'`}`,
     "connect-src 'self'",
     "img-src 'none'",
-    `font-src ${additions.font}`,
+    "font-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
