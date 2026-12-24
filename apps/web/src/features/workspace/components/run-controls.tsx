@@ -1,5 +1,6 @@
 'use client';
 
+import type { SurfaceOrigin } from '@caselens/contracts';
 import type { SessionState } from '@caselens/renderer';
 import { useId, useRef, useState, type SubmitEvent } from 'react';
 
@@ -16,14 +17,16 @@ import { Button } from '@/shared/ui/button';
 import { useCancelRun, useRetryRun, useStartRun } from '../queries';
 import { describeRunCap, runCapReached } from '../run-cap';
 import { isActiveRun } from '../session-stream';
+import { awaitingUserWord } from '../surface-origin';
 
-const STATUS_LABELS: Readonly<Record<NonNullable<SessionState['run']>['status'], string>> = {
+type RunStatus = NonNullable<SessionState['run']>['status'];
+
+const STATUS_LABELS: Readonly<Record<Exclude<RunStatus, 'awaiting_user'>, string>> = {
   queued: 'Starting',
   gathering: 'Running',
   analyzing: 'Running',
   composing: 'Running',
   validating: 'Running',
-  awaiting_user: 'Ready for review',
   completed: 'Completed',
   failed: 'Failed',
   cancelled: 'Cancelled',
@@ -58,14 +61,19 @@ const describe = (error: unknown, command: RunCommand): string => {
   return 'That did not work. Try again.';
 };
 
+const statusWord = (status: RunStatus, origin: SurfaceOrigin | null): string =>
+  status === 'awaiting_user' ? awaitingUserWord(origin) : STATUS_LABELS[status];
+
 export interface RunControlsProps {
   readonly sessionId: string;
   readonly run: SessionState['run'];
+  /** Who made the view on screen, which names a run that waits for the person. */
+  readonly surfaceOrigin: SurfaceOrigin | null;
   /** Called after a command reached the server, whether or not it was accepted. */
   readonly onCommand: () => void;
 }
 
-export function RunControls({ sessionId, run, onCommand }: RunControlsProps) {
+export function RunControls({ sessionId, run, surfaceOrigin, onCommand }: RunControlsProps) {
   const start = useStartRun(sessionId);
   const cancel = useCancelRun();
   const retry = useRetryRun();
@@ -113,7 +121,7 @@ export function RunControls({ sessionId, run, onCommand }: RunControlsProps) {
   return (
     <div className="flex flex-col gap-3">
       <p role="status" aria-label="Run status" className="text-sm font-medium">
-        {run === null ? 'No investigation yet' : STATUS_LABELS[run.status]}
+        {run === null ? 'No investigation yet' : statusWord(run.status, surfaceOrigin)}
       </p>
       {run?.status === 'failed' || interrupted ? (
         <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">

@@ -90,7 +90,7 @@ describe('Investigation', () => {
 
   it.each([
     [null, 'No investigation yet', ['Investigate']],
-    ['awaiting_user', 'Ready for review', ['Investigate']],
+    ['awaiting_user', 'Finished', ['Investigate']],
     ['cancelled', 'Cancelled', ['Investigate']],
     ['completed', 'Completed', ['Investigate']],
     ['failed', 'Failed', ['Investigate']],
@@ -104,6 +104,105 @@ describe('Investigation', () => {
     for (const name of ['Investigate', 'Cancel run', 'Retry run']) {
       expect(button(name) !== null, name).toBe((offered as readonly string[]).includes(name));
     }
+  });
+
+  describe('who made the case view', () => {
+    const VIEW = {
+      schemaVersion: 1,
+      catalogVersion: '2026.12',
+      surfaceId: 'case-view',
+      rev: 0,
+      root: 'title',
+      elements: { title: { id: 'title', type: 'Heading', v: 1, props: { text: 'Case HG-1' } } },
+      state: {},
+    } as const;
+    const caption = () => screen.queryByTestId('case-view-caption');
+
+    it.each([
+      [
+        'agent',
+        'Composed by the AI agent. The server checked its form, not its claims.',
+        'Ready for you to review',
+      ],
+      [
+        'template_model_off',
+        'Made by CaseLens from the case record.',
+        'Finished without the AI model',
+      ],
+      ['template_view_failed', 'Made by CaseLens from the case record.', 'Finished'],
+      ['unknown', null, 'Finished'],
+      [undefined, null, 'Finished'],
+    ] as const)('%s: caption %j, run word %j', (origin, text, word) => {
+      show(
+        snapshot(1, 'awaiting_user', {
+          surface: VIEW,
+          ...(origin === undefined ? {} : { surfaceOrigin: origin }),
+        }),
+      );
+
+      expect(runStatus()).toHaveTextContent(word);
+      expect(runStatus()).not.toHaveTextContent('Ready for review');
+      if (text === null) expect(caption()).toBeNull();
+      else expect(caption()).toHaveTextContent(text);
+    });
+
+    it('names a failed run as before, whatever made the view', () => {
+      show(snapshot(1, 'failed', { surface: VIEW, surfaceOrigin: 'template_view_failed' }));
+
+      expect(runStatus()).toHaveTextContent('Failed');
+      expect(caption()).toHaveTextContent('Made by CaseLens from the case record.');
+    });
+
+    it.each([
+      ['the view first', ['view', 'status']],
+      ['the run status first', ['status', 'view']],
+    ] as const)(
+      'never shows "Ready for you to review" over a template: %s',
+      async (_order, order) => {
+        show(snapshot(2, 'composing', { surface: VIEW, surfaceOrigin: 'agent' }));
+        const template = {
+          type: 'surface.snapshot',
+          payload: {
+            rev: 1,
+            surface: {
+              ...VIEW,
+              rev: 1,
+              elements: { title: { ...VIEW.elements.title, props: { text: 'Template' } } },
+            },
+            origin: 'template_model_off',
+          },
+        } as const;
+        const seen: string[] = [];
+        const look = () => {
+          if (screen.queryByText('Template')) seen.push(runStatus().textContent);
+        };
+
+        // A settled run makes the page read the snapshot, which may still have more to follow.
+        server.current = snapshot(4, 'awaiting_user', {
+          surface: template.payload.surface,
+          surfaceOrigin: 'template_model_off',
+        });
+
+        let seq = 2;
+        for (const step of order) {
+          seq += 1;
+          const live = await waitFor(() => {
+            const open = FakeEventSource.instances.findLast((source) => source.readyState !== 2);
+            if (!open) throw new Error('no open stream');
+            return open;
+          });
+          act(() => {
+            if (live.readyState === 0) live.open();
+            live.send(seq, step === 'view' ? template : events.finished);
+          });
+          look();
+        }
+
+        expect(seen).not.toContain('Ready for you to review');
+        expect(runStatus()).toHaveTextContent('Finished without the AI model');
+        expect(caption()).toHaveTextContent('Made by CaseLens from the case record.');
+      },
+    );
   });
 
   it('starts a run with the question and follows it', async () => {

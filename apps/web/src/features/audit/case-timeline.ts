@@ -4,6 +4,7 @@ import type {
   LogEntry,
   RunPhase,
   ServerEvent,
+  SurfaceOrigin,
   ToolName,
 } from '@caselens/contracts';
 
@@ -108,27 +109,36 @@ function rowsOf(event: ServerEvent, at: string, audit: readonly AuditEntry[]): A
   });
 }
 
-/** True for a change the server made itself: a settled card, or the view of a failed run. */
+/** True for a patch the server made itself: a settled card. */
 function isServerChange(entries: readonly LogEntry[], index: number): boolean {
   const entry = entries[index];
   const before = entries[index - 1];
-  const after = entries[index + 1];
-  if (entry?.event.type === 'surface.patch') {
-    if (before?.event.type !== 'action.result' || before.createdAt !== entry.createdAt) {
-      return false;
-    }
-    const { elementId } = before.event.payload;
-    return entry.event.payload.patch.ops.every(
-      (op) => op.op === 'upsert' && op.element.id === elementId,
-    );
+  if (entry?.event.type !== 'surface.patch') return false;
+  if (before?.event.type !== 'action.result' || before.createdAt !== entry.createdAt) {
+    return false;
   }
-  return (
-    entry?.event.type === 'surface.snapshot' &&
-    after?.event.type === 'run.error' &&
-    after.event.payload.code === 'surface_invalid' &&
-    after.createdAt === entry.createdAt
+  const { elementId } = before.event.payload;
+  return entry.event.payload.patch.ops.every(
+    (op) => op.op === 'upsert' && op.element.id === elementId,
   );
 }
+
+/** Who made a view comes from the server's origin, never from the events around it. */
+const SNAPSHOT_WORDS: Readonly<Record<SurfaceOrigin, (rev: number) => Told>> = {
+  agent: (rev) => ({ actor: AGENT, what: `Published the case view, revision ${String(rev)}` }),
+  template_view_failed: () => ({
+    actor: SYSTEM,
+    what: 'Put a plain case view in place of one that was not valid',
+  }),
+  template_model_off: () => ({
+    actor: SYSTEM,
+    what: 'Made a plain case view from the case record, because the AI model is switched off',
+  }),
+  unknown: (rev) => ({
+    actor: SYSTEM,
+    what: `Stored the case view, revision ${String(rev)}, without a record of who made it`,
+  }),
+};
 
 /**
  * Before slice S10a a cancel of a working run was audited under the person who started the run,
@@ -187,12 +197,7 @@ function describeEvent(
       };
     }
     case 'surface.snapshot':
-      return byServer
-        ? { actor: SYSTEM, what: 'Put a plain case view in place of one that was not valid' }
-        : {
-            actor: AGENT,
-            what: `Published the case view, revision ${String(event.payload.rev)}`,
-          };
+      return SNAPSHOT_WORDS[event.payload.origin ?? 'unknown'](event.payload.rev);
     case 'surface.patch':
       return byServer
         ? {

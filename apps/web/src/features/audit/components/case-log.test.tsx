@@ -179,6 +179,42 @@ describe('CaseLog', () => {
     expect(currentStep()).toHaveTextContent('Step 11 of 11');
   });
 
+  it.each([
+    [
+      'agent',
+      'Composed by the AI agent. The server checked its form, not its claims. It is read-only here.',
+    ],
+    ['template_model_off', 'Made by CaseLens from the case record. It is read-only here.'],
+    ['template_view_failed', 'Made by CaseLens from the case record. It is read-only here.'],
+    ['unknown', 'It is read-only here.'],
+    [undefined, 'It is read-only here.'],
+  ] as const)('captions a replayed view made by %s as the live page does', async (origin, text) => {
+    fake = {
+      ...fake,
+      entries: fake.entries.map((entry) => {
+        if (entry.event.type !== 'surface.snapshot') return entry;
+        const { rev, surface } = entry.event.payload;
+        return {
+          ...entry,
+          event: {
+            type: 'surface.snapshot',
+            payload: { rev, surface, ...(origin === undefined ? {} : { origin }) },
+          },
+        };
+      }),
+    };
+    const user = show();
+    await stepList();
+
+    const next = screen.getByRole('button', { name: 'Next step' });
+    for (let step = 1; step < 6; step += 1) await user.click(next);
+
+    expect(screen.getByTestId('case-view-caption')).toHaveTextContent(text);
+    if (origin !== 'agent') {
+      expect(screen.getByTestId('case-view-caption')).not.toHaveTextContent(/agent/i);
+    }
+  });
+
   it('selects a step from the list and marks it without relying on color', async () => {
     const user = show();
     const step = await screen.findByRole('button', { name: 'Finished the run' });

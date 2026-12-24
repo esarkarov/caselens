@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { findPolicyClause } from '@/features/policies';
-import { canonicalJson, loadDatasetPage } from '@/features/workspace';
+import { SURFACE_CAPTIONS, canonicalJson, loadDatasetPage } from '@/features/workspace';
 
 import { surfaceAt } from '../surface-at';
 
@@ -56,11 +56,11 @@ export function ReplayedView({ sessionId, entries, seq, actions }: ReplayedViewP
       </p>
     );
   }
+  const caption = SURFACE_CAPTIONS[surface.origin];
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-slate-700">
-        The agent composed this view, so its text is a proposal and not a record. It is read-only
-        here.
+      <p className="text-sm text-slate-700" data-testid="case-view-caption">
+        {caption === null ? 'It is read-only here.' : `${caption} It is read-only here.`}
       </p>
       <fieldset
         disabled

@@ -11,6 +11,7 @@ import { openEventSource } from '@/shared/sse/open-event-source';
 import { actionKeys } from './action-queries';
 import { snapshotQuery, workspaceKeys } from './queries';
 import { createSessionStream, type SessionStreamDeps } from './session-stream';
+import { trackSurfaceOrigin } from './surface-origin';
 
 const classify: SessionStreamDeps['classify'] = (error) => {
   if (error instanceof ApiContractError) return 'unavailable';
@@ -20,17 +21,19 @@ const classify: SessionStreamDeps['classify'] = (error) => {
 };
 
 /**
- * The live view of one session: the surface store, the applied run state and the connection.
+ * The live view of one session: the surface store and who made it, the applied run state and the
+ * connection.
  * `snapshot` is the latest query result; the first one seeds the view.
  */
 export function useSessionStream(sessionId: string, snapshot: SessionSnapshot) {
   const client = useQueryClient();
   const [first] = useState(snapshot);
-  const [{ store, sequencer, stream }] = useState(() => {
-    const surfaces = createSurfaceStore();
-    const applied = createSessionSequencer({ store: surfaces });
+  const [{ store, origins, sequencer, stream }] = useState(() => {
+    const tracking = trackSurfaceOrigin(createSurfaceStore());
+    const applied = tracking.follow(createSessionSequencer({ store: tracking.store }));
     return {
-      store: surfaces,
+      store: tracking.store,
+      origins: tracking,
       sequencer: applied,
       stream: createSessionStream({
         sequencer: applied,
@@ -67,6 +70,7 @@ export function useSessionStream(sessionId: string, snapshot: SessionSnapshot) {
 
   const session = useSyncExternalStore(sequencer.subscribe, sequencer.get, sequencer.get);
   const status = useSyncExternalStore(stream.subscribe, stream.getStatus, stream.getStatus);
+  const surfaceOrigin = useSyncExternalStore(origins.subscribe, origins.get, origins.get);
 
   /** Call after a command: refreshes the messages and follows whatever the command started. */
   const commanded = useCallback(() => {
@@ -74,5 +78,5 @@ export function useSessionStream(sessionId: string, snapshot: SessionSnapshot) {
     stream.follow();
   }, [client, sessionId, stream]);
 
-  return { store, session, status, commanded };
+  return { store, session, surfaceOrigin, status, commanded };
 }

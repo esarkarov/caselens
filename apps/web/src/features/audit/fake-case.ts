@@ -94,7 +94,10 @@ export function approvedRefund(): FakeCase {
       },
     ],
     [4, { type: 'text.delta', payload: { runId, text: 'I have refunded the order.' } }],
-    [5, { type: 'surface.snapshot', payload: { rev: 1, surface: cardSurface(1) } }],
+    [
+      5,
+      { type: 'surface.snapshot', payload: { rev: 1, surface: cardSurface(1), origin: 'agent' } },
+    ],
     [6, { type: 'run.finished', payload: { runId, status: 'awaiting_user' } }],
     [20, { type: 'approval.updated', payload: { approvalId, actionRecordId, status: 'approved' } }],
     [

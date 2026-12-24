@@ -9,6 +9,7 @@ import { useUnsentWarning } from '@/features/auth';
 
 import { useSessionActions } from '../action-queries';
 import type { Connection } from '../session-stream';
+import { SURFACE_CAPTIONS } from '../surface-origin';
 import { useRendererHost } from '../use-renderer-host';
 import { useSessionStream } from '../use-session-stream';
 import { useWorkspaceCommands } from '../use-workspace-commands';
@@ -37,7 +38,11 @@ export interface InvestigationProps {
 }
 
 export function Investigation({ sessionId, snapshot }: InvestigationProps) {
-  const { store, session, status, commanded } = useSessionStream(sessionId, snapshot);
+  const { store, session, surfaceOrigin, status, commanded } = useSessionStream(
+    sessionId,
+    snapshot,
+  );
+  const caption = surfaceOrigin === null ? null : SURFACE_CAPTIONS[surfaceOrigin];
   const { commands, notice, generation, retryable, sending, retry, rejecting } =
     useWorkspaceCommands(sessionId, store, commanded);
   const host = useRendererHost(sessionId, commands);
@@ -79,7 +84,12 @@ export function Investigation({ sessionId, snapshot }: InvestigationProps) {
             </>
           ) : null}
         </p>
-        <RunControls sessionId={sessionId} run={session.run} onCommand={commanded} />
+        <RunControls
+          sessionId={sessionId}
+          run={session.run}
+          surfaceOrigin={surfaceOrigin}
+          onCommand={commanded}
+        />
         <RunActivity session={session} />
         {snapshot.messages.length === 0 ? null : (
           <section aria-labelledby="messages-heading" className="text-sm">
@@ -115,7 +125,14 @@ export function Investigation({ sessionId, snapshot }: InvestigationProps) {
           Case view
         </h2>
         {published ? (
-          <SurfaceRenderer key={generation} store={store} host={host} />
+          <>
+            {caption === null ? null : (
+              <p className="text-sm text-slate-700" data-testid="case-view-caption">
+                {caption}
+              </p>
+            )}
+            <SurfaceRenderer key={generation} store={store} host={host} />
+          </>
         ) : (
           <p className="text-sm text-slate-700">No case view yet.</p>
         )}

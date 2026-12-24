@@ -1,4 +1,10 @@
-import { newId, type AuditEntry, type LogEntry, type ServerEvent } from '@caselens/contracts';
+import {
+  newId,
+  type AuditEntry,
+  type LogEntry,
+  type ServerEvent,
+  type SurfaceOrigin,
+} from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { buildTimeline, type TimelineStep } from './case-timeline';
@@ -92,9 +98,17 @@ describe('buildTimeline', () => {
     const approvalId = newId('approval');
     const { entries } = approvedRefund();
     const snapshot = entries.find(({ event }) => event.type === 'surface.snapshot');
-    if (!snapshot) throw new Error('The fake case has no snapshot');
+    if (snapshot?.event.type !== 'surface.snapshot')
+      throw new Error('The fake case has no snapshot');
     const log = logOf(
-      [1, 0, snapshot.event],
+      [
+        1,
+        0,
+        {
+          type: 'surface.snapshot',
+          payload: { ...snapshot.event.payload, origin: 'template_view_failed' },
+        },
+      ],
       [
         2,
         0,
@@ -122,6 +136,50 @@ describe('buildTimeline', () => {
       ['system', 'Ended the run: the case view was not valid'],
       ['system', 'The approval expired: an action'],
     ]);
+  });
+
+  describe('says who made each case view from its origin alone', () => {
+    const snapshotWith = (origin?: SurfaceOrigin): ServerEvent => {
+      const found = approvedRefund().entries.find(({ event }) => event.type === 'surface.snapshot');
+      if (found?.event.type !== 'surface.snapshot') throw new Error('No snapshot in the fake case');
+      const { rev, surface } = found.event.payload;
+      return {
+        type: 'surface.snapshot',
+        payload: { rev, surface, ...(origin === undefined ? {} : { origin }) },
+      };
+    };
+    const failed: ServerEvent = {
+      type: 'run.error',
+      payload: { runId: newId('run'), code: 'surface_invalid', message: 'Not shown here' },
+    };
+    const first = (log: readonly LogEntry[]) =>
+      told(buildTimeline({ entries: log, complete: true, audit: [], actions: [] }))[0];
+
+    it.each<[SurfaceOrigin | undefined, string, string]>([
+      ['agent', 'agent', 'Published the case view, revision 1'],
+      [
+        'template_model_off',
+        'system',
+        'Made a plain case view from the case record, because the AI model is switched off',
+      ],
+      [
+        'template_view_failed',
+        'system',
+        'Put a plain case view in place of one that was not valid',
+      ],
+      ['unknown', 'system', 'Stored the case view, revision 1, without a record of who made it'],
+      [undefined, 'system', 'Stored the case view, revision 1, without a record of who made it'],
+    ])('%s', (origin, who, what) => {
+      expect(first(logOf([1, 0, snapshotWith(origin)]))).toEqual([who, what]);
+    });
+
+    it('even when a failed run follows in the same instant', () => {
+      expect(first(logOf([1, 0, snapshotWith('agent')], [2, 0, failed]))).toEqual([
+        'agent',
+        'Published the case view, revision 1',
+      ]);
+      expect(first(logOf([1, 0, snapshotWith()], [2, 0, failed]))?.[0]).toBe('system');
+    });
   });
 
   it('credits a change of the agent to the agent, also right after a result', () => {
