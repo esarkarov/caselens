@@ -13,5 +13,6 @@ The log and replay of one case, and the organization's audit log ([ADR 0013](../
 - Times (M9, replaces the M0 line above for audit rows): the audit table and the case log show seconds, "14 Dec 2026, 09:00:20 UTC", through `formatUtcDateTime(at, { seconds: true })`. Other screens keep times without seconds.
 - Who made a view (M9b): `surface-at.ts` returns the origin of the snapshot a step's view is rebuilt from (absent is `unknown`); `replayed-view.tsx` shows the workspace's caption with "It is read-only here." The timeline names a snapshot by its origin alone: the agent's "Published the case view", the system's template steps, and "Stored the case view, revision N, without a record of who made it" when the origin is unknown. It no longer guesses from a `run.error` that follows.
 - M10: classes are design tokens; the table uses `shared/ui/table.ts`; the time and the two case links keep to one line each. The replay shows the renderer's author labels, as the live view does.
+- M11: the case log is `main#content` in the shell's page frame; the breadcrumb "Cases / HG-1001" replaces "All cases", with the reference leading back to the case, and "Investigation" stays. The title becomes "Log and replay: HG-1001 · CaseLens" once the case has loaded.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

@@ -6,10 +6,12 @@ import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 
 import { useCase } from '@/features/cases';
+import { CaseBreadcrumb, usePageReference } from '@/features/navigation';
 import { sessionActionsQuery, sessionQuery } from '@/features/workspace';
 import { ApiError } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
+import { PAGE_FRAME } from '@/shared/ui/page-frame';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { buildTimeline, type Actor, type TimelineStep } from '../case-timeline';
@@ -281,19 +283,21 @@ export function CaseLog({ caseId }: Readonly<{ caseId: string }>) {
   const found = useCase(caseId);
   const session = useQuery({ ...sessionQuery(caseId), enabled: found.data !== undefined });
   const error = (found.data ? null : found.error) ?? (session.data ? null : session.error);
+  const reference = found.data?.externalRef ?? null;
+  usePageReference(reference, reference === null ? null : `Log and replay: ${reference}`);
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8">
-      <nav aria-label="Case" className="flex gap-4 text-body">
-        <Link className={`text-accent underline ${FOCUS_RING}`} href="/cases">
-          All cases
-        </Link>
+    <main id="content" tabIndex={-1} className={`${PAGE_FRAME} max-w-6xl`}>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <CaseBreadcrumb caseId={caseId} reference={reference} onCasePage={false} />
         {found.data ? (
-          <Link className={`text-accent underline ${FOCUS_RING}`} href={`/cases/${caseId}`}>
-            Investigation
-          </Link>
+          <nav aria-label="Case" className="flex gap-4 text-body">
+            <Link className={`text-accent underline ${FOCUS_RING}`} href={`/cases/${caseId}`}>
+              Investigation
+            </Link>
+          </nav>
         ) : null}
-      </nav>
+      </div>
       <h1 className="text-page-title">
         {found.data ? `Log and replay: ${found.data.externalRef}` : 'Log and replay'}
       </h1>

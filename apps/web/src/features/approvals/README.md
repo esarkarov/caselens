@@ -12,4 +12,6 @@ The queue where `tier2` and `manager` decide requests above the requester's limi
 - A decision answered `502`, `503` or `504` (M0) is the `result_not_known` outcome: no decision route proves that nothing was written, so the person is asked to check before trying again. Times are in UTC (`shared/lib/utc-time.ts`).
 - A decision answered `500` (M9) is the `server_error` outcome: "The server had an error, so the result is not known. Check the case before you try again."
 
+- The waiting count (M11): `useWaitingCount(userId)`, exported for the sidebar, observes the same query key and fetcher as the queue without `refetchInterval`, so it never polls and shares the cache. `waiting-count.ts` leaves out the person's own requests, shows nothing at zero, while loading or after an error (even with an older answer cached), and says "N+" when the answer is only the first page (`nextCursor`), N being what that page holds for others. The API lists every pending request of the organization; who may decide one is checked only when deciding.
+
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

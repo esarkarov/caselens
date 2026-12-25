@@ -54,6 +54,18 @@ describe('the root layout', () => {
     expect(await page()).toMatch(/^<html lang="en" class="sans-font-variable mono-font-variable"/);
   });
 
+  it('puts "Skip to content" first in the body, leading to the main element', async () => {
+    expect(await page()).toMatch(
+      /<body class="antialiased"><a href="#content" class="[^"]*">Skip to content<\/a>/,
+    );
+  });
+
+  it('titles each page "<page> · CaseLens", and a page without its own title "CaseLens"', async () => {
+    const { metadata } = await import('./layout');
+
+    expect(metadata.title).toEqual({ default: 'CaseLens', template: '%s · CaseLens' });
+  });
+
   it('adds no inline script and no style attribute', async () => {
     cookieValue.current = 'dark';
     const html = await page();

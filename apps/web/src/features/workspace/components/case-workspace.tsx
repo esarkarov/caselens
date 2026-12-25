@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 
 import { useCase } from '@/features/cases';
+import { CaseBreadcrumb, usePageReference } from '@/features/navigation';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
+import { PAGE_FRAME } from '@/shared/ui/page-frame';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { sessionQuery, snapshotQuery } from '../queries';
@@ -20,19 +22,21 @@ export function CaseWorkspace({ caseId }: Readonly<{ caseId: string }>) {
   });
   // A failed background refresh keeps what is on screen; the stream reports its own state.
   const error = found.error ?? session.error ?? (snapshot.data ? null : snapshot.error);
+  const reference = found.data?.externalRef ?? null;
+  usePageReference(reference, reference);
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8">
-      <nav aria-label="Case" className="flex gap-4 text-body">
-        <Link className={`text-accent underline ${FOCUS_RING}`} href="/cases">
-          All cases
-        </Link>
+    <main id="content" tabIndex={-1} className={`${PAGE_FRAME} max-w-6xl`}>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <CaseBreadcrumb caseId={caseId} reference={reference} onCasePage />
         {found.data ? (
-          <Link className={`text-accent underline ${FOCUS_RING}`} href={`/cases/${caseId}/log`}>
-            Log and replay
-          </Link>
+          <nav aria-label="Case" className="flex gap-4 text-body">
+            <Link className={`text-accent underline ${FOCUS_RING}`} href={`/cases/${caseId}/log`}>
+              Log and replay
+            </Link>
+          </nav>
         ) : null}
-      </nav>
+      </div>
       <h1 className="text-case-title">
         {found.data ? `${found.data.externalRef}: ${found.data.subject}` : 'Case'}
       </h1>

@@ -26,3 +26,8 @@ Every class is a token name from `src/app/globals.css` (colours, type roles, `ro
 - `theme-choice.tsx` — the labelled System, Light and Dark radio group (state in `shared/lib/theme-provider.tsx`, cookie rules in `shared/lib/theme.ts`).
 
 Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barrel.
+
+## Application shell (M11)
+
+- `theme-choice.tsx` is removed: the theme is chosen in the account menu (`features/auth/components/account-menu.tsx`), and its tests moved to `account-menu.test.tsx`.
+- `page-frame.ts` — `PAGE_FRAME`, the frame of a signed-in page's `<main id="content" tabIndex={-1}>`: left-aligned beside the sidebar, 40 px in (18 px below 1024 px), no outline when the skip link focuses it. Each page adds its own `max-w-*`.

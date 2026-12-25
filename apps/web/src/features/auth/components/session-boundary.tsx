@@ -7,6 +7,7 @@ import { flushSync } from 'react-dom';
 
 import { useMe } from '@/features/navigation';
 import { apiGet, isUnauthenticated } from '@/shared/api-client';
+import { PRODUCT_TITLE } from '@/shared/lib/document-title';
 import { closeEventSources } from '@/shared/sse/open-event-source';
 
 import { leavePage } from '../leave-page';
@@ -80,6 +81,7 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
       client,
       closeStreams: closeEventSources,
       hide: (reason) => {
+        document.title = PRODUCT_TITLE;
         flushSync(() => {
           setView({ kind: 'ended', reason });
         });
@@ -155,7 +157,7 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
 
   if (view.kind === 'ended') {
     return (
-      <main className={PAGE}>
+      <main id="content" tabIndex={-1} className={`${PAGE} outline-none`}>
         <p role="status">{ENDED_WORDS[view.reason]}</p>
       </main>
     );

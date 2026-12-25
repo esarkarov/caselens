@@ -14,6 +14,18 @@ class DocumentRelativeRequest extends NodeRequest {
 
 globalThis.Request = DocumentRelativeRequest;
 
+// Radix menus and tooltips measure and capture the pointer; jsdom draws nothing, so these do nothing.
+globalThis.ResizeObserver = class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+};
+Object.assign(Element.prototype, {
+  hasPointerCapture: () => false,
+  releasePointerCapture: () => undefined,
+  scrollIntoView: () => undefined,
+});
+
 afterEach(() => {
   cleanup();
 });

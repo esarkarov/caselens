@@ -16,3 +16,9 @@ Sign-out and the end of a session (UI milestone M0, 2026-12-24; this replaces "T
 - `session-end.ts` — the one clearing, once: close the streams, cancel queries, clear and keep empty the caches, replace the page, then load the sign-in page. `leave-page.ts` does the last step.
 - `session-channel.ts` — the BroadcastChannel `caselens-auth`; its only message is `signed-out`.
 - `sign-in-reason.ts` and `components/sign-in-notice.tsx` — `/sign-in?reason=ended` or `signed-out`, read from a fixed list; any other value shows nothing.
+
+The account menu (UI milestone M11, 2026-12-25; replaces the `sign-out-button.tsx` line above):
+
+- `components/account-menu.tsx` — a Radix DropdownMenu at the foot of the sidebar and of the drawer, opened from a button named "Account: <role>" (`/me` names no person; in the rail the button shows the role's initial). Theme (System, Light, Dark; the former header radio group) and "Sign out". Choosing closes the menu. Chosen in the drawer, Sign out closes the drawer first.
+- `components/sign-out.tsx` — `SignOutProvider`, around the shell in the `(app)` layout, keeps every rule of M0 (one request, nothing cleared until the server confirms, both failure messages, the question about unsent text, the other tabs). Because the menu closes, "Signing out…" (a status) and a failure (an alert, with Dismiss) show in a fixed region outside it, at every width. Focus goes back to the account button after "Stay", a failure or Dismiss, or to "Open navigation" when the drawer has gone.
+- `components/session-boundary.tsx` (M11): an ended session sets the title to "CaseLens" as it hides the page; the shell sits inside the boundary, so nothing naming the role or the organization stays.

@@ -4,7 +4,8 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SessionBoundary, SignOutButton } from '@/features/auth';
+import { AccountMenu, SessionBoundary, SignOutProvider } from '@/features/auth';
+import { ThemeProvider } from '@/shared/lib/theme-provider';
 
 import { FakeEventSource, events, runId, sessionId, snapshot } from '../fake-event-source';
 import { Investigation } from './investigation';
@@ -40,6 +41,11 @@ const refused = (status: number, code: string, reason?: unknown): [number, unkno
 ];
 const SERVER_ERROR =
   'The server had an error, so the result is not known. Check the case before you try again.';
+const ORG = globalThis.crypto.randomUUID();
+const ME = {
+  principal: { userId: globalThis.crypto.randomUUID(), organizationId: ORG, role: 'tier1' },
+  organization: { id: ORG, name: 'Harbor Goods', slug: 'harbor' },
+};
 
 function show(first: SessionSnapshot) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -72,7 +78,9 @@ describe('Investigation', () => {
         };
         sent.push(entry);
         const [status, body] =
-          entry.method === 'POST' ? server.command(entry) : [200, server.current];
+          entry.method === 'POST'
+            ? server.command(entry)
+            : [200, entry.path === '/api/v1/me' ? ME : server.current];
         return new Response(JSON.stringify(body), {
           status,
           headers: {
@@ -500,29 +508,36 @@ describe('Investigation', () => {
         request.path.endsWith('/sign-out') ? refused(500, 'internal_error') : accepted();
       render(
         <QueryClientProvider client={client}>
-          <SessionBoundary>
-            <SignOutButton />
-            <Investigation sessionId={sessionId} snapshot={first} />
-          </SessionBoundary>
+          <ThemeProvider initial={null}>
+            <SessionBoundary>
+              <SignOutProvider>
+                <AccountMenu />
+                <Investigation sessionId={sessionId} snapshot={first} />
+              </SignOutProvider>
+            </SessionBoundary>
+          </ThemeProvider>
         </QueryClientProvider>,
       );
       return userEvent.setup();
     }
 
-    const signOut = () => screen.getByRole('button', { name: 'Sign out' });
+    const signOut = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await screen.findByRole('button', { name: 'Account: Tier 1 agent' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+    };
 
     it('asks first while the question field holds text, and not once it is empty', async () => {
       const user = showSignedIn(snapshot(0));
       const field = screen.getByLabelText('Question for the agent');
 
       await user.type(field, 'Why is it late?');
-      await user.click(signOut());
+      await signOut(user);
       expect(screen.getByRole('dialog', { name: 'Sign out?' })).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Stay' }));
       expect(field).toHaveValue('Why is it late?');
 
       await user.clear(field);
-      await user.click(signOut());
+      await signOut(user);
       expect(screen.queryByRole('dialog')).toBeNull();
       await waitFor(() => {
         expect(commands().map((request) => request.path)).toEqual(['/api/v1/auth/sign-out']);
@@ -532,7 +547,7 @@ describe('Investigation', () => {
     it('asks first while the case view holds a reply draft', async () => {
       const user = showSignedIn(snapshot(1, 'awaiting_user', { surface: DRAFT }));
 
-      await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+      await signOut(user);
 
       expect(screen.getByRole('dialog', { name: 'Sign out?' })).toHaveTextContent(
         'Text you have not sent will be lost.',
