@@ -390,3 +390,14 @@ Found in M12b:
 - **B93, Low (a draft in another card, older than M12b):** after any answer from the server the case view is mounted again, so a reply draft that a person has edited loses its text when they approve the refund beside it. A cancelled approval, a tab and a resize keep it. **Cost to close:** keep the draft outside the card, or mount again only the card that was answered; a change in `features/workspace` or the renderer with its own tests.
 - **B94, Low (contrast with forced colours, M11 code):** with `forced-colors` emulated in Chromium, axe reports `color-contrast` for the case reference in the top bar of a phone. The time scale test therefore scans the case view only. Not yet known whether a person with a real contrast theme sees it. **Cost to close:** a look on Windows with a contrast theme, in P7-S13.
 - **B95, Low (length on a phone):** the case page of HG-1001 at 390 px is about 2430 px long, down from 3091; the aim was 2300. The case view alone is about 2080. The rest is dates that wrap in the table and the scans, which M13 changes with the date format.
+
+## Closed in M12c (2026-12-26)
+
+UI milestone M12c, corrections after the pilot review ([ADR 0008 status note](../adr/0008-generative-ui-runtime.md), [ADR 0009 status note](../adr/0009-frontend-stack.md)). The owner accepted the pilot (M12) on 2026-12-25.
+
+- **B93, closed.** Cause: `announce()` in `use-workspace-commands.ts` raised a counter after every answer, and `case-view.tsx` used it as the `key` of `SurfaceRenderer`, so React mounted every card again and the draft in the card's own state was gone. The counter and the key are removed. Evidence: `action.test.tsx`, "an edited draft while the server changes the view"; `decisions.test.tsx`, "an edited reply beside another action"; `decisions.workspace.spec.ts`, "an edited reply outlives the approval of a refund and is what gets sent" at 1440 and 390 px. All were seen failing with the old behaviour.
+- **B94, closed.** The text was painted correctly, black on white, in Chromium with emulated forced colours (seen on a screenshot). The computed colour was still the light ink of the sidebar, and axe reads the computed one; the sidebar had the same report at 1440 px. The two ink tokens are now `CanvasText` there. Evidence: the test "the time scale stays readable with forced colours" scans the whole case page at 390 and 1440 px. A look on Windows with a contrast theme stays with P7-S13.
+
+Found in M12c:
+
+- **B96, Low (a broken number in two other places):** the token rule covers the case view, dialogs, the reading line and the record pane, as the owner listed. On a phone the result notice under the title still breaks ("ORD-" / "8F3A21"), and so can a message in the activity pane. **Cost to close:** `unbroken()` in `shared/ui/notice.tsx` and `activity-pane.tsx`, with the expectations that read their text.

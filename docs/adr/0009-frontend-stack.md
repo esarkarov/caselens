@@ -221,3 +221,16 @@ This changes one case of "Who calls it" in the M0 status note above ("a `401` fr
 - **Results name the action** with the server's summary: "Done: Refund 6.00 USD on order ORD-8F3A21." and the same form for every other answer.
 - **Dialogs** stand above the sticky phone tabs, and one taller than the window scrolls.
 - **Enforcement.** `features/workspace/components/decisions.test.tsx`, `actions-panel.test.tsx`, and `tests/e2e/src/decisions.workspace.spec.ts` (1440 and 390 px, keyboard, both themes, axe and the page policy).
+
+## Status note (2026-12-26): the pilot is accepted, and four corrections (UI milestone M12c)
+
+**The owner accepted the design pilot (M12) on 2026-12-25.** The corrections below come from the owner's review, through the M12c prompt. No package, cookie, contract, catalog, renderer export, API, prompt, CI or page-policy change. The renderer's part is in the [ADR 0008 status note](0008-generative-ui-runtime.md) of this date.
+
+- **No new mount after an answer.** This replaces the rule of slice S6 (the "remount" in [ADR 0013](0013-actions-and-approvals.md)) that the case view is mounted again after every answer. Its purpose stays: the cards forget what they said about their own request and ask for the effect again, so no card claims a success the server did not give.
+- **A question that would replace a draft asks first:** "Start a new run?", "Your changes to the reply may be replaced.", with "Stay" first and focused, then "Start run". Without unsent changes there is no dialog.
+- **Header.** The status stands beside the title when both fit on one line, and under it otherwise, at every width.
+- **"Server check"** lists the proposals in the order of the view. The view gives the order only; every word is still the server's.
+- **Replay.** One sentence above the view, tied to its group: "This is a replay. Nothing can be sent from here."
+- **Forced colours.** On the sidebar and the top bar the two ink tokens are `CanvasText`, so the reported colour is the painted one.
+- **The token rule of the renderer** is repeated in `shared/ui/unbroken.tsx` for the reading line, the record pane and every dialog, because the renderer does not export it; a test holds the two together.
+- **Enforcement.** `features/workspace/components/decisions.test.tsx`, `features/workspace/passages.test.tsx`, `features/audit/components/case-log.test.tsx` and `tests/e2e/src/decisions.workspace.spec.ts`.

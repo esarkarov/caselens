@@ -207,3 +207,13 @@ The owner does not use it, so `src/app/dev/components` and its `.dev.tsx` page e
 - **Reply draft.** Where the renderer is narrower than 440 px, a reply draft and its buttons are closed behind "Read and edit the draft", so nobody sends an unread text; once opened or changed it stays open. A read-only view shows it open. Facts, policy, warnings and reasons are never folded.
 - **Tables** show a pager only when there is more than one page.
 - **Enforcement.** `passages.test.tsx`, `components/timeline.test.tsx`, `components/action.test.tsx`, `components/data.test.tsx`, `components/layout.test.tsx` in the renderer; `apps/web/src/features/workspace/passages.test.tsx`; `tests/e2e/src/decisions.workspace.spec.ts`.
+
+## Status note (2026-12-26): kept drafts, unbroken numbers and the read-only view (UI milestone M12c)
+
+**By the owner, through the M12c prompt, after accepting the design pilot (M12).** No export, prop, catalog schema, contract, prompt, API or stored view changes; Gate A is not involved.
+
+- **A draft belongs to the person.** The host no longer mounts the view again after an answer. What a person typed in a reply draft or a form, the cursor and an opened draft stay while the view is changed only by the server. What a card says about its own request ("Sent for approval.") is forgotten when `describeAction` has a new identity, which means that the host has an answer (`components/use-sent.ts`). A new reply text from the agent replaces the draft, and on a phone it is closed again until it is read. All of it is in memory only.
+- **Unsent changes** are marked on the draft's field with `data-unsent-reply`. The host reads the attribute; like the passage anchors it is not an export, and `apps/web/src/features/workspace/passages.test.tsx` holds the two together. The attribute has no value, so it carries no text.
+- **Unbroken numbers.** A word with a hyphen and a digit, such as an order number or a date, stays on one line when it has at most 14 characters, punctuation included; up to 20 characters it does so where the renderer is at least 440 px wide. A longer one may break, so that it cannot make the page wider. It is a class on a `span` around the word (`components/unbroken.tsx`); the characters stay as they are.
+- **Read-only host.** Where the host disables everything (the replay), a card shows no error for an effect nobody knows, and no control gives a reason of its own. The host says the one reason.
+- **Enforcement.** `components/action.test.tsx`, `components/unbroken.test.tsx`; in the web `components/decisions.test.tsx`, `passages.test.tsx` and `case-log.test.tsx`; `tests/e2e/src/decisions.workspace.spec.ts`.
