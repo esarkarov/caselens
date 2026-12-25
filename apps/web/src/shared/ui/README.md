@@ -31,3 +31,9 @@ Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barr
 
 - `theme-choice.tsx` is removed: the theme is chosen in the account menu (`features/auth/components/account-menu.tsx`), and its tests moved to `account-menu.test.tsx`.
 - `page-frame.ts` — `PAGE_FRAME`, the frame of a signed-in page's `<main id="content" tabIndex={-1}>`: left-aligned beside the sidebar, 40 px in (18 px below 1024 px), no outline when the skip link focuses it. Each page adds its own `max-w-*`.
+
+## Workspace panes (M12a)
+
+- `page-frame.ts` is not used by the case page any more: its header and panes have their own padding.
+- `button.tsx` — with `disabledReason` the button stays the same element, so one that becomes unavailable while focused keeps the focus. The workspace's "Investigate" is its first product user.
+- `request-problem.tsx` — `retry` (`missing`, `onRetry`) is for one part of a page: it says what is missing and offers "Try again". A `401` and a refused CSRF token keep their own words.

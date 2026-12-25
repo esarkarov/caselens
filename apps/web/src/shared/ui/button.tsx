@@ -56,25 +56,22 @@ export function Button({
   const reasonId = useId();
   const classes = cn(buttonStyles({ variant, size }), className);
   if (asChild) return <Slot.Root className={classes} {...props} />;
-  if (disabledReason === undefined) {
-    return <button type={type} className={classes} onClick={onClick} {...props} />;
-  }
   const refuse = (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
   };
+  const refusal =
+    disabledReason === undefined
+      ? { onClick }
+      : { 'aria-disabled': true, 'aria-describedby': reasonId, onClick: refuse };
+  // One element in both states, so a button that becomes unavailable while focused keeps the focus.
   return (
     <>
-      <button
-        type={type}
-        className={classes}
-        aria-disabled="true"
-        aria-describedby={reasonId}
-        onClick={refuse}
-        {...props}
-      />
-      <span id={reasonId} className="text-label text-muted">
-        {disabledReason}
-      </span>
+      <button type={type} className={classes} {...refusal} {...props} />
+      {disabledReason === undefined ? null : (
+        <span id={reasonId} className="text-label text-muted">
+          {disabledReason}
+        </span>
+      )}
     </>
   );
 }

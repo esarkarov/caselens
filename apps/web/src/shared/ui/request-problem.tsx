@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { ApiError, isRequestNotVerified, tooManyRequestsWait } from '@/shared/api-client';
+import { Button } from '@/shared/ui/button';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 
 const MESSAGES: Readonly<Partial<Record<number, string>>> = {
@@ -9,9 +10,28 @@ const MESSAGES: Readonly<Partial<Record<number, string>>> = {
   404: 'That page does not exist.',
 };
 
-export function RequestProblem({ error }: Readonly<{ error: unknown }>) {
+export interface RequestProblemProps {
+  readonly error: unknown;
+  /** For one part of a page: says what is missing and offers to ask again without a reload. */
+  readonly retry?: { readonly missing: string; readonly onRetry: () => void };
+}
+
+export function RequestProblem({ error, retry }: RequestProblemProps) {
   const status = error instanceof ApiError ? error.status : 0;
   const wait = tooManyRequestsWait(error);
+  if (retry !== undefined && status !== 401 && !isRequestNotVerified(error)) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-3 text-body text-ink">
+        <p>
+          {retry.missing}
+          {wait === null ? null : ` Too many requests in a short time. Try again ${wait}.`}
+        </p>
+        <Button variant="outline" size="small" onClick={retry.onRetry}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
   if (isRequestNotVerified(error)) {
     return (
       <p role="alert" className="text-body text-ink">

@@ -62,6 +62,20 @@ describe('Button', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it('keeps the focus when it becomes unavailable and usable again', () => {
+    const { rerender } = render(<Button>Investigate</Button>);
+    const button = screen.getByRole('button', { name: 'Investigate' });
+    button.focus();
+
+    rerender(<Button disabledReason="A run is in progress.">Investigate</Button>);
+    expect(button).toHaveFocus();
+    expect(button).toHaveAccessibleDescription('A run is in progress.');
+
+    rerender(<Button>Investigate</Button>);
+    expect(button).toHaveFocus();
+    expect(button).not.toHaveAttribute('aria-disabled');
+  });
+
   it('without a reason, is an ordinary button', async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();

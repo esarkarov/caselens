@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/shared/api-client';
 
@@ -70,6 +70,50 @@ describe('RequestProblem', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Something went wrong. Reload the page to try again.',
     );
+  });
+
+  describe('for one part of a page', () => {
+    const missing = 'The list could not be loaded.';
+
+    it('says what is missing and asks again without a reload', () => {
+      const onRetry = vi.fn();
+      render(
+        <RequestProblem
+          error={new ApiError(500, envelope('internal_error'))}
+          retry={{ missing, onRetry }}
+        />,
+      );
+
+      expect(screen.getByRole('alert')).toHaveTextContent(missing);
+      expect(screen.getByRole('alert')).not.toHaveTextContent(/Reload|Internal detail/);
+      screen.getByRole('button', { name: 'Try again' }).click();
+      expect(onRetry).toHaveBeenCalledOnce();
+    });
+
+    it('names the wait of a 429', () => {
+      render(
+        <RequestProblem
+          error={new ApiError(429, envelope('too_many_requests'), 45)}
+          retry={{ missing, onRetry: vi.fn() }}
+        />,
+      );
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        `${missing} Too many requests in a short time. Try again in 45 seconds.`,
+      );
+    });
+
+    it('still sends a signed-out person to the sign-in page', () => {
+      render(
+        <RequestProblem
+          error={new ApiError(401, envelope('unauthenticated'))}
+          retry={{ missing, onRetry: vi.fn() }}
+        />,
+      );
+
+      expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+      expect(screen.queryByRole('button')).toBeNull();
+    });
   });
 
   it('shows no message, code or request id from the server', () => {
