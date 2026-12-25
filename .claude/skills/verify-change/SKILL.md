@@ -24,7 +24,8 @@ Integration and end-to-end tests need Docker. If it isn't running, say so; don't
 This catches files that exist only on this machine. Write the scratch directory's full path out in each command: the guards can't check a path held in a variable.
 
 1. Copy the output of `git ls-files -co --exclude-standard -z` into a new folder in the scratch directory (`xargs -0 -I{} cp --parents "{}" "<folder>"`).
-2. There: `pnpm install --frozen-lockfile`, `cp .env.example .env`, then the sequence above.
+2. As a command of its own, with nothing before or after it: `cp "<folder>/.env.example" "<folder>/.env"`, both times with the full path of the copy. The guard refuses every other way to write a `.env` file. Never a relative path: after a `cd` that failed, it replaces the owner's own file.
+3. In the folder: `pnpm install --frozen-lockfile`, then the sequence above.
 
 The copy has no `.git`, so the hook tests expect migration edits to be blocked there.
 

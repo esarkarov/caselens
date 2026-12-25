@@ -352,7 +352,7 @@ This is the shape. The full lists, each in `Bash` and `PowerShell` form:
 1. **Hooks:** table-driven payloads on stdin for every row in D.4, allowed and blocked, with Windows backslash paths, paths with spaces, `(app)` and `[caseId]`, both shell tools, and CI on Linux. Assert exit code and JSON. Garbage input must exit 2.
 2. **Planted defects:** in a scratch copy, disable each guard branch and show its test fails.
 3. **Formats:** parse `settings.json` against the published schema's keys used; parse every frontmatter and compare keys with the documented tables; `claude plugin validate .claude/agents`.
-4. **Permissions:** repeat section 5.3 against the real `settings.json` in a scratch copy, including `cp .env.example .env` inside a clean copy, which the verification sequence needs.
+4. **Permissions:** repeat section 5.3 against the real `settings.json` in a scratch copy, including the copy of `.env.example` inside a clean copy, which the verification sequence needs. _(2026-12-25: only the form in [hooks and permissions](hooks-and-permissions.md#guard-shell) is allowed.)_
 5. **Live hooks:** one headless session in a scratch copy with the real hooks, to prove they are wired, not only that the scripts work.
 6. **Repository:** full CI sequence, `gitleaks` over the new files, `git status` against the approved list.
 

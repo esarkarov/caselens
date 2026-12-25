@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,9 +33,10 @@ function run(
   input: string,
   hooks = HOOKS,
   args: readonly string[] = [],
+  cwd?: string,
 ): Promise<Run> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(hooks, script), ...args]);
+    const child = spawn(process.execPath, [path.join(hooks, script), ...args], { cwd });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
@@ -232,9 +234,6 @@ const BASH: Record<Exclude<Outcome, 'blocked'>, string[]> = {
     'rm -rf node_modules',
     'rm -rf docs',
     'rm -rf apps/*',
-    'rm .env',
-    'echo X > .env',
-    'cp .env.example .env',
     'find . -name "*.log" -delete',
     'gh pr create --fill',
     'gh api -X POST repos/o/r/issues',
@@ -282,8 +281,6 @@ const BASH: Record<Exclude<Outcome, 'blocked'>, string[]> = {
     'docker compose ps',
     'docker compose up -d --wait postgres',
     'DATABASE_URL=postgresql://localhost:5432/caselens pnpm test:integration',
-    `cp .env.example "${SCRATCH}/clean/.env"`,
-    `cd "${SCRATCH}" && cp .env.example .env`,
     `rm -rf "${SCRATCH}/clean copy"`,
     'rm -rf apps/web/.next',
     'rm -rf dist coverage .turbo',
@@ -342,7 +339,6 @@ const POWERSHELL: Record<Exclude<Outcome, 'blocked'>, string[]> = {
     'pnpm db:reset',
     "$env:UPDATE_SNAPSHOT = 'all'; pnpm test",
     'Remove-Item -Recurse -Force docs',
-    'Copy-Item .env.example .env',
     '[System.IO.Directory]::Delete("docs", $true)',
   ],
   allow: [
@@ -421,6 +417,155 @@ const ARCHIVE: Record<'deny' | 'allow', string[]> = {
   ],
 };
 
+const COPY = `${SCRATCH}/env copy`;
+const NESTED = `${SCRATCH}/${path.basename(REPO_ROOT)}`;
+const FORWARD = SCRATCH.replaceAll('\\', '/');
+const backslashed = (value: string): string => value.replaceAll('/', '\\');
+const copyInto = (folder: string, from = folder): string =>
+  `cp "${from}/.env.example" "${folder}/.env"`;
+
+/** The command that replaced the owner's file: the first line failed, and `;` went on. */
+const ACCIDENT = `cd ${FORWARD}/clean && pnpm install --frozen-lockfile > "$TEMP/c0.log" 2>&1; echo "install clean $?"; cp .env.example .env; echo "env $?"
+cd ${FORWARD}/commits && pnpm install --frozen-lockfile > "$TEMP/k0.log" 2>&1; echo "install commits $?"; cp .env.example .env; echo "env $?"`;
+
+/** Nothing writes a local environment file but one form, for a clean copy (M12c). */
+const ENV_WRITES: Record<'Bash' | 'PowerShell', string[]> = {
+  Bash: [
+    ACCIDENT,
+    'cp .env.example .env',
+    'cp ./.env.example ./.env',
+    'cp ".env.example" ".env"',
+    'cp apps/.env.example apps/.env',
+    'cp .env.example .ENV',
+    'cp .env.example .Env.Local',
+    'cp .env.example .env.',
+    'cp .env.example c:.env',
+    `cp .env.example "${COPY}/.env"`,
+    `cd "${COPY}" && cp .env.example .env`,
+    `cp "${COPY}/.env.example" .env`,
+    `cp ${FORWARD}/clean/.env.example ${FORWARD}/clean/.env`,
+    copyInto(REPO_ROOT),
+    copyInto(`${REPO_ROOT}/apps/web`),
+    copyInto(`${REPO_ROOT}/../${path.basename(REPO_ROOT)}`),
+    copyInto(`${COPY}/..`),
+    copyInto(COPY, REPO_ROOT),
+    copyInto(REPO_ROOT, COPY),
+    copyInto(`${SCRATCH}/no such folder`),
+    copyInto(COPY).replace('/.env"', '/.ENV"'),
+    copyInto(COPY).replace('/.env"', '/.env.local"'),
+    copyInto(COPY).replace(/^cp /, 'cp -f '),
+    copyInto(COPY).replace(/^cp /, 'cp -t . '),
+    copyInto(COPY).replace(/^cp /, 'mv '),
+    copyInto(COPY).replace(/^cp /, 'install '),
+    copyInto('$FOLDER'),
+    copyInto('~'),
+    copyInto('//localhost/share'),
+    copyInto('/proc/self/cwd'),
+    copyInto('C:'),
+    `cp "${SCRATCH}/"*"/.env.example" "${SCRATCH}/"*"/.env"`,
+    `${copyInto(COPY)} && pnpm install`,
+    `${copyInto(COPY)}; echo done`,
+    `${copyInto(COPY)} | cat`,
+    `${copyInto(COPY)} &`,
+    `${copyInto(COPY)}\necho done`,
+    `${copyInto(COPY)} > copy.log`,
+    `mkdir -p "${COPY}" && ${copyInto(COPY)}`,
+    `(${copyInto(COPY)})`,
+    `echo "$(${copyInto(COPY)})"`,
+    `bash -c '${copyInto(COPY)}'`,
+    `sudo ${copyInto(COPY)}`,
+    `A=1 ${copyInto(COPY)}`,
+    'mv .env.example .env',
+    'mv .env .env.bak',
+    'rm .env',
+    'rm -f ./apps/web/.env.local',
+    'rm -f .env*',
+    'rm -f .en?',
+    `rm "${COPY}/.env"`,
+    'unlink .env',
+    'echo .env | xargs rm',
+    'ls .env | xargs rm -f',
+    'printf .env | xargs -I{} cp .env.example {}',
+    'find . -name .env -delete',
+    'find . -name "*.env" -delete',
+    'find . -name "*.example" -exec cp {} .env \\;',
+    'echo X > .env',
+    'echo X >> .env',
+    'echo X >| .env',
+    'echo X 2> .env',
+    'echo X &> .env',
+    `echo X > "${COPY}/.env"`,
+    '> .env',
+    "cat > .env <<'EOF'\nA=1\nEOF",
+    'cat .env.example > .env',
+    'cat .env.example > "$TARGET"',
+    'cat .env.example | tee .env',
+    'cat .env.example | tee -a ./.env.local',
+    'cp .env.example "$TARGET"',
+    'F=.env; cp .env.example $F',
+    'for f in .env; do cp .env.example "$f"; done',
+    'cp .env.example .env{,.bak}',
+    "sed -i 's/a/b/' .env",
+    "sed -i.bak 's/a/b/' ./apps/web/.env.local",
+    "sed -n 'w .env' .env.example",
+    'awk \'{ print > ".env" }\' .env.example',
+    "perl -pi -e 's/a/b/' .env",
+    'touch .env',
+    'truncate -s 0 .env',
+    'ln -sf .env.example .env',
+    'dd if=.env.example of=.env',
+    'install -m 600 .env.example .env',
+    'curl -o .env https://example.com',
+    'curl -o.env https://example.com',
+    "node -e \"require('fs').writeFileSync('.ENV', '')\"",
+    'cmd //c "copy .env.example .env"',
+    'cmd //c "copy /y .env.example .env"',
+    'cmd //c "del .env"',
+    'cmd //c "ren .env old"',
+    'cmd //c "type .env.example > .env"',
+    'powershell -Command "Copy-Item .env.example .env"',
+    'if true; then cp .env.example .env; fi',
+  ],
+  PowerShell: [
+    copyInto(COPY),
+    'Copy-Item .env.example .env',
+    'cp .env.example .env',
+    'Copy-Item -Path .env.example -Destination .env -Force',
+    'Copy-Item -Destination:.env -Path .env.example',
+    'Move-Item .env.example .env',
+    'Move-Item .env old.txt',
+    'Rename-Item .env.example .env',
+    'ren .env old',
+    'Remove-Item .env',
+    'del .\\.env',
+    'Remove-Item *.env',
+    'Remove-Item -Path:.env',
+    'Get-ChildItem .env | Remove-Item',
+    "'.env' | Remove-Item",
+    'Get-Item .env | Remove-Item',
+    'New-Item .env -ItemType File -Force',
+    'ni .env',
+    'Set-Content .env "A=1"',
+    'Set-Content -Path:.env -Value A',
+    'Add-Content -Path .env -Value "A=1"',
+    '"A=1" | Out-File .env',
+    '"A=1" | Out-File -FilePath .ENV -Append',
+    '"A=1" > .env',
+    '"A=1" >> .\\.env.local',
+    'Clear-Content .env',
+    '"A=1" | Tee-Object -FilePath .env',
+    'Get-Content .env.example | Set-Content .env',
+    '$f = ".env"; Copy-Item .env.example $f',
+    "[IO.File]::WriteAllText('.env', '')",
+    "[System.IO.File]::Copy('.env.example', '.env', $true)",
+    "[IO.File]::Move('.env', 'old')",
+    "[IO.File]::Delete('.env')",
+    "[IO.StreamWriter]::new('.env')",
+    "New-Object IO.StreamWriter('.env')",
+    'cmd /c "copy .env.example .env"',
+  ],
+};
+
 const casesOf = (table: Record<Exclude<Outcome, 'blocked'>, string[]>): [Outcome, string][] =>
   (['deny', 'ask', 'allow'] as const).flatMap((outcome) =>
     table[outcome].map((command): [Outcome, string] => [outcome, command]),
@@ -451,6 +596,70 @@ describe('guard-shell', () => {
     ['deny', `$c = "${SHA}"; git archive $c | tar -x -C "${SCRATCH}\\commit-a"`],
   ])('git archive in PowerShell: %s %j', async (outcome, command) => {
     expect(await shell('PowerShell', command)).toBe(outcome);
+  });
+});
+
+describe('guard-shell and local environment files', () => {
+  const form = 'cp "<folder>/.env.example" "<folder>/.env"';
+  const link = path.join(SCRATCH, 'link to the repository');
+
+  beforeAll(() => {
+    mkdirSync(COPY, { recursive: true });
+    mkdirSync(NESTED, { recursive: true });
+    rmSync(link, { force: true });
+    symlinkSync(REPO_ROOT, link, 'junction');
+  });
+
+  afterAll(() => {
+    rmSync(link, { force: true });
+  });
+
+  it.concurrent.each([
+    ...ENV_WRITES.Bash.map((command): [string, string] => ['Bash', command]),
+    ...ENV_WRITES.PowerShell.map((command): [string, string] => ['PowerShell', command]),
+  ])('%s: refuses %j and names the allowed form', async (tool, command) => {
+    const result = await run('guard-shell.mjs', payload(tool, { command }));
+
+    expect(outcomeOf(result)).toBe('deny');
+    expect(
+      (JSON.parse(result.stdout) as { hookSpecificOutput: { permissionDecisionReason: string } })
+        .hookSpecificOutput.permissionDecisionReason,
+    ).toContain(form);
+  });
+
+  it('refuses a relative folder, also where it leads outside the repository', async () => {
+    const command = 'cp "./env copy/.env.example" "./env copy/.env"';
+    const input = payload('Bash', { command }, SCRATCH);
+    expect(outcomeOf(await run('guard-shell.mjs', input, HOOKS, [], SCRATCH))).toBe('deny');
+  });
+
+  it('refuses the form through a link that leads into the repository', async () => {
+    expect(await shell('Bash', copyInto(link.replaceAll('\\', '/')))).toBe('deny');
+  });
+
+  it.concurrent.each([
+    copyInto(COPY),
+    copyInto(backslashed(COPY)),
+    copyInto(COPY.replaceAll('\\', '/')),
+    `cp "${backslashed(COPY)}\\.env.example" "${COPY}/.env"`,
+    copyInto(NESTED),
+  ])('allows %j, a whole command with one folder outside the repository', async (command) => {
+    const posixBackslashes = process.platform !== 'win32' && command.includes('\\');
+    expect(await shell('Bash', command)).toBe(posixBackslashes ? 'deny' : 'allow');
+  });
+
+  it.concurrent.each([
+    ['Bash', 'cp .env.example notes.txt'],
+    ['Bash', 'echo "A=1" >> .env.example'],
+    ['Bash', "sed -i 's/a/b/' .env.example"],
+    ['Bash', 'test -f .env'],
+    ['Bash', 'ls -la .env'],
+    ['Bash', 'rm -f environment.log'],
+    ['PowerShell', 'Test-Path .env'],
+    ['PowerShell', 'Set-Content .env.example "A=1"'],
+    ['PowerShell', 'Remove-Item notes.txt'],
+  ])('%s: allows %j, which writes no local environment file', async (tool, command) => {
+    expect(await shell(tool, command)).toBe('allow');
   });
 });
 

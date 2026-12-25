@@ -75,7 +75,7 @@ export function fileName(value) {
 /** @param {string} value */
 export function isSecretEnvFile(value) {
   const name = fileName(value);
-  return /^\.env(\.[\w.*?-]+)?$/.test(name) && name !== '.env.example';
+  return name === '.env' || (name.startsWith('.env.') && name !== '.env.example');
 }
 
 export const RELEASE_AGE = /minimum[-_]?release[-_]?age/i;

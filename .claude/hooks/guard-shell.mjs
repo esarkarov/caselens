@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
 
 import {
   RELEASE_AGE,
@@ -52,6 +52,7 @@ const PRINTERS = set('echo printf write-host write-output');
 const NAMES_ONLY = set(
   '[ [[ del dir erase get-childitem ls printf rd remove-item rimraf rm rmdir stat test test-path',
 );
+const DELETERS = set('del erase rd remove-item rimraf rm rmdir');
 const SEARCHES = set('ag egrep fgrep findstr grep rg select-string');
 const COPIERS = set('copy copy-item cp install move move-item mv robocopy xcopy');
 const WRITERS = set('add-content new-item out-file set-content tee tee-object');
@@ -163,13 +164,22 @@ function inspectScript(source, dialect, parent) {
   if (dialect === 'powershell') inspectDotNet(source, scope);
 }
 
+const ENV_FORM =
+  'Only .env.example may be read. One write is allowed, as the whole Bash command: cp "<folder>/.env.example" "<folder>/.env", with the full path of the same existing folder twice, outside this repository';
+const ENV_USE = `names a local environment file. ${ENV_FORM}`;
+const ENV_WRITE = `could create, change, move or delete a local environment file. ${ENV_FORM}`;
+
 /**
  * @param {string} source
  * @param {Scope} scope
  */
 function inspectDotNet(source, scope) {
-  if (/::\s*(Read\w*|Open\w*)\s*\([^)]*\.env(?!\.example)\b/i.test(source)) {
-    deny(scope, 'reads a local environment file');
+  if (
+    /(::\s*(Append|Copy|Create|Delete|Move|New|Open|Read|Replace|Write)\w*\s*\([^)]*|\bNew-Object\b[^;|\n]*)\.env(?!\.example)\b/i.test(
+      source,
+    )
+  ) {
+    deny(scope, ENV_USE);
   }
   if (/\[[\w.]*(File|Directory)\]::\s*Delete\s*\(/i.test(source)) {
     ask(scope, 'deletes files through .NET, where the target cannot be checked');
@@ -200,6 +210,7 @@ function inspectAssignment(name, value, scope) {
   if (variable === 'UPDATE_SNAPSHOT') ask(scope, 'rewrites snapshots; Gate A review comes first');
   if (variable === 'NODE_ENV' && text === 'production') scope.production = true;
   if (variable.startsWith('GIT_')) scope.gitEnvironment = true;
+  if (value && namesEnvFile(value, scope.dialect)) deny(scope, ENV_USE);
   if (!/^(DATABASE(_ADMIN)?_URL|PGHOST(ADDR)?)$/.test(variable) || text === '') return;
   if (value?.dynamic === true) deny(scope, `sets ${variable} to a value that cannot be checked`);
   else if (variable.startsWith('PG') && !isLoopback(text)) {
@@ -287,27 +298,97 @@ function inspectDatabaseUrls(values, scope) {
  * @param {Scope} scope
  */
 function inspectOverwrite(target, scope) {
-  if (!isSecretEnvFile(target.text)) return;
-  const { scratch, cwds } = scope;
-  const inScratch =
-    !target.dynamic &&
-    scratch !== null &&
-    (isAbsolutePath(target.text)
-      ? isInside(scratch, normalizePath(target.text))
-      : cwds?.every((cwd) => isInside(scratch, resolvePath(cwd, target.text))) === true);
-  if (!inScratch) ask(scope, 'overwrites or removes a local environment file');
+  if (namesEnvFile(target, scope.dialect)) deny(scope, ENV_WRITE);
 }
 
-/** @param {Word} word */
-function namesEnvFile(word) {
+/**
+ * @param {string} text a path as written in the command
+ * @param {string} name the file it must end in
+ * @returns {string | null} the normalized folder, or null when it depends on anything else
+ */
+function folderOf(text, name) {
+  const windows = process.platform === 'win32';
+  if (/[*?[\]{}~]/.test(text) || (!windows && text.includes('\\'))) return null;
+  const slashed = text.replaceAll('\\', '/');
+  if (!slashed.endsWith(`/${name}`)) return null;
+  const folder = slashed.slice(0, -name.length - 1);
+  const full = windows ? /^([a-z]:|\/[a-z])\/[^/]/i : /^\/(?!proc\/)[^/]/;
+  if (!full.test(folder) || folder.split('/').some((part) => part === '..')) return null;
+  return normalizePath(folder);
+}
+
+/**
+ * An existing folder that no link leads back from into this repository.
+ * @param {string} folder
+ */
+function isOutsideRepository(folder) {
+  try {
+    const real = normalizePath(realpathSync.native(folder));
+    const root = normalizePath(realpathSync.native(REPO_ROOT));
+    const target = lstatSync(`${folder}/.env`, { throwIfNoEntry: false });
+    return (
+      statSync(real).isDirectory() && !isInside(root, real) && target?.isSymbolicLink() !== true
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The one allowed way to write a local environment file, for a clean copy: a relative path would
+ * depend on where the shell stands, and a chain on what ran before it.
+ * @param {Command} command
+ * @param {Scope} scope
+ */
+function isCleanCopyForm(command, scope) {
+  const { words, redirects, heredocs, next } = command;
+  const [program, source, target] = words;
+  if (
+    scope.depth !== 1 ||
+    scope.dialect !== 'bash' ||
+    scope.script.length !== 1 ||
+    scope.script[0] !== command ||
+    next !== '' ||
+    redirects.length > 0 ||
+    heredocs.length > 0 ||
+    words.length !== 3 ||
+    words.some((word) => word.dynamic) ||
+    program?.text !== 'cp' ||
+    source?.startsQuoted !== true ||
+    target?.startsQuoted !== true
+  ) {
+    return false;
+  }
+  const folder = folderOf(target.text, '.env');
+  return (
+    folder !== null &&
+    folder === folderOf(source.text, '.env.example') &&
+    isOutsideRepository(folder)
+  );
+}
+
+/**
+ * @param {Word} word
+ * @param {Dialect} dialect
+ */
+function namesEnvFile(word, dialect) {
   const { text } = word;
-  const candidates = [text, text.slice(text.lastIndexOf('=') + 1), text.replace(/^@/, '')];
+  if (!word.startsQuoted && /\{.*\}/.test(text) && /\.env(?!\.example)\b/i.test(text)) return true;
+  const candidates = [
+    text,
+    text.slice(text.lastIndexOf('=') + 1),
+    text.replace(/^@/, ''),
+    text.replace(/^-\w/, ''),
+    text.replace(/^[a-z]:/i, ''),
+  ];
   const revision = /^(?![a-z]:)[^:]+:(.+)$/i.exec(text)?.[1];
   if (revision !== undefined) candidates.push(revision);
   return candidates.some((candidate) => {
     if (isSecretEnvFile(candidate)) return true;
     const name = candidate.split(/[\\/]/).at(-1) ?? '';
-    if (!name.startsWith('.') || !/[*?[]/.test(name)) return false;
+    if (!/[*?[]/.test(name)) return false;
+    // In Bash a leading dot has to be written out; elsewhere `*.env` finds the file too.
+    if (!name.startsWith('.') && (dialect === 'bash' || !/[a-z]/i.test(name))) return false;
     const pattern = name
       .replace(/[.+^${}()|\\]/g, '\\$&')
       .replaceAll('*', '.*')
@@ -370,8 +451,46 @@ function inspectEnvFiles(name, args, fromInput, scope) {
     return;
   }
   inspectUnknownSources(name, sources, fromInput, scope);
-  if (sources.some(namesEnvFile))
-    deny(scope, 'names a local environment file; only .env.example may be read');
+  if (sources.some((word) => namesEnvFile(word, scope.dialect))) deny(scope, ENV_USE);
+  const writesFromScript =
+    name === 'sed'
+      ? /(^|[\s;}/])w\s*[^\s;]*\.env(?!\.example)\b/i
+      : name === 'awk'
+        ? />\s*"[^"]*\.env(?!\.example)\b/i
+        : null;
+  if (writesFromScript !== null && texts(args).some((text) => writesFromScript.test(text))) {
+    deny(scope, ENV_WRITE);
+  }
+}
+
+/**
+ * Targets that only show further up the line: a name that arrives through a pipe, or a copy of the
+ * example to a name held in a variable.
+ * @param {string} name
+ * @param {Command} command
+ * @param {readonly Word[]} args
+ * @param {boolean} fromInput
+ * @param {Scope} scope
+ */
+function inspectEnvTargets(name, command, args, fromInput, scope) {
+  /** @type {Word[]} */
+  const upstream = [];
+  for (let from = command.pipedFrom; from; from = from.pipedFrom) upstream.push(...from.words);
+  const takesNames =
+    fromInput || DELETERS.has(name) || COPIERS.has(name) || ['%', 'foreach-object'].includes(name);
+  if (takesNames && upstream.some((word) => namesEnvFile(word, scope.dialect))) {
+    deny(scope, ENV_WRITE);
+  }
+  const targets = command.redirects
+    .filter(({ op }) => op.startsWith('>'))
+    .map(({ target }) => target);
+  if (COPIERS.has(name) || WRITERS.has(name)) targets.push(...args);
+  if (
+    targets.some(hasUnknownName) &&
+    [...upstream, ...args].some((word) => fileName(word.text) === '.env.example')
+  ) {
+    deny(scope, ENV_WRITE);
+  }
 }
 
 /**
@@ -461,9 +580,7 @@ function inspectInlineCode(code, scope) {
   if (/\b(rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rmtree)\s*\(|\bos\.remove\b/.test(code)) {
     ask(scope, 'inline code deletes files');
   }
-  if (/(^|[^\w$.])\.env(?!\.example\b)(\.[\w-]+)*(?![\w])/.test(code)) {
-    deny(scope, 'inline code names a local environment file');
-  }
+  if (/(^|[^\w$.])\.env(?!\.example\b)(\.[\w-]+)*(?![\w])/i.test(code)) deny(scope, ENV_USE);
   inspectDatabaseUrls([code], scope);
 }
 
@@ -854,9 +971,8 @@ function inspectDeletion(name, command, args, fromInput, scope) {
       } else recursive ||= flag === '--recursive' || /^-[a-z]*r/.test(flag);
     } else targets.push(word);
   }
-  for (const target of targets) {
-    if (isSecretEnvFile(target.text)) inspectOverwrite(target, scope);
-  }
+  const attached = args.filter((word) => /^-[a-z]+:/i.test(word.text));
+  for (const target of [...targets, ...attached]) inspectOverwrite(target, scope);
   const piped = command.pipedFrom;
   const upstreamRecurses = piped?.words.some((word) =>
     /^-r(e|ec|ecu|ecur|ecurs|ecurse)?$/i.test(word.text),
@@ -889,6 +1005,9 @@ function inspectFind(command, args, scope) {
     if (program === 'rm' || program === 'rmdir') deletes = true;
     else inspectNested(inner, command, scope);
   }
+  const acts = deletes || actions.some((a) => /^-(exec|execdir|ok|okdir)$/.test(a.text));
+  // find matches a leading dot with `*`, unlike the shell.
+  if (acts && actions.some((a) => namesEnvFile(a, 'powershell'))) deny(scope, ENV_WRITE);
   if (!deletes) return;
   if (actions.some((a) => /^-(i?name|i?path|i?regex|newer|mtime|empty)$/.test(a.text))) {
     ask(scope, 'deletes the files find matches');
@@ -1120,11 +1239,12 @@ function dispatch(name, command, args, fromInput, scope) {
  * @param {Scope} scope
  */
 function inspectCommand(command, scope) {
+  if (isCleanCopyForm(command, scope)) return;
   const words = [...command.words];
   takeAssignments(words, scope);
   for (const { op, target } of command.redirects) {
     if (op.startsWith('>')) inspectOverwrite(target, scope);
-    else if (op === '<' && namesEnvFile(target)) deny(scope, 'reads a local environment file');
+    else if (op === '<' && namesEnvFile(target, scope.dialect)) deny(scope, ENV_USE);
     else if (op === '<' && hasUnknownName(target)) {
       ask(scope, 'reads a file whose name cannot be determined');
     }
@@ -1157,6 +1277,7 @@ function inspectCommand(command, scope) {
   const args = words.slice(1);
   if (!PRINTERS.has(name) && !SEARCHES.has(name)) inspectDatabaseUrls(texts(args), scope);
   inspectEnvFiles(name, args, fromInput, scope);
+  inspectEnvTargets(name, command, args, fromInput, scope);
   inspectWorkspaceWrite(name, command, args, scope);
   inspectInput(name, command, args, scope);
   dispatch(name, command, args, fromInput, scope);

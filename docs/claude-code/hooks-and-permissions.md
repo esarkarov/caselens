@@ -69,6 +69,7 @@ It splits a command into the commands it would run, including those inside subst
 | `status`, `version`; also `git -c`, `--git-dir`, `--output` and `GIT_` variables                                    |
 | A program name, shell command string or recursive delete target that can't be determined; encoded commands; aliases |
 | Naming a `.env` file other than `.env.example` as something to read; `docker compose config`                        |
+| Creating, overwriting, appending to, moving or deleting a `.env` file, in any folder and chain; one form is allowed |
 | Recursively deleting the repository or a parent of it, `.git`, a home or drive root, a bare wildcard or `..`        |
 | Piping a download, or any text, into a shell; `Invoke-Expression`                                                   |
 | Release-age overrides; `npm`, `yarn` or `bun` installs; `drizzle-kit push`, `migrate`, `drop`                       |
@@ -79,11 +80,12 @@ It splits a command into the commands it would run, including those inside subst
 | `pnpm add`, `up` or `install` with `name@version` or a tag, every time; `pnpm remove`, `dlx`; `npx` |
 | `db:reset`, `db:migrate` in any spelling, their script files, database clients, volume removal      |
 | Other recursive deletes outside build outputs and the scratch directory                             |
-| Overwriting or removing a `.env` file outside the scratch directory                                 |
 | Reading or copying a file whose name is held in a variable                                          |
 | Snapshot updates; `gh` commands that can write                                                      |
 
 **One `git archive` form is allowed** ([ADR 0014](../adr/0014-phase-7-security-observability.md), D12), so a slice can check each earlier commit on its own: `git archive <commit sha> | tar -x -C <directory>` (also `-xf -` or `--directory=`) or `git archive --output=<file> <commit sha>` (also `-o`), where the directory or file is inside the session scratchpad and contains no `..`, the commit is a written-out hexadecimal sha of 7 to 40 characters, `--format=tar` is the only other option, and the pipeline is the whole command line. Everything else is denied: `HEAD` or a path after the commit, `--remote`, `--exec`, `--prefix`, `--add-file`, a redirect, a git option before `archive`, a wrapper such as `sudo` or `pnpm exec`, a substitution or a variable, another command chained before or after, a nested shell, other `tar` options and a second `-C`. Install, typecheck and test the extracted copy in separate commands.
+
+**One form writes a `.env` file** (since 2026-12-25), for a clean copy: `cp "<folder>/.env.example" "<folder>/.env"` in Bash, as the whole command. Both paths are quoted and name the same existing folder by its full path, without `..`, a variable or a wildcard, and the folder is outside this repository, also after links are followed. Everything else is refused, and the refusal names this form. The reason is an accident: a `cd` into a clean copy failed, the chain went on, and `cp .env.example .env` replaced the owner's own file. A relative path is never safe, because it depends on where the shell stands. A name such as `.env` is also refused as the value of a variable, because the guard can't follow it from there. The first setup of a clone (`README.md`, runbook) is a command for a person, not for a session.
 
 ### `guard-files`
 
@@ -103,6 +105,7 @@ The guards stop ordinary mistakes. They are not a security boundary, and Windows
 
 - Anything a script does once it runs: a file Claude writes and executes, a `package.json` script, or inline code that assembles its calls.
 - A `.env` file read without being named: a recursive search, a wildcard that doesn't start with a dot, a path built from several variables or inside a .NET expression.
+- A `.env` file written without being named: a folder copied or unpacked over the repository, a bare `*` in PowerShell or `cmd`, a name put together from parts.
 - A database URL that comes from `.env` or the inherited environment.
 - **Shell writes to protected files** other than `.env` and `pnpm-workspace.yaml`. For example, `sed -i` on a committed migration or on a skill is not stopped by a hook. The `Edit` deny rules cover only the lockfile, migration metadata and snapshots, and only for commands Claude Code recognizes.
 - Aliases and functions from your shell profile, and programs the guards don't know.
