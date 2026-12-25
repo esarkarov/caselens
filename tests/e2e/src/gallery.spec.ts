@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 
+import { fontFaults } from './font-faults';
 import { expect, test } from './policy-watch';
 
 const GALLERY = '/dev/components';
@@ -89,6 +90,63 @@ test.describe('component gallery (development only)', () => {
         await expectNoSeriousViolations(page);
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);
+      }
+    });
+  }
+
+  test('every catalog component draws mono only at the weights shipped, and nothing is faked', async ({
+    page,
+  }) => {
+    await page.goto(GALLERY);
+    await expect(page.getByRole('list', { name: 'Logged events' })).toContainText('unsupported', {
+      timeout: 30_000,
+    });
+    await expect(page.getByText(/Refunds \$8\.50/)).toBeVisible();
+    expect(await fontFaults(page)).toEqual([]);
+  });
+
+  for (const width of [1280, 390]) {
+    test(`a key-value list ${width > 640 ? 'aligns each label and value on the first baseline' : 'stacks each value under its label'} at ${String(width)} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(GALLERY);
+      const list = page.getByRole('region', { name: 'Order facts' });
+      await expect(list.getByText('Tracking')).toBeVisible();
+      const rows = await list.evaluate((section) => {
+        const firstBaseline = (element: Element): number => {
+          const probe = document.createElement('span');
+          probe.style.cssText = 'display:inline-block;width:0;height:0';
+          element.prepend(probe);
+          const baseline = probe.getBoundingClientRect().bottom;
+          probe.remove();
+          return baseline;
+        };
+        return [...section.querySelectorAll('dt')].map((term) => {
+          const value = term.nextElementSibling;
+          if (value?.tagName !== 'DD') throw new Error(`No value after ${term.textContent}`);
+          const [termBox, valueBox] = [term, value].map((element) =>
+            element.getBoundingClientRect(),
+          );
+          return {
+            label: term.textContent,
+            termBaseline: firstBaseline(term),
+            valueBaseline: firstBaseline(value),
+            termRight: termBox?.right ?? 0,
+            termBottom: termBox?.bottom ?? 0,
+            valueLeft: valueBox?.left ?? 0,
+            valueTop: valueBox?.top ?? 0,
+          };
+        });
+      });
+      expect(rows).toHaveLength(7);
+      for (const row of rows) {
+        if (width > 640) {
+          expect(row.valueLeft, row.label).toBeGreaterThan(row.termRight);
+          expect(Math.abs(row.valueBaseline - row.termBaseline), row.label).toBeLessThan(0.5);
+        } else {
+          expect(row.valueTop, row.label).toBeGreaterThanOrEqual(row.termBottom - 0.5);
+        }
       }
     });
   }

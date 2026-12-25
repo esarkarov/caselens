@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { APIRequestContext, Browser, BrowserContext, Locator, Page } from '@playwright/test';
 
+import { fontFaults } from './font-faults';
 import { expect, test } from './policy-watch';
 import {
   HARNESS_URL,
@@ -319,6 +320,36 @@ test('fonts come from the app with a long cache time, and nothing leaves the ori
     [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.weight),
   );
   expect(loaded.length).toBeGreaterThan(0);
+  await context.close();
+});
+
+test('mono text uses only the weights shipped, no text asks for italic, and nothing is faked', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const context = await themedContext(browser, null);
+  const page = await context.newPage();
+  await page.goto('/sign-in');
+  expect(await fontFaults(page), 'sign-in').toEqual([]);
+  await signIn(page, USERS.manager.email);
+  await openCase(page, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+  await expect(page.getByRole('group', { name: /^Policy LD-1/ })).toBeVisible();
+  expect(await fontFaults(page), 'case with a proposal and a policy clause').toEqual([]);
+  const closed = await caseIdOf(page, JOURNEY_CASES.closed);
+  for (const path of ['/', '/cases', '/approvals', '/audit', '/policies', '/usage']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await fontFaults(page), path).toEqual([]);
+  }
+  await page.goto(`/cases/${closed}/log`);
+  await page
+    .getByRole('list', { name: 'Steps' })
+    .getByRole('button', { name: /^Published the case view/ })
+    .first()
+    .click();
+  await expect(page.getByRole('group', { name: 'Case view at this step' })).toBeVisible();
+  expect(await fontFaults(page), 'replay').toEqual([]);
   await context.close();
 });
 
