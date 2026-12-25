@@ -3,6 +3,7 @@ import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import AxeBuilder from '@axe-core/playwright';
 import type { APIRequestContext, Page } from '@playwright/test';
 
+import { accountButton, signOut } from './account-menu';
 import type { StreamRecord } from './harness/server';
 import { expect, test } from './policy-watch';
 import {
@@ -406,7 +407,7 @@ test('signing out ends the session on the server and opens the sign-in page', as
     .map((cookie) => `${cookie.name}=${cookie.value}`)
     .join('; ');
 
-  await button(page, 'Sign out').click();
+  await signOut(page);
 
   await expect(page).toHaveURL(/\/sign-in\?reason=signed-out$/);
   await expect(notice(page, 'You are signed out.')).toBeVisible();
@@ -433,7 +434,7 @@ test('signing out in one tab clears another tab, which sends no request of its o
     if (new URL(sent.url()).pathname.startsWith('/api/')) asked.push(sent.url());
   });
 
-  await button(page, 'Sign out').click();
+  await signOut(page);
 
   await expect(other).toHaveURL(/\/sign-in\?reason=signed-out$/);
   await expect(other.getByRole('link', { name: new RegExp(`^${CASES.happy}:`) })).toHaveCount(0);
@@ -471,7 +472,7 @@ test('Back after signing out shows no case data, and a page restored from the ca
   await page.unroute('**/api/v1/me');
 
   await openCase(page, CASES.happy);
-  await button(page, 'Sign out').click();
+  await signOut(page);
   await expect(page).toHaveURL(/\/sign-in\?reason=signed-out$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/sign-in\?reason=(ended|signed-out)$/);
@@ -496,7 +497,7 @@ test('a sign-out the server does not confirm keeps the session and the page, and
     }),
   );
 
-  await button(page, 'Sign out').click();
+  await signOut(page);
 
   await expect(
     problem(page, 'Not signed out: the server did not confirm it. Try again.'),
@@ -557,14 +558,14 @@ test('the next person to sign in on this browser sees nothing of the one who sig
   const hidden = 'Cannot sign in after password reset';
   await openCase(page, CASES.drop);
   const caseUrl = page.url();
-  await button(page, 'Sign out').click();
+  await signOut(page);
   await expect(page).toHaveURL(/\/sign-in\?reason=signed-out$/);
 
   await page.getByLabel('Email').fill(USERS.tier1.email);
   await page.getByLabel('Password').fill(SEED_PASSWORD);
   await button(page, 'Sign in').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Cases' })).toBeVisible();
-  await expect(page.getByRole('banner')).toContainText('Tier 1 agent');
+  await expect(accountButton(page)).toHaveAccessibleName('Account: Tier 1 agent');
   await expect(page.getByRole('link', { name: new RegExp(`^${CASES.drop}:`) })).toHaveCount(0);
   await expect(page.getByText(hidden)).toHaveCount(0);
 

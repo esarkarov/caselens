@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { APIRequestContext, Browser, BrowserContext, Locator, Page } from '@playwright/test';
 
+import { chooseTheme, signOut, themeChecked } from './account-menu';
 import { fontFaults } from './font-faults';
 import { expect, test } from './policy-watch';
 import {
@@ -143,13 +144,12 @@ test('the theme choice changes the page at once, writes the cookie, survives sig
   const context = await themedContext(browser, null, { colorScheme: 'light' });
   const page = await context.newPage();
   await signIn(page, USERS.manager.email);
-  const choice = page.getByRole('radiogroup', { name: 'Theme' });
-  await expect(choice.getByRole('radio', { name: 'System' })).toBeChecked();
+  expect(await themeChecked(page, 'System')).toBe(true);
   await page.evaluate(() => {
     (window as unknown as { __sameDocument?: boolean }).__sameDocument = true;
   });
 
-  await choice.getByRole('radio', { name: 'Dark' }).check();
+  await chooseTheme(page, 'Dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(await sheet(page)).toBe(SHEET.dark);
   expect(
@@ -161,9 +161,9 @@ test('the theme choice changes the page at once, writes the cookie, survives sig
 
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(choice.getByRole('radio', { name: 'Dark' })).toBeChecked();
+  expect(await themeChecked(page, 'Dark')).toBe(true);
 
-  await button(page, 'Sign out').click();
+  await signOut(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
   expect((await context.cookies()).find((cookie) => cookie.name === THEME_COOKIE)?.value).toBe(
     'dark',
@@ -171,7 +171,7 @@ test('the theme choice changes the page at once, writes the cookie, survives sig
   expect(await sheet(page)).toBe(SHEET.dark);
 
   await signIn(page, USERS.manager.email);
-  await choice.getByRole('radio', { name: 'System' }).check();
+  await chooseTheme(page, 'System');
   await expect(page.locator('html')).not.toHaveAttribute('data-theme');
   expect((await context.cookies()).some((cookie) => cookie.name === THEME_COOKIE)).toBe(false);
   expect(await sheet(page)).toBe(SHEET.light);
@@ -520,10 +520,26 @@ test('layout shift on the queue and on a case page stays small, with and without
   });
 });
 
-for (const width of [390, 320]) {
-  test(`no page scrolls sideways at ${String(width)} px`, async ({ browser }) => {
+const REFLOW_WIDTHS: readonly { width: number; sidebar: 'expanded' | null }[] = [
+  { width: 1440, sidebar: null },
+  { width: 1024, sidebar: null },
+  { width: 1024, sidebar: 'expanded' },
+  { width: 720, sidebar: null },
+  { width: 390, sidebar: null },
+  { width: 320, sidebar: null },
+];
+
+for (const { width, sidebar } of REFLOW_WIDTHS) {
+  const named = sidebar === null ? '' : ` with the sidebar ${sidebar}`;
+  test(`no page scrolls sideways at ${String(width)} px${named}`, async ({ browser }) => {
     test.setTimeout(120_000);
     const context = await themedContext(browser, null, { viewport: { width, height: 800 } });
+    const keepSidebar = async (): Promise<void> => {
+      if (sidebar !== null) {
+        await context.addCookies([{ name: 'cl-sidebar', value: sidebar, url: WEB_ORIGIN }]);
+      }
+    };
+    await keepSidebar();
     const page = await context.newPage();
     await page.goto('/sign-in');
     expect(await pageScrollsSideways(page), 'sign-in').toBe(false);
@@ -531,6 +547,10 @@ for (const width of [390, 320]) {
     await openCase(page, JOURNEY_CASES.lateDelivery);
     await ask(page);
     expect(await pageScrollsSideways(page), 'case with a proposal').toBe(false);
+    if (sidebar === 'expanded') {
+      const box = await page.locator('[data-shell] > [data-nav-surface]').boundingBox();
+      expect(box?.width).toBe(216);
+    }
     const closed = await caseIdOf(page, JOURNEY_CASES.closed);
     for (const path of [
       '/',
@@ -545,7 +565,10 @@ for (const width of [390, 320]) {
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       expect(await pageScrollsSideways(page), path).toBe(false);
     }
+    // Leave the signed-in pages first: a request still loading would end the session and race.
+    await page.goto('about:blank');
     await context.clearCookies();
+    await keepSidebar();
     await signIn(page, USERS.admin.email);
     await page.goto('/settings');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -583,9 +606,20 @@ test('with forced colours, focus, borders and the selected state stay visible', 
     await toggle.evaluate((element) => getComputedStyle(element).textDecorationLine),
   ).toContain('underline');
 
-  await expect(page.getByRole('radio', { name: 'System' })).toBeChecked();
-  await expect(
-    page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Cases' }),
-  ).toHaveCSS('text-decoration-line', /underline/);
+  expect(await themeChecked(page, 'System')).toBe(true);
+  const current = page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Cases' });
+  await expect(current).toHaveAttribute('aria-current', 'page');
+  await expect(current).toHaveCSS('border-left-style', 'solid');
+  await expect(current).toHaveCSS('border-left-width', '3px');
+  await expect(current).toHaveCSS('font-weight', '700');
+  await current.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(current).toBeFocused();
+  expect(await current.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe(
+    'none',
+  );
   await context.close();
 });

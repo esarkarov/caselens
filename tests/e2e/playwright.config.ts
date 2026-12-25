@@ -63,7 +63,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: /(runs|journeys|policy|appearance)\.spec\.ts/,
+      testIgnore: /(runs|journeys|policy|appearance|shell)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], baseURL: WEB_URL },
     },
     {
@@ -82,10 +82,10 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], baseURL: WEB_ORIGIN },
     },
     {
-      // The page policy and the design system on the production build; each test resets the e2e
-      // database first, so one worker runs both files one after another.
+      // The page policy, the design system and the shell on the production build; each test resets
+      // the e2e database first, so one worker runs the files one after another.
       name: 'policy',
-      testMatch: /(policy|appearance)\.spec\.ts/,
+      testMatch: /(policy|appearance|shell)\.spec\.ts/,
       dependencies: ['journeys'],
       fullyParallel: false,
       workers: 1,
