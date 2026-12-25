@@ -113,6 +113,26 @@
   }
 }
 
+/*
+ * The panes of the case workspace (M12a), by the width of the workspace itself and not of the
+ * window, so the sidebar counts. `use-pane-layout.ts` repeats the two widths for the tab roles.
+ */
+@custom-variant one-pane {
+  @container workspace (width < 780px) {
+    @slot;
+  }
+}
+@custom-variant two-panes {
+  @container workspace (780px <= width < 1200px) {
+    @slot;
+  }
+}
+@custom-variant three-panes {
+  @container workspace (width >= 1200px) {
+    @slot;
+  }
+}
+
 /* Design system section 2: the focus ring on the sidebar is the light teal in both themes. */
 [data-nav-surface] {
   --color-focus: #86dccf;
@@ -122,6 +142,11 @@
 @media (width < 64rem) {
   html:has([data-top-bar]) {
     scroll-padding-top: 4.5rem;
+  }
+
+  /* The workspace's tabs stay right below that bar. */
+  html:has([data-top-bar]):has([data-workspace-tabs]) {
+    scroll-padding-top: 7.5rem;
   }
 }
 

@@ -31,3 +31,13 @@ Who made the case view (UI milestone M9b): `surface-origin.ts` holds the caption
 The workspace links to the case's log and replay, which the `audit` feature owns. For it, `index.ts` also exports the session and actions queries, the dataset page read and `canonicalJson`. The policy clause read moved to the `policies` feature (M-6).
 
 Application shell (UI milestone M11): the case page is `main#content` in the shell's page frame; the breadcrumb "Cases / HG-1001" (`@/features/navigation`) replaces "All cases", and "Log and replay" stays. Once the case has loaded, `usePageReference` puts its reference in the phone's top bar and the title, "HG-1001 · CaseLens", never the subject.
+
+Panes (UI milestone M12a; replaces the run controls, run activity and single column described above):
+
+- `components/case-workspace.tsx` loads the case and its session and draws the header; `components/investigation.tsx` is the live part: `session-status.tsx` (the header's run word, trouble with the updates, the result of an action, "Try again" for the server check) and the panes.
+- `components/workspace-panes.tsx` draws each pane once and hides it with CSS only; `use-pane-layout.ts` measures which tab roles fit. Nothing is unmounted by a tab, a resize or the sidebar.
+- `components/record-pane.tsx` is "From the server, not the agent.": `actions-panel.tsx` (server check and requests), the case's facts, what the agent read, and `refund-limits.tsx`. `order-currency.ts` says when the order's currency is known.
+- `components/activity-pane.tsx` has the question form, the latest run with its reply once, and the earlier runs. Tool names, phase ids and error codes are only in "Technical details".
+- `components/case-view.tsx` has the states of the case view: none yet, being built, present, and ended without one.
+- `message-author.ts` decides who wrote a sentence from the log, never from its words; the `audit` feature uses it too. `run-events.ts` keeps the latest run's events and puts lookups into words. `use-run-commands.ts` starts, retries and cancels a run.
+- `session-stream.ts`: when no run is active, the end of a stream is not reported as trouble.

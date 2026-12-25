@@ -7,15 +7,14 @@ import type {
   ApprovalStatus,
   Role,
 } from '@caselens/contracts';
-import { useId } from 'react';
 
 import { ACTION_LABELS, DENIAL_WORDS } from '@/shared/lib/action-words';
+import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { Button } from '@/shared/ui/button';
-import { Notice } from '@/shared/ui/notice';
 
 import { useSessionActions } from '../action-queries';
-import { BLOCK_WORDS, describeOutcome, toneOf } from '../command-outcome';
-import type { CommandNotice } from '../use-workspace-commands';
+import { BLOCK_WORDS } from '../command-outcome';
+import { PartHeading } from './part-heading';
 
 const STATUS_WORDS: Readonly<Record<ActionStatus, string>> = {
   executing: 'In progress',
@@ -46,15 +45,14 @@ const summaryOf = (item: ActionOffer | ActionRecord) =>
 
 function OfferItem({ offer }: Readonly<{ offer: ActionOffer }>) {
   return (
-    <li className="flex flex-col gap-1 py-2">
-      <span className="font-medium">{summaryOf(offer)}</span>
+    <li className="flex flex-col gap-0.5 py-2">
+      <span className="font-semibold break-words">{summaryOf(offer)}</span>
       <span className="text-ink2">
-        {offer.blocked === null
-          ? offer.requiredRole === null
-            ? 'Can be sent from its card'
-            : `Can be sent from its card; needs approval by ${ROLE_WORDS[offer.requiredRole]}`
-          : `Not available: ${BLOCK_WORDS[offer.blocked]}`}
+        {offer.blocked === null ? 'Can be sent' : `Not available: ${BLOCK_WORDS[offer.blocked]}`}
       </span>
+      {offer.requiredRole === null ? null : (
+        <span className="text-ink2">Needs approval by {ROLE_WORDS[offer.requiredRole]}</span>
+      )}
     </li>
   );
 }
@@ -64,13 +62,17 @@ function RecordItem({
   onReject,
 }: Readonly<{ record: ActionRecord; onReject: (record: ActionRecord) => void }>) {
   const { approval } = record;
+  const waiting = record.status === 'pending_approval';
   return (
-    <li className="flex flex-col gap-1 py-2" data-status={record.status}>
-      <span className="font-medium">{summaryOf(record)}</span>
+    <li className="flex flex-col gap-0.5 py-2" data-status={record.status}>
+      <span className="font-semibold break-words">{summaryOf(record)}</span>
       <span>
         Status: <strong>{STATUS_WORDS[record.status]}</strong>
       </span>
-      <span className="text-ink2">Requested by {record.requestedBy.name}</span>
+      <span className="text-ink2">
+        Requested by {record.requestedBy.name},{' '}
+        <time dateTime={record.createdAt}>{formatUtcDateTime(record.createdAt)}</time>
+      </span>
       {record.denialReason === null ? null : (
         <span className="text-ink2">Reason: {DENIAL_WORDS[record.denialReason]}</span>
       )}
@@ -85,14 +87,20 @@ function RecordItem({
           {approval.decidedBy === null ? null : ` (${approval.decidedBy.name})`}
         </span>
       )}
+      {waiting && approval !== null ? (
+        <span className="text-ink2">
+          Waits until{' '}
+          <time dateTime={approval.expiresAt}>{formatUtcDateTime(approval.expiresAt)}</time>
+        </span>
+      ) : null}
       {approval?.reason == null ? null : (
         <span className="break-words text-ink2">Approver&apos;s note: {approval.reason}</span>
       )}
-      {record.status === 'pending_approval' ? (
+      {waiting ? (
         <Button
           variant="outline"
           size="small"
-          className="self-start"
+          className="mt-1 self-start"
           onClick={() => {
             onReject(record);
           }}
@@ -106,84 +114,49 @@ function RecordItem({
 
 export interface ActionsPanelProps {
   readonly sessionId: string;
-  readonly notice: CommandNotice | null;
-  readonly retryable: boolean;
-  readonly sending: boolean;
-  readonly onRetry: () => void;
   /** Rejects a request waiting for approval; the server allows only its requester. */
   readonly onReject: (record: ActionRecord) => void;
 }
 
 /**
- * The session's actions as the server records them. Nothing on the agent's surface feeds it,
- * so a card the model wrote cannot pass for it.
+ * What the server says of each proposal, and the session's requests as it records them. Nothing on
+ * the agent's surface feeds it, so a card the model wrote cannot pass for it.
  */
-export function ActionsPanel({
-  sessionId,
-  notice,
-  retryable,
-  sending,
-  onRetry,
-  onReject,
-}: ActionsPanelProps) {
-  const actions = useSessionActions(sessionId);
-  const headingId = useId();
-  const data = actions.data;
+export function ActionsPanel({ sessionId, onReject }: ActionsPanelProps) {
+  const { data, error } = useSessionActions(sessionId);
+  const unread = error ? 'This could not be loaded.' : 'Loading…';
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3 text-side-pane">
-      <h2 id={headingId} className="text-view-heading">
-        Actions
-      </h2>
-      <p className="text-ink2">Recorded by the server, outside the agent&apos;s case view.</p>
-      <Notice
-        label="Action result"
-        notice={
-          notice && {
-            id: notice.id,
-            tone: toneOf(notice.outcome),
-            text: describeOutcome(notice.outcome),
-          }
-        }
-      />
-      {retryable ? (
-        <Button
-          variant="outline"
-          size="small"
-          className="self-start"
-          disabled={sending}
-          onClick={onRetry}
-        >
-          Retry the request
-        </Button>
-      ) : null}
+    <>
+      <PartHeading>Server check</PartHeading>
       {data === undefined ? (
-        <p className="text-ink2">
-          {actions.error ? 'The actions could not be loaded.' : 'Loading the actions…'}
-        </p>
+        <p className="text-ink2">{unread}</p>
+      ) : data.offers.length === 0 ? (
+        <p className="text-ink2">No action is proposed.</p>
       ) : (
         <>
-          <h3 className="text-passage-heading">Proposed in the case view</h3>
-          {data.offers.length === 0 ? (
-            <p className="text-ink2">No action is proposed.</p>
-          ) : (
-            <ul aria-label="Proposed actions" className="flex flex-col divide-y divide-line">
-              {data.offers.map((offer) => (
-                <OfferItem key={offer.elementId} offer={offer} />
-              ))}
-            </ul>
-          )}
-          <h3 className="text-passage-heading">Requests</h3>
-          {data.actions.length === 0 ? (
-            <p className="text-ink2">Nothing was requested yet.</p>
-          ) : (
-            <ul aria-label="Requests" className="flex flex-col divide-y divide-line">
-              {data.actions.map((record) => (
-                <RecordItem key={record.id} record={record} onReject={onReject} />
-              ))}
-            </ul>
-          )}
+          <ul aria-label="Proposed actions" className="flex flex-col divide-y divide-line">
+            {data.offers.map((offer) => (
+              <OfferItem key={offer.elementId} offer={offer} />
+            ))}
+          </ul>
+          <p className="text-label text-ink2">
+            “Can be sent” means the server would accept the request now. It does not mean the action
+            is right.
+          </p>
         </>
       )}
-    </section>
+      <PartHeading>Requests</PartHeading>
+      {data === undefined ? (
+        <p className="text-ink2">{unread}</p>
+      ) : data.actions.length === 0 ? (
+        <p className="text-ink2">Nothing was requested yet.</p>
+      ) : (
+        <ul aria-label="Requests" className="flex flex-col divide-y divide-line">
+          {data.actions.map((record) => (
+            <RecordItem key={record.id} record={record} onReject={onReject} />
+          ))}
+        </ul>
+      )}
+    </>
   );
 }

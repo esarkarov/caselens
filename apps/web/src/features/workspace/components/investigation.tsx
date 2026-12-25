@@ -1,32 +1,23 @@
 'use client';
 
-import type { SessionSnapshot, Surface } from '@caselens/contracts';
-import { SurfaceRenderer } from '@caselens/renderer';
-import Link from 'next/link';
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import type { Case, SessionSnapshot, Surface } from '@caselens/contracts';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useUnsentWarning } from '@/features/auth';
-import { FOCUS_RING } from '@/shared/ui/focus-ring';
 
 import { useSessionActions } from '../action-queries';
-import type { Connection } from '../session-stream';
-import { SURFACE_CAPTIONS } from '../surface-origin';
+import { authorsBySeq } from '../message-author';
+import { isActiveRun } from '../session-stream';
 import { useRendererHost } from '../use-renderer-host';
+import { useRunCommands } from '../use-run-commands';
 import { useSessionStream } from '../use-session-stream';
 import { useWorkspaceCommands } from '../use-workspace-commands';
-import { ActionsPanel } from './actions-panel';
+import { ActivityPane } from './activity-pane';
+import { CaseView } from './case-view';
+import { RecordPane } from './record-pane';
 import { RejectDialog } from './reject-dialog';
-import { RunActivity } from './run-activity';
-import { RunControls } from './run-controls';
-
-const CONNECTION_LABELS: Readonly<Record<Connection, string>> = {
-  connecting: 'Connecting',
-  live: 'Live',
-  reconnecting: 'Reconnecting',
-  closed: 'Up to date',
-  signed_out: 'Signed out',
-  unavailable: 'Unavailable',
-};
+import { SessionStatus } from './session-status';
+import { FIRST_PANES, WorkspacePanes, type PaneChoice } from './workspace-panes';
 
 /** The renderer keeps the draft's text to itself; the surface says that a draft is shown. */
 const holdsReplyDraft = (surface: Surface | null): boolean =>
@@ -36,21 +27,44 @@ const holdsReplyDraft = (surface: Surface | null): boolean =>
 export interface InvestigationProps {
   readonly sessionId: string;
   readonly snapshot: SessionSnapshot;
+  readonly caseRecord: Case;
+  /** What the person had already chosen while the case was loading. */
+  readonly firstPanes?: PaneChoice;
 }
 
-export function Investigation({ sessionId, snapshot }: InvestigationProps) {
-  const { store, session, surfaceOrigin, status, commanded } = useSessionStream(
+/** The live part of the workspace: the rest of its header, and its three panes. */
+export function Investigation({
+  sessionId,
+  snapshot,
+  caseRecord,
+  firstPanes = FIRST_PANES,
+}: InvestigationProps) {
+  const { store, session, surfaceOrigin, runEvents, status, commanded } = useSessionStream(
     sessionId,
     snapshot,
   );
-  const caption = surfaceOrigin === null ? null : SURFACE_CAPTIONS[surfaceOrigin];
-  const { commands, notice, generation, retryable, sending, retry, rejecting } =
-    useWorkspaceCommands(sessionId, store, commanded);
+  const {
+    commands,
+    notice,
+    generation,
+    retryable,
+    sending,
+    retry,
+    rejecting,
+    describeFailed,
+    describeAgain,
+  } = useWorkspaceCommands(sessionId, store, commanded);
   const host = useRendererHost(sessionId, commands);
+  const runCommands = useRunCommands(sessionId, session.run, commanded);
+  const [choice, setChoice] = useState(firstPanes);
   const hasSurface = useCallback(() => store.get() !== null, [store]);
   const published = useSyncExternalStore(store.subscribe, hasSurface, hasSurface);
   const hasDraft = useCallback(() => holdsReplyDraft(store.get()), [store]);
   useUnsentWarning(useSyncExternalStore(store.subscribe, hasDraft, hasDraft));
+
+  const authors = useMemo(() => authorsBySeq(runEvents, surfaceOrigin), [runEvents, surfaceOrigin]);
+  const lastEvent = runEvents.at(-1);
+  const author = (lastEvent && authors.get(lastEvent.seq)) ?? 'unknown';
 
   // A request settling changes the case view too, and an idle stream does not carry it.
   const actions = useSessionActions(sessionId);
@@ -62,82 +76,72 @@ export function Investigation({ sessionId, snapshot }: InvestigationProps) {
     seen.current = statuses;
   }, [statuses, commanded]);
 
+  const unchecked = describeFailed || (actions.data === undefined && actions.error !== null);
+
   return (
-    <div
-      className="grid grid-cols-1 gap-8 lg:grid-cols-[22rem_minmax(0,1fr)]"
-      data-testid="investigation"
-      data-connection={status.connection}
-      data-last-seq={session.lastSeq}
-      data-resyncs={status.resyncs}
-    >
-      <section aria-labelledby="investigation-heading" className="flex flex-col gap-4">
-        <h2 id="investigation-heading" className="text-view-heading">
-          Investigation
-        </h2>
-        <p role="status" aria-label="Connection" className="text-body text-ink2">
-          {CONNECTION_LABELS[status.connection]}
-          {status.connection === 'signed_out' ? (
-            <>
-              {' · '}
-              <Link className={`text-accent underline ${FOCUS_RING}`} href="/sign-in">
-                Sign in
-              </Link>
-            </>
-          ) : null}
-        </p>
-        <RunControls
-          sessionId={sessionId}
+    <>
+      <div className="flex flex-col gap-2 border-b border-line px-6.5 pb-4 max-lg:px-4.5">
+        <SessionStatus
           run={session.run}
           surfaceOrigin={surfaceOrigin}
-          onCommand={commanded}
-        />
-        <RunActivity session={session} />
-        {snapshot.messages.length === 0 ? null : (
-          <section aria-labelledby="messages-heading" className="text-side-pane">
-            <h3 id="messages-heading" className="text-passage-heading">
-              Messages
-            </h3>
-            <ul aria-label="Message list" className="flex flex-col gap-2">
-              {snapshot.messages.map((message) => (
-                <li key={message.id}>
-                  <span className="font-medium">{message.role === 'user' ? 'You' : 'Agent'}: </span>
-                  {message.content}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        <ActionsPanel
-          sessionId={sessionId}
+          connection={status.connection}
           notice={notice}
           retryable={retryable}
           sending={sending}
           onRetry={retry}
-          onReject={rejecting.requestReject}
+          checkProblem={unchecked ? { error: actions.error, onRetry: describeAgain } : null}
         />
-        <RejectDialog
-          rejection={rejecting.rejection}
-          onConfirm={rejecting.confirmReject}
-          onCancel={rejecting.cancelReject}
+      </div>
+      <div
+        className="flex flex-1 flex-col"
+        data-testid="investigation"
+        data-connection={status.connection}
+        data-last-seq={session.lastSeq}
+        data-resyncs={status.resyncs}
+      >
+        <WorkspacePanes
+          choice={choice}
+          onChoose={setChoice}
+          caseView={
+            <CaseView
+              run={session.run}
+              author={author}
+              published={published}
+              origin={surfaceOrigin}
+              generation={generation}
+              store={store}
+              host={host}
+              commands={runCommands}
+            />
+          }
+          record={
+            <RecordPane
+              sessionId={sessionId}
+              caseRecord={caseRecord}
+              onReject={rejecting.requestReject}
+              runEvents={runEvents}
+              run={
+                session.run === null ? 'none' : isActiveRun(session.run.status) ? 'active' : 'ended'
+              }
+              author={author}
+            />
+          }
+          activity={
+            <ActivityPane
+              session={session}
+              runEvents={runEvents}
+              authors={authors}
+              messages={snapshot.messages}
+              commands={runCommands}
+            />
+          }
         />
-      </section>
-      <section aria-labelledby="view-heading" className="flex min-w-0 flex-col gap-4">
-        <h2 id="view-heading" className="text-view-heading">
-          Case view
-        </h2>
-        {published ? (
-          <>
-            {caption === null ? null : (
-              <p className="text-body text-ink2" data-testid="case-view-caption">
-                {caption}
-              </p>
-            )}
-            <SurfaceRenderer key={generation} store={store} host={host} />
-          </>
-        ) : (
-          <p className="text-body text-ink2">No case view yet.</p>
-        )}
-      </section>
-    </div>
+      </div>
+      <RejectDialog
+        rejection={rejecting.rejection}
+        onConfirm={rejecting.confirmReject}
+        onCancel={rejecting.cancelReject}
+      />
+    </>
   );
 }

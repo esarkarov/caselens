@@ -11,6 +11,7 @@ import {
   USERS,
   WEB_ORIGIN,
 } from './runs-setup';
+import { showPane } from './workspace-panes';
 
 /**
  * UI milestone M11 on the production build (`next start`): the sidebar without a jump, the rail,
@@ -341,7 +342,8 @@ test('the drawer takes focus, keeps it, gives it back, and closes every way', as
 
   await open();
   await page.setViewportSize({ width: 1100, height: 800 });
-  await expect(drawer(page)).toHaveCount(0);
+  // Closed, not only hidden: the stylesheet hides it a moment before React has closed it.
+  await expect(page.locator('[role=dialog]')).toHaveCount(0);
   await expect(sidebar(page)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(drawer(page)).toHaveCount(0);
@@ -391,6 +393,7 @@ for (const [where, width] of [
     await expect(focusBack).toBeFocused();
     await page.unroute('**/api/v1/auth/sign-out');
 
+    await showPane(page, 'Activity');
     await page.getByLabel('Question for the agent').fill('Unsent words');
     await start();
     const question = page.getByRole('dialog', { name: 'Sign out?' });
@@ -498,6 +501,10 @@ test('every route has its title, a case is named by its reference only, and sign
     .getByRole('link', { name: 'Cases' })
     .click();
   await expect(page).toHaveTitle('Cases · CaseLens');
+  // A request still on its way during sign-out is answered 401 and names another reason (B92).
+  await expect(
+    page.getByRole('link', { name: new RegExp(`^${JOURNEY_CASES.lateDelivery}:`) }),
+  ).toBeVisible();
 
   await signOut(page);
   await expect(page).toHaveURL(/\/sign-in\?reason=signed-out$/);

@@ -8,6 +8,7 @@ import type {
   ToolName,
 } from '@caselens/contracts';
 
+import { authorsBySeq, type Author } from '@/features/workspace';
 import { ACTION_LABELS } from '@/shared/lib/action-words';
 
 import { ERROR_WORDS, actionName, reasonWords, typeWords } from './audit-words';
@@ -16,6 +17,10 @@ export type Actor =
   /** `name` is null when the record does not say which person it was. */
   | { readonly kind: 'user'; readonly name: string | null }
   | { readonly kind: 'agent' }
+  /** CaseLens itself, in a run that the log proves was made without the model. */
+  | { readonly kind: 'caselens' }
+  /** The log does not prove who wrote a note. */
+  | { readonly kind: 'unknown' }
   | { readonly kind: 'system' };
 
 export interface TimelineStep {
@@ -26,7 +31,7 @@ export interface TimelineStep {
   readonly actor: Actor;
   /** Built from codes, server-written summaries and names; never from text the model wrote. */
   readonly what: string;
-  /** Text the model wrote, to be shown as a quotation. */
+  /** The words of a note, to be shown as a quotation of its actor. */
   readonly quote: string | null;
   /** An answer of the server to a request or an approval. */
   readonly decision: boolean;
@@ -158,22 +163,28 @@ function describeEvent(
   byServer: boolean,
   summaryOf: (actionRecordId: string, fallback: string) => string,
   isStartRequest: (row: AuditEntry) => boolean,
+  author: Author,
 ): Told {
+  const worker: Actor = author === 'caselens' ? { kind: 'caselens' } : AGENT;
   switch (event.type) {
     case 'run.started':
       return {
         actor: row ? actorOf(row) : { kind: 'user', name: null },
-        what: 'Started a run of the agent',
+        what: author === 'caselens' ? 'Started a run' : 'Started a run of the agent',
       };
     case 'run.phase':
       return row
         ? { actor: actorOf(row), what: 'Retried the interrupted run' }
         : {
-            actor: event.payload.phase === 'validating' ? SYSTEM : AGENT,
+            actor: event.payload.phase === 'validating' ? SYSTEM : worker,
             what: PHASE_WORDS[event.payload.phase],
           };
     case 'text.delta':
-      return { actor: AGENT, what: 'Wrote a note', quote: event.payload.text };
+      return {
+        actor: { kind: author },
+        what: author === 'unknown' ? 'A note was written' : 'Wrote a note',
+        quote: event.payload.text,
+      };
     case 'tool.started':
       return {
         actor: AGENT,
@@ -209,7 +220,7 @@ function describeEvent(
             what: `Changed the case view, revision ${String(event.payload.rev)}`,
           };
     case 'run.finished':
-      return { actor: AGENT, what: 'Finished the run' };
+      return { actor: worker, what: 'Finished the run' };
     case 'run.error':
       return { actor: SYSTEM, what: `Ended the run: ${ERROR_WORDS[event.payload.code]}` };
     case 'run.cancelled':
@@ -293,6 +304,7 @@ export function buildTimeline({
   const summaries = new Map(actions.map((action) => [action.id, action.summary]));
   const summaryOf = (id: string, fallback: string) => summaries.get(id) ?? fallback;
   const isStartRequest = startRequestsOf(audit);
+  const authors = authorsBySeq(entries);
   const steps: TimelineStep[] = [];
   const add = (id: string, at: string, seq: number, told: Told) => {
     steps.push({
@@ -334,7 +346,14 @@ export function buildTimeline({
       `event-${String(entry.seq)}`,
       entry.createdAt,
       entry.seq,
-      describeEvent(entry.event, row, isServerChange(entries, index), summaryOf, isStartRequest),
+      describeEvent(
+        entry.event,
+        row,
+        isServerChange(entries, index),
+        summaryOf,
+        isStartRequest,
+        authors.get(entry.seq) ?? 'unknown',
+      ),
     );
   });
   if (complete) addRowsBefore(null, seq);

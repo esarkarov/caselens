@@ -1,4 +1,4 @@
-import { newId, type ServerEvent, type SessionSnapshot } from '@caselens/contracts';
+import { newId, type Case, type ServerEvent, type SessionSnapshot } from '@caselens/contracts';
 
 type Listener = (message: { data?: unknown; lastEventId?: string }) => void;
 
@@ -58,6 +58,19 @@ export class FakeEventSource {
 export const sessionId = newId('session');
 export const caseId = newId('case');
 export const runId = newId('run');
+
+export const caseRecord: Case = {
+  id: caseId,
+  externalRef: 'HG-1002',
+  type: 'late_delivery',
+  status: 'open',
+  assigneeUserId: null,
+  orderRef: 'ORD-91C0D4',
+  customerRef: 'CUS-0002',
+  subject: 'Where is my lamp?',
+  createdAt: '2026-12-01T08:00:00.000Z',
+  updatedAt: '2026-12-02T08:00:00.000Z',
+};
 
 export const events = {
   started: { type: 'run.started', payload: { runId } },

@@ -74,6 +74,7 @@ export function useWorkspaceCommands(
   const [retryable, setRetryable] = useState(false);
   const [sending, setSending] = useState(false);
   const [rejection, setRejection] = useState<PendingRejection | null>(null);
+  const [described, setDescribed] = useState({ attempt: 0, failed: false });
   const pending = useRef<Pending | null>(null);
   const answered = useRef(new Set<string>());
   const busy = useRef(false);
@@ -333,12 +334,44 @@ export function useWorkspaceCommands(
     [client, freshActions, sessionId, store],
   );
 
-  const commands = useMemo(() => ({ dispatch, describeAction }), [dispatch, describeAction]);
+  // A new identity per attempt makes the cards ask again without mounting them again, so a draft
+  // keeps its text.
+  const { attempt } = described;
+  const commands = useMemo(
+    () => ({
+      dispatch,
+      describeAction: async (action: ActionRef) => {
+        try {
+          return await describeAction(action);
+        } catch (error) {
+          setDescribed((now) => (now.attempt === attempt ? { attempt, failed: true } : now));
+          throw error;
+        }
+      },
+    }),
+    [dispatch, describeAction, attempt],
+  );
+
+  const describeAgain = useCallback(() => {
+    void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
+    setDescribed((now) => ({ attempt: now.attempt + 1, failed: false }));
+  }, [client, sessionId]);
 
   const rejecting = useMemo(
     () => ({ rejection, requestReject, confirmReject, cancelReject }),
     [rejection, requestReject, confirmReject, cancelReject],
   );
 
-  return { commands, notice, generation, retryable, sending, retry, rejecting };
+  return {
+    commands,
+    notice,
+    generation,
+    retryable,
+    sending,
+    retry,
+    rejecting,
+    /** A card could not learn what its action would do, because the read failed. */
+    describeFailed: described.failed,
+    describeAgain,
+  };
 }

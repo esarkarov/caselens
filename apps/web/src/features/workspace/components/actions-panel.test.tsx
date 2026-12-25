@@ -14,7 +14,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { POLL_INTERVAL_MS } from '../action-queries';
-import { FakeEventSource, sessionId, snapshot } from '../fake-event-source';
+import { FakeEventSource, caseRecord, sessionId, snapshot } from '../fake-event-source';
 import { ActionsPanel } from './actions-panel';
 import { Investigation } from './investigation';
 
@@ -196,7 +196,7 @@ function show(rev = 1, view: Surface = surface(rev)) {
   server.snapshot = snapshot(1, null, { surface: view });
   render(
     <QueryClientProvider client={client}>
-      <Investigation sessionId={sessionId} snapshot={server.snapshot} />
+      <Investigation sessionId={sessionId} snapshot={server.snapshot} caseRecord={caseRecord} />
     </QueryClientProvider>,
   );
   return userEvent.setup();
@@ -208,7 +208,7 @@ const actionBodies = () => posted('/actions').map((request) => ActionRequest.par
 const reads = () =>
   sent.filter((request) => request.method === 'GET' && request.path.endsWith('/actions'));
 const result = () => screen.getByRole('status', { name: 'Action result' });
-const panel = () => screen.getByRole('region', { name: 'Actions' });
+const panel = () => screen.getByRole('region', { name: 'Record' });
 
 async function approve(user: ReturnType<typeof userEvent.setup>) {
   const button = await screen.findByRole('button', { name: 'Approve' });
@@ -613,7 +613,7 @@ describe('workspace actions', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <Investigation sessionId={sessionId} snapshot={server.snapshot} />
+        <Investigation sessionId={sessionId} snapshot={server.snapshot} caseRecord={caseRecord} />
       </QueryClientProvider>,
     );
     await waitFor(() => {
@@ -1090,14 +1090,7 @@ describe('ActionsPanel polling', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <ActionsPanel
-          sessionId={sessionId}
-          notice={null}
-          retryable={false}
-          sending={false}
-          onRetry={vi.fn()}
-          onReject={vi.fn()}
-        />
+        <ActionsPanel sessionId={sessionId} onReject={vi.fn()} />
       </QueryClientProvider>,
     );
     await waitFor(() => {

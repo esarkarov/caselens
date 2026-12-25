@@ -10,6 +10,7 @@ import { openEventSource } from '@/shared/sse/open-event-source';
 
 import { actionKeys } from './action-queries';
 import { snapshotQuery, workspaceKeys } from './queries';
+import { trackRunEvents } from './run-events';
 import { createSessionStream, type SessionStreamDeps } from './session-stream';
 import { trackSurfaceOrigin } from './surface-origin';
 
@@ -28,12 +29,16 @@ const classify: SessionStreamDeps['classify'] = (error) => {
 export function useSessionStream(sessionId: string, snapshot: SessionSnapshot) {
   const client = useQueryClient();
   const [first] = useState(snapshot);
-  const [{ store, origins, sequencer, stream }] = useState(() => {
+  const [{ store, origins, history, sequencer, stream }] = useState(() => {
     const tracking = trackSurfaceOrigin(createSurfaceStore());
-    const applied = tracking.follow(createSessionSequencer({ store: tracking.store }));
+    const tracked = trackRunEvents();
+    const applied = tracked.follow(
+      tracking.follow(createSessionSequencer({ store: tracking.store })),
+    );
     return {
       store: tracking.store,
       origins: tracking,
+      history: tracked,
       sequencer: applied,
       stream: createSessionStream({
         sequencer: applied,
@@ -71,6 +76,7 @@ export function useSessionStream(sessionId: string, snapshot: SessionSnapshot) {
   const session = useSyncExternalStore(sequencer.subscribe, sequencer.get, sequencer.get);
   const status = useSyncExternalStore(stream.subscribe, stream.getStatus, stream.getStatus);
   const surfaceOrigin = useSyncExternalStore(origins.subscribe, origins.get, origins.get);
+  const runEvents = useSyncExternalStore(history.subscribe, history.get, history.get);
 
   /** Call after a command: refreshes the messages and follows whatever the command started. */
   const commanded = useCallback(() => {
@@ -78,5 +84,5 @@ export function useSessionStream(sessionId: string, snapshot: SessionSnapshot) {
     stream.follow();
   }, [client, sessionId, stream]);
 
-  return { store, session, surfaceOrigin, status, commanded };
+  return { store, session, surfaceOrigin, runEvents, status, commanded };
 }

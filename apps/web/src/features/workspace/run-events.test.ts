@@ -1,0 +1,155 @@
+import { newId, READ_PREVIEW_MAX_ROWS, type ServerEvent } from '@caselens/contracts';
+import { createSessionSequencer, createSurfaceStore } from '@caselens/renderer';
+import { describe, expect, it } from 'vitest';
+
+import { FakeEventSource, events, runId, snapshot } from './fake-event-source';
+import { lookupName, lookupsOf, trackRunEvents, viewChangeOf } from './run-events';
+
+type Tool = Extract<ServerEvent, { type: 'tool.started' }>['payload']['tool'];
+
+const numbered = (list: readonly ServerEvent[]) =>
+  list.map((event, index) => ({ seq: index + 1, event }));
+const begin = (toolCallId: string, tool: Tool): ServerEvent => ({
+  type: 'tool.started',
+  payload: { runId, toolCallId, tool },
+});
+const end = (toolCallId: string, tool: Tool, ok: boolean, rowCount?: number): ServerEvent => ({
+  type: 'tool.finished',
+  payload: {
+    runId,
+    toolCallId,
+    tool,
+    ok,
+    summary: 'tool_error',
+    ...(rowCount === undefined ? {} : { rowCount }),
+  },
+});
+
+describe('lookupName', () => {
+  it.each([
+    ['getCase', 'Case details'],
+    ['getOrder', 'Order'],
+    ['getShipmentEvents', 'Shipment events'],
+    ['getCustomerHistory', 'Customer history'],
+    ['searchPolicy', 'Policy clauses'],
+    ['getWarehouseStock', 'Another lookup'],
+    ['toString', 'Another lookup'],
+  ])('%s is "%s"', (tool, name) => {
+    expect(lookupName(tool)).toBe(name);
+  });
+});
+
+describe('lookupsOf', () => {
+  it('lists what was read with its rows, and a failed or refused lookup as not read', () => {
+    const list = lookupsOf(
+      numbered([
+        begin('1', 'getCase'),
+        end('1', 'getCase', true, 1),
+        begin('2', 'getShipmentEvents'),
+        end('2', 'getShipmentEvents', true, READ_PREVIEW_MAX_ROWS + 2),
+        begin('3', 'getOrder'),
+        end('3', 'getOrder', false),
+        begin('4', 'searchPolicy'),
+        end('4', 'searchPolicy', true, READ_PREVIEW_MAX_ROWS),
+      ]),
+      false,
+    );
+
+    expect(list.map(({ name, result, note }) => [name, result, note])).toEqual([
+      ['Case details', '1 row', null],
+      ['Shipment events', '7 rows', 'The agent saw the first 5'],
+      ['Order', 'Not read', null],
+      ['Policy clauses', '5 rows', null],
+    ]);
+  });
+
+  it('does not count publishing a view as a lookup', () => {
+    expect(
+      lookupsOf(numbered([begin('1', 'publishSurface'), end('1', 'publishSurface', true)]), false),
+    ).toEqual([]);
+  });
+
+  it('says a lookup without an answer is being read only while the run works', () => {
+    const open = numbered([begin('1', 'getCase')]);
+
+    expect(lookupsOf(open, true)[0]?.result).toBe('Reading now');
+    expect(lookupsOf(open, false)[0]?.result).toBe('Not read');
+  });
+
+  it('keeps both calls when a retried run numbers its calls again', () => {
+    const list = lookupsOf(
+      numbered([begin('1', 'getCase'), begin('1', 'getCase'), end('1', 'getCase', true, 1)]),
+      true,
+    );
+
+    expect(list.map(({ result }) => result)).toEqual(['Reading now', '1 row']);
+  });
+});
+
+describe('viewChangeOf', () => {
+  it.each<[string, readonly ServerEvent[], string | null]>([
+    ['nothing', [], null],
+    ['a refused view', [end('1', 'publishSurface', false)], null],
+    ['a view', [end('1', 'publishSurface', true)], 'The case view was published'],
+    [
+      'a later change',
+      [end('1', 'publishSurface', true), end('2', 'patchSurface', true)],
+      'The case view was updated',
+    ],
+  ])('%s', (_case, list, words) => {
+    expect(viewChangeOf(numbered(list))).toBe(words);
+  });
+});
+
+describe('trackRunEvents', () => {
+  function setup() {
+    const tracking = trackRunEvents();
+    const sequencer = tracking.follow(createSessionSequencer({ store: createSurfaceStore() }));
+    return { tracking, sequencer, source: new FakeEventSource('/events') };
+  }
+
+  it('starts from the snapshot and adds what the stream applies, once each', () => {
+    const { tracking, sequencer, source } = setup();
+    sequencer.reset(
+      snapshot(2, 'gathering', { activity: numbered([events.started, events.phase]) }),
+    );
+    sequencer.attach(source, { onProblem: () => undefined });
+
+    source.send(2, events.phase);
+    source.send(3, events.text);
+
+    expect(tracking.get().map(({ seq }) => seq)).toEqual([1, 2, 3]);
+  });
+
+  it('holds the latest run only', () => {
+    const { tracking, sequencer, source } = setup();
+    const next = newId('run');
+    sequencer.reset(snapshot(1, 'gathering', { activity: numbered([events.started]) }));
+    sequencer.attach(source, { onProblem: () => undefined });
+
+    source.send(2, events.finished);
+    source.send(3, { type: 'run.started', payload: { runId: next } });
+
+    expect(tracking.get().map(({ seq }) => seq)).toEqual([3]);
+  });
+
+  it('is empty without a run', () => {
+    const { tracking, sequencer } = setup();
+    sequencer.reset(snapshot(1));
+
+    expect(tracking.get()).toEqual([]);
+  });
+
+  it('tells its subscribers', () => {
+    const { tracking, sequencer } = setup();
+    let told = 0;
+    const stop = tracking.subscribe(() => {
+      told += 1;
+    });
+    sequencer.reset(snapshot(1, 'gathering', { activity: numbered([events.started]) }));
+    stop();
+    sequencer.reset(snapshot(2, 'gathering'));
+
+    expect(told).toBe(1);
+  });
+});

@@ -1,2 +1,2 @@
 export { PolicyList } from './components/policy-list';
-export { findPolicyClause } from './queries';
+export { findPolicyClause, policiesQuery } from './queries';

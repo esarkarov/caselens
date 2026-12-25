@@ -1,0 +1,56 @@
+'use client';
+
+import { useId, useState, type SubmitEvent } from 'react';
+
+import { useUnsentWarning } from '@/features/auth';
+import { Button } from '@/shared/ui/button';
+import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
+
+export interface QuestionFormProps {
+  /** A run works or is being started: the question can be typed but not sent. */
+  readonly busy: boolean;
+  readonly onAsk: (content: string, onStarted: () => void) => void;
+}
+
+export function QuestionForm({ busy, onAsk }: QuestionFormProps) {
+  const [question, setQuestion] = useState('');
+  const fieldId = useId();
+  const content = question.trim();
+  useUnsentWarning(content !== '');
+
+  const reason = busy
+    ? 'A run is in progress.'
+    : content === ''
+      ? 'Type a question to start a run.'
+      : null;
+
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    if (reason !== null) return;
+    onAsk(content, () => {
+      // What was typed while the question was being sent stays.
+      setQuestion((now) => (now.trim() === content ? '' : now));
+    });
+  };
+
+  return (
+    <form className="mt-3 flex flex-col items-start gap-2" onSubmit={submit}>
+      <label htmlFor={fieldId} className={FIELD_LABEL}>
+        Question for the agent
+      </label>
+      <textarea
+        id={fieldId}
+        className={`${FIELD} w-full`}
+        rows={3}
+        maxLength={4000}
+        value={question}
+        onChange={(event) => {
+          setQuestion(event.target.value);
+        }}
+      />
+      <Button type="submit" {...(reason === null ? {} : { disabledReason: reason })}>
+        Investigate
+      </Button>
+    </form>
+  );
+}

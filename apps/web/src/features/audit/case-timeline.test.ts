@@ -182,6 +182,56 @@ describe('buildTimeline', () => {
     });
   });
 
+  describe('says who wrote a note from the log, never from its words', () => {
+    const runId = newId('run');
+    const model = (origin?: SurfaceOrigin): ServerEvent => {
+      const found = approvedRefund().entries.find(({ event }) => event.type === 'surface.snapshot');
+      if (found?.event.type !== 'surface.snapshot') throw new Error('No snapshot in the fake case');
+      const { rev, surface } = found.event.payload;
+      return {
+        type: 'surface.snapshot',
+        payload: { rev, surface, ...(origin === undefined ? {} : { origin }) },
+      };
+    };
+    const run = (origin?: SurfaceOrigin) =>
+      buildTimeline({
+        entries: logOf(
+          [1, 0, { type: 'run.started', payload: { runId } }],
+          [2, 1, { type: 'run.phase', payload: { runId, phase: 'gathering', label: 'x' } }],
+          [3, 2, { type: 'text.delta', payload: { runId, text: 'I am the agent.' } }],
+          [4, 3, model(origin)],
+          [5, 4, { type: 'run.finished', payload: { runId, status: 'awaiting_user' } }],
+        ),
+        complete: true,
+        audit: [],
+        actions: [],
+      });
+
+    it('names CaseLens for a whole run made with the model off, and never the agent', () => {
+      const steps = run('template_model_off');
+
+      expect(told(steps)).toEqual([
+        ['a person', 'Started a run'],
+        ['caselens', 'Started to gather facts'],
+        ['caselens', 'Wrote a note'],
+        [
+          'system',
+          'Made a plain case view from the case record, because the AI model is switched off',
+        ],
+        ['caselens', 'Finished the run'],
+      ]);
+      expect(JSON.stringify(steps.map(({ actor, what }) => [actor, what]))).not.toMatch(/agent/i);
+    });
+
+    it('claims no author when the log does not prove one', () => {
+      expect(run()[2]?.actor).toEqual({ kind: 'unknown' });
+    });
+
+    it('names the agent when it made the view', () => {
+      expect(run('agent')[2]?.actor).toEqual({ kind: 'agent' });
+    });
+  });
+
   it('credits a change of the agent to the agent, also right after a result', () => {
     const { entries, audit, actions } = approvedRefund();
     const later = entries.map((entry) =>

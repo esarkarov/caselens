@@ -1,0 +1,101 @@
+'use client';
+
+import type { ActionRecord, Case, SequencedEvent } from '@caselens/contracts';
+import type { ReactNode } from 'react';
+
+import { useMe } from '@/features/navigation';
+
+import { useSessionActions } from '../action-queries';
+import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '../case-words';
+import type { Author } from '../message-author';
+import { orderCurrency } from '../order-currency';
+import { lookupsOf } from '../run-events';
+import { ActionsPanel } from './actions-panel';
+import { PartHeading } from './part-heading';
+import { RefundLimits } from './refund-limits';
+
+const Fact = ({ label, children }: Readonly<{ label: string; children: ReactNode }>) => (
+  <div className="flex flex-wrap justify-between gap-x-3">
+    <dt className="text-ink2">{label}</dt>
+    <dd className="font-semibold break-all">{children}</dd>
+  </div>
+);
+
+function CaseFacts({ caseRecord }: Readonly<{ caseRecord: Case }>) {
+  const userId = useMe().data?.principal.userId;
+  const { assigneeUserId, customerRef, orderRef } = caseRecord;
+  return (
+    <dl className="flex flex-col gap-1">
+      <Fact label="Type">{CASE_TYPE_WORDS[caseRecord.type]}</Fact>
+      <Fact label="Status">{CASE_STATUS_WORDS[caseRecord.status]}</Fact>
+      <Fact label="Customer">
+        <span className="font-mono font-medium">{customerRef}</span>
+      </Fact>
+      <Fact label="Order">
+        {orderRef === null ? 'None' : <span className="font-mono font-medium">{orderRef}</span>}
+      </Fact>
+      <Fact label="Assignee">
+        {assigneeUserId === null ? 'Unassigned' : assigneeUserId === userId ? 'You' : 'Assigned'}
+      </Fact>
+    </dl>
+  );
+}
+
+export interface ReadInRunProps {
+  readonly runEvents: readonly SequencedEvent[];
+  readonly run: 'none' | 'active' | 'ended';
+  readonly author: Author;
+}
+
+function ReadInRun({ runEvents, run, author }: ReadInRunProps) {
+  if (author === 'caselens') {
+    return <p className="text-ink2">Nothing. The model was not called.</p>;
+  }
+  const lookups = lookupsOf(runEvents, run === 'active');
+  if (lookups.length === 0) {
+    return (
+      <p className="text-ink2">
+        {run === 'none'
+          ? 'No run yet.'
+          : run === 'active'
+            ? 'Nothing yet.'
+            : 'Nothing is recorded.'}
+      </p>
+    );
+  }
+  return (
+    <ul aria-label="What the agent read" className="flex flex-col gap-1.5">
+      {lookups.map((lookup) => (
+        <li key={lookup.seq} className="flex flex-wrap justify-between gap-x-3">
+          <span>{lookup.name}</span>
+          <span className="font-semibold">{lookup.result}</span>
+          {lookup.note === null ? null : (
+            <span className="w-full text-detail text-ink2">{lookup.note}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export interface RecordPaneProps extends ReadInRunProps {
+  readonly sessionId: string;
+  readonly caseRecord: Case;
+  readonly onReject: (record: ActionRecord) => void;
+}
+
+/** What the server says. Nothing here is taken from the case view the agent composed. */
+export function RecordPane({ sessionId, caseRecord, onReject, ...read }: RecordPaneProps) {
+  const actions = useSessionActions(sessionId);
+  return (
+    <>
+      <p className="text-label text-ink2">From the server, not the agent.</p>
+      <ActionsPanel sessionId={sessionId} onReject={onReject} />
+      <PartHeading>Case</PartHeading>
+      <CaseFacts caseRecord={caseRecord} />
+      <PartHeading>What the agent read</PartHeading>
+      <ReadInRun {...read} />
+      <RefundLimits currency={orderCurrency(actions.data)} />
+    </>
+  );
+}

@@ -7,7 +7,7 @@ import { useMemo, useRef, useState } from 'react';
 
 import { useCase } from '@/features/cases';
 import { CaseBreadcrumb, usePageReference } from '@/features/navigation';
-import { sessionActionsQuery, sessionQuery } from '@/features/workspace';
+import { AUTHOR_LABELS, sessionActionsQuery, sessionQuery } from '@/features/workspace';
 import { ApiError } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
@@ -25,9 +25,24 @@ function actorWords(actor: Actor): string {
     case 'user':
       return actor.name === null ? 'A person' : `${actor.name} (person)`;
     case 'agent':
-      return 'Agent';
+    case 'caselens':
+    case 'unknown':
+      return AUTHOR_LABELS[actor.kind];
     case 'system':
       return 'System';
+  }
+}
+
+function quoteCaption(actor: Actor): string {
+  switch (actor.kind) {
+    case 'caselens':
+      return 'Written by CaseLens:';
+    case 'agent':
+      return 'Written by the agent, not checked by the server:';
+    case 'unknown':
+    case 'user':
+    case 'system':
+      return 'The log does not say who wrote this:';
   }
 }
 
@@ -77,9 +92,7 @@ function StepList({ steps, selected, onSelect }: StepListProps) {
           </button>
           {step.quote === null ? null : (
             <figure>
-              <figcaption className="text-ink2">
-                Written by the agent, not checked by the server:
-              </figcaption>
+              <figcaption className="text-ink2">{quoteCaption(step.actor)}</figcaption>
               <blockquote className="border-l-2 border-line pl-3 break-words whitespace-pre-line">
                 {step.quote}
               </blockquote>

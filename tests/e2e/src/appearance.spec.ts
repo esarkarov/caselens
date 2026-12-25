@@ -12,6 +12,7 @@ import {
   USERS,
   WEB_ORIGIN,
 } from './runs-setup';
+import { showPane } from './workspace-panes';
 
 /**
  * Design-system milestone M10 on the production build (`next start`): the theme's first frame,
@@ -70,9 +71,11 @@ async function openCase(page: Page, externalRef: string): Promise<string> {
 }
 
 async function ask(page: Page, done = 'Ready for you to review'): Promise<void> {
+  await showPane(page, 'Activity');
   await page.getByLabel('Question for the agent').fill('Why is this case open?');
   await button(page, 'Investigate').click();
   await expect(runStatus(page)).toHaveText(done, { timeout: 30_000 });
+  await showPane(page, 'Case');
 }
 
 async function caseIdOf(page: Page, externalRef: string): Promise<string> {

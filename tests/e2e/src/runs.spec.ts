@@ -16,6 +16,7 @@ import {
   USERS,
   WEB_ORIGIN,
 } from './runs-setup';
+import { showPane } from './workspace-panes';
 
 const investigation = (page: Page) => page.getByTestId('investigation');
 const runStatus = (page: Page) => page.getByRole('status', { name: 'Run status' });
@@ -69,11 +70,12 @@ async function openCase(page: Page, externalRef: string): Promise<string> {
     await cancel.click();
     await expect(cancel).toBeHidden();
   }
-  await expect(connection(page)).toHaveText('Up to date');
+  await expect(investigation(page)).toHaveAttribute('data-connection', 'closed');
   return opened.id;
 }
 
 async function ask(page: Page, question = 'Why is this case open?'): Promise<void> {
+  await showPane(page, 'Activity');
   await page.getByLabel('Question for the agent').fill(question);
   await button(page, 'Investigate').click();
 }
@@ -83,7 +85,7 @@ async function startStalledRun(page: Page): Promise<number> {
   const before = await lastSeq(page);
   await ask(page);
   await expect(phases(page)).toContainText('Gathering case facts');
-  await expect(connection(page)).toHaveText('Live');
+  await expect(investigation(page)).toHaveAttribute('data-connection', 'live');
   await expect(investigation(page)).toHaveAttribute('data-last-seq', String(before + 2));
   return before;
 }
@@ -144,20 +146,19 @@ test('a run streams to completion and renders its case view', async ({ page, req
 
   await expect(runStatus(page)).toHaveText('Ready for you to review');
   await expect(caption(page)).toHaveText(AGENT_CAPTION);
-  await expect(connection(page)).toHaveText('Up to date');
+  await expect(investigation(page)).toHaveAttribute('data-connection', 'closed');
+  await expect(connection(page)).toBeEmpty();
+  await page.getByText('Technical details').click();
   await expect(tools(page).getByRole('listitem')).toHaveCount(6);
   await expect(tools(page).getByRole('listitem').filter({ hasText: '· done' })).toHaveCount(6);
   await expect(
     page.getByRole('heading', { name: new RegExp(`^Case ${CASES.happy}`) }),
   ).toBeVisible();
   await expect(page.getByText('Shipment scans')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Agent notes' })).toContainText(
-    'The case view is ready.',
-  );
   await expect(page.getByText('Late delivery refund')).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Message list' })).toContainText(
-    'The case view is ready.',
-  );
+  const latestRun = page.getByRole('region', { name: 'Latest run' });
+  await expect(latestRun.getByText('The case view is ready.')).toBeVisible();
+  await expect(latestRun.getByText('The case view is ready.')).toHaveCount(1);
   await expect(investigation(page)).toHaveAttribute('data-resyncs', '0');
 
   const streams = (await streamsOf(request, sessionId)).slice(already);
@@ -198,7 +199,7 @@ test('the stream passes next start unbuffered and uncompressed, and cancel ends 
   await button(page, 'Cancel run').click();
 
   await expect(runStatus(page)).toHaveText('Cancelled');
-  await expect(connection(page)).toHaveText('Up to date');
+  await expect(investigation(page)).toHaveAttribute('data-connection', 'closed');
 });
 
 test('a dropped connection resumes with no event lost or repeated', async ({ page, request }) => {
@@ -209,7 +210,8 @@ test('a dropped connection resumes with no event lost or repeated', async ({ pag
   // Hold the reconnect back, cut the stream, then cause an event while the browser is away.
   await harness(request, 'hold', session);
   await harness(request, 'drop', session);
-  await expect(connection(page)).toHaveText('Reconnecting');
+  await expect(investigation(page)).toHaveAttribute('data-connection', 'reconnecting');
+  await expect(connection(page)).toHaveText('Updates paused. What you see may be out of date.');
   const cancelled = page.waitForResponse((response) => response.url().endsWith('/cancel'));
   await button(page, 'Cancel run').click();
   expect((await cancelled).status()).toBe(200);
@@ -217,7 +219,7 @@ test('a dropped connection resumes with no event lost or repeated', async ({ pag
   await harness(request, 'release', session);
 
   await expect(runStatus(page)).toHaveText('Cancelled');
-  await expect(connection(page)).toHaveText('Up to date');
+  await expect(investigation(page)).toHaveAttribute('data-connection', 'closed');
   await expect(investigation(page)).toHaveAttribute('data-last-seq', String(before + 3));
   await expect(investigation(page)).toHaveAttribute('data-resyncs', '0');
   const streams = (await streamsOf(request, sessionId)).slice(-2);
@@ -229,7 +231,7 @@ test('a 204 stops EventSource from reconnecting', async ({ page, request }) => {
   const sessionId = await openCase(page, CASES.stop);
   await ask(page);
   await expect(runStatus(page)).toHaveText('Ready for you to review');
-  await expect(connection(page)).toHaveText('Up to date');
+  await expect(investigation(page)).toHaveAttribute('data-connection', 'closed');
   const end = await lastSeq(page);
   const already = (await streamsOf(request, sessionId)).length;
 
@@ -269,7 +271,7 @@ test('keepalives hold a silent stream open past the proxy timeout', async ({ pag
 
   await page.waitForTimeout(35_000);
 
-  await expect(connection(page)).toHaveText('Live');
+  await expect(investigation(page)).toHaveAttribute('data-connection', 'live');
   const made = (await streamsOf(request, sessionId)).slice(already);
   expect(made).toHaveLength(1);
   expect(made[0]).toMatchObject({ open: true });
@@ -679,7 +681,7 @@ test('with the model switched off, the page and the replay say that CaseLens mad
     await showsTheTemplate();
 
     await page.reload();
-    await expect(connection(page)).toHaveText('Up to date');
+    await expect(investigation(page)).toHaveAttribute('data-connection', 'closed');
     await showsTheTemplate();
 
     await page.getByRole('link', { name: 'Log and replay' }).click();
@@ -708,7 +710,7 @@ test('a run interrupted by an API crash can be retried from the UI', async ({ pa
 
   // The reaper has to find the stale heartbeat, and the browser has to reconnect by itself.
   await expect(runStatus(page)).toHaveText('Interrupted', { timeout: 30_000 });
-  await expect(connection(page)).toHaveText('Up to date');
+  await expect(investigation(page)).toHaveAttribute('data-connection', 'closed');
   await expect(page.getByText('The run was interrupted. You can retry it.')).toBeVisible();
 
   await button(page, 'Retry run').click();

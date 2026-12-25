@@ -1,0 +1,129 @@
+'use client';
+
+import type { SurfaceOrigin } from '@caselens/contracts';
+import type { SessionState } from '@caselens/renderer';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+
+import { Button } from '@/shared/ui/button';
+import { FOCUS_RING } from '@/shared/ui/focus-ring';
+import { Notice } from '@/shared/ui/notice';
+import { RequestProblem } from '@/shared/ui/request-problem';
+
+import { describeOutcome, toneOf } from '../command-outcome';
+import type { Connection } from '../session-stream';
+import { awaitingUserWord } from '../surface-origin';
+import type { CommandNotice } from '../use-workspace-commands';
+
+type RunStatus = NonNullable<SessionState['run']>['status'];
+
+const STATUS_LABELS: Readonly<Record<Exclude<RunStatus, 'awaiting_user'>, string>> = {
+  queued: 'Starting',
+  gathering: 'Running',
+  analyzing: 'Running',
+  composing: 'Running',
+  validating: 'Running',
+  completed: 'Completed',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+  interrupted: 'Interrupted',
+};
+
+const runWord = (run: SessionState['run'], origin: SurfaceOrigin | null): string => {
+  if (run === null) return 'No investigation yet';
+  return run.status === 'awaiting_user' ? awaitingUserWord(origin) : STATUS_LABELS[run.status];
+};
+
+/** Only trouble is mentioned. */
+const connectionWords = (connection: Connection): ReactNode => {
+  switch (connection) {
+    case 'reconnecting':
+      return 'Updates paused. What you see may be out of date.';
+    case 'unavailable':
+      return 'Updates stopped. What you see may be out of date. Reload the page.';
+    case 'signed_out':
+      return (
+        <>
+          You are signed out.{' '}
+          <Link className={`text-accent underline ${FOCUS_RING}`} href="/sign-in">
+            Sign in
+          </Link>
+        </>
+      );
+    case 'connecting':
+    case 'live':
+    case 'closed':
+      return null;
+  }
+};
+
+export interface SessionStatusProps {
+  readonly run: SessionState['run'];
+  readonly surfaceOrigin: SurfaceOrigin | null;
+  readonly connection: Connection;
+  readonly notice: CommandNotice | null;
+  readonly retryable: boolean;
+  readonly sending: boolean;
+  readonly onRetry: () => void;
+  /** The read of the action offers failed, so no card can say what it would do. */
+  readonly checkProblem: { readonly error: unknown; readonly onRetry: () => void } | null;
+}
+
+/** The part of the header that the session changes; seen in every layout, whatever pane is open. */
+export function SessionStatus({
+  run,
+  surfaceOrigin,
+  connection,
+  notice,
+  retryable,
+  sending,
+  onRetry,
+  checkProblem,
+}: SessionStatusProps) {
+  const trouble = connectionWords(connection);
+  return (
+    <>
+      <p role="status" aria-label="Run status" className="text-body font-semibold">
+        {runWord(run, surfaceOrigin)}
+      </p>
+      <p
+        role="status"
+        aria-label="Connection"
+        className={trouble === null ? 'sr-only' : 'text-body font-semibold text-bad'}
+      >
+        {trouble}
+      </p>
+      <Notice
+        label="Action result"
+        notice={
+          notice && {
+            id: notice.id,
+            tone: toneOf(notice.outcome),
+            text: describeOutcome(notice.outcome),
+          }
+        }
+      />
+      {retryable ? (
+        <Button
+          variant="outline"
+          size="small"
+          className="self-start"
+          disabled={sending}
+          onClick={onRetry}
+        >
+          Retry the request
+        </Button>
+      ) : null}
+      {checkProblem === null ? null : (
+        <RequestProblem
+          error={checkProblem.error}
+          retry={{
+            missing:
+              'The server check could not be loaded, so nothing can be sent from the case view.',
+            onRetry: checkProblem.onRetry,
+          }}
+        />
+      )}
+    </>
+  );
+}

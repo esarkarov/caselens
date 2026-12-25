@@ -61,7 +61,7 @@ interface OpenedCase {
 const button = (scope: Page | Locator, name: string) => scope.getByRole('button', { name });
 const runStatus = (page: Page) => page.getByRole('status', { name: 'Run status' });
 const result = (page: Page) => page.getByRole('status', { name: 'Action result' });
-const panel = (page: Page) => page.getByRole('region', { name: 'Actions' });
+const panel = (page: Page) => page.getByRole('region', { name: 'Record' });
 const requests = (page: Page) => panel(page).getByRole('list', { name: 'Requests' });
 const card = (page: Page, title: string) => page.getByRole('region', { name: title });
 
@@ -203,6 +203,7 @@ test('journey 1: late delivery, the draft is edited and revised, the refund and 
   await expect(page.getByRole('list', { name: 'Phase list' })).toContainText(
     'Gathering case facts',
   );
+  await page.getByText('Technical details').click();
   await expect(page.getByRole('list', { name: 'Tool list' })).toContainText('getShipmentEvents');
   await expect(page.getByText('Shipment scans')).toBeVisible();
   const refund = card(page, 'Refund the shipping fee');

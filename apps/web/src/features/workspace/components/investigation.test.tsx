@@ -1,13 +1,20 @@
 import { StartRunRequest, type SessionSnapshot } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AccountMenu, SessionBoundary, SignOutProvider } from '@/features/auth';
 import { ThemeProvider } from '@/shared/lib/theme-provider';
 
-import { FakeEventSource, events, runId, sessionId, snapshot } from '../fake-event-source';
+import {
+  FakeEventSource,
+  caseRecord,
+  events,
+  runId,
+  sessionId,
+  snapshot,
+} from '../fake-event-source';
 import { Investigation } from './investigation';
 
 interface Sent {
@@ -47,18 +54,29 @@ const ME = {
   organization: { id: ORG, name: 'Harbor Goods', slug: 'harbor' },
 };
 
+const reads: Readonly<Partial<Record<string, unknown>>> = {
+  me: ME,
+  actions: { surfaceRev: null, offers: [], actions: [] },
+  policies: { items: [] },
+};
+
 function show(first: SessionSnapshot) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   server.current = first;
   render(
     <QueryClientProvider client={client}>
-      <Investigation sessionId={sessionId} snapshot={first} />
+      <Investigation sessionId={sessionId} snapshot={first} caseRecord={caseRecord} />
     </QueryClientProvider>,
   );
   return userEvent.setup();
 }
 
-const button = (name: string) => screen.queryByRole('button', { name });
+const activity = () => within(screen.getByRole('region', { name: 'Activity' }));
+const button = (name: string) => activity().queryByRole('button', { name });
+const usable = (name: string) => {
+  const found = button(name);
+  return found !== null && found.getAttribute('aria-disabled') !== 'true';
+};
 const runStatus = () => screen.getByRole('status', { name: 'Run status' });
 const commands = () => sent.filter((request) => request.method === 'POST');
 
@@ -80,7 +98,7 @@ describe('Investigation', () => {
         const [status, body] =
           entry.method === 'POST'
             ? server.command(entry)
-            : [200, entry.path === '/api/v1/me' ? ME : server.current];
+            : [200, reads[entry.path.split('/').at(-1) ?? ''] ?? server.current];
         return new Response(JSON.stringify(body), {
           status,
           headers: {
@@ -105,12 +123,13 @@ describe('Investigation', () => {
     ['gathering', 'Running', ['Cancel run']],
     ['validating', 'Running', ['Cancel run']],
     ['interrupted', 'Interrupted', ['Retry run', 'Cancel run', 'Investigate']],
-  ] as const)('offers the controls that fit a %s run', (status, label, offered) => {
-    show(snapshot(1, status));
+  ] as const)('offers the controls that fit a %s run', async (status, label, offered) => {
+    const user = show(snapshot(1, status));
+    await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
 
     expect(runStatus()).toHaveTextContent(label);
     for (const name of ['Investigate', 'Cancel run', 'Retry run']) {
-      expect(button(name) !== null, name).toBe((offered as readonly string[]).includes(name));
+      expect(usable(name), name).toBe((offered as readonly string[]).includes(name));
     }
   });
 
@@ -318,7 +337,7 @@ describe('Investigation', () => {
         if (control === 'Investigate') {
           await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
         }
-        await user.click(screen.getByRole('button', { name: control }));
+        await user.click(activity().getByRole('button', { name: control }));
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
           'Not started: your organization has reached its daily limit of agent runs, so no run was started. Runs can start again on 25 December 2026 at 00:00 UTC.',
@@ -374,7 +393,7 @@ describe('Investigation', () => {
         if (control === 'Investigate') {
           await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
         }
-        await user.click(screen.getByRole('button', { name: control }));
+        await user.click(activity().getByRole('button', { name: control }));
 
         expect(await screen.findByRole('alert')).toHaveTextContent(NOT_STARTED);
         expect(FakeEventSource.instances).toHaveLength(0);
@@ -429,7 +448,7 @@ describe('Investigation', () => {
         if (control === 'Investigate') {
           await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
         }
-        await user.click(screen.getByRole('button', { name: control }));
+        await user.click(activity().getByRole('button', { name: control }));
 
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveTextContent(PRICES);
@@ -473,7 +492,7 @@ describe('Investigation', () => {
     if (control === 'Investigate') {
       await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
     }
-    await user.click(screen.getByRole('button', { name: control }));
+    await user.click(activity().getByRole('button', { name: control }));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(SERVER_ERROR);
@@ -512,7 +531,7 @@ describe('Investigation', () => {
             <SessionBoundary>
               <SignOutProvider>
                 <AccountMenu />
-                <Investigation sessionId={sessionId} snapshot={first} />
+                <Investigation sessionId={sessionId} snapshot={first} caseRecord={caseRecord} />
               </SignOutProvider>
             </SessionBoundary>
           </ThemeProvider>
@@ -572,7 +591,7 @@ describe('Investigation', () => {
     const user = show(snapshot(4, status));
     server.command = () => [200, { run }];
 
-    await user.click(screen.getByRole('button', { name }));
+    await user.click(activity().getByRole('button', { name }));
 
     await waitFor(() => {
       expect(commands().map((request) => request.path)).toEqual([`/api/v1/runs/${runId}/${verb}`]);
@@ -611,7 +630,11 @@ describe('Investigation', () => {
         ],
       }),
     );
-    expect(screen.getByText('No case view yet.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'The agent is building the case view. Nothing is shown until the server accepts it.',
+      ),
+    ).toBeInTheDocument();
     const [source] = FakeEventSource.instances;
 
     act(() => {
@@ -637,12 +660,13 @@ describe('Investigation', () => {
       });
     });
 
-    expect(screen.getByRole('status', { name: 'Connection' })).toHaveTextContent('Live');
+    expect(screen.getByTestId('investigation')).toHaveAttribute('data-connection', 'live');
+    expect(screen.getByRole('status', { name: 'Connection' })).toBeEmptyDOMElement();
     expect(screen.getByRole('list', { name: 'Phase list' })).toHaveTextContent(
       'Gathering case facts',
     );
     expect(screen.getByText('Looking.')).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'Message list' })).toHaveTextContent('Why is it late?');
+    expect(screen.getByRole('region', { name: 'Latest run' })).toHaveTextContent('Why is it late?');
     expect(screen.getByRole('heading', { name: 'Evidence' })).toBeInTheDocument();
     expect(screen.getByTestId('investigation')).toHaveAttribute('data-last-seq', '4');
   });
