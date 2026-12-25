@@ -4,6 +4,10 @@
   "private": true,
   "description": "CaseLens web application (Next.js App Router).",
   "type": "module",
+  "sideEffects": [
+    "./src/app/globals.css",
+    "./src/instrumentation-client.ts"
+  ],
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",
