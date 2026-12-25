@@ -26,8 +26,8 @@
     "@caselens/contracts": "workspace:*",
     "@caselens/db": "workspace:*",
     "@caselens/fixtures": "workspace:*",
-    "better-auth": "1.7.29",
-    "fastify": "5.12.8",
+    "better-auth": "1.7.31",
+    "fastify": "5.12.10",
     "pino": "10.4.0",
     "zod": "4.6.7"
   },
