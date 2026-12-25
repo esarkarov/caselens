@@ -164,6 +164,27 @@ describe('useSessionStream', () => {
     expect(client.getQueryCache().getAll()).toEqual([]);
   });
 
+  it.each([
+    ['accepted a run', true, true],
+    ['started nothing', false, false],
+  ])(
+    'when the server %s, a stream that breaks before the first event is trouble: %s',
+    async (_what, runStarted, trouble) => {
+      const { hook, open, only } = setup(snapshot(5, 'awaiting_user'));
+      server.body = snapshot(6, 'queued');
+      act(() => {
+        hook.result.current.commanded(runStarted);
+      });
+      await waitFor(() => {
+        expect(open()).toHaveLength(1);
+      });
+      act(() => {
+        only().drop();
+      });
+      expect(hook.result.current.status.connection === 'reconnecting').toBe(trouble);
+    },
+  );
+
   it('starts following when a newer snapshot shows an active run', () => {
     const { hook, only, open } = setup(snapshot(5, 'awaiting_user'));
     expect(open()).toEqual([]);

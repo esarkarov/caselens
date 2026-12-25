@@ -78,11 +78,17 @@ export function useSessionStream(sessionId: string, snapshot: SessionSnapshot) {
   const surfaceOrigin = useSyncExternalStore(origins.subscribe, origins.get, origins.get);
   const runEvents = useSyncExternalStore(history.subscribe, history.get, history.get);
 
-  /** Call after a command: refreshes the messages and follows whatever the command started. */
-  const commanded = useCallback(() => {
-    void client.invalidateQueries({ queryKey: workspaceKeys.snapshot(sessionId) });
-    stream.follow();
-  }, [client, sessionId, stream]);
+  /**
+   * Call after a command: refreshes the messages and follows whatever the command started.
+   * `runStarted` says that the server accepted a run.
+   */
+  const commanded = useCallback(
+    (runStarted = false) => {
+      void client.invalidateQueries({ queryKey: workspaceKeys.snapshot(sessionId) });
+      stream.follow({ runStarted });
+    },
+    [client, sessionId, stream],
+  );
 
   return { store, session, surfaceOrigin, runEvents, status, commanded };
 }

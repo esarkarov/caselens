@@ -44,9 +44,14 @@ const describe = (error: unknown, command: RunCommand): string => {
 
 /**
  * Starts, retries and cancels the session's run, for the panes that offer it.
- * `onCommand` is called after a command reached the server, whether or not it was accepted.
+ * `onCommand` is called after a command was answered or got no answer, and is told whether the
+ * server accepted a run.
  */
-export function useRunCommands(sessionId: string, run: SessionState['run'], onCommand: () => void) {
+export function useRunCommands(
+  sessionId: string,
+  run: SessionState['run'],
+  onCommand: (runStarted: boolean) => void,
+) {
   const start = useStartRun(sessionId);
   const cancel = useCancelRun();
   const retry = useRetryRun();
@@ -84,20 +89,30 @@ export function useRunCommands(sessionId: string, run: SessionState['run'], onCo
           submission.current = null;
           onStarted();
         },
-        onSettled: onCommand,
+        onSettled: (_answer, error) => {
+          onCommand(error === null);
+        },
       });
     },
 
     cancel: () => {
       if (run === null) return;
       reset();
-      cancel.mutate(run.id, { onSettled: onCommand });
+      cancel.mutate(run.id, {
+        onSettled: () => {
+          onCommand(false);
+        },
+      });
     },
 
     retry: () => {
       if (run === null) return;
       reset();
-      retry.mutate(run.id, { onSettled: onCommand });
+      retry.mutate(run.id, {
+        onSettled: (_answer, error) => {
+          onCommand(error === null);
+        },
+      });
     },
   };
 }

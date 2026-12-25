@@ -545,6 +545,10 @@ describe('the states of the case view', () => {
     act(() => {
       source?.open();
     });
+    expect(count(words)).toBe(1);
+    act(() => {
+      source?.send(2, events.text);
+    });
     expect(count(words)).toBe(0);
   });
 

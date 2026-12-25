@@ -33,11 +33,17 @@ export interface SessionStream {
   /** A snapshot read elsewhere: an idle stream follows it if it shows more than was applied. */
   readonly observe: (snapshot: SessionSnapshot) => void;
   /** A command changed the session: an idle stream looks for what it has to follow. */
-  readonly follow: () => void;
+  readonly follow: (command?: {
+    /** The server accepted a run whose first event has not arrived yet. */
+    readonly runStarted: boolean;
+  }) => void;
   readonly stop: () => void;
 }
 
 const SOURCE_CLOSED = 2;
+const SNAPSHOT_TIME_LIMIT_MS = 10_000;
+/** A server that keeps closing the stream never lets a connection hold this long. */
+const HELD_MS = 1000;
 const MAX_FRUITLESS_RECONNECTS = 3;
 const FIRST_DELAY_MS = 500;
 const MAX_DELAY_MS = 10_000;
@@ -57,20 +63,31 @@ export function createSessionStream(deps: SessionStreamDeps): SessionStream {
   let generation = 0;
   let release: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let timeLimit: ReturnType<typeof setTimeout> | undefined;
   let loading = false;
   let delays = 0;
   let fruitless = 0;
+  /** A run was accepted, and nothing the sequencer applied shows it yet. */
+  let runExpected = false;
+
+  const runIsActive = () => runExpected || isActiveRun(sequencer.get().run?.status);
 
   const set = (patch: Partial<StreamStatus>) => {
     status = { ...status, ...patch };
     for (const listener of [...listeners]) listener();
   };
 
-  const interrupt = () => {
+  /** Drops pending work, and leaves an open stream alone. */
+  const forget = () => {
     generation += 1;
     clearTimeout(timer);
     timer = undefined;
+    clearTimeout(timeLimit);
     loading = false;
+  };
+
+  const interrupt = () => {
+    forget();
     release?.();
     release = undefined;
   };
@@ -86,25 +103,45 @@ export function createSessionStream(deps: SessionStreamDeps): SessionStream {
 
   const withSnapshot = (apply: (snapshot: SessionSnapshot) => void, retry: () => void) => {
     const mine = generation;
+    let waiting = true;
+    /** False once this read is obsolete or was already given up. */
+    const settle = (): boolean => {
+      if (mine !== generation || !waiting) return false;
+      waiting = false;
+      loading = false;
+      clearTimeout(timeLimit);
+      return true;
+    };
+    const tryAgain = () => {
+      set({ connection: 'reconnecting' });
+      later(retry);
+    };
     loading = true;
+    timeLimit = setTimeout(() => {
+      if (settle()) tryAgain();
+    }, SNAPSHOT_TIME_LIMIT_MS);
     deps.loadSnapshot().then(
       (snapshot) => {
-        if (mine !== generation) return;
-        loading = false;
-        apply(snapshot);
+        if (settle()) apply(snapshot);
       },
       (error: unknown) => {
-        if (mine !== generation) return;
-        loading = false;
+        if (!settle()) return;
         const kind = deps.classify(error);
-        if (kind !== 'retry') {
-          set({ connection: kind });
+        if (kind === 'retry') {
+          tryAgain();
           return;
         }
-        set({ connection: 'reconnecting' });
-        later(retry);
+        interrupt();
+        set({ connection: kind });
       },
     );
+  };
+
+  /** A quiet run sends no event, so only a snapshot can say that nothing was missed. */
+  const checkForMissed = () => {
+    withSnapshot((snapshot) => {
+      if (snapshot.seq <= sequencer.get().lastSeq) set({ connection: 'live' });
+    }, checkForMissed);
   };
 
   const hasMore = (snapshot: SessionSnapshot) =>
@@ -119,6 +156,11 @@ export function createSessionStream(deps: SessionStreamDeps): SessionStream {
       onEvent: (event) => {
         delays = 0;
         fruitless = 0;
+        if (settles(event) || isActiveRun(sequencer.get().run?.status)) runExpected = false;
+        if (status.connection !== 'live') {
+          forget();
+          set({ connection: 'live' });
+        }
         deps.onEvent?.(event);
         if (!settles(event)) return;
         // Nothing more is coming for this run, so don't wait for the server to say so.
@@ -133,11 +175,22 @@ export function createSessionStream(deps: SessionStreamDeps): SessionStream {
       },
     });
     const onOpen = () => {
-      set({ connection: 'live' });
+      // A connection alone brings nothing that was missed, so reported trouble stays.
+      if (status.connection !== 'reconnecting') {
+        set({ connection: 'live' });
+        return;
+      }
+      forget();
+      timer = setTimeout(() => {
+        timer = undefined;
+        checkForMissed();
+      }, HELD_MS);
     };
     const onError = () => {
+      forget();
       // With no active run the server ends a stream once it has said everything: nothing is wrong.
-      const ended = isActiveRun(sequencer.get().run?.status) ? 'reconnecting' : 'connecting';
+      const ended =
+        runIsActive() || status.connection === 'reconnecting' ? 'reconnecting' : 'connecting';
       // Any answer other than a stream closes an EventSource for good: a 204, but also the
       // proxy's 500 while the API restarts.
       if (source.readyState === SOURCE_CLOSED) {
@@ -163,7 +216,7 @@ export function createSessionStream(deps: SessionStreamDeps): SessionStream {
       source.removeEventListener('error', onError);
       source.close();
     };
-    set({ connection });
+    if (status.connection !== 'reconnecting') set({ connection });
   };
 
   /** Asks the server what is left, then follows it or stops. */
@@ -174,6 +227,7 @@ export function createSessionStream(deps: SessionStreamDeps): SessionStream {
         if (snapshot.seq < sequencer.get().lastSeq) sequencer.reset(snapshot);
         if (!hasMore(snapshot)) {
           delays = 0;
+          runExpected = false;
           set({ connection: 'closed' });
         } else if (when === 'now') {
           connect('connecting');
@@ -194,12 +248,15 @@ export function createSessionStream(deps: SessionStreamDeps): SessionStream {
   function resync() {
     withSnapshot((snapshot) => {
       sequencer.reset(snapshot);
+      runExpected = false;
       if (!hasMore(snapshot)) {
         set({ connection: 'closed' });
         return;
       }
+      // The page now shows all the server had, so nothing on it is out of date.
+      set({ connection: 'connecting' });
       later(() => {
-        connect('reconnecting');
+        connect('connecting');
       });
     }, resync);
   }
@@ -227,7 +284,8 @@ export function createSessionStream(deps: SessionStreamDeps): SessionStream {
       if (snapshot.seq >= sequencer.get().lastSeq && hasMore(snapshot)) connect('connecting');
     },
 
-    follow: () => {
+    follow: (command) => {
+      if (command?.runStarted === true) runExpected = true;
       if (!running || release !== undefined) return;
       interrupt();
       delays = 0;

@@ -58,3 +58,12 @@ Chromium → next start :3100 → test proxy :4101 → API (built main.js) :4100
 ## Amendment (2026-12-25): the development gallery is removed
 
 The owner does not use it, so only the smoke tests run on `next dev` now.
+
+## Status note (2026-12-25): no silent loss of updates (UI milestone M12b)
+
+**By the owner, through the M12b prompt.** Since M12a the end of a stream with no active run is not reported as trouble. Two windows remained in which the page could miss updates and say nothing, and the words could flicker. The connection rules above stand; this adds to them.
+
+- **After a command that starts a run.** From the moment the server accepts it until the run's first event, a run counts as active, so a stream that breaks in between is reported as "Updates paused. What you see may be out of date."
+- **A snapshot that never answers.** The stream's own snapshot read ends after 10 seconds and then counts as a failed read: the words show and the retries go on with the same backoff. No other request has a new limit.
+- **No flicker.** Once shown, the words stay until an event or a complete snapshot has arrived. An opened connection alone does not remove them; because a quiet run sends no event, a connection that has held for one second reads a snapshot, and the words go if it holds nothing the page has not applied.
+- **Enforcement.** `session-stream.test.ts`, `use-session-stream.test.tsx`, `record-and-activity.test.tsx`, and "a connection that drops between the question and the first event is said" in `tests/e2e/src/decisions.workspace.spec.ts`.

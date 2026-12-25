@@ -201,6 +201,222 @@ describe('createSessionStream', () => {
 
       expect(connection()).toBe('reconnecting');
     });
+
+    it('stays silent through three failed retries', async () => {
+      const { stream, server, latest, connection } = afterACommand();
+      const seen: string[] = [];
+      stream.subscribe(() => seen.push(connection()));
+
+      latest().drop();
+      latest().drop();
+      latest().drop();
+      await wait(60_000);
+
+      expect(server.loads).toBe(1);
+      expect(seen).not.toContain('reconnecting');
+      expect(connection()).toBe('closed');
+    });
+
+    it('stays silent when the server closes again and again', async () => {
+      const { stream, server, latest, connection } = afterACommand();
+      const seen: string[] = [];
+      stream.subscribe(() => seen.push(connection()));
+
+      for (let round = 0; round < 4; round += 1) {
+        latest().open();
+        latest().drop();
+        latest().open();
+        latest().fail();
+        await wait(20_000);
+        server.current = snapshot(6 + round, 'awaiting_user');
+        stream.observe(server.current);
+        latest().open();
+        latest().send(6 + round, events.text);
+      }
+
+      expect(seen).not.toContain('reconnecting');
+    });
+  });
+
+  describe('after the server accepted a question', () => {
+    /** The run is stored, and none of its events has arrived. */
+    async function accepted() {
+      const world = setup();
+      world.stream.start(snapshot(4, 'awaiting_user'));
+      world.server.current = snapshot(4, 'queued');
+      world.stream.follow({ runStarted: true });
+      await settle();
+      return world;
+    }
+
+    it('reports a connection that drops before the first event', async () => {
+      const { latest, connection } = await accepted();
+      latest().open();
+
+      latest().drop();
+
+      expect(connection()).toBe('reconnecting');
+    });
+
+    it('reports it too when the stream was already open for something else', () => {
+      const { stream, latest, connection } = setup();
+      stream.start(snapshot(4, 'awaiting_user'));
+      stream.observe(snapshot(5, 'awaiting_user'));
+      latest().open();
+
+      stream.follow({ runStarted: true });
+      latest().drop();
+
+      expect(connection()).toBe('reconnecting');
+    });
+
+    it('is silent again after the run has ended', async () => {
+      const { stream, server, latest, connection } = await accepted();
+      latest().open();
+      latest().send(5, events.started);
+      server.current = snapshot(6, 'awaiting_user');
+      latest().send(6, events.finished);
+      await settle();
+      server.current = snapshot(7, 'awaiting_user');
+      stream.observe(server.current);
+
+      latest().drop();
+
+      expect(connection()).toBe('connecting');
+    });
+
+    it('is silent again when the snapshot shows that no run is active', async () => {
+      const { stream, server, latest, connection } = await accepted();
+      server.current = snapshot(4, 'cancelled');
+      latest().fail();
+      await wait(1000);
+      expect(connection()).toBe('closed');
+      stream.observe(snapshot(5, 'cancelled'));
+
+      latest().drop();
+
+      expect(connection()).toBe('connecting');
+    });
+  });
+
+  describe('when a snapshot never answers', () => {
+    it('says so after 10 seconds, asks again, and ignores the late answer', async () => {
+      const world = setup();
+      const answers: ((value: SessionSnapshot) => void)[] = [];
+      const stream = createSessionStream({
+        sequencer: world.sequencer,
+        open: (after) => {
+          const source = new FakeEventSource(`after=${String(after)}`);
+          world.sources.push(source);
+          return source;
+        },
+        loadSnapshot: () => new Promise((resolve) => answers.push(resolve)),
+        classify: () => 'retry',
+      });
+      stream.start(snapshot(4, 'awaiting_user'));
+      stream.follow();
+      const connection = () => stream.getStatus().connection;
+
+      await wait(9_999);
+      expect(connection()).toBe('closed');
+      expect(answers).toHaveLength(1);
+      await wait(1);
+      expect(connection()).toBe('reconnecting');
+      await wait(500);
+      expect(answers).toHaveLength(2);
+
+      answers[0]?.(snapshot(9, 'gathering'));
+      await settle();
+      expect(world.sources).toEqual([]);
+      answers[1]?.(snapshot(4, 'awaiting_user'));
+      await settle();
+      expect(connection()).toBe('closed');
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
+  describe('once trouble is shown during an active run', () => {
+    it('keeps saying so over new connections until an event arrives', async () => {
+      const { stream, server, latest, connection } = following();
+      server.current = snapshot(2, 'gathering');
+      latest().drop();
+      const seen: string[] = [];
+      stream.subscribe(() => seen.push(connection()));
+
+      latest().open();
+      latest().fail();
+      await wait(500);
+      latest().open();
+      latest().fail();
+      await wait(1000);
+      latest().open();
+      expect(new Set(seen)).toEqual(new Set(['reconnecting']));
+
+      latest().send(3, events.text);
+      expect(connection()).toBe('live');
+    });
+
+    it('takes it back on a connection that holds when a snapshot shows nothing was missed', async () => {
+      const { server, sources, latest, connection } = following();
+      server.current = snapshot(2, 'gathering');
+      latest().drop();
+
+      latest().open();
+      await wait(999);
+      expect(server.loads).toBe(0);
+      expect(connection()).toBe('reconnecting');
+      await wait(1);
+
+      expect(connection()).toBe('live');
+      expect(server.loads).toBe(1);
+      expect(sources).toHaveLength(1);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('keeps saying so while the snapshot holds events that have not arrived', async () => {
+      const { server, latest, connection } = following();
+      server.current = snapshot(3, 'gathering');
+      latest().drop();
+
+      latest().open();
+      await wait(20_000);
+      expect(connection()).toBe('reconnecting');
+
+      latest().send(3, events.text);
+      expect(connection()).toBe('live');
+    });
+
+    it('asks again when that snapshot fails, and no more once an event has arrived', async () => {
+      const { server, latest, connection } = following();
+      server.current = snapshot(2, 'gathering');
+      server.failure = new Error('offline');
+      latest().drop();
+      latest().open();
+      await wait(1000);
+      expect(connection()).toBe('reconnecting');
+      expect(server.loads).toBe(1);
+      await wait(500);
+      expect(server.loads).toBe(2);
+
+      latest().send(3, events.text);
+      await wait(60_000);
+
+      expect(connection()).toBe('live');
+      expect(server.loads).toBe(2);
+    });
+
+    it('takes it back once a complete snapshot has replaced the view', async () => {
+      const { server, latest, connection } = following();
+      server.current = snapshot(5, 'gathering');
+
+      latest().drop();
+      latest().drop();
+      expect(connection()).toBe('reconnecting');
+      latest().drop();
+      await settle();
+
+      expect(connection()).toBe('connecting');
+    });
   });
 
   describe('when the browser gives up', () => {
