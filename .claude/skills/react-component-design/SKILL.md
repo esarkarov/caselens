@@ -28,18 +28,10 @@ A new component or hook, a component that grew too many props, shared UI, forms,
 - No shared component, hook or folder before a second consumer.
 - No blanket `memo`, `useMemo` or `useCallback`.
 - In `packages/renderer`, model text is only a React text child, classes come from enumerated tokens, and props or events of catalog components are frozen ([ADR 0008](../../../docs/adr/0008-generative-ui-runtime.md), `gate-a-review`).
-
-## Upstream guidance
-
-Read these files when they help; they aren't invoked as skills.
-
-- Composition: `.claude/skills/vercel-composition-patterns/SKILL.md`.
-- Auditing a finished UI: `.claude/skills/web-design-guidelines/SKILL.md`.
-
-## CaseLens overrides
-
+- Every animation, transition and duration class carries `motion-safe:` (`tests/repo/src/motion-safe.test.ts`), and nothing is told by motion alone.
+- A field for a person's own data names its `autoComplete` value. Where the browser must not fill it in, set `autoComplete="off"` on purpose.
 - Compound components with a context interface only when real variants exist, not in anticipation.
-- A guideline that needs a new library (URL-state helpers, list virtualization, form or motion libraries) is a dependency decision; [ADR 0009](../../../docs/adr/0009-frontend-stack.md) lists the rejected and deferred ones.
+- A new library (URL-state helpers, list virtualization, form or motion libraries) is a dependency decision; [ADR 0009](../../../docs/adr/0009-frontend-stack.md) lists the rejected and deferred ones.
 
 ## Common mistakes
 

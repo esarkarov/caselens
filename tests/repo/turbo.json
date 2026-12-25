@@ -22,6 +22,7 @@
         "$TURBO_ROOT$/packages/config/prettier/**",
         "$TURBO_ROOT$/apps/web/src/**",
         "$TURBO_ROOT$/apps/web/tsconfig.json",
+        "$TURBO_ROOT$/packages/renderer/src/**",
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/packages/*/package.json",
         "$TURBO_ROOT$/tests/*/package.json"
