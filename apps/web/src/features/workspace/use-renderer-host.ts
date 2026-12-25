@@ -14,16 +14,24 @@ export type HostCommands = Pick<RendererHost, 'dispatch' | 'describeAction'>;
 
 export function useRendererHost(sessionId: string, commands: HostCommands): RendererHost {
   const client = useQueryClient();
-  return useMemo<RendererHost>(
+  // Apart from the commands: a component loads again when its loader is a new function, and the
+  // commands are new after every cancelled approval.
+  const loaders = useMemo<Pick<RendererHost, 'loadDatasetPage' | 'resolvePolicyClause'>>(
     () => ({
-      dispatch: commands.dispatch,
       loadDatasetPage: (datasetId, cursor, limit) =>
         loadDatasetPage(client, sessionId, datasetId, cursor, limit),
       resolvePolicyClause: (clauseId) => findPolicyClause(client, clauseId),
+    }),
+    [client, sessionId],
+  );
+  return useMemo<RendererHost>(
+    () => ({
+      ...loaders,
+      dispatch: commands.dispatch,
       describeAction: commands.describeAction,
       allowedLinkHosts: NO_LINK_HOSTS,
       onUnsupported: () => undefined,
     }),
-    [client, sessionId, commands],
+    [loaders, commands],
   );
 }

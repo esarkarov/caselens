@@ -99,6 +99,23 @@ describe('useRendererHost', () => {
     ]);
   });
 
+  it('keeps the data loaders when only the commands are new, so the view loads nothing again', () => {
+    const client = new QueryClient();
+    const { result, rerender } = renderHook((props) => useRendererHost(sessionId, props), {
+      initialProps: commands,
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    const before = result.current;
+
+    rerender({ ...commands, describeAction: vi.fn(() => Promise.resolve('Another text')) });
+
+    expect(result.current.describeAction).not.toBe(before.describeAction);
+    expect(result.current.loadDatasetPage).toBe(before.loadDatasetPage);
+    expect(result.current.resolvePolicyClause).toBe(before.resolvePolicyClause);
+  });
+
   it('hands interactions and effect summaries to the workspace commands', async () => {
     const { result } = setup();
     const sent = interaction('agent');
