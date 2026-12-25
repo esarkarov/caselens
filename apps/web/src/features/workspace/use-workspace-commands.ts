@@ -1,6 +1,12 @@
 'use client';
 
-import type { ActionRecord, ActionRef, ActionRequest, Interaction } from '@caselens/contracts';
+import type {
+  ActionRecord,
+  ActionRef,
+  ActionRequest,
+  Interaction,
+  Surface,
+} from '@caselens/contracts';
 import type { SurfaceStore } from '@caselens/renderer';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -23,13 +29,28 @@ import {
 } from './command-outcome';
 import { sendInteraction, snapshotQuery } from './queries';
 
-type Pending =
+type Pending = {
+  /** The server's text for the action this is about, to name it in the result. */
+  readonly summary: string | null;
+} & (
   | { readonly route: 'action'; readonly body: ActionRequest; readonly offerKey: string }
   | {
       readonly route: 'agent';
       readonly interaction: Interaction;
       readonly offerKey: string | null;
-    };
+    }
+);
+
+/** An approve waiting for the person's confirmation; nothing was sent for it. */
+export interface PendingApproval {
+  readonly elementId: string;
+  /** What the person saw when they chose Approve; another view or offer by now is not it. */
+  readonly surfaceRev: number;
+  readonly offer: ActionRef;
+  readonly summary: string;
+  /** The agent's own words, from the card. */
+  readonly reason: string | null;
+}
 
 /** A reject waiting for its reason, from the card's event or from the actions panel. */
 export interface PendingRejection {
@@ -44,7 +65,19 @@ export interface CommandNotice {
   /** Grows with every notice, so the same outcome twice is still announced. */
   readonly id: number;
   readonly outcome: Outcome;
+  readonly summary: string | null;
 }
+
+const NONE_ANSWERED: ReadonlySet<string> = new Set();
+
+/** After these answers a run that the server accepted is on its way. */
+const startsRun = (outcome: Outcome): boolean =>
+  outcome.kind === 'agent_started' || outcome.kind === 'reject_recorded';
+
+const rationaleOf = (surface: Surface, elementId: string): string | null => {
+  const rationale = surface.elements[elementId]?.props['rationale'];
+  return typeof rationale === 'string' ? rationale : null;
+};
 
 const sameRequest = (a: Omit<ActionRequest, 'idempotencyKey'>, b: ActionRequest): boolean =>
   a.surfaceId === b.surfaceId &&
@@ -61,12 +94,13 @@ const sameInteraction = (a: Interaction, b: Interaction): boolean =>
 
 /**
  * Sends what the case view dispatches and says honestly what the server answered.
- * `commanded` refreshes the snapshot and follows any run the command started.
+ * `commanded` refreshes the snapshot and follows any run the command started; it is told whether
+ * the server accepted one.
  */
 export function useWorkspaceCommands(
   sessionId: string,
   store: SurfaceStore,
-  commanded: () => void,
+  commanded: (runStarted?: boolean) => void,
 ) {
   const client = useQueryClient();
   const [notice, setNotice] = useState<CommandNotice | null>(null);
@@ -74,13 +108,16 @@ export function useWorkspaceCommands(
   const [retryable, setRetryable] = useState(false);
   const [sending, setSending] = useState(false);
   const [rejection, setRejection] = useState<PendingRejection | null>(null);
+  const [approval, setApproval] = useState<PendingApproval | null>(null);
   const [described, setDescribed] = useState({ attempt: 0, failed: false });
   const pending = useRef<Pending | null>(null);
-  const answered = useRef(new Set<string>());
+  const answered = useRef(NONE_ANSWERED);
+  /** The same set for rendering; the ref answers a click that comes before the next render. */
+  const [answeredOffers, setAnsweredOffers] = useState(NONE_ANSWERED);
   const busy = useRef(false);
 
-  const announce = useCallback((outcome: Outcome) => {
-    setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, outcome }));
+  const announce = useCallback((outcome: Outcome, summary: string | null = null) => {
+    setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, outcome, summary }));
     // Cards keep what they showed after a click; a fresh mount shows only what the server says.
     setGeneration((value) => value + 1);
   }, []);
@@ -136,23 +173,27 @@ export function useWorkspaceCommands(
       if (isTerminal(outcome)) pending.current = null;
       const rejected = request.route === 'agent' && outcome.kind === 'reject_recorded';
       if ((settlesOffer(outcome) || rejected) && request.offerKey !== null) {
-        answered.current.add(request.offerKey);
+        answered.current = new Set([...answered.current, request.offerKey]);
+        setAnsweredOffers(answered.current);
       }
       setRetryable(pending.current !== null);
       void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
-      commanded();
-      announce(outcome);
+      commanded(startsRun(outcome));
+      announce(outcome, request.summary);
       busy.current = false;
       setSending(false);
     },
     [announce, answerOf, client, commanded, sessionId],
   );
 
-  /** The server-written summary the last read lists for the card's offer, if any. */
+  /** The server-written summary the last read lists for exactly this offer of the card, if any. */
   const knownSummary = useCallback(
-    (elementId: string): string | null => {
+    (elementId: string, offer: ActionRef): string | null => {
       const known = client.getQueryData(sessionActionsQuery(sessionId).queryKey);
-      return known?.offers.find((offer) => offer.elementId === elementId)?.summary ?? null;
+      const listed = known?.offers.find(
+        (candidate) => candidate.elementId === elementId && sameOffer(candidate, offer),
+      );
+      return listed?.summary ?? null;
     },
     [client, sessionId],
   );
@@ -169,6 +210,37 @@ export function useWorkspaceCommands(
       return listed?.blocked ?? null;
     },
     [client, sessionId, store],
+  );
+
+  /** The card offers something else than what the person chose, so nothing is sent. */
+  const refuseChanged = useCallback(() => {
+    void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
+    commanded();
+    announce({ kind: 'stale' });
+  }, [announce, client, commanded, sessionId]);
+
+  /** Sends the offer on the stored surface, with the key of an earlier try of the same request. */
+  const sendAction = useCallback(
+    (surface: Surface, elementId: string, offer: ActionRef, summary: string | null) => {
+      const draft = {
+        surfaceId: surface.surfaceId,
+        elementId,
+        args: offer.args,
+        surfaceRev: surface.rev,
+      };
+      const previous = pending.current;
+      const idempotencyKey =
+        previous?.route === 'action' && sameRequest(draft, previous.body)
+          ? previous.body.idempotencyKey
+          : globalThis.crypto.randomUUID();
+      void send({
+        route: 'action',
+        body: { idempotencyKey, ...draft },
+        offerKey: offerKeyOf(surface, offer),
+        summary,
+      });
+    },
+    [send],
   );
 
   const dispatch = useCallback(
@@ -191,7 +263,7 @@ export function useWorkspaceCommands(
           interaction,
           source: 'card',
           offer,
-          summary: knownSummary(interaction.elementId),
+          summary: knownSummary(interaction.elementId, offer),
         });
         return;
       }
@@ -206,6 +278,7 @@ export function useWorkspaceCommands(
             ? { ...interaction, clientEventId: previous.interaction.clientEventId }
             : interaction,
           offerKey: null,
+          summary: null,
         });
         return;
       }
@@ -219,28 +292,49 @@ export function useWorkspaceCommands(
         announce({ kind: 'blocked', reason: block });
         return;
       }
-      const draft = {
-        surfaceId: surface.surfaceId,
-        elementId: interaction.elementId,
-        args: offer.args,
+      const { elementId } = interaction;
+      const summary = knownSummary(elementId, offer);
+      if (interaction.event !== 'approve') {
+        sendAction(surface, elementId, offer, summary);
+        return;
+      }
+      if (summary === null) {
+        refuseChanged();
+        return;
+      }
+      setApproval({
+        elementId,
         surfaceRev: surface.rev,
-      };
-      const previous = pending.current;
-      const idempotencyKey =
-        previous?.route === 'action' && sameRequest(draft, previous.body)
-          ? previous.body.idempotencyKey
-          : globalThis.crypto.randomUUID();
-      void send({ route: 'action', body: { idempotencyKey, ...draft }, offerKey });
+        offer,
+        summary,
+        reason: rationaleOf(surface, elementId),
+      });
     },
-    [announce, knownBlock, knownSummary, send, store],
+    [announce, knownBlock, knownSummary, refuseChanged, send, sendAction, store],
   );
 
-  /** The card offers something else than what the person chose to reject, so nothing is sent. */
-  const refuseChanged = useCallback(() => {
-    void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
-    commanded();
-    announce({ kind: 'stale' });
-  }, [announce, client, commanded, sessionId]);
+  const confirmApprove = useCallback(() => {
+    if (approval === null || busy.current) return;
+    setApproval(null);
+    const surface = store.get();
+    const offer = offerAt(surface, approval.elementId);
+    if (
+      surface === null ||
+      offer === null ||
+      surface.rev !== approval.surfaceRev ||
+      !sameOffer(offer, approval.offer)
+    ) {
+      refuseChanged();
+      return;
+    }
+    sendAction(surface, approval.elementId, offer, approval.summary);
+  }, [approval, refuseChanged, sendAction, store]);
+
+  const cancelApprove = useCallback(() => {
+    setApproval(null);
+    // Being asked for a description again, the card can be decided again; nothing else changes.
+    setDescribed((now) => ({ ...now, attempt: now.attempt + 1 }));
+  }, []);
 
   /** The actions panel's reject of a request waiting for approval, sent as its card's event. */
   const requestReject = useCallback(
@@ -304,6 +398,7 @@ export function useWorkspaceCommands(
           ? { ...interaction, clientEventId: previous.interaction.clientEventId }
           : interaction,
         offerKey: offerKeyOf(surface, offer),
+        summary: rejection.summary,
       });
     },
     [announce, refuseChanged, rejection, send, store],
@@ -361,6 +456,10 @@ export function useWorkspaceCommands(
     () => ({ rejection, requestReject, confirmReject, cancelReject }),
     [rejection, requestReject, confirmReject, cancelReject],
   );
+  const approving = useMemo(
+    () => ({ approval, confirmApprove, cancelApprove }),
+    [approval, confirmApprove, cancelApprove],
+  );
 
   return {
     commands,
@@ -370,6 +469,8 @@ export function useWorkspaceCommands(
     sending,
     retry,
     rejecting,
+    approving,
+    answeredOffers,
     /** A card could not learn what its action would do, because the read failed. */
     describeFailed: described.failed,
     describeAgain,

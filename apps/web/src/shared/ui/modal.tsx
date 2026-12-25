@@ -1,7 +1,7 @@
 'use client';
 
 import { Dialog } from 'radix-ui';
-import { useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode, type Ref, type RefObject } from 'react';
 
 import { Button } from '@/shared/ui/button';
 
@@ -13,6 +13,8 @@ export interface ModalProps {
   readonly onDismiss: () => void;
   /** Places focus after a dismissal; without it, and after a confirmation, the caller does. */
   readonly focusAfterDismiss?: (opener: HTMLElement | null) => void;
+  /** Takes the focus when the dialog opens; without it, the first control does. */
+  readonly initialFocus?: RefObject<HTMLElement | null>;
   readonly children: ReactNode;
 }
 
@@ -22,6 +24,7 @@ export function Modal({
   description,
   onDismiss,
   focusAfterDismiss,
+  initialFocus,
   children,
 }: ModalProps) {
   const opener = useRef<HTMLElement | null>(null);
@@ -37,13 +40,16 @@ export function Modal({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-nav/65" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-nav/65" />
         <Dialog.Content
-          className="fixed top-1/2 left-1/2 flex w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-dialog border border-line bg-sheet p-6 text-body text-ink shadow-dialog"
-          onOpenAutoFocus={() => {
+          className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-dialog border border-line bg-sheet p-6 text-body text-ink shadow-dialog"
+          onOpenAutoFocus={(event) => {
             dismissed.current = undefined;
             opener.current =
               document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            if (initialFocus?.current == null) return;
+            event.preventDefault();
+            initialFocus.current.focus();
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -61,10 +67,15 @@ export function Modal({
 }
 
 /** Dismisses the surrounding `Modal`. */
-export function ModalCancel({ children = 'Cancel' }: Readonly<{ children?: ReactNode }>) {
+export function ModalCancel({
+  children = 'Cancel',
+  ref,
+}: Readonly<{ children?: ReactNode; ref?: Ref<HTMLButtonElement> }>) {
   return (
     <Dialog.Close asChild>
-      <Button variant="outline">{children}</Button>
+      <Button ref={ref} variant="outline">
+        {children}
+      </Button>
     </Dialog.Close>
   );
 }

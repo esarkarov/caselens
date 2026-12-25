@@ -19,7 +19,7 @@ describe('layout components', () => {
         b: text('B'),
       }),
     );
-    const stack = container.firstElementChild;
+    const stack = container.querySelector('[data-view]')?.firstElementChild;
     expect(stack).toHaveClass('flex', 'flex-row', 'gap-6', 'flex-wrap');
     expect(stack?.children).toHaveLength(2);
     await expectNoSeriousA11yViolations(container);
@@ -34,7 +34,7 @@ describe('layout components', () => {
         c: text('C'),
       }),
     );
-    expect(container.firstElementChild).toHaveClass(
+    expect(container.querySelector('[data-view]')?.firstElementChild).toHaveClass(
       'grid',
       'grid-cols-1',
       'sm:grid-cols-2',
@@ -74,12 +74,14 @@ describe('layout components', () => {
       }),
     );
     expect(screen.getByRole('tablist', { name: 'Evidence' })).toBeInTheDocument();
-    expect(screen.getByText('Summary panel')).toBeInTheDocument();
+    expect(screen.getByText('Summary panel')).toBeVisible();
+    expect(screen.getByText('Scans panel')).not.toBeVisible();
     await user.tab();
     expect(screen.getByRole('tab', { name: 'Summary' })).toHaveFocus();
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'Scans' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('Scans panel')).toBeInTheDocument();
+    expect(screen.getByText('Scans panel')).toBeVisible();
+    expect(screen.getByText('Summary panel')).not.toBeVisible();
     expect(host.dispatched).toEqual([]);
     await expectNoSeriousA11yViolations(container);
   });

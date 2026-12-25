@@ -17,16 +17,29 @@ const LABEL: Readonly<Record<Author, string>> = {
   drafted: 'Drafted by the agent',
 };
 
+/** In the margin, line and space together are as wide as the inset of a passage without a label. */
+const THIN = 'border-l-3 pl-3 @min-[600px]/surface:in-data-margin:pl-[17px]';
+const THICK = 'border-l-[5px] pl-3 @min-[600px]/surface:in-data-margin:pl-[15px]';
+
 const LINE: Readonly<Record<Author, string>> = {
-  record: 'border-l-3 border-solid pl-3',
-  policy: 'border-l-[5px] border-double pl-3',
-  reading: 'border-l-3 border-dotted pl-3',
-  proposed: 'border-l-3 border-dotted pl-3',
-  drafted: 'border-l-3 border-dotted pl-3',
+  record: `${THIN} border-solid`,
+  policy: `${THICK} border-double`,
+  reading: `${THIN} border-dotted`,
+  proposed: `${THIN} border-dotted`,
+  drafted: `${THIN} border-dotted`,
 };
 
+/**
+ * With room for the margin (R-3), the label leaves the column for a zero-wide one of its own and
+ * hangs to the left of the line, so its height still counts and the DOM order stays.
+ */
+const MARGIN_GRID =
+  '@min-[600px]/surface:in-data-margin:-ml-5 @min-[600px]/surface:in-data-margin:grid @min-[600px]/surface:in-data-margin:grid-cols-[0_minmax(0,1fr)] @min-[600px]/surface:in-data-margin:gap-x-0 @min-[600px]/surface:in-data-margin:content-start @min-[600px]/surface:in-data-margin:*:not-first:col-start-2';
+const MARGIN_LABEL =
+  '@min-[600px]/surface:in-data-margin:row-span-2 @min-[600px]/surface:in-data-margin:-ml-31 @min-[600px]/surface:in-data-margin:w-26 @min-[600px]/surface:in-data-margin:pr-3 @min-[600px]/surface:in-data-margin:text-right';
+
 export const authorLine = (author: Author, withdrawn = false): string =>
-  cx(LINE[author], withdrawn ? 'border-transparent' : 'border-ink2');
+  cx(MARGIN_GRID, LINE[author], withdrawn ? 'border-transparent' : 'border-ink2');
 
 export function AuthorLabel({
   id,
@@ -38,7 +51,7 @@ export function AuthorLabel({
       id={id}
       data-author-label=""
       aria-hidden={withdrawn ? true : undefined}
-      className={cx('text-label font-semibold text-ink2', withdrawn && 'invisible')}
+      className={cx('text-label font-semibold text-ink2', MARGIN_LABEL, withdrawn && 'invisible')}
     >
       {LABEL[author]}
     </p>

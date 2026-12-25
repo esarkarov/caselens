@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { APIRequestContext, Browser, BrowserContext, Locator, Page } from '@playwright/test';
 
 import { chooseTheme, signOut, themeChecked } from './account-menu';
+import { approveCard } from './approve-card';
 import { fontFaults } from './font-faults';
 import { expect, test } from './policy-watch';
 import {
@@ -205,11 +206,9 @@ for (const theme of ['light', 'dark'] as const) {
     const requester = await open(USERS.tier1.email);
     await openCase(requester.page, JOURNEY_CASES.aboveLimit);
     await ask(requester.page);
-    const refund = requester.page.getByRole('region', { name: 'Refund the full order' });
-    await expect(refund.getByRole('button', { name: 'Approve' })).toBeEnabled();
-    await refund.getByRole('button', { name: 'Approve' }).click();
+    await approveCard(requester.page, 'Refund the full order');
     await expect(requester.page.getByRole('status', { name: 'Action result' })).toHaveText(
-      'Waiting for approval. Nothing has run yet.',
+      'Waiting for approval: Refund 57.00 USD on order ORD-91C0D4. Nothing has run yet.',
     );
     await expectNoSeriousViolations(requester.page, 'case with a proposal and a notice');
     await requester.context.close();
@@ -221,9 +220,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expectNoSeriousViolations(page, 'cases');
     await openCase(page, JOURNEY_CASES.lateDelivery);
     await ask(page);
-    await button(page.getByRole('region', { name: 'Refund the shipping fee' }), 'Approve').click();
+    await approveCard(page, 'Refund the shipping fee');
     await expect(page.getByRole('status', { name: 'Action result' })).toHaveText(
-      'Done. The server ran the action.',
+      'Done: Refund 6.00 USD on order ORD-8F3A21.',
     );
     await expectNoSeriousViolations(page, 'case after an action ran');
     await openCase(page, JOURNEY_CASES.missingFacts);
@@ -394,7 +393,7 @@ test('every other case view the agent proposes draws mono only at the weights sh
 });
 
 for (const width of [1280, 390]) {
-  test(`on a case page, a key-value list ${width > 640 ? 'aligns each label and value on the first baseline' : 'stacks each value under its label'} at ${String(width)} px`, async ({
+  test(`on a case page, a key-value list ${width > 640 ? 'aligns each label and value on the first baseline' : 'keeps each label and value on one line, in full,'} at ${String(width)} px`, async ({
     browser,
   }) => {
     test.setTimeout(120_000);
@@ -423,9 +422,8 @@ for (const width of [1280, 390]) {
           termBaseline: firstBaseline(term),
           valueBaseline: firstBaseline(value),
           termRight: termBox?.right ?? 0,
-          termBottom: termBox?.bottom ?? 0,
           valueLeft: valueBox?.left ?? 0,
-          valueTop: valueBox?.top ?? 0,
+          valueCut: value.scrollWidth > value.clientWidth,
         };
       });
     });
@@ -437,12 +435,9 @@ for (const width of [1280, 390]) {
       'Shipping fee',
     ]);
     for (const row of rows) {
-      if (width > 640) {
-        expect(row.valueLeft, row.label).toBeGreaterThan(row.termRight);
-        expect(Math.abs(row.valueBaseline - row.termBaseline), row.label).toBeLessThan(0.5);
-      } else {
-        expect(row.valueTop, row.label).toBeGreaterThanOrEqual(row.termBottom - 0.5);
-      }
+      expect(row.valueLeft, row.label).toBeGreaterThan(row.termRight);
+      expect(Math.abs(row.valueBaseline - row.termBaseline), row.label).toBeLessThan(0.5);
+      expect(row.valueCut, row.label).toBe(false);
     }
     await context.close();
   });
@@ -470,9 +465,9 @@ test('with the font files blocked, every page is readable and a case can be read
   const refund = page.getByRole('region', { name: 'Refund the shipping fee' });
   await expect(refund).toContainText('Refund 6.00 USD on order ORD-8F3A21');
   await expect(page.getByText('Proposed by the agent').first()).toBeVisible();
-  await button(refund, 'Approve').click();
+  await approveCard(page, 'Refund the shipping fee');
   await expect(page.getByRole('status', { name: 'Action result' })).toHaveText(
-    'Done. The server ran the action.',
+    'Done: Refund 6.00 USD on order ORD-8F3A21.',
   );
   expect(blocked).toBeGreaterThan(0);
   await context.close();

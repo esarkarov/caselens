@@ -15,9 +15,9 @@ import type { Connection } from '../session-stream';
 import { awaitingUserWord } from '../surface-origin';
 import type { CommandNotice } from '../use-workspace-commands';
 
-type RunStatus = NonNullable<SessionState['run']>['status'];
+type RunState = NonNullable<SessionState['run']>['status'];
 
-const STATUS_LABELS: Readonly<Record<Exclude<RunStatus, 'awaiting_user'>, string>> = {
+const STATUS_LABELS: Readonly<Record<Exclude<RunState, 'awaiting_user'>, string>> = {
   queued: 'Starting',
   gathering: 'Running',
   analyzing: 'Running',
@@ -58,8 +58,6 @@ const connectionWords = (connection: Connection): ReactNode => {
 };
 
 export interface SessionStatusProps {
-  readonly run: SessionState['run'];
-  readonly surfaceOrigin: SurfaceOrigin | null;
   readonly connection: Connection;
   readonly notice: CommandNotice | null;
   readonly retryable: boolean;
@@ -69,10 +67,19 @@ export interface SessionStatusProps {
   readonly checkProblem: { readonly error: unknown; readonly onRetry: () => void } | null;
 }
 
-/** The part of the header that the session changes; seen in every layout, whatever pane is open. */
-export function SessionStatus({
+export function RunStatus({
   run,
   surfaceOrigin,
+}: Readonly<{ run: SessionState['run']; surfaceOrigin: SurfaceOrigin | null }>) {
+  return (
+    <p role="status" aria-label="Run status" className="font-semibold">
+      {runWord(run, surfaceOrigin)}
+    </p>
+  );
+}
+
+/** The part of the header that the session changes; seen in every layout, whatever pane is open. */
+export function SessionStatus({
   connection,
   notice,
   retryable,
@@ -83,9 +90,6 @@ export function SessionStatus({
   const trouble = connectionWords(connection);
   return (
     <>
-      <p role="status" aria-label="Run status" className="text-body font-semibold">
-        {runWord(run, surfaceOrigin)}
-      </p>
       <p
         role="status"
         aria-label="Connection"
@@ -99,7 +103,7 @@ export function SessionStatus({
           notice && {
             id: notice.id,
             tone: toneOf(notice.outcome),
-            text: describeOutcome(notice.outcome),
+            text: describeOutcome(notice.outcome, notice.summary),
           }
         }
       />

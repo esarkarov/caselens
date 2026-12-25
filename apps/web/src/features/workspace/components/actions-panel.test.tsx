@@ -35,6 +35,7 @@ const REFUND = {
 const REPLY_BODY = 'We refunded the order in full.';
 const REFUND_SUMMARY = 'Refund 57.00 EUR on order HG-1002';
 const REPLY_SUMMARY = 'Send this email reply to the customer';
+const REJECTED = `Rejected: ${REFUND_SUMMARY}. Nothing ran, and the agent was told your reason.`;
 const RATIONALE = 'The parcel arrived nine days late.';
 const NOT_KNOWN =
   'The server is unavailable right now, so the result is not known. Check the case before you try again.';
@@ -210,22 +211,36 @@ const reads = () =>
 const result = () => screen.getByRole('status', { name: 'Action result' });
 const panel = () => screen.getByRole('region', { name: 'Record' });
 
-async function approve(user: ReturnType<typeof userEvent.setup>) {
-  const button = await screen.findByRole('button', { name: 'Approve' });
+/** A card's button that can't be used stays focusable, so only `aria-disabled` says so. */
+const expectRefused = (button: HTMLElement) => {
+  expect(button).toHaveAttribute('aria-disabled', 'true');
+};
+
+async function usable(name: string | RegExp) {
+  const button = await screen.findByRole('button', { name });
   await waitFor(() => {
-    expect(button).toBeEnabled();
+    expect(button).not.toHaveAttribute('aria-disabled');
   });
-  await user.click(button);
+  return button;
 }
+
+const confirmApprove = () =>
+  within(screen.getByRole('dialog', { name: `${REFUND_SUMMARY}?` })).getByRole('button', {
+    name: 'Approve',
+  });
+
+async function approve(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await usable(`Approve ${REFUND_SUMMARY}`));
+  expect(posted('/actions').filter(({ body }) => isRefund(body))).toHaveLength(0);
+  await user.click(confirmApprove());
+}
+
+const isRefund = (body: unknown) => ActionRequest.parse(body).elementId === 'refund';
 
 const sendButton = () => screen.getByRole('button', { name: 'Send for approval' });
 
 async function sendDraft(user: ReturnType<typeof userEvent.setup>) {
-  const button = await screen.findByRole('button', { name: 'Send for approval' });
-  await waitFor(() => {
-    expect(button).toBeEnabled();
-  });
-  await user.click(button);
+  await user.click(await usable('Send for approval'));
 }
 
 async function draftUnavailable() {
@@ -233,7 +248,7 @@ async function draftUnavailable() {
   await waitFor(() => {
     expect(within(draft).getByText(/Effect summary unavailable/)).toBeInTheDocument();
   });
-  expect(sendButton()).toBeDisabled();
+  expectRefused(sendButton());
 }
 
 const dialog = () => screen.getByRole('dialog', { name: 'Reject this request' });
@@ -305,7 +320,7 @@ describe('workspace actions', () => {
     );
     expect(result()).not.toHaveTextContent(/done\./i);
     await user.click(screen.getByRole('button', { name: 'Retry the request' }));
-    await announced('Done. The server ran the action.');
+    await announced(`Done: ${REFUND_SUMMARY}.`);
 
     const keys = actionBodies().map((body) => body.idempotencyKey);
     expect(keys).toHaveLength(2);
@@ -318,7 +333,7 @@ describe('workspace actions', () => {
 
     await approve(user);
 
-    await announced('Done. The server ran the action.');
+    await announced(`Done: ${REFUND_SUMMARY}.`);
     const [request] = posted('/actions');
     expect(request?.path).toBe(`/api/v1/sessions/${sessionId}/actions`);
     expect(request?.headers.has('idempotency-key')).toBe(false);
@@ -341,11 +356,11 @@ describe('workspace actions', () => {
   });
 
   it.each([
-    ['pending_approval', 'Waiting for approval. Nothing has run yet.'],
-    ['executing', 'In progress. The result is not known yet.'],
-    ['failed', 'The action failed and changed nothing.'],
-    ['rejected', 'Not done: this request was rejected.'],
-    ['expired', 'Not done: this request was expired.'],
+    ['pending_approval', `Waiting for approval: ${REFUND_SUMMARY}. Nothing has run yet.`],
+    ['executing', `In progress: ${REFUND_SUMMARY}. The result is not known yet.`],
+    ['failed', `Failed: ${REFUND_SUMMARY}. Nothing changed. You can try it again.`],
+    ['rejected', `Not done: ${REFUND_SUMMARY}. This request was rejected.`],
+    ['expired', `Not done: ${REFUND_SUMMARY}. This request was expired.`],
   ] as const)('says what a %s answer means and never claims success', async (status, text) => {
     const user = show();
     server.onAction = () => answered(status);
@@ -360,12 +375,12 @@ describe('workspace actions', () => {
     [
       '403 with a denial reason',
       () => refused(403, 'action_denied', 'The action was denied: exceeds_every_limit'),
-      'Not done: the server denied this action because the amount is above every approval limit.',
+      `Not done: ${REFUND_SUMMARY}. The server denied it because the amount is above every approval limit.`,
     ],
     [
       '403 with an unknown reason',
       () => refused(403, 'action_denied', 'The action was denied: something new'),
-      'Not done: the server denied this action.',
+      `Not done: ${REFUND_SUMMARY}. The server denied it.`,
     ],
     ['403 for the role', () => refused(403, 'forbidden'), 'Not done: your role cannot do this.'],
     [
@@ -454,7 +469,7 @@ describe('workspace actions', () => {
     await announced('could not be found');
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+      expectRefused(screen.getByRole('button', { name: 'Approve' }));
     });
     expect(screen.getByText(/Effect summary unavailable/)).toBeInTheDocument();
   });
@@ -462,15 +477,12 @@ describe('workspace actions', () => {
   it('keeps an offer the requester rejected from being approved', async () => {
     const user = show();
     server.onInteraction = started;
-    const approveButton = await screen.findByRole('button', { name: 'Approve' });
-    await waitFor(() => {
-      expect(approveButton).toBeEnabled();
-    });
+    await usable(`Approve ${REFUND_SUMMARY}`);
 
     await user.click(screen.getByRole('button', { name: 'Reject' }));
     await giveReason(user, 'Wrong order');
 
-    await announced('Rejected. Nothing ran, and the agent was told your reason.');
+    await announced(REJECTED);
     expect(Interaction.parse(posted('/interactions')[0]?.body)).toMatchObject({
       elementId: 'refund',
       event: 'reject',
@@ -478,7 +490,7 @@ describe('workspace actions', () => {
       payload: { actionId: REFUND.actionId, reason: 'Wrong order' },
     });
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+      expectRefused(screen.getByRole('button', { name: 'Approve' }));
     });
     expect(posted('/actions')).toEqual([]);
   });
@@ -497,7 +509,7 @@ describe('workspace actions', () => {
         ),
       ).toBeInTheDocument();
     });
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    expectRefused(screen.getByRole('button', { name: 'Approve' }));
     await draftUnavailable();
     await user.click(sendButton());
 
@@ -522,7 +534,7 @@ describe('workspace actions', () => {
     });
     await announced(NOT_KNOWN);
     await sendDraft(user);
-    await announced('The action failed and changed nothing.');
+    await announced('Nothing changed. You can try it again.');
     expect(screen.queryByRole('button', { name: 'Retry the request' })).toBeNull();
     await sendDraft(user);
     await waitFor(() => {
@@ -537,15 +549,15 @@ describe('workspace actions', () => {
   it('is used with the keyboard alone and moves focus to the answer', async () => {
     const user = show();
     server.onAction = () => answered('pending_approval');
-    const approveButton = await screen.findByRole('button', { name: 'Approve' });
-    await waitFor(() => {
-      expect(approveButton).toBeEnabled();
-    });
+    const approveButton = await usable(`Approve ${REFUND_SUMMARY}`);
 
     approveButton.focus();
     await user.keyboard('{Enter}');
+    await user.tab();
+    expect(confirmApprove()).toHaveFocus();
+    await user.keyboard('{Enter}');
 
-    await announced('Waiting for approval.');
+    await announced(`Waiting for approval: ${REFUND_SUMMARY}.`);
     expect(result()).toHaveFocus();
     server.onAction = () => Promise.reject(new TypeError('Failed to fetch'));
     await sendDraft(user);
@@ -697,7 +709,7 @@ describe('draft editor and missing facts', () => {
     const field = await screen.findByLabelText('Draft text');
     await user.clear(field);
     await user.type(field, revised);
-    expect(screen.getByRole('button', { name: 'Send for approval' })).toBeDisabled();
+    expectRefused(sendButton());
     await user.click(screen.getByRole('button', { name: 'Request revision' }));
 
     await announced('Sent to the agent. It is working on it.');
@@ -726,7 +738,8 @@ describe('draft editor and missing facts', () => {
     expect(await screen.findByLabelText('Draft text')).toHaveValue(revised);
     await sendDraft(user);
 
-    await announced('Waiting for approval.');
+    // The answer of this fake server names the refund; the result says what the person sent.
+    await announced(`Waiting for approval: ${REPLY_SUMMARY}.`);
     expect(actionBodies()).toEqual([
       expect.objectContaining({ elementId: 'reply', args: { body: revised }, surfaceRev: 2 }),
     ]);
@@ -864,7 +877,7 @@ describe('draft editor and missing facts', () => {
 
       await giveReason(user, '  The customer withdrew the claim.  ');
 
-      await announced('Rejected. Nothing ran, and the agent was told your reason.');
+      await announced(REJECTED);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       const [request] = posted('/interactions');
       expect(request?.path).toBe(`/api/v1/sessions/${sessionId}/interactions`);
@@ -920,11 +933,7 @@ describe('draft editor and missing facts', () => {
         'Not done: only the person who requested it can reject this request here.',
       ],
       ['404', () => refused(404, 'not_found'), 'Not done: this proposal no longer exists.'],
-      [
-        '200 for a repeat',
-        (): Answer => [200, started()[1]],
-        'Rejected. Nothing ran, and the agent was told your reason.',
-      ],
+      ['200 for a repeat', (): Answer => [200, started()[1]], REJECTED],
     ] as const)('says what %s means', async (_, answer, text) => {
       const user = show();
       server.onInteraction = answer;
@@ -945,7 +954,7 @@ describe('draft editor and missing facts', () => {
       await user.click(await within(panel()).findByRole('button', { name: 'Reject this request' }));
       await giveReason(user, 'Duplicate of an earlier refund');
 
-      await announced('Rejected. Nothing ran, and the agent was told your reason.');
+      await announced(REJECTED);
       expect(Interaction.parse(posted('/interactions')[0]?.body)).toMatchObject({
         surfaceId: SURFACE_ID,
         rev: 1,
@@ -1037,7 +1046,7 @@ describe('draft editor and missing facts', () => {
       expect(within(dialog()).getByRole('button', { name: 'Reject request' })).toHaveFocus();
       await user.keyboard('{Enter}');
 
-      await announced('Rejected. Nothing ran, and the agent was told your reason.');
+      await announced(REJECTED);
       await waitFor(() => {
         expect(result()).toHaveFocus();
       });

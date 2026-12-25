@@ -6,27 +6,11 @@ import { Component, memo, useCallback, useMemo, useSyncExternalStore, type React
 
 import { catalogRegistry } from './catalog-registry';
 import { RendererContext, useRendererContext, type RendererHost } from './context';
+import { FOCUS_RING, cx } from './components/styles';
 import { Skeleton, Unsupported } from './fallbacks';
+import { SHOW_PASSAGE, jsonEqual, passageAnchor } from './passages';
 import type { Registry } from './registry';
 import type { SurfaceStore } from './store';
-
-function jsonEqual(a: JsonValue | undefined, b: JsonValue | undefined): boolean {
-  if (a === b) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, index) => jsonEqual(item, b[index]))
-    );
-  }
-  const keys = Object.keys(a);
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && jsonEqual(a[key], b[key]))
-  );
-}
 
 interface BoundaryProps {
   readonly resetKey: unknown;
@@ -61,9 +45,11 @@ class NodeBoundary extends Component<BoundaryProps, BoundaryState> {
 interface NodeLocation {
   readonly id: string;
   readonly depth: number;
+  /** At the top level of the view, where the label of a passage stands in the margin (R-3). */
+  readonly top: boolean;
 }
 
-const Node = memo(function Node({ id, depth }: NodeLocation) {
+const Node = memo(function Node({ id, depth, top }: NodeLocation) {
   const { store, host, registry } = useRendererContext();
 
   const selectElement = useCallback(() => {
@@ -118,17 +104,43 @@ const Node = memo(function Node({ id, depth }: NodeLocation) {
   if (parsed?.success !== true) return <Unsupported {...identity} reason="invalid_props" />;
 
   const View = entry.Component;
+  const column = depth === 0 && element.type === 'Stack' && element.props['direction'] !== 'row';
   const children = (element.children ?? []).map((childId) => (
-    <Node key={childId} id={childId} depth={depth + 1} />
+    <Node key={childId} id={childId} depth={depth + 1} top={column} />
   ));
-  return (
+  const node = (
     <NodeBoundary resetKey={element} fallback={<Unsupported {...identity} reason="render_error" />}>
       <View id={id} props={parsed.data} emit={emit}>
         {children}
       </View>
     </NodeBoundary>
   );
+  if (entry.def.children !== 'none') return node;
+  return (
+    <div
+      id={passageAnchor(id)}
+      tabIndex={-1}
+      data-margin={top ? '' : undefined}
+      className={cx('min-w-0 scroll-mt-[var(--passage-offset,1rem)]', FOCUS_RING)}
+    >
+      {node}
+    </div>
+  );
 });
+
+/** Runs last: a set of tabs between the passage and the view has opened the right one by now. */
+function takeFocus(event: Event): void {
+  if (!(event.target instanceof HTMLElement)) return;
+  event.target.scrollIntoView({ block: 'start' });
+  event.target.focus({ preventScroll: true });
+}
+
+function listenForPassages(view: HTMLElement | null) {
+  view?.addEventListener(SHOW_PASSAGE, takeFocus);
+  return () => {
+    view?.removeEventListener(SHOW_PASSAGE, takeFocus);
+  };
+}
 
 export interface SurfaceRendererProps {
   readonly store: SurfaceStore;
@@ -144,7 +156,11 @@ export function SurfaceRenderer({ store, host, registry = catalogRegistry }: Sur
   if (root === null) return null;
   return (
     <RendererContext value={value}>
-      <Node id={root} depth={0} />
+      <div ref={listenForPassages} className="@container/surface min-w-0">
+        <div data-view="" className="@min-[600px]/surface:pl-31">
+          <Node id={root} depth={0} top />
+        </div>
+      </div>
     </RendererContext>
   );
 }

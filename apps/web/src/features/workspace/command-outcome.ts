@@ -68,22 +68,27 @@ export const BLOCK_WORDS: Readonly<Record<OfferBlock, string>> = {
   answered: 'the server already answered this proposal',
 };
 
-export function describeOutcome(outcome: Outcome): string {
+/**
+ * What the server answered. `summary` is its own text for the action, which names it in a result,
+ * or null when it gave none.
+ */
+export function describeOutcome(outcome: Outcome, summary: string | null): string {
+  const named = summary === null ? '' : `: ${summary}`;
   switch (outcome.kind) {
     case 'executed':
-      return 'Done. The server ran the action.';
+      return summary === null ? 'Done. The server ran the action.' : `Done${named}.`;
     case 'failed':
-      return 'The action failed and changed nothing. You can try it again.';
+      return `Failed${named}. Nothing changed. You can try it again.`;
     case 'pending_approval':
-      return 'Waiting for approval. Nothing has run yet.';
+      return `Waiting for approval${named}. Nothing has run yet.`;
     case 'executing':
-      return 'In progress. The result is not known yet.';
+      return `In progress${named}. The result is not known yet.`;
     case 'not_executed':
-      return `Not done: this request was ${outcome.status}.`;
+      return `Not done${named}. This request was ${outcome.status}.`;
     case 'denied':
       return outcome.reason === null
-        ? 'Not done: the server denied this action.'
-        : `Not done: the server denied this action because ${DENIAL_WORDS[outcome.reason]}.`;
+        ? `Not done${named}. The server denied it.`
+        : `Not done${named}. The server denied it because ${DENIAL_WORDS[outcome.reason]}.`;
     case 'blocked':
       return `Not sent: ${BLOCK_WORDS[outcome.reason]}.`;
     case 'stale':
@@ -129,7 +134,7 @@ export function describeOutcome(outcome: Outcome): string {
     case 'agent_invalid':
       return 'Not sent: the agent route did not accept these values.';
     case 'reject_recorded':
-      return 'Rejected. Nothing ran, and the agent was told your reason.';
+      return `Rejected${named}. Nothing ran, and the agent was told your reason.`;
     case 'reject_busy':
       return 'Not saved: the agent is still working, so the rejection was not recorded. Try again when the run ends.';
     case 'reject_forbidden':

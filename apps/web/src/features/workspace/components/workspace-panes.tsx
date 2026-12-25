@@ -36,6 +36,10 @@ const TAB =
 const SIDE_COLUMN = 'min-w-0 bg-pane border-line one-pane:flex-1 two-panes:pt-12';
 const SIDE_PANE = `px-4.5 pt-5 pb-10 text-side-pane -outline-offset-3 ${FOCUS_RING} two-panes:sticky two-panes:top-12 two-panes:max-h-[calc(100dvh-3rem)] two-panes:overflow-y-auto two-panes:max-lg:top-26 two-panes:max-lg:max-h-[calc(100dvh-6.5rem)] three-panes:sticky three-panes:top-0 three-panes:max-h-dvh three-panes:overflow-y-auto`;
 
+/** What sticks to the top above the case view, so that a passage led to is not hidden under it. */
+const PASSAGE_OFFSET =
+  'max-lg:[--passage-offset:4.5rem] one-pane:[--passage-offset:4rem] one-pane:max-lg:[--passage-offset:7.5rem]';
+
 export interface WorkspacePanesProps {
   readonly choice: PaneChoice;
   readonly onChoose: (choice: PaneChoice) => void;
@@ -144,7 +148,8 @@ export function WorkspacePanes({
         <section
           {...paneProps('case')}
           className={cn(
-            'min-w-0 px-6.5 pt-6.5 pb-15 max-lg:px-4.5 two-panes:col-start-1 two-panes:row-start-1 three-panes:col-start-2 three-panes:row-start-1',
+            PASSAGE_OFFSET,
+            'min-w-0 px-6.5 pt-6.5 pb-15 max-lg:px-4.5 one-pane:pt-5 one-pane:pb-8 two-panes:col-start-1 two-panes:row-start-1 three-panes:col-start-2 three-panes:row-start-1',
             choice.tab !== 'case' && 'one-pane:hidden',
           )}
         >

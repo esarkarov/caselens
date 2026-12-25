@@ -6,8 +6,10 @@ import { useHost } from '../context';
 import { formatCell, formatDateTime, formatNumber, type CellKind } from '../format';
 import type { NodeProps, PropsOf } from '../registry';
 import { Authored } from './authorship';
-import { BUTTON, FOCUS_RING, TONE_BADGE, cx } from './styles';
+import { BOX, BUTTON, FOCUS_RING, TONE_BADGE, cx } from './styles';
+import { TimeScale, inOrder, momentOf, momentsForScale } from './time-scale';
 import { useAsync } from './use-async';
+import { useReadOnlyHost } from './use-read-only-host';
 
 type SortDirection = 'ascending' | 'descending';
 
@@ -103,6 +105,7 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
     emit('sort', { key, direction });
   };
 
+  const nextCursor = page.status === 'success' ? page.value.nextCursor : null;
   const firstRow = page.status === 'success' ? page.value.items[0]?.idx : undefined;
   const lastRow = page.status === 'success' ? page.value.items.at(-1)?.idx : undefined;
 
@@ -112,13 +115,13 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
         role="region"
         aria-label={props.caption}
         tabIndex={0}
-        className={cx('overflow-x-auto border border-line', FOCUS_RING)}
+        className={cx('overflow-x-auto', FOCUS_RING)}
       >
-        <table className="w-full border-collapse text-left text-body">
-          <caption className="px-3 py-2 text-left text-passage-heading text-ink">
+        <table className="w-full border-collapse text-left text-body [&_td:first-child]:pl-0 [&_th:first-child]:pl-0">
+          <caption className="pb-1 text-left text-passage-heading text-ink">
             {props.caption}
           </caption>
-          <thead className="bg-pane">
+          <thead>
             <tr>
               {props.selectable && (
                 <th scope="col" className="w-12 px-3 py-2">
@@ -207,30 +210,30 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
             ? `Rows ${formatNumber(firstRow + 1)}–${formatNumber(lastRow + 1)} of ${formatNumber(page.value.rowCount)}`
             : ''}
         </p>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            className={BUTTON.outline}
-            disabled={cursors.length <= 1}
-            onClick={() => {
-              goTo(cursors.slice(0, -1));
-            }}
-          >
-            Previous page
-          </button>
-          <button
-            type="button"
-            className={BUTTON.outline}
-            disabled={page.status !== 'success' || page.value.nextCursor === null}
-            onClick={() => {
-              if (page.status === 'success' && page.value.nextCursor !== null) {
-                goTo([...cursors, page.value.nextCursor]);
-              }
-            }}
-          >
-            Next page
-          </button>
-        </div>
+        {(cursors.length > 1 || nextCursor !== null) && (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className={BUTTON.outline}
+              disabled={cursors.length <= 1}
+              onClick={() => {
+                goTo(cursors.slice(0, -1));
+              }}
+            >
+              Previous page
+            </button>
+            <button
+              type="button"
+              className={BUTTON.outline}
+              disabled={nextCursor === null}
+              onClick={() => {
+                if (nextCursor !== null) goTo([...cursors, nextCursor]);
+              }}
+            >
+              Next page
+            </button>
+          </div>
+        )}
       </div>
     </Authored>
   );
@@ -243,11 +246,47 @@ interface TimelineState {
   readonly status: 'idle' | 'loading' | 'error';
 }
 
+/** All entries show up to this many; with more, only the outer ones until a person asks. */
+const MOST_ROWS = 8;
+const OUTER_ROWS = 3;
+
+/**
+ * Entries that follow each other in time are shown in the direction the view asks for. When a time
+ * is missing or invalid, or the entries jump in time, the order of the data stays.
+ */
+function inTimeOrder(
+  rows: readonly DatasetRow[],
+  timeField: string,
+  order: 'asc' | 'desc',
+): readonly DatasetRow[] {
+  const timed = rows.flatMap((row) => {
+    const moment = momentOf(field(row, timeField));
+    return moment === null ? [] : [{ row, moment }];
+  });
+  if (timed.length < rows.length || !inOrder(timed.map(({ moment }) => moment))) return rows;
+  return timed
+    .sort((a, b) => (order === 'asc' ? a.moment - b.moment : b.moment - a.moment))
+    .map(({ row }) => row);
+}
+
+function EntryTime({ value }: { readonly value: JsonValue | undefined }) {
+  const className = 'text-detail text-muted @min-[440px]/surface:min-w-40';
+  if (typeof value !== 'string') return <span className={className}>Time unknown</span>;
+  if (momentOf(value) === null) return <span className={className}>{value}</span>;
+  return (
+    <time dateTime={value} className={className}>
+      {formatDateTime(value) ?? value}
+    </time>
+  );
+}
+
 export function Timeline({ props, emit }: NodeProps<PropsOf<typeof defs.Timeline>>) {
   const { loadDatasetPage } = useHost();
   const headingId = useId();
   const key = `${props.datasetId}:${String(props.pageSize)}`;
   const [state, setState] = useState<TimelineState | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [readOnly, foldRef] = useReadOnlyHost();
 
   const fetchPage = useCallback(
     (cursor: string | null, previous: readonly DatasetRow[]) =>
@@ -275,10 +314,12 @@ export function Timeline({ props, emit }: NodeProps<PropsOf<typeof defs.Timeline
 
   const current = state?.key === key ? state : null;
   const status = current?.status ?? 'loading';
-  const items = [...(current?.items ?? [])].sort((a, b) => {
-    const order = compareValues(field(a, props.timeField), field(b, props.timeField));
-    return props.order === 'asc' ? order : -order;
-  });
+  const items = inTimeOrder(current?.items ?? [], props.timeField, props.order);
+  const whole = status === 'idle' && current?.nextCursor === null;
+  const scale = whole ? momentsForScale(items.map((row) => field(row, props.timeField))) : null;
+  // Entries that a person has asked for page by page are never folded away again.
+  const foldable = whole && !readOnly && items.length > MOST_ROWS && items.length <= props.pageSize;
+  const folded = foldable && !expanded;
 
   const showMore = () => {
     if (current?.nextCursor == null) return;
@@ -294,34 +335,53 @@ export function Timeline({ props, emit }: NodeProps<PropsOf<typeof defs.Timeline
         <h3 id={headingId} className="text-passage-heading text-ink">
           {props.caption}
         </h3>
+        {scale !== null && <TimeScale moments={scale} />}
         {items.length > 0 && (
-          <ol className="flex flex-col gap-3 pl-4">
-            {items.map((row) => {
-              const time = field(row, props.timeField);
-              const title = field(row, props.titleField);
+          <ol className="flex flex-col gap-1.5">
+            {items.map((row, at) => {
+              if (folded && at >= OUTER_ROWS && at < items.length - OUTER_ROWS) return null;
               const detail =
                 props.detailField === undefined ? undefined : field(row, props.detailField);
               return (
-                <li key={row.idx} className="flex flex-col">
-                  {typeof time === 'string' ? (
-                    <time dateTime={time} className="text-detail text-muted">
-                      {formatDateTime(time) ?? time}
-                    </time>
-                  ) : (
-                    <span className="text-detail text-muted">Time unknown</span>
-                  )}
-                  <span className="text-body font-semibold text-ink">
-                    {formatCell('text', title)}
-                  </span>
-                  {detail !== undefined && detail !== null && (
-                    <span className="text-body text-ink2">{formatCell('text', detail)}</span>
-                  )}
+                <li key={row.idx} className="flex items-baseline gap-2">
+                  <span className="min-w-5 text-detail font-semibold text-ink2">{at + 1}</span>
+                  <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+                    <EntryTime value={field(row, props.timeField)} />
+                    <span className="min-w-0 text-body font-semibold wrap-break-word text-ink">
+                      {formatCell('text', field(row, props.titleField))}
+                    </span>
+                    {detail !== undefined && detail !== null && (
+                      <span className="min-w-0 text-body wrap-break-word text-ink2">
+                        {formatCell('text', detail)}
+                      </span>
+                    )}
+                  </div>
                 </li>
               );
             })}
           </ol>
         )}
-        <div aria-live="polite" className="text-body">
+        {foldable && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <button
+              ref={foldRef}
+              type="button"
+              aria-expanded={expanded}
+              className={cx(BUTTON.outline, 'w-fit')}
+              onClick={() => {
+                setExpanded(!expanded);
+              }}
+            >
+              {expanded ? 'Show fewer entries' : `Show all ${String(items.length)} entries`}
+            </button>
+            {folded && (
+              <p className="text-label text-ink2">
+                Entries {OUTER_ROWS + 1} to {items.length - OUTER_ROWS} are not shown.
+              </p>
+            )}
+          </div>
+        )}
+        <div aria-live="polite" className="text-body empty:-mt-3">
           {status === 'loading' && (
             <div aria-busy="true" className="flex flex-col gap-2">
               <span className="sr-only">Loading events…</span>
@@ -353,7 +413,7 @@ export function Metric({ props }: NodeProps<PropsOf<typeof defs.Metric>>) {
   const page = useAsync(load);
 
   return (
-    <dl className="flex flex-col gap-1 border border-line bg-sheet p-4">
+    <dl className={cx('flex flex-col gap-1', BOX)}>
       <dt className="text-label text-ink2">{props.label}</dt>
       <dd aria-busy={page.status === 'loading'} className="text-case-title text-ink">
         {page.status === 'loading' && (

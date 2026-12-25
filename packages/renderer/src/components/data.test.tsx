@@ -59,6 +59,22 @@ describe('data components', () => {
     await expectNoSeriousA11yViolations(container);
   });
 
+  it('DataTable shows its pager only when there is a page to go to', async () => {
+    const user = userEvent.setup();
+    const pager = () => screen.queryAllByRole('button', { name: /page$/ });
+    const onePage = renderSurface(table(DATASET_ID, { pageSize: 25 }));
+    expect(await screen.findByText('Rows 1–12 of 12')).toBeInTheDocument();
+    expect(pager()).toEqual([]);
+    onePage.unmount();
+
+    renderSurface(table(DATASET_ID, { pageSize: 10 }));
+    await user.click(await screen.findByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('Rows 11–12 of 12')).toBeInTheDocument();
+    expect(pager()).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeEnabled();
+  });
+
   it('DataTable shows empty and error rows', async () => {
     const empty = renderSurface(table(EMPTY_DATASET_ID));
     expect(await screen.findByText('No rows to show.')).toBeInTheDocument();

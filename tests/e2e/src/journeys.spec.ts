@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Browser, Locator, Page } from '@playwright/test';
 
+import { approveCard, confirmation } from './approve-card';
 import { expect, test } from './policy-watch';
 import {
   HARNESS_URL,
@@ -62,6 +63,7 @@ const button = (scope: Page | Locator, name: string) => scope.getByRole('button'
 const runStatus = (page: Page) => page.getByRole('status', { name: 'Run status' });
 const result = (page: Page) => page.getByRole('status', { name: 'Action result' });
 const panel = (page: Page) => page.getByRole('region', { name: 'Record' });
+const caseView = (page: Page) => page.getByRole('region', { name: 'Case view', exact: true });
 const requests = (page: Page) => panel(page).getByRole('list', { name: 'Requests' });
 const card = (page: Page, title: string) => page.getByRole('region', { name: title });
 
@@ -225,14 +227,14 @@ test('journey 1: late delivery, the draft is edited and revised, the refund and 
     new RegExp(`${addition.trim()}$`),
   );
 
-  await (await enabled(button(card(page, 'Refund the shipping fee'), 'Approve'))).click();
-  await expect(result(page)).toHaveText('Done. The server ran the action.');
+  await approveCard(page, 'Refund the shipping fee');
+  await expect(result(page)).toHaveText('Done: Refund 6.00 USD on order ORD-8F3A21.');
   await expectDone(page, 'Refund 6.00 USD on order ORD-8F3A21');
-  await expect(page.getByText('Done: Refund 6.00 USD on order ORD-8F3A21')).toBeVisible();
+  await expect(caseView(page)).toContainText('Done: Refund 6.00 USD on order ORD-8F3A21');
 
   await (await enabled(button(card(page, 'Reply to the customer'), 'Send for approval'))).click();
   await expectDone(page, 'Send this reply to the customer by email');
-  await expect(result(page)).toHaveText('Done. The server ran the action.');
+  await expect(result(page)).toHaveText('Done: Send this reply to the customer by email.');
   await expect(requests(page).getByRole('listitem')).toHaveCount(2);
   await expect(requests(page)).not.toContainText('Waiting');
 
@@ -269,8 +271,10 @@ async function requestAboveLimit(page: Page) {
   await ask(page, 'Can we refund the broken lamp?');
   const refund = card(page, 'Refund the full order');
   await expect(refund).toContainText(FULL_REFUND);
-  await (await enabled(button(refund, 'Approve'))).click();
-  await expect(result(page)).toHaveText('Waiting for approval. Nothing has run yet.');
+  await approveCard(page, 'Refund the full order');
+  await expect(result(page)).toHaveText(
+    `Waiting for approval: ${FULL_REFUND}. Nothing has run yet.`,
+  );
   await expect(requests(page).getByRole('listitem')).toContainText('Status: Waiting for approval');
 
   const actions = await recorded(page, sessionId);
@@ -336,7 +340,12 @@ test('journey 1 with the keyboard only: the refund is approved and a revision of
   await expect(approve).toBeEnabled();
   await tabTo(page, approve);
   await page.keyboard.press('Enter');
-  await expect(result(page)).toHaveText('Done. The server ran the action.');
+  const asked = confirmation(page, 'Refund 6.00 USD on order ORD-8F3A21');
+  await expect(button(asked, 'Cancel')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(button(asked, 'Approve')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(result(page)).toHaveText('Done: Refund 6.00 USD on order ORD-8F3A21.');
 
   const reply = card(page, 'Reply to the customer');
   await tabTo(page, reply.getByLabel('Draft text'));
@@ -510,12 +519,12 @@ test('journey 3: account access flag, escalation instead of a refund, no sensiti
   }
   await expectNoSeriousViolations(page);
 
-  await (await enabled(button(escalation, 'Approve'))).click();
+  await approveCard(page, 'Escalate to tier 2');
   await expectDone(page, 'Escalate this case');
-  await expect(result(page)).toHaveText('Done. The server ran the action.');
+  await expect(result(page)).toHaveText(/^Done: Escalate this case\. /);
   await (await enabled(button(card(page, 'Reply to the customer'), 'Send for approval'))).click();
   await expectDone(page, 'Send this reply to the customer by email');
-  await expect(result(page)).toHaveText('Done. The server ran the action.');
+  await expect(result(page)).toHaveText('Done: Send this reply to the customer by email.');
 
   const actions = await recorded(page, opened.sessionId);
   expect(actions.map((action) => [action.actionId, action.status]).sort()).toEqual([
@@ -569,7 +578,7 @@ test('journey 4: missing facts, a form, a re-plan of the same surface, then a no
   await expect(note).toContainText('Add this note to the case');
   await (await enabled(button(note, 'Send for approval'))).click();
   await expectDone(page, 'Add this note to the case');
-  await expect(result(page)).toHaveText('Done. The server ran the action.');
+  await expect(result(page)).toHaveText('Done: Add this note to the case.');
 
   const actions = await recorded(page, sessionId);
   expect(actions).toHaveLength(1);

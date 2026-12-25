@@ -232,12 +232,13 @@ describe('CaseLog', () => {
     const view = within(screen.getByRole('group', { name: 'Case view at this step' }));
     await view.findByText(SUMMARY);
 
-    const approve = view.getByRole('button', { name: 'Approve' });
+    const approve = view.getByRole('button', { name: `Approve ${SUMMARY}` });
     expect(approve).toBeDisabled();
     await user.click(approve);
     await user.click(view.getByRole('button', { name: 'Reject' }));
 
-    expect(view.queryByText(/Approval sent|Rejection sent/)).toBeNull();
+    expect(view.queryByText(/Wait for the answer|Nothing is done until/)).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(requested.filter((one) => one.startsWith('POST'))).toEqual([
       `POST /cases/${fake.caseId}/session`,
     ]);

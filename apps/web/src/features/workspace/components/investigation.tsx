@@ -1,22 +1,27 @@
 'use client';
 
 import type { Case, SessionSnapshot, Surface } from '@caselens/contracts';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 
 import { useUnsentWarning } from '@/features/auth';
 
 import { useSessionActions } from '../action-queries';
 import { authorsBySeq } from '../message-author';
+import { showPassage, warningIds } from '../passages';
 import { isActiveRun } from '../session-stream';
 import { useRendererHost } from '../use-renderer-host';
 import { useRunCommands } from '../use-run-commands';
 import { useSessionStream } from '../use-session-stream';
 import { useWorkspaceCommands } from '../use-workspace-commands';
 import { ActivityPane } from './activity-pane';
+import { ApproveDialog } from './approve-dialog';
+import { CaseHeader } from './case-header';
 import { CaseView } from './case-view';
+import { ReadingLine } from './reading-line';
 import { RecordPane } from './record-pane';
 import { RejectDialog } from './reject-dialog';
-import { SessionStatus } from './session-status';
+import { RunStatus, SessionStatus } from './session-status';
 import { FIRST_PANES, WorkspacePanes, type PaneChoice } from './workspace-panes';
 
 /** The renderer keeps the draft's text to itself; the surface says that a draft is shown. */
@@ -51,16 +56,24 @@ export function Investigation({
     sending,
     retry,
     rejecting,
+    approving,
+    answeredOffers,
     describeFailed,
     describeAgain,
   } = useWorkspaceCommands(sessionId, store, commanded);
   const host = useRendererHost(sessionId, commands);
   const runCommands = useRunCommands(sessionId, session.run, commanded);
   const [choice, setChoice] = useState(firstPanes);
-  const hasSurface = useCallback(() => store.get() !== null, [store]);
-  const published = useSyncExternalStore(store.subscribe, hasSurface, hasSurface);
-  const hasDraft = useCallback(() => holdsReplyDraft(store.get()), [store]);
-  useUnsentWarning(useSyncExternalStore(store.subscribe, hasDraft, hasDraft));
+  const surface = useSyncExternalStore(store.subscribe, store.get, store.get);
+  useUnsentWarning(holdsReplyDraft(surface));
+
+  const goToPassage = (elementId: string) => {
+    // On a phone the passage is on the page only once its tab is open.
+    flushSync(() => {
+      setChoice((now) => ({ ...now, tab: 'case' }));
+    });
+    showPassage(elementId);
+  };
 
   const authors = useMemo(() => authorsBySeq(runEvents, surfaceOrigin), [runEvents, surfaceOrigin]);
   const lastEvent = runEvents.at(-1);
@@ -80,10 +93,12 @@ export function Investigation({
 
   return (
     <>
-      <div className="flex flex-col gap-2 border-b border-line px-6.5 pb-4 max-lg:px-4.5">
+      <CaseHeader
+        caseId={caseRecord.id}
+        caseRecord={caseRecord}
+        runStatus={<RunStatus run={session.run} surfaceOrigin={surfaceOrigin} />}
+      >
         <SessionStatus
-          run={session.run}
-          surfaceOrigin={surfaceOrigin}
           connection={status.connection}
           notice={notice}
           retryable={retryable}
@@ -91,7 +106,13 @@ export function Investigation({
           onRetry={retry}
           checkProblem={unchecked ? { error: actions.error, onRetry: describeAgain } : null}
         />
-      </div>
+        <ReadingLine
+          surface={surface}
+          actions={actions.data}
+          answered={answeredOffers}
+          onShow={goToPassage}
+        />
+      </CaseHeader>
       <div
         className="flex flex-1 flex-col"
         data-testid="investigation"
@@ -106,7 +127,7 @@ export function Investigation({
             <CaseView
               run={session.run}
               author={author}
-              published={published}
+              published={surface !== null}
               origin={surfaceOrigin}
               generation={generation}
               store={store}
@@ -141,6 +162,17 @@ export function Investigation({
         rejection={rejecting.rejection}
         onConfirm={rejecting.confirmReject}
         onCancel={rejecting.cancelReject}
+      />
+      <ApproveDialog
+        approval={approving.approval}
+        warnings={warningIds(surface)}
+        onConfirm={approving.confirmApprove}
+        onCancel={approving.cancelApprove}
+        onShow={(elementId) => {
+          // The dialog holds the focus until it is gone.
+          flushSync(approving.cancelApprove);
+          goToPassage(elementId);
+        }}
       />
     </>
   );

@@ -4,7 +4,7 @@ import { useId, useState, type SubmitEvent } from 'react';
 
 import { useStateValue, useStore } from '../context';
 import type { NodeProps, PropsOf } from '../registry';
-import { BUTTON, FOCUS_RING, INPUT, cx } from './styles';
+import { BOX, BUTTON, FOCUS_RING, INPUT, cx } from './styles';
 
 type FormProps = PropsOf<typeof defs.Form>;
 type FormField = FormProps['fields'][number];
@@ -211,7 +211,7 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
       noValidate
       aria-labelledby={`${baseId}-title`}
       onSubmit={submit}
-      className="flex flex-col gap-4 border border-line bg-sheet p-4"
+      className={cx('flex flex-col gap-4', BOX)}
     >
       <h3 id={`${baseId}-title`} className="text-passage-heading text-ink">
         {props.title}

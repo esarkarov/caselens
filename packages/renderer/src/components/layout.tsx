@@ -1,8 +1,10 @@
 import type * as defs from '@caselens/catalog';
 import { Tabs as RadixTabs } from 'radix-ui';
-import { useId } from 'react';
+import { useCallback, useId, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Skeleton } from '../fallbacks';
+import { SHOW_PASSAGE } from '../passages';
 import type { NodeProps, PropsOf } from '../registry';
 import { FOCUS_RING, TONE_BORDER, TONE_LABEL, cx } from './styles';
 
@@ -52,6 +54,8 @@ export function Card({ props, children }: NodeProps<PropsOf<typeof defs.Card>>) 
       aria-labelledby={props.title === undefined ? undefined : titleId}
       className={cx(
         'flex flex-col gap-3 border border-l-4 border-line bg-sheet p-4',
+        // Its line and space hang in the margin, so its text starts where all the others do.
+        '@min-[600px]/surface:[[data-view]>.flex-col>&]:-ml-5',
         TONE_BORDER[props.tone],
       )}
     >
@@ -70,10 +74,32 @@ export function Card({ props, children }: NodeProps<PropsOf<typeof defs.Card>>) 
 }
 
 export function Tabs({ props, children, emit }: NodeProps<PropsOf<typeof defs.Tabs>>) {
+  const [active, setActive] = useState('0');
+  const openTabOf = useCallback((root: HTMLElement | null) => {
+    if (root === null) return;
+    const open = (event: Event) => {
+      if (!(event.target instanceof Node)) return;
+      for (const panel of root.querySelectorAll<HTMLElement>('[data-panel]')) {
+        if (panel.contains(event.target) && panel.closest('[data-tabs]') === root) {
+          // The panel has to be on the page before the passage in it can take the focus.
+          flushSync(() => {
+            setActive(panel.dataset['panel'] ?? '0');
+          });
+        }
+      }
+    };
+    root.addEventListener(SHOW_PASSAGE, open);
+    return () => {
+      root.removeEventListener(SHOW_PASSAGE, open);
+    };
+  }, []);
   return (
     <RadixTabs.Root
-      defaultValue="0"
+      ref={openTabOf}
+      data-tabs=""
+      value={active}
       onValueChange={(value) => {
+        setActive(value);
         emit('change', { index: Number(value) });
       }}
       className="flex flex-col gap-3"
@@ -96,7 +122,15 @@ export function Tabs({ props, children, emit }: NodeProps<PropsOf<typeof defs.Ta
         ))}
       </RadixTabs.List>
       {props.tabs.map((_tab, index) => (
-        <RadixTabs.Content key={index} value={String(index)} className={FOCUS_RING}>
+        // Every panel stays mounted: an edited draft keeps its text, a warning can be linked to.
+        <RadixTabs.Content
+          key={index}
+          forceMount
+          hidden={active !== String(index)}
+          value={String(index)}
+          data-panel={index}
+          className={FOCUS_RING}
+        >
           {children[index] ?? <Skeleton />}
         </RadixTabs.Content>
       ))}

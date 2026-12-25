@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { APIRequestContext, Browser, BrowserContext, Locator, Page } from '@playwright/test';
 
 import { accountButton, openAccountMenu, signOut } from './account-menu';
+import { approveCard } from './approve-card';
 import { expect, test } from './policy-watch';
 import {
   HARNESS_URL,
@@ -109,9 +110,9 @@ async function requestApproval(browser: Browser): Promise<void> {
   await signIn(page, USERS.tier1.email);
   await openCase(page, JOURNEY_CASES.aboveLimit);
   await ask(page);
-  await button(page.getByRole('region', { name: 'Refund the full order' }), 'Approve').click();
+  await approveCard(page, 'Refund the full order');
   await expect(page.getByRole('status', { name: 'Action result' })).toHaveText(
-    'Waiting for approval. Nothing has run yet.',
+    'Waiting for approval: Refund 57.00 USD on order ORD-91C0D4. Nothing has run yet.',
   );
   await context.close();
 }

@@ -1,0 +1,446 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
+
+import { confirmation } from './approve-card';
+import { expect, test } from './policy-watch';
+import {
+  HARNESS_URL,
+  JOURNEY_CASES,
+  JOURNEY_SCENARIOS,
+  SEED_PASSWORD,
+  USERS,
+  WEB_ORIGIN,
+} from './runs-setup';
+import { WARNING, addWarning } from './warned-view';
+import { panes, showPane } from './workspace-panes';
+
+/**
+ * UI milestone M12b on the production build (`next start`): what a person reads before a decision,
+ * the confirmation, the closed draft of a phone, the margin and the time scale.
+ */
+
+const REFUND = 'Refund 6.00 USD on order ORD-8F3A21';
+const REPLY = 'Send this reply to the customer by email';
+const PAUSED = 'Updates paused. What you see may be out of date.';
+
+const button = (scope: Page | Locator, name: string) => scope.getByRole('button', { name });
+const card = (page: Page, title: string) => page.getByRole('region', { name: title });
+const runStatus = (page: Page) => page.getByRole('status', { name: 'Run status' });
+const result = (page: Page) => page.getByRole('status', { name: 'Action result' });
+const readingLine = (page: Page) => page.getByTestId('reading-line');
+const passageOf = (page: Page, text: string) =>
+  page.locator('[id^="passage-"]').filter({ hasText: text });
+
+async function harness(request: APIRequestContext, action: string, params: Record<string, string>) {
+  const response = await request.get(`${HARNESS_URL}/${action}`, { params, timeout: 120_000 });
+  expect(response.ok(), `harness ${action}`).toBe(true);
+}
+
+test.beforeEach(async ({ request }) => {
+  await harness(request, 'reset', { scenarios: JOURNEY_SCENARIOS, history: 'true' });
+});
+
+async function openPage(
+  browser: Browser,
+  width: number,
+  options: Parameters<Browser['newContext']>[0] & { theme?: 'light' | 'dark' } = {},
+): Promise<Page> {
+  const { theme, ...rest } = options;
+  const context = await browser.newContext({
+    baseURL: WEB_ORIGIN,
+    reducedMotion: 'reduce',
+    viewport: { width, height: 844 },
+    ...rest,
+  });
+  if (theme !== undefined) {
+    await context.addCookies([{ name: 'cl-theme', value: theme, url: WEB_ORIGIN }]);
+  }
+  return context.newPage();
+}
+
+async function openCase(page: Page, email: string, externalRef: string): Promise<string> {
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(SEED_PASSWORD);
+  await button(page, 'Sign in').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Cases' })).toBeVisible();
+  const session = page.waitForResponse((response) =>
+    /\/api\/v1\/cases\/[^/]+\/session$/.test(response.url()),
+  );
+  await page.getByRole('link', { name: new RegExp(`^${externalRef}:`) }).click();
+  const { session: opened } = (await (await session).json()) as { session: { id: string } };
+  await expect(page.getByTestId('investigation')).toBeVisible();
+  return opened.id;
+}
+
+async function investigate(page: Page): Promise<void> {
+  await showPane(page, 'Activity');
+  await page.getByLabel('Question for the agent').fill('Why is this case open?');
+  await button(page, 'Investigate').click();
+}
+
+async function ask(page: Page): Promise<void> {
+  await investigate(page);
+  await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
+  await showPane(page, 'Case');
+}
+
+/** A finished run whose view has a warning after its two actions. */
+async function openWarnedCase(page: Page): Promise<void> {
+  await openCase(page, USERS.tier1.email, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+  await addWarning(page);
+  await page.reload();
+  await expect(readingLine(page)).toHaveText(
+    `Read first: 1 warning. Then decide: ${REFUND}, ${REPLY}`,
+  );
+}
+
+const pageScrollsSideways = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+
+async function expectNoSeriousViolations(page: Page, where: string, within = 'html') {
+  const results = await new AxeBuilder({ page }).include(within).analyze();
+  const serious = results.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map(
+      (violation) =>
+        `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`,
+    );
+  expect(serious, where).toEqual([]);
+}
+
+/** In view, focused, and not under the bars that stick to the top. */
+async function expectReached(page: Page, passage: Locator, where: string): Promise<void> {
+  await expect(passage, where).toBeFocused();
+  await expect(passage, where).toBeInViewport();
+  const covered = await passage.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + 4);
+    return top === null || !(element.contains(top) || top.contains(element));
+  });
+  expect(covered, `${where}, covered`).toBe(false);
+}
+
+async function tabTo(page: Page, target: Locator): Promise<void> {
+  await expect(target).toBeVisible();
+  for (let presses = 0; presses < 60; presses++) {
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+    await page.keyboard.press('Tab');
+  }
+  await expect(target, 'reached with the Tab key').toBeFocused();
+}
+
+for (const width of [1440, 390]) {
+  test(`a warning after the actions is one key press away from every decision at ${String(width)} px`, async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const page = await openPage(browser, width);
+    await openWarnedCase(page);
+    const warning = passageOf(page, WARNING);
+    const inView = page.getByRole('link', { name: '1 warning in this view.' });
+
+    const line = await readingLine(page).boundingBox();
+    expect((line?.y ?? 844) + (line?.height ?? 0), 'in the first screen').toBeLessThanOrEqual(844);
+
+    if (width === 390) await showPane(page, 'Record');
+    await tabTo(page, readingLine(page).getByRole('link', { name: '1 warning' }));
+    await page.keyboard.press('Enter');
+    await expectReached(page, warning, 'from the reading line');
+
+    await readingLine(page).getByRole('link', { name: REFUND }).focus();
+    await page.keyboard.press('Enter');
+    await expectReached(page, passageOf(page, 'Refund the shipping fee'), 'the decision');
+
+    const refund = card(page, 'Refund the shipping fee');
+    const [linkBox, approveBox] = [
+      await refund.getByRole('link').boundingBox(),
+      await button(refund, 'Approve').boundingBox(),
+    ];
+    expect((linkBox?.y ?? 0) + (linkBox?.height ?? 0)).toBeLessThanOrEqual(approveBox?.y ?? 0);
+    await tabTo(page, refund.getByRole('link'));
+    await page.keyboard.press('Enter');
+    await expectReached(page, warning, 'from the card');
+
+    await button(refund, 'Approve').focus();
+    await page.keyboard.press('Enter');
+    const dialog = confirmation(page, REFUND);
+    await expect(button(dialog, 'Cancel')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(dialog.getByRole('link')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expectReached(page, warning, 'from the dialog');
+    await expect(inView.first()).toHaveCount(1);
+    await expect(result(page)).toBeEmpty();
+    await page.context().close();
+  });
+}
+
+test('Cancel sends no request, Approve sends one, and the result names the action', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const page = await openPage(browser, 390);
+  await openCase(page, USERS.tier1.email, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push(new URL(request.url()).pathname);
+  });
+  const approve = button(card(page, 'Refund the shipping fee'), 'Approve');
+  const dialog = confirmation(page, REFUND);
+
+  await approve.focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toContainText(
+    'The server checks your limit. Within it, the action runs at once.',
+  );
+  await expect(button(dialog, 'Cancel')).toBeFocused();
+  // Nothing of the page may lie over the dialog, whatever sticks to its top.
+  const covered = await dialog.evaluate((element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return Array.from({ length: 20 }, (_step, at) => top + 2 + ((height - 4) * at) / 19).filter(
+      (y) => !element.contains(document.elementFromPoint(left + width / 2, y)),
+    );
+  });
+  expect(covered).toEqual([]);
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(approve).toBeFocused();
+  await expect(approve).toBeEnabled();
+  await expect(result(page)).toBeEmpty();
+  expect(sent).toEqual([]);
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(button(dialog, 'Approve')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(result(page)).toHaveText(`Done: ${REFUND}.`);
+  await expect(result(page)).toBeFocused();
+  expect(sent.filter((path) => path.endsWith('/actions'))).toHaveLength(1);
+  expect(sent).toHaveLength(1);
+  await expect(readingLine(page)).toHaveText(`Decide: ${REPLY}`);
+  await page.context().close();
+});
+
+test('on a phone the draft is opened, edited, kept through tabs and widths, and sent', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const page = await openPage(browser, 390);
+  await openCase(page, USERS.tier1.email, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+  const reply = card(page, 'Reply to the customer');
+  const opener = button(reply, 'Read and edit the draft');
+  const draft = reply.getByLabel('Draft text');
+  const send = button(reply, 'Send for approval');
+
+  await expect(opener).toBeVisible();
+  await expect(draft).toBeHidden();
+  await expect(send).toBeHidden();
+  await page.setViewportSize({ width: 820, height: 844 });
+  await expect(draft).toBeVisible();
+  await expect(opener).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await tabTo(page, opener);
+  await page.keyboard.press('Enter');
+  await expect(draft).toBeFocused();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' Thank you for waiting.');
+
+  for (const width of [390, 1440, 820, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(panes(page)).toHaveAttribute('data-layout', /./);
+    await showPane(page, 'Record');
+    await showPane(page, 'Activity');
+    if (width === 390) await showPane(page, 'Case');
+    await expect(draft, String(width)).toBeVisible();
+    await expect(draft, String(width)).toHaveValue(/ Thank you for waiting\.$/);
+  }
+
+  await expect(send).toHaveAccessibleDescription(/Request a revision first\.$/);
+  await button(reply, 'Request revision').click();
+  await expect(result(page)).toHaveText('Sent to the agent. It is working on it.');
+  await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
+  await button(reply, 'Read and edit the draft').click();
+  await expect(draft).toHaveValue(/ Thank you for waiting\.$/);
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(result(page)).toHaveText(`Done: ${REPLY}.`);
+  await page.context().close();
+});
+
+interface Edges {
+  readonly labels: readonly { readonly text: string; readonly right: number; readonly y: number }[];
+  /** The left edge of the first text of each passage, its label apart. */
+  readonly texts: readonly { readonly text: string; readonly left: number; readonly y: number }[];
+}
+
+const edgesOf = (page: Page): Promise<Edges> =>
+  page.evaluate(() => {
+    const boxOf = (node: Node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getClientRects()[0];
+    };
+    const textIn = (root: Element): Text | undefined => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode as Text;
+        const holder = node.parentElement;
+        if (node.data.trim() === '' || holder?.closest('[data-author-label]')) continue;
+        if (holder?.closest('.sr-only')) continue;
+        return node;
+      }
+      return undefined;
+    };
+    const labels = [...document.querySelectorAll('[data-author-label]')].map((label) => {
+      const box = boxOf(label);
+      return { text: label.textContent, right: box?.right ?? 0, y: box?.top ?? 0 };
+    });
+    const texts = [...document.querySelectorAll('[id^="passage-"]')].flatMap((passage) => {
+      const node = textIn(passage);
+      const box = node && boxOf(node);
+      return box ? [{ text: node.data, left: box.left, y: box.top }] : [];
+    });
+    return { labels, texts };
+  });
+
+test('the label stands in a margin where there is room, in the case and in its replay', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const page = await openPage(browser, 1440);
+  await openCase(page, USERS.manager.email, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+  await expect(page.getByText('Rows 1–3 of 3')).toBeVisible();
+  await expect(card(page, 'Refund the shipping fee')).toContainText(REFUND);
+
+  const expectMargin = async (where: string) => {
+    const { labels, texts } = await edgesOf(page);
+    expect(labels.length, where).toBeGreaterThan(4);
+    const lefts = texts.filter(({ text }) => text !== 'Late delivery').map(({ left }) => left);
+    expect(Math.max(...lefts) - Math.min(...lefts), `${where}, one text edge`).toBeLessThan(1.5);
+    const edge = Math.min(...lefts);
+    for (const label of labels) {
+      expect(label.right, `${where}, ${label.text}`).toBeLessThan(edge - 20);
+      const beside = texts.some(({ y }) => Math.abs(y - label.y) < 14);
+      if (!label.text.startsWith("Agent's")) expect(beside, `${where}, ${label.text}`).toBe(true);
+    }
+  };
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(panes(page)).toHaveAttribute('data-layout', 'three');
+    await expectMargin(`${String(width)} px`);
+  }
+  for (const width of [820, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(panes(page)).toHaveAttribute('data-layout', width === 390 ? 'one' : 'two');
+    const { labels, texts } = await edgesOf(page);
+    for (const label of labels) {
+      expect(
+        texts.some(({ y }) => Math.abs(y - label.y) < 10),
+        `${String(width)} px, ${label.text} is above`,
+      ).toBe(false);
+    }
+    expect(await pageScrollsSideways(page), String(width)).toBe(false);
+  }
+
+  await page.setViewportSize({ width: 1440, height: 844 });
+  const closed = await page.request.get('/api/v1/cases?limit=100&status=closed');
+  const { items } = (await closed.json()) as { items: { id: string; externalRef: string }[] };
+  const caseId = items.find((item) => item.externalRef === JOURNEY_CASES.closed)?.id ?? '';
+  await page.goto(`/cases/${caseId}/log`);
+  await page
+    .getByRole('list', { name: 'Steps' })
+    .getByRole('button', { name: /^Published the case view/ })
+    .first()
+    .click();
+  await expect(card(page, 'Refund the full order')).toContainText('Effect, written by the server');
+  await expectMargin('replay');
+  await page.context().close();
+});
+
+test('a connection that drops between the question and the first event is said', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const page = await openPage(browser, 1440);
+  await openCase(page, USERS.manager.email, JOURNEY_CASES.lateDelivery);
+  await expect(page.getByText(PAUSED)).toHaveCount(0);
+
+  const stream = /\/api\/v1\/sessions\/[^/]+\/events/;
+  let dropped = 0;
+  await page.route(stream, async (route) => {
+    dropped += 1;
+    await route.abort('connectionreset');
+  });
+  await investigate(page);
+  await expect(page.getByText(PAUSED)).toBeVisible({ timeout: 15_000 });
+  expect(dropped).toBeGreaterThan(0);
+  await expect(runStatus(page), 'no event has arrived').toHaveText('No investigation yet');
+
+  await page.unroute(stream);
+  await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
+  await expect(page.getByText(PAUSED)).toHaveCount(0);
+  await page.context().close();
+});
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`the warning, the confirmation and the open draft fit and pass axe in the ${theme} theme`, async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const page = await openPage(browser, 1440, { theme });
+    await openWarnedCase(page);
+    for (const width of [1440, 720, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      const where = `${theme}, ${String(width)} px`;
+      expect(await pageScrollsSideways(page), where).toBe(false);
+      await expectNoSeriousViolations(page, where);
+      const opener = button(page, 'Read and edit the draft');
+      if (await opener.isVisible()) {
+        await opener.click();
+        expect(await pageScrollsSideways(page), `${where}, open draft`).toBe(false);
+        await expectNoSeriousViolations(page, `${where}, open draft`);
+      }
+      await button(card(page, 'Refund the shipping fee'), 'Approve').click();
+      await expect(confirmation(page, REFUND)).toBeVisible();
+      await expectNoSeriousViolations(page, `${where}, confirmation`);
+      await page.keyboard.press('Escape');
+      await expect(confirmation(page, REFUND)).toHaveCount(0);
+    }
+    await page.context().close();
+  });
+}
+
+test('the time scale stays readable with forced colours', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const page = await openPage(browser, 390, { forcedColors: 'active' });
+  await openCase(page, USERS.manager.email, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+  const strip = page.locator('[data-view] svg');
+  await expect(strip.locator('circle')).toHaveCount(7);
+  const seen = await strip.evaluate((svg) => {
+    const paint = (selector: string, property: 'fill' | 'stroke') => {
+      const element = svg.querySelector(selector);
+      return element === null ? '' : getComputedStyle(element)[property];
+    };
+    const boxes = [...svg.querySelectorAll('circle')].map((node) => node.getBoundingClientRect());
+    return {
+      hidden: svg.closest('[aria-hidden="true"]') !== null,
+      line: paint('line', 'stroke'),
+      ring: paint('circle', 'stroke'),
+      disc: paint('circle', 'fill'),
+      number: paint('text', 'fill'),
+      overlap: boxes.some((box, at) => at > 0 && box.left < (boxes[at - 1]?.right ?? 0)),
+    };
+  });
+  expect(seen).toMatchObject({ hidden: true, overlap: false });
+  for (const ink of [seen.line, seen.ring, seen.number]) expect(ink).not.toBe(seen.disc);
+  await expectNoSeriousViolations(page, 'forced colours', '[data-view]');
+  await page.context().close();
+});

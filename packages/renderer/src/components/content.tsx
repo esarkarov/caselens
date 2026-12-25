@@ -28,24 +28,33 @@ const TEXT_TONE = {
   default: { className: 'text-ink', prefix: null },
   muted: { className: 'text-muted', prefix: null },
   success: { className: 'text-ok', prefix: 'Success:' },
-  warning: { className: 'bg-mark px-2 py-1 text-markink', prefix: 'Warning:' },
+  warning: {
+    className: '-mx-1 bg-mark box-decoration-clone px-1 py-0.5 text-markink',
+    prefix: 'Warning:',
+  },
   danger: { className: 'text-bad', prefix: 'Important:' },
 } as const;
 
 export function Text({ props }: NodeProps<PropsOf<typeof defs.Text>>) {
   const tone = TEXT_TONE[props.tone];
-  return (
-    <p
-      className={cx(
-        'break-words whitespace-pre-line',
-        props.size === 'sm' ? 'text-label' : 'text-body',
-        tone.className,
-      )}
-    >
+  const text = (
+    <>
       {tone.prefix !== null && <strong className="font-semibold">{tone.prefix} </strong>}
       {props.text}
-    </p>
+    </>
   );
+  const base = cx(
+    'wrap-break-word whitespace-pre-line',
+    props.size === 'sm' ? 'text-label' : 'text-body',
+  );
+  if (props.tone === 'warning') {
+    return (
+      <p className={base}>
+        <mark className={tone.className}>{text}</mark>
+      </p>
+    );
+  }
+  return <p className={cx(base, tone.className)}>{text}</p>;
 }
 
 export function Badge({ props }: NodeProps<PropsOf<typeof defs.Badge>>) {
@@ -110,9 +119,12 @@ export function KeyValueList({ props }: NodeProps<PropsOf<typeof defs.KeyValueLi
       )}
       <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-body sm:grid-cols-[minmax(8rem,auto)_1fr] sm:items-baseline">
         {props.items.map((item, index) => (
-          <div key={index} className="contents">
+          <div
+            key={index}
+            className="flex flex-wrap items-baseline justify-between gap-x-3 sm:contents"
+          >
             <dt className="text-label text-muted">{item.label}</dt>
-            <dd className="font-semibold text-ink">
+            <dd className="min-w-0 font-semibold wrap-break-word text-ink">
               <DisplayValue value={item.value} />
             </dd>
           </div>

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { APIRequestContext, Browser, BrowserContext, Locator, Page } from '@playwright/test';
 
+import { approveCard } from './approve-card';
 import type { StreamRecord } from './harness/server';
 import { expect, test } from './policy-watch';
 import {
@@ -269,9 +270,9 @@ test('an approved refund is answered in view on a phone, once, without changing 
     return seen;
   });
 
-  await button(page.getByRole('region', { name: 'Refund the shipping fee' }), 'Approve').click();
+  await approveCard(page, 'Refund the shipping fee');
 
-  const answer = 'Done. The server ran the action.';
+  const answer = 'Done: Refund 6.00 USD on order ORD-8F3A21.';
   await expect(result(page)).toHaveText(answer);
   await expect(result(page)).toBeInViewport({ ratio: 1 });
   await expect(result(page)).toBeFocused();

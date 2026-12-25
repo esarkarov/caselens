@@ -1,0 +1,360 @@
+import {
+  ActionRequest,
+  newId,
+  type ActionRecord,
+  type ActionStatus,
+  type SessionActionsResponse,
+  type SessionSnapshot,
+  type Surface,
+} from '@caselens/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { FakeEventSource, caseRecord, sessionId, snapshot } from '../fake-event-source';
+import { Investigation } from './investigation';
+
+const REFUND = {
+  actionId: 'issueRefund',
+  args: { orderId: 'HG-1002', amountMinor: 5700, currency: 'EUR' },
+} as const;
+const REPLY = { actionId: 'sendReply', args: { body: 'We refunded the order.' } } as const;
+const REFUND_SUMMARY = 'Refund 57.00 EUR on order HG-1002';
+const REPLY_SUMMARY = 'Send this email reply to the customer';
+const RATIONALE = 'The parcel arrived nine days late.';
+
+const ELEMENTS: Surface['elements'] = {
+  refund: {
+    id: 'refund',
+    type: 'ApprovalCard',
+    v: 1,
+    props: { title: 'Refund the order', rationale: RATIONALE, action: REFUND },
+  },
+  reply: {
+    id: 'reply',
+    type: 'DraftEditor',
+    v: 1,
+    props: { title: 'Reply', channel: 'email', action: REPLY },
+  },
+  warning: {
+    id: 'warning',
+    type: 'Text',
+    v: 1,
+    props: { text: 'The promised date was a holiday.', tone: 'warning' },
+  },
+  words: { id: 'words', type: 'Text', v: 1, props: { text: 'Warning: only words.' } },
+};
+
+function view(children: readonly string[], rev = 1): Surface {
+  return {
+    schemaVersion: 1,
+    catalogVersion: '2026.12',
+    surfaceId: 'case-view',
+    rev,
+    root: 'root',
+    elements: {
+      root: { id: 'root', type: 'Stack', v: 1, props: {}, children: [...children] },
+      ...Object.fromEntries(
+        Object.entries(ELEMENTS).filter(([elementId]) => children.includes(elementId)),
+      ),
+    },
+    state: {},
+  };
+}
+
+type Offer = SessionActionsResponse['offers'][number];
+
+const refundOffer: Offer = {
+  elementId: 'refund',
+  ...REFUND,
+  summary: REFUND_SUMMARY,
+  requiredRole: null,
+  blocked: null,
+};
+const replyOffer: Offer = {
+  elementId: 'reply',
+  ...REPLY,
+  args: { ...REPLY.args },
+  summary: REPLY_SUMMARY,
+  requiredRole: null,
+  blocked: null,
+};
+
+const record = (status: ActionStatus, summary: string | null = REFUND_SUMMARY): ActionRecord => ({
+  id: newId('actionRecord'),
+  sessionId,
+  elementId: 'refund',
+  ...REFUND,
+  status,
+  summary,
+  requestedBy: { userId: globalThis.crypto.randomUUID(), name: 'Tess Tier' },
+  createdAt: '2026-12-11T09:00:00.000Z',
+  executedAt: null,
+  denialReason: status === 'denied' ? 'exceeds_every_limit' : null,
+  decisionReason: null,
+  approval: null,
+});
+
+const server: {
+  snapshot: SessionSnapshot;
+  actions: SessionActionsResponse;
+  answer: ActionRecord;
+  posted: { readonly path: string; readonly body: unknown }[];
+} = {
+  snapshot: snapshot(0),
+  actions: { surfaceRev: null, offers: [], actions: [] },
+  answer: record('executed'),
+  posted: [],
+};
+
+const started = () => ({
+  run: {
+    id: newId('run'),
+    sessionId,
+    status: 'queued',
+    phase: null,
+    errorCode: null,
+    startedAt: '2026-12-11T09:00:00.000Z',
+    finishedAt: null,
+  },
+  messageId: newId('message'),
+  duplicate: false,
+});
+
+function show(children: readonly string[], offers: Offer[] = [refundOffer, replyOffer]) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  server.snapshot = snapshot(1, null, { surface: view(children) });
+  server.actions = { surfaceRev: 1, offers, actions: [] };
+  render(
+    <QueryClientProvider client={client}>
+      <Investigation sessionId={sessionId} snapshot={server.snapshot} caseRecord={caseRecord} />
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+const line = () => screen.queryByTestId('reading-line');
+const result = () => screen.getByRole('status', { name: 'Action result' });
+const approveButton = () => screen.findByRole('button', { name: `Approve ${REFUND_SUMMARY}` });
+const dialog = () => screen.getByRole('dialog', { name: `${REFUND_SUMMARY}?` });
+const passage = (id: string) => document.getElementById(`passage-${id}`);
+
+async function readingLine(text: string) {
+  await waitFor(() => {
+    expect(line()).toHaveTextContent(text);
+  });
+  return line() ?? document.body;
+}
+
+beforeEach(() => {
+  server.posted = [];
+  server.answer = record('executed');
+  FakeEventSource.instances = [];
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal('EventSource', FakeEventSource);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      const path = new URL(request.url).pathname;
+      let body: unknown = path.endsWith('/actions') ? server.actions : server.snapshot;
+      if (request.method === 'POST') {
+        server.posted.push({ path, body: JSON.parse(await request.text()) as unknown });
+        body = path.endsWith('/actions') ? { action: server.answer } : started();
+      }
+      return new Response(JSON.stringify(body), {
+        status: request.method === 'POST' && !path.endsWith('/actions') ? 202 : 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }),
+  );
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  vi.unstubAllGlobals();
+});
+
+describe('the reading line', () => {
+  it('names the warning first and then each decision, in the order of the view', async () => {
+    show(['reply', 'refund', 'warning']);
+    const found = await readingLine(
+      `Read first: 1 warning. Then decide: ${REPLY_SUMMARY}, ${REFUND_SUMMARY}`,
+    );
+    expect(within(found).getAllByRole('link')).toHaveLength(3);
+    for (const link of within(found).getAllByRole('link')) {
+      expect(link).toHaveClass('bg-mark', 'text-markink');
+    }
+  });
+
+  it('counts by component and tone, never by words', async () => {
+    show(['words', 'refund'], [refundOffer]);
+    const found = await readingLine(`Decide: ${REFUND_SUMMARY}`);
+    expect(found).not.toHaveTextContent('Read first');
+  });
+
+  it('is absent without a decision, also when there is a warning', async () => {
+    show(['warning'], []);
+    expect(await screen.findByText('No action is proposed.')).toBeInTheDocument();
+    expect(line()).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['was requested', { ...refundOffer, blocked: 'already_requested' as const }],
+    ['the server can not describe', { ...refundOffer, summary: null }],
+  ])('leaves out a decision that %s', async (_what, offer) => {
+    show(['refund', 'reply'], [offer, replyOffer]);
+    const found = await readingLine(`Decide: ${REPLY_SUMMARY}`);
+    expect(within(found).getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('leaves out offers of another revision than the one on the screen', async () => {
+    show(['refund']);
+    await readingLine('Decide:');
+    act(() => {
+      server.actions = { surfaceRev: 2, offers: [refundOffer], actions: [record('executed')] };
+    });
+    const user = userEvent.setup();
+    await user.click(await approveButton());
+    await user.click(within(dialog()).getByRole('button', { name: 'Approve' }));
+    await waitFor(() => {
+      expect(line()).not.toBeInTheDocument();
+    });
+  });
+
+  it('leaves out a decision the person rejected', async () => {
+    const user = show(['refund', 'reply']);
+    await readingLine(`Decide: ${REFUND_SUMMARY}, ${REPLY_SUMMARY}`);
+    await user.click(screen.getByRole('button', { name: 'Reject' }));
+    await user.type(await screen.findByLabelText('Reason'), 'Wrong order');
+    await user.click(screen.getByRole('button', { name: 'Reject request' }));
+    await waitFor(() => {
+      expect(line()).toHaveTextContent(new RegExp(`^Decide: ${REPLY_SUMMARY}$`));
+    });
+    expect(result()).toHaveTextContent(
+      `Rejected: ${REFUND_SUMMARY}. Nothing ran, and the agent was told your reason.`,
+    );
+  });
+
+  it('leads to the passage, and opens the Case tab for it', async () => {
+    const user = show(['refund', 'warning'], [refundOffer]);
+    const found = await readingLine('Read first: 1 warning.');
+    const caseTab = screen.getByRole('button', { name: 'Case' });
+    await user.click(screen.getByRole('button', { name: 'Activity' }));
+    expect(caseTab).not.toHaveClass('one-pane:border-accent');
+
+    await user.click(within(found).getByRole('link', { name: '1 warning' }));
+    expect(caseTab).toHaveClass('one-pane:border-accent');
+    expect(passage('warning')).toHaveFocus();
+
+    await user.click(within(found).getByRole('link', { name: REFUND_SUMMARY }));
+    expect(passage('refund')).toHaveFocus();
+  });
+});
+
+describe('the confirmation before Approve', () => {
+  it('says what the server would do, with the agent’s reason apart, and focuses Cancel', async () => {
+    const user = show(['refund', 'warning'], [refundOffer]);
+    await user.click(await approveButton());
+
+    expect(dialog()).toHaveAccessibleDescription(
+      'The server checks your limit. Within it, the action runs at once.',
+    );
+    expect(dialog()).toHaveTextContent(`Agent's reason${RATIONALE}`);
+    expect(dialog()).toHaveTextContent('1 warning in this view. Read it before you decide.');
+    const [cancel, approve] = within(dialog()).getAllByRole('button');
+    expect(cancel).toHaveAccessibleName('Cancel');
+    expect(cancel).toHaveFocus();
+    expect(approve).toHaveAccessibleName('Approve');
+    expect(server.posted).toEqual([]);
+  });
+
+  it.each(['Cancel', '{Escape}'])(
+    'sends nothing on %s and leaves the card as it was',
+    async (way) => {
+      const user = show(['refund', 'reply']);
+      await user.type(await screen.findByLabelText('Draft text'), ' Sorry.');
+      const button = await approveButton();
+      await user.click(button);
+      if (way === 'Cancel') await user.click(within(dialog()).getByRole('button', { name: way }));
+      else await user.keyboard(way);
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(button).toHaveFocus();
+        expect(button).not.toHaveAttribute('aria-disabled');
+      });
+      expect(server.posted).toEqual([]);
+      expect(result()).toBeEmptyDOMElement();
+      expect(screen.getByLabelText('Draft text')).toHaveValue('We refunded the order. Sorry.');
+    },
+  );
+
+  it('sends one request on Approve and names the action in the result', async () => {
+    const user = show(['refund']);
+    await user.click(await approveButton());
+    await user.click(within(dialog()).getByRole('button', { name: 'Approve' }));
+
+    await waitFor(() => {
+      expect(result()).toHaveTextContent(`Done: ${REFUND_SUMMARY}.`);
+    });
+    expect(server.posted).toHaveLength(1);
+    expect(ActionRequest.parse(server.posted[0]?.body)).toMatchObject({
+      elementId: 'refund',
+      args: REFUND.args,
+      surfaceRev: 1,
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(result()).toHaveFocus();
+  });
+
+  it('sends nothing when the view changed while the dialog was open', async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    server.snapshot = snapshot(1, 'gathering', { surface: view(['refund']) });
+    server.actions = { surfaceRev: 1, offers: [refundOffer], actions: [] };
+    render(
+      <QueryClientProvider client={client}>
+        <Investigation sessionId={sessionId} snapshot={server.snapshot} caseRecord={caseRecord} />
+      </QueryClientProvider>,
+    );
+    await user.click(await approveButton());
+    act(() => {
+      FakeEventSource.instances[0]?.send(2, {
+        type: 'surface.snapshot',
+        payload: { rev: 2, surface: view(['refund', 'warning'], 2) },
+      });
+    });
+    await user.click(within(dialog()).getByRole('button', { name: 'Approve' }));
+
+    await waitFor(() => {
+      expect(result()).toHaveTextContent('Not done: the card changed since you saw it.');
+    });
+    expect(server.posted).toEqual([]);
+  });
+
+  it('closes for the warning and leads there, without sending', async () => {
+    const user = show(['refund', 'warning'], [refundOffer]);
+    await user.click(await approveButton());
+    await user.click(within(dialog()).getByRole('link', { name: '1 warning in this view.' }));
+
+    await waitFor(() => {
+      expect(passage('warning')).toHaveFocus();
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(server.posted).toEqual([]);
+  });
+
+  it('is not asked before a reply is sent for approval', async () => {
+    server.answer = record('pending_approval', REPLY_SUMMARY);
+    const user = show(['reply'], [replyOffer]);
+    await readingLine('Decide:');
+    await user.click(screen.getByRole('button', { name: 'Send for approval' }));
+    await waitFor(() => {
+      expect(result()).toHaveTextContent(
+        `Waiting for approval: ${REPLY_SUMMARY}. Nothing has run yet.`,
+      );
+    });
+    expect(server.posted).toHaveLength(1);
+  });
+});
