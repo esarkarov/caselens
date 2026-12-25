@@ -104,7 +104,6 @@ export function useWorkspaceCommands(
 ) {
   const client = useQueryClient();
   const [notice, setNotice] = useState<CommandNotice | null>(null);
-  const [generation, setGeneration] = useState(0);
   const [retryable, setRetryable] = useState(false);
   const [sending, setSending] = useState(false);
   const [rejection, setRejection] = useState<PendingRejection | null>(null);
@@ -118,8 +117,8 @@ export function useWorkspaceCommands(
 
   const announce = useCallback((outcome: Outcome, summary: string | null = null) => {
     setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, outcome, summary }));
-    // Cards keep what they showed after a click; a fresh mount shows only what the server says.
-    setGeneration((value) => value + 1);
+    // Cards keep what they showed after a click until they are asked to look again.
+    setDescribed((now) => ({ ...now, attempt: now.attempt + 1 }));
   }, []);
 
   const freshActions = useCallback(
@@ -407,7 +406,7 @@ export function useWorkspaceCommands(
   const cancelReject = useCallback(() => {
     if (rejection === null) return;
     setRejection(null);
-    // The card already shows its own "sent" text; a fresh mount and the notice say otherwise.
+    // The card already shows its own "sent" text; a new look and the notice say otherwise.
     if (rejection.source === 'card') announce({ kind: 'reject_cancelled' });
   }, [announce, rejection]);
 
@@ -464,7 +463,6 @@ export function useWorkspaceCommands(
   return {
     commands,
     notice,
-    generation,
     retryable,
     sending,
     retry,

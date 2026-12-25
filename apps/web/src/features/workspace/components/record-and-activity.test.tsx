@@ -190,7 +190,7 @@ describe('the record pane', () => {
     show(snapshot(0));
 
     const offer = await within(pane('Record')).findByRole('list', { name: 'Proposed actions' });
-    expect(within(offer).getByText('Refund 6.00 EUR on order ORD-91C0D4')).toBeInTheDocument();
+    expect(offer).toHaveTextContent('Refund 6.00 EUR on order ORD-91C0D4');
     expect(within(offer).getByText('Can be sent')).toBeInTheDocument();
     expect(within(offer).getByText('Needs approval by a tier 2 agent')).toBeInTheDocument();
     expect(pane('Record')).toHaveTextContent(

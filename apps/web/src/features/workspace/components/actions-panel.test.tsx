@@ -853,7 +853,7 @@ describe('draft editor and missing facts', () => {
 
       expect(field).toHaveFocus();
       expect(field).toHaveAttribute('maxlength', '500');
-      expect(within(dialog()).getByText(/Refund 57\.00 EUR on order HG-1002/)).toBeInTheDocument();
+      expect(dialog()).toHaveTextContent(/Refund 57\.00 EUR on order HG-1002/);
       expect(posted('/interactions')).toEqual([]);
     });
 
@@ -992,9 +992,7 @@ describe('draft editor and missing facts', () => {
             ? screen.getByRole('button', { name: 'Reject' })
             : await within(panel()).findByRole('button', { name: 'Reject this request' });
         await user.click(opener);
-        expect(
-          within(dialog()).getByText(/Refund 57\.00 EUR on order HG-1002/),
-        ).toBeInTheDocument();
+        expect(dialog()).toHaveTextContent(/Refund 57\.00 EUR on order HG-1002/);
 
         act(() => {
           FakeEventSource.instances[0]?.send(2, {
@@ -1099,7 +1097,7 @@ describe('ActionsPanel polling', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <ActionsPanel sessionId={sessionId} onReject={vi.fn()} />
+        <ActionsPanel sessionId={sessionId} surface={null} onReject={vi.fn()} />
       </QueryClientProvider>,
     );
     await waitFor(() => {

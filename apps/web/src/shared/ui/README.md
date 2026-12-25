@@ -41,3 +41,7 @@ Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barr
 ## Decisions (M12b)
 
 - `modal.tsx` — `initialFocus` names the element that gets the focus on opening, and `ModalCancel` takes a `ref` for it. The dialog stands above sticky parts of the page and scrolls when it is taller than the window.
+
+## Corrections (M12c)
+
+- `unbroken.tsx` — `unbroken(text)` keeps a short order number or date on one line and leaves the characters as they are. `modal.tsx` uses it for the title and the description, the workspace for the reading line and the record pane. The renderer has its own copy.

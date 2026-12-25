@@ -4,6 +4,7 @@ import { useRef } from 'react';
 
 import { Button } from '@/shared/ui/button';
 import { Modal, ModalCancel } from '@/shared/ui/modal';
+import { unbroken } from '@/shared/ui/unbroken';
 
 import type { PendingApproval } from '../use-workspace-commands';
 import { PassageLink } from './passage-link';
@@ -43,7 +44,9 @@ export function ApproveDialog({
       {approval?.reason == null ? null : (
         <div>
           <p className="text-label font-semibold text-ink">Agent&apos;s reason</p>
-          <p className="wrap-break-word whitespace-pre-line text-ink2">{approval.reason}</p>
+          <p className="wrap-break-word whitespace-pre-line text-ink2">
+            {unbroken(approval.reason)}
+          </p>
         </div>
       )}
       {firstWarning === undefined ? null : (

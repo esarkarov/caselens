@@ -4,7 +4,7 @@ The investigation workspace: run controls, live activity, the agent-built case v
 
 - `session-stream.ts` — the connection state machine (no React): open, close, backoff, resync from the snapshot. It reports every applied event to `onEvent`.
 - `use-session-stream.ts` — binds it, the renderer's sequencer and surface store, and the snapshot query to React. `action.result` and `approval.updated` refresh the actions read.
-- `use-workspace-commands.ts` — what the case view dispatches. `action` routes go to `POST /sessions/:id/actions` with `{idempotencyKey, surfaceId, elementId, args, surfaceRev}` read from the stored surface; `agent` routes go to `POST /sessions/:id/interactions` with the renderer's `Interaction`. A click gets a new idempotency key (`crypto.randomUUID()`), the same key while it is retried after no answer, and a new one after any answer. After every answer the case view is mounted again, so a card shows only what the server says, and focus moves to the answer.
+- `use-workspace-commands.ts` — what the case view dispatches. `action` routes go to `POST /sessions/:id/actions` with `{idempotencyKey, surfaceId, elementId, args, surfaceRev}` read from the stored surface; `agent` routes go to `POST /sessions/:id/interactions` with the renderer's `Interaction`. A click gets a new idempotency key (`crypto.randomUUID()`), the same key while it is retried after no answer, and a new one after any answer. After every answer `describeAction` gets a new identity, so the cards forget what they said themselves and ask for the effect again, and focus moves to the answer. The view is not mounted again: an edited reply keeps its text (M12c).
 - `command-outcome.ts` — maps each answer to plain words. Only `executed` is shown as done; `202` is in progress; `403 action_denied` gives the denial reason; a `409` is explained from a fresh read (stale card, already requested, closed case, reused key). An offer the server denied, refused or lists as blocked is not sent again, and its `ApprovalCard` gets no effect summary, so it cannot be approved.
 - `use-renderer-host.ts` — the renderer host: dataset pages, policy clauses (read through `@/features/policies`) and the commands above. `describeAction` returns the server-written summary of an offer that is not blocked, or null.
 - `action-queries.ts` — `GET /sessions/:id/actions`, polled every 5 seconds only while a request is `executing` or `pending_approval`, and the action request.
@@ -50,3 +50,10 @@ Decisions (UI milestone M12b):
 - `command-outcome.ts` names the action in every answer, with the server's summary: "Done: Refund 6.00 USD on order ORD-8F3A21."
 - `use-renderer-host.ts` keeps the data loaders when only the commands are new; otherwise every table would load again.
 - `session-stream.ts`: a run counts as active from the moment the server accepted the command that starts it; its snapshot read ends after 10 seconds; "Updates paused" stays until an event or a complete snapshot arrives.
+
+Corrections (UI milestone M12c):
+
+- `components/question-form.tsx` asks "Start a new run?" first when a reply has unsent changes (`hasUnsentReply` in `passages.ts`, which reads the renderer's mark).
+- `components/actions-panel.tsx` lists the proposals in the order of the view; those that are not on the screen come last. It takes nothing else from the view.
+- `components/case-header.tsx` puts the status under the title when the two do not fit on one line.
+- Server texts in the reading line, the record pane and dialogs go through `shared/ui/unbroken.tsx`.

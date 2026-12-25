@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
 
-import { confirmation } from './approve-card';
+import { approveCard, confirmation } from './approve-card';
 import { expect, test } from './policy-watch';
 import {
   HARNESS_URL,
@@ -99,8 +99,8 @@ async function openWarnedCase(page: Page): Promise<void> {
 const pageScrollsSideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
-async function expectNoSeriousViolations(page: Page, where: string, within = 'html') {
-  const results = await new AxeBuilder({ page }).include(within).analyze();
+async function expectNoSeriousViolations(page: Page, where: string) {
+  const results = await new AxeBuilder({ page }).analyze();
   const serious = results.violations
     .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
     .map(
@@ -417,6 +417,110 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+for (const width of [1440, 390]) {
+  test(`an edited reply outlives the approval of a refund and is what gets sent at ${String(width)} px`, async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const page = await openPage(browser, width);
+    await openCase(page, USERS.tier1.email, JOURNEY_CASES.lateDelivery);
+    await ask(page);
+    const reply = card(page, 'Reply to the customer');
+    const draft = reply.getByLabel('Draft text');
+    if (width === 390) await button(reply, 'Read and edit the draft').click();
+    await draft.click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(' We are sorry for the wait.');
+    const edited = await draft.inputValue();
+    const selection = () =>
+      draft.evaluate((field: HTMLTextAreaElement) => [field.selectionStart, field.selectionEnd]);
+    const cursor = await selection();
+
+    await approveCard(page, 'Refund the shipping fee');
+    await expect(result(page)).toHaveText(`Done: ${REFUND}.`);
+    await expect(page.getByTestId('workspace-panes')).toContainText(`Done: ${REFUND}`);
+    await expect(draft).toBeVisible();
+    await expect(draft).toHaveValue(edited);
+    expect(await selection()).toEqual(cursor);
+
+    const posted = (path: string) =>
+      page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith(path));
+    const revision = posted('/interactions');
+    await button(reply, 'Request revision').click();
+    expect((await revision).postData()).toContain(JSON.stringify(edited));
+    await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
+    if (width === 390) await button(reply, 'Read and edit the draft').click();
+    await expect(draft).toHaveValue(edited);
+    const action = posted('/actions');
+    await button(reply, 'Send for approval').click();
+    expect((await action).postData()).toContain(JSON.stringify(edited));
+    await expect(result(page)).toHaveText(`Done: ${REPLY}.`);
+    await page.context().close();
+  });
+}
+
+test('the status goes under a title it has no room beside, and no order number is broken', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const page = await openPage(browser, 1440);
+  await openCase(page, USERS.tier1.email, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+  const title = page.getByRole('heading', { level: 1 });
+  await expect(card(page, 'Refund the shipping fee')).toContainText(REFUND);
+
+  /** Texts with a short order number, date or policy key on two lines; the activity pane is apart. */
+  const broken = () =>
+    page.evaluate(() => {
+      const found: string[] = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode as Text;
+        if (node.parentElement?.closest('section[aria-labelledby$="-activity-heading"]')) continue;
+        for (const { 0: token, index } of node.data.matchAll(/\S+/g)) {
+          if (token.length > 14 || !/-/.test(token) || !/\d/.test(token)) continue;
+          const range = document.createRange();
+          range.setStart(node, index);
+          range.setEnd(node, index + token.length);
+          const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)));
+          if (lines.size > 1) found.push(node.data);
+        }
+      }
+      return found;
+    });
+
+  for (const width of [1440, 820, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const where = `${String(width)} px`;
+    await expect(panes(page)).toHaveAttribute(
+      'data-layout',
+      width === 1440 ? 'three' : width === 820 ? 'two' : 'one',
+    );
+    const [head, state] = [await title.boundingBox(), await runStatus(page).boundingBox()];
+    if (head === null || state === null) throw new Error('No header');
+    if (width >= 820) {
+      const lines = await title.evaluate(
+        (element) =>
+          element.getBoundingClientRect().height /
+          Number.parseFloat(getComputedStyle(element).lineHeight),
+      );
+      expect(lines, `${where}, the title is on one line`).toBeLessThan(1.5);
+    }
+    if (width === 1440) expect(state.y, where).toBeLessThan(head.y + head.height);
+    else expect(state.y, where).toBeGreaterThanOrEqual(head.y + head.height);
+    for (const pane of ['Record', 'Activity', 'Case'] as const) {
+      if (pane !== 'Case' || width < 780) await showPane(page, pane);
+      expect(await broken(), `${where}, ${pane}`).toEqual([]);
+      expect(await pageScrollsSideways(page), `${where}, ${pane}`).toBe(false);
+    }
+    await button(card(page, 'Refund the shipping fee'), 'Approve').click();
+    await expect(confirmation(page, REFUND)).toBeVisible();
+    expect(await broken(), `${where}, dialog`).toEqual([]);
+    await page.keyboard.press('Escape');
+  }
+  await page.context().close();
+});
+
 test('the time scale stays readable with forced colours', async ({ browser }) => {
   test.setTimeout(120_000);
   const page = await openPage(browser, 390, { forcedColors: 'active' });
@@ -441,6 +545,9 @@ test('the time scale stays readable with forced colours', async ({ browser }) =>
   });
   expect(seen).toMatchObject({ hidden: true, overlap: false });
   for (const ink of [seen.line, seen.ring, seen.number]) expect(ink).not.toBe(seen.disc);
-  await expectNoSeriousViolations(page, 'forced colours', '[data-view]');
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expectNoSeriousViolations(page, `forced colours, ${String(width)} px`);
+  }
   await page.context().close();
 });

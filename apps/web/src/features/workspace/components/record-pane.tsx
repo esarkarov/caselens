@@ -1,9 +1,10 @@
 'use client';
 
-import type { ActionRecord, Case, SequencedEvent } from '@caselens/contracts';
+import type { ActionRecord, Case, SequencedEvent, Surface } from '@caselens/contracts';
 import type { ReactNode } from 'react';
 
 import { useMe } from '@/features/navigation';
+import { unbroken } from '@/shared/ui/unbroken';
 
 import { useSessionActions } from '../action-queries';
 import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '../case-words';
@@ -29,10 +30,14 @@ function CaseFacts({ caseRecord }: Readonly<{ caseRecord: Case }>) {
       <Fact label="Type">{CASE_TYPE_WORDS[caseRecord.type]}</Fact>
       <Fact label="Status">{CASE_STATUS_WORDS[caseRecord.status]}</Fact>
       <Fact label="Customer">
-        <span className="font-mono font-medium">{customerRef}</span>
+        <span className="font-mono font-medium">{unbroken(customerRef)}</span>
       </Fact>
       <Fact label="Order">
-        {orderRef === null ? 'None' : <span className="font-mono font-medium">{orderRef}</span>}
+        {orderRef === null ? (
+          'None'
+        ) : (
+          <span className="font-mono font-medium">{unbroken(orderRef)}</span>
+        )}
       </Fact>
       <Fact label="Assignee">
         {assigneeUserId === null ? 'Unassigned' : assigneeUserId === userId ? 'You' : 'Assigned'}
@@ -81,16 +86,18 @@ function ReadInRun({ runEvents, run, author }: ReadInRunProps) {
 export interface RecordPaneProps extends ReadInRunProps {
   readonly sessionId: string;
   readonly caseRecord: Case;
+  /** Only for the order of the proposals; none of its words are shown here. */
+  readonly surface: Surface | null;
   readonly onReject: (record: ActionRecord) => void;
 }
 
-/** What the server says. Nothing here is taken from the case view the agent composed. */
-export function RecordPane({ sessionId, caseRecord, onReject, ...read }: RecordPaneProps) {
+/** What the server says. No word here is taken from the case view the agent composed. */
+export function RecordPane({ sessionId, caseRecord, surface, onReject, ...read }: RecordPaneProps) {
   const actions = useSessionActions(sessionId);
   return (
     <>
       <p className="text-label text-ink2">From the server, not the agent.</p>
-      <ActionsPanel sessionId={sessionId} onReject={onReject} />
+      <ActionsPanel sessionId={sessionId} surface={surface} onReject={onReject} />
       <PartHeading>Case</PartHeading>
       <CaseFacts caseRecord={caseRecord} />
       <PartHeading>What the agent read</PartHeading>

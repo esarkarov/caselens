@@ -6,14 +6,17 @@ import type {
   ActionStatus,
   ApprovalStatus,
   Role,
+  Surface,
 } from '@caselens/contracts';
 
 import { ACTION_LABELS, DENIAL_WORDS } from '@/shared/lib/action-words';
 import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { Button } from '@/shared/ui/button';
+import { unbroken } from '@/shared/ui/unbroken';
 
 import { useSessionActions } from '../action-queries';
 import { BLOCK_WORDS } from '../command-outcome';
+import { readingOrder } from '../passages';
 import { PartHeading } from './part-heading';
 
 const STATUS_WORDS: Readonly<Record<ActionStatus, string>> = {
@@ -40,13 +43,23 @@ const ROLE_WORDS: Readonly<Record<Role, string>> = {
   admin: 'an administrator',
 };
 
+/** As the person reads the view; what is not on the screen comes last, as the server listed it. */
+function inViewOrder(offers: readonly ActionOffer[], surface: Surface | null): ActionOffer[] {
+  const order = readingOrder(surface);
+  const place = ({ elementId }: ActionOffer) => {
+    const at = order.indexOf(elementId);
+    return at === -1 ? order.length : at;
+  };
+  return [...offers].sort((a, b) => place(a) - place(b));
+}
+
 const summaryOf = (item: ActionOffer | ActionRecord) =>
   item.summary ?? `${ACTION_LABELS[item.actionId]}: the server could not describe it`;
 
 function OfferItem({ offer }: Readonly<{ offer: ActionOffer }>) {
   return (
     <li className="flex flex-col gap-0.5 py-2">
-      <span className="font-semibold break-words">{summaryOf(offer)}</span>
+      <span className="font-semibold break-words">{unbroken(summaryOf(offer))}</span>
       <span className="text-ink2">
         {offer.blocked === null ? 'Can be sent' : `Not available: ${BLOCK_WORDS[offer.blocked]}`}
       </span>
@@ -65,7 +78,7 @@ function RecordItem({
   const waiting = record.status === 'pending_approval';
   return (
     <li className="flex flex-col gap-0.5 py-2" data-status={record.status}>
-      <span className="font-semibold break-words">{summaryOf(record)}</span>
+      <span className="font-semibold break-words">{unbroken(summaryOf(record))}</span>
       <span>
         Status: <strong>{STATUS_WORDS[record.status]}</strong>
       </span>
@@ -78,7 +91,7 @@ function RecordItem({
       )}
       {record.decisionReason === null ? null : (
         <span className="break-words text-ink2">
-          Rejected by the requester: {record.decisionReason}
+          Rejected by the requester: {unbroken(record.decisionReason)}
         </span>
       )}
       {approval === null ? null : (
@@ -94,7 +107,9 @@ function RecordItem({
         </span>
       ) : null}
       {approval?.reason == null ? null : (
-        <span className="break-words text-ink2">Approver&apos;s note: {approval.reason}</span>
+        <span className="break-words text-ink2">
+          Approver&apos;s note: {unbroken(approval.reason)}
+        </span>
       )}
       {waiting ? (
         <Button
@@ -114,15 +129,17 @@ function RecordItem({
 
 export interface ActionsPanelProps {
   readonly sessionId: string;
+  /** The view on the screen, which gives the proposals their order and nothing else. */
+  readonly surface: Surface | null;
   /** Rejects a request waiting for approval; the server allows only its requester. */
   readonly onReject: (record: ActionRecord) => void;
 }
 
 /**
- * What the server says of each proposal, and the session's requests as it records them. Nothing on
- * the agent's surface feeds it, so a card the model wrote cannot pass for it.
+ * What the server says of each proposal, and the session's requests as it records them. No word of
+ * the agent's surface is shown here, so a card the model wrote cannot pass for it.
  */
-export function ActionsPanel({ sessionId, onReject }: ActionsPanelProps) {
+export function ActionsPanel({ sessionId, surface, onReject }: ActionsPanelProps) {
   const { data, error } = useSessionActions(sessionId);
   const unread = error ? 'This could not be loaded.' : 'Loading…';
   return (
@@ -135,7 +152,7 @@ export function ActionsPanel({ sessionId, onReject }: ActionsPanelProps) {
       ) : (
         <>
           <ul aria-label="Proposed actions" className="flex flex-col divide-y divide-line">
-            {data.offers.map((offer) => (
+            {inViewOrder(data.offers, surface).map((offer) => (
               <OfferItem key={offer.elementId} offer={offer} />
             ))}
           </ul>

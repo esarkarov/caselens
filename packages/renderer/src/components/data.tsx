@@ -8,6 +8,7 @@ import type { NodeProps, PropsOf } from '../registry';
 import { Authored } from './authorship';
 import { BOX, BUTTON, FOCUS_RING, TONE_BADGE, cx } from './styles';
 import { TimeScale, inOrder, momentOf, momentsForScale } from './time-scale';
+import { unbroken } from './unbroken';
 import { useAsync } from './use-async';
 import { useReadOnlyHost } from './use-read-only-host';
 
@@ -57,11 +58,11 @@ function Cell({ kind, value }: { readonly kind: CellKind; readonly value: JsonVa
           TONE_BADGE.neutral,
         )}
       >
-        {text}
+        {unbroken(text)}
       </span>
     );
   }
-  return <>{text}</>;
+  return <>{unbroken(text)}</>;
 }
 
 export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTable>>) {
@@ -119,7 +120,7 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
       >
         <table className="w-full border-collapse text-left text-body [&_td:first-child]:pl-0 [&_th:first-child]:pl-0">
           <caption className="pb-1 text-left text-passage-heading text-ink">
-            {props.caption}
+            {unbroken(props.caption)}
           </caption>
           <thead>
             <tr>
@@ -142,7 +143,7 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
                     }}
                     className={cx('inline-flex items-center gap-1', FOCUS_RING)}
                   >
-                    {column.label}
+                    {unbroken(column.label)}
                     <span aria-hidden="true">
                       {sort?.key === column.key
                         ? sort.direction === 'ascending'
@@ -272,7 +273,7 @@ function inTimeOrder(
 function EntryTime({ value }: { readonly value: JsonValue | undefined }) {
   const className = 'text-detail text-muted @min-[440px]/surface:min-w-40';
   if (typeof value !== 'string') return <span className={className}>Time unknown</span>;
-  if (momentOf(value) === null) return <span className={className}>{value}</span>;
+  if (momentOf(value) === null) return <span className={className}>{unbroken(value)}</span>;
   return (
     <time dateTime={value} className={className}>
       {formatDateTime(value) ?? value}
@@ -333,7 +334,7 @@ export function Timeline({ props, emit }: NodeProps<PropsOf<typeof defs.Timeline
     <Authored author="record" className="gap-1">
       <section aria-labelledby={headingId} className="flex flex-col gap-3">
         <h3 id={headingId} className="text-passage-heading text-ink">
-          {props.caption}
+          {unbroken(props.caption)}
         </h3>
         {scale !== null && <TimeScale moments={scale} />}
         {items.length > 0 && (
@@ -348,11 +349,11 @@ export function Timeline({ props, emit }: NodeProps<PropsOf<typeof defs.Timeline
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
                     <EntryTime value={field(row, props.timeField)} />
                     <span className="min-w-0 text-body font-semibold wrap-break-word text-ink">
-                      {formatCell('text', field(row, props.titleField))}
+                      {unbroken(formatCell('text', field(row, props.titleField)))}
                     </span>
                     {detail !== undefined && detail !== null && (
                       <span className="min-w-0 text-body wrap-break-word text-ink2">
-                        {formatCell('text', detail)}
+                        {unbroken(formatCell('text', detail))}
                       </span>
                     )}
                   </div>
@@ -414,7 +415,7 @@ export function Metric({ props }: NodeProps<PropsOf<typeof defs.Metric>>) {
 
   return (
     <dl className={cx('flex flex-col gap-1', BOX)}>
-      <dt className="text-label text-ink2">{props.label}</dt>
+      <dt className="text-label text-ink2">{unbroken(props.label)}</dt>
       <dd aria-busy={page.status === 'loading'} className="text-case-title text-ink">
         {page.status === 'loading' && (
           <span className="text-body font-normal text-muted">Loading…</span>
@@ -424,7 +425,9 @@ export function Metric({ props }: NodeProps<PropsOf<typeof defs.Metric>>) {
         )}
         {page.status === 'success' && formatNumber(page.value.rowCount)}
       </dd>
-      {props.hint !== undefined && <dd className="text-detail text-muted">{props.hint}</dd>}
+      {props.hint !== undefined && (
+        <dd className="text-detail text-muted">{unbroken(props.hint)}</dd>
+      )}
     </dl>
   );
 }

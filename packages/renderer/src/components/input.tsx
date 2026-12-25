@@ -5,6 +5,8 @@ import { useId, useState, type SubmitEvent } from 'react';
 import { useStateValue, useStore } from '../context';
 import type { NodeProps, PropsOf } from '../registry';
 import { BOX, BUTTON, FOCUS_RING, INPUT, cx } from './styles';
+import { unbroken } from './unbroken';
+import { useSent } from './use-sent';
 
 type FormProps = PropsOf<typeof defs.Form>;
 type FormField = FormProps['fields'][number];
@@ -179,7 +181,7 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
   const baseId = useId();
   const [draft, setDraft] = useState<Values | null>(null);
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
-  const [submitted, setSubmitted] = useState(false);
+  const [submitted, setSubmitted] = useSent<true>();
   const values = draft ?? initialValues(props.fields, stored);
   const fieldId = (name: string) => `${baseId}-${name}`;
 
@@ -195,7 +197,7 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
     const firstInvalid = props.fields.find((item) => Object.hasOwn(found, item.name));
     if (firstInvalid !== undefined) {
       document.getElementById(fieldId(firstInvalid.name))?.focus();
-      setSubmitted(false);
+      setSubmitted(null);
       return;
     }
     const payload = toJson(props.fields, values);
@@ -214,10 +216,10 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
       className={cx('flex flex-col gap-4', BOX)}
     >
       <h3 id={`${baseId}-title`} className="text-passage-heading text-ink">
-        {props.title}
+        {unbroken(props.title)}
       </h3>
       {props.description !== undefined && (
-        <p className="text-body text-ink2">{props.description}</p>
+        <p className="text-body text-ink2">{unbroken(props.description)}</p>
       )}
       <p role="alert" className="text-body font-medium text-bad">
         {errorCount > 0
@@ -236,7 +238,7 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
             .join(' ') || undefined;
         const label = (
           <label htmlFor={id} className="text-label font-semibold text-ink">
-            {item.label}
+            {unbroken(item.label)}
             {item.required && <span className="font-normal text-ink2"> (required)</span>}
           </label>
         );
@@ -267,7 +269,7 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
             )}
             {item.help !== undefined && (
               <p id={`${id}-help`} className="text-detail text-muted">
-                {item.help}
+                {unbroken(item.help)}
               </p>
             )}
             {error !== undefined && (
@@ -322,7 +324,7 @@ export function FilterBar({ props, emit }: NodeProps<PropsOf<typeof defs.FilterB
         return (
           <div key={item.name} className="flex flex-col gap-1">
             <label htmlFor={id} className="text-label font-semibold text-ink">
-              {item.label}
+              {unbroken(item.label)}
             </label>
             {item.kind === 'select' ? (
               <select

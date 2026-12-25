@@ -15,5 +15,6 @@ The log and replay of one case, and the organization's audit log ([ADR 0013](../
 - M10: classes are design tokens; the table uses `shared/ui/table.ts`; the time and the two case links keep to one line each. The replay shows the renderer's author labels, as the live view does.
 - M11: the case log is `main#content` in the shell's page frame; the breadcrumb "Cases / HG-1001" replaces "All cases", with the reference leading back to the case, and "Investigation" stays. The title becomes "Log and replay: HG-1001 · CaseLens" once the case has loaded.
 - M12a: a note names its author as the case page does (`authorsBySeq` from the workspace): "Agent", "CaseLens" with the caption "Written by CaseLens:", or "A note was written" with "The log does not say who wrote this:". A refund's amount goes through `shared/lib/money.ts`; its text is unchanged.
+- M12c: above a replayed view stands "This is a replay. Nothing can be sent from here.", which also describes its group. The cards in it show no error and no reasons of their own.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

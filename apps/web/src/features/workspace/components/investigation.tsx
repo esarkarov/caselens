@@ -51,7 +51,6 @@ export function Investigation({
   const {
     commands,
     notice,
-    generation,
     retryable,
     sending,
     retry,
@@ -129,7 +128,6 @@ export function Investigation({
               author={author}
               published={surface !== null}
               origin={surfaceOrigin}
-              generation={generation}
               store={store}
               host={host}
               commands={runCommands}
@@ -139,6 +137,7 @@ export function Investigation({
             <RecordPane
               sessionId={sessionId}
               caseRecord={caseRecord}
+              surface={surface}
               onReject={rejecting.requestReject}
               runEvents={runEvents}
               run={

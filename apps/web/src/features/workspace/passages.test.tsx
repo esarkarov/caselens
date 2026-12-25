@@ -1,9 +1,12 @@
 import type { Element as ViewElement, JsonObject, Surface } from '@caselens/contracts';
 import { SurfaceRenderer, createSurfaceStore, type RendererHost } from '@caselens/renderer';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { passageAnchor, readingOrder, showPassage, warningIds } from './passages';
+import { unbroken } from '@/shared/ui/unbroken';
+
+import { hasUnsentReply, passageAnchor, readingOrder, showPassage, warningIds } from './passages';
 
 const text = (id: string, tone: string, visibleWhen?: ViewElement['visibleWhen']): ViewElement => ({
   id,
@@ -82,7 +85,7 @@ describe('passages, as the renderer draws them', () => {
   it('finds every anchor where the renderer puts it, in the same order', async () => {
     const view = surface();
     const { container } = render(<SurfaceRenderer store={createSurfaceStore(view)} host={host} />);
-    await screen.findByText('Refund 57.00 EUR on order HG-1002');
+    await screen.findByRole('button', { name: 'Approve Refund 57.00 EUR on order HG-1002' });
 
     const drawn = [...container.querySelectorAll('[tabindex="-1"][id]')].map(({ id }) => id);
     expect(drawn).toHaveLength(8);
@@ -106,6 +109,36 @@ describe('passages, as the renderer draws them', () => {
     render(<SurfaceRenderer store={createSurfaceStore(surface())} host={host} />);
     showPassage('content');
     expect(document.activeElement).toHaveTextContent('Warning: content');
+  });
+
+  it('holds the same tokens together, with the same text', () => {
+    const words =
+      'ORD-0A1B2C on 2026-11-30, ORD-2026-0012345 (LD-1). well-known 0f8e2c1a-77b1-4c39-9d5e - 12';
+    const only = { ...text('only', 'default'), props: { text: words } };
+    const view = { ...surface(), root: 'only', elements: { only } };
+    const drawn = render(<SurfaceRenderer store={createSurfaceStore(view)} host={host} />);
+    const own = render(<p>{unbroken(words)}</p>);
+    const held = ({ container }: typeof own) =>
+      [...container.querySelectorAll('p span')].map(({ textContent }) => textContent);
+
+    expect(held(own)).toEqual(['ORD-0A1B2C', '2026-11-30,', 'ORD-2026-0012345', '(LD-1).']);
+    expect(held(drawn)).toEqual(held(own));
+    expect(own.container.textContent).toBe(words);
+  });
+
+  it('knows a reply a person has changed by the mark of the renderer', async () => {
+    const user = userEvent.setup();
+    const reply: ViewElement = {
+      id: 'reply',
+      type: 'DraftEditor',
+      v: 1,
+      props: { title: 'Reply', action: { actionId: 'sendReply', args: { body: 'Hello.' } } },
+    };
+    const view = { ...surface(), root: 'reply', elements: { reply } };
+    render(<SurfaceRenderer store={createSurfaceStore(view)} host={host} />);
+    expect(hasUnsentReply()).toBe(false);
+    await user.type(screen.getByLabelText('Draft text'), '!');
+    expect(hasUnsentReply()).toBe(true);
   });
 
   it('finds nothing without a view', () => {

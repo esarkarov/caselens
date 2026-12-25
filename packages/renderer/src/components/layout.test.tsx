@@ -54,9 +54,9 @@ describe('layout components', () => {
         a: text('Refund the shipping fee.'),
       }),
     );
-    expect(screen.getByRole('region', { name: 'Recommended resolution' })).toBeInTheDocument();
+    const card = screen.getByRole('region', { name: 'Recommended resolution' });
     expect(screen.getByText('Warning')).toBeInTheDocument();
-    expect(screen.getByText('Based on LD-1')).toBeInTheDocument();
+    expect(card).toHaveTextContent('Based on LD-1');
     await expectNoSeriousA11yViolations(container);
   });
 

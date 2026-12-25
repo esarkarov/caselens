@@ -9,6 +9,7 @@ import type { NodeProps, PropsOf } from '../registry';
 import { safeHref } from '../safe-href';
 import { AuthorLabel, authorLine } from './authorship';
 import { FOCUS_RING, TONE_BADGE, cx } from './styles';
+import { unbroken } from './unbroken';
 import { useAsync } from './use-async';
 
 const HEADING_CLASS = {
@@ -18,9 +19,10 @@ const HEADING_CLASS = {
 } as const;
 
 export function Heading({ props }: NodeProps<PropsOf<typeof defs.Heading>>) {
-  if (props.level === 2) return <h2 className={HEADING_CLASS[2]}>{props.text}</h2>;
-  if (props.level === 3) return <h3 className={HEADING_CLASS[3]}>{props.text}</h3>;
-  return <h4 className={HEADING_CLASS[4]}>{props.text}</h4>;
+  const text = unbroken(props.text);
+  if (props.level === 2) return <h2 className={HEADING_CLASS[2]}>{text}</h2>;
+  if (props.level === 3) return <h3 className={HEADING_CLASS[3]}>{text}</h3>;
+  return <h4 className={HEADING_CLASS[4]}>{text}</h4>;
 }
 
 /** The warning passage is the only one marked: yellow means a person must look here. */
@@ -40,7 +42,7 @@ export function Text({ props }: NodeProps<PropsOf<typeof defs.Text>>) {
   const text = (
     <>
       {tone.prefix !== null && <strong className="font-semibold">{tone.prefix} </strong>}
-      {props.text}
+      {unbroken(props.text)}
     </>
   );
   const base = cx(
@@ -65,7 +67,7 @@ export function Badge({ props }: NodeProps<PropsOf<typeof defs.Badge>>) {
         TONE_BADGE[props.tone],
       )}
     >
-      {props.label}
+      {unbroken(props.label)}
     </span>
   );
 }
@@ -74,7 +76,7 @@ function DisplayValue({ value }: { readonly value: DisplayValueData }) {
   const { allowedLinkHosts } = useHost();
   switch (value.kind) {
     case 'text':
-      return <span className="break-words">{value.text}</span>;
+      return <span className="break-words">{unbroken(value.text)}</span>;
     case 'number':
       return <span>{formatNumber(value.value)}</span>;
     case 'money':
@@ -88,7 +90,7 @@ function DisplayValue({ value }: { readonly value: DisplayValueData }) {
       if (href === null) {
         return (
           <span>
-            {value.text} <span className="text-muted">(link removed)</span>
+            {unbroken(value.text)} <span className="text-muted">(link removed)</span>
           </span>
         );
       }
@@ -98,7 +100,7 @@ function DisplayValue({ value }: { readonly value: DisplayValueData }) {
           rel="noreferrer"
           className={cx('text-accent underline underline-offset-2', FOCUS_RING)}
         >
-          {value.text}
+          {unbroken(value.text)}
         </a>
       );
     }
@@ -114,7 +116,7 @@ export function KeyValueList({ props }: NodeProps<PropsOf<typeof defs.KeyValueLi
     >
       {props.title !== undefined && (
         <h3 id={titleId} className="text-passage-heading text-ink">
-          {props.title}
+          {unbroken(props.title)}
         </h3>
       )}
       <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-body sm:grid-cols-[minmax(8rem,auto)_1fr] sm:items-baseline">
@@ -123,7 +125,7 @@ export function KeyValueList({ props }: NodeProps<PropsOf<typeof defs.KeyValueLi
             key={index}
             className="flex flex-wrap items-baseline justify-between gap-x-3 sm:contents"
           >
-            <dt className="text-label text-muted">{item.label}</dt>
+            <dt className="text-label text-muted">{unbroken(item.label)}</dt>
             <dd className="min-w-0 font-semibold wrap-break-word text-ink">
               <DisplayValue value={item.value} />
             </dd>
@@ -149,9 +151,11 @@ function ClauseBody({ clause }: { readonly clause: PolicyClause }) {
         <span id={keyId} className="font-mono text-label font-medium text-ink2">
           {clause.clauseKey}
         </span>{' '}
-        {clause.title}
+        {unbroken(clause.title)}
       </p>
-      <blockquote className="text-body whitespace-pre-line text-ink">{clause.text}</blockquote>
+      <blockquote className="text-body whitespace-pre-line text-ink">
+        {unbroken(clause.text)}
+      </blockquote>
     </div>
   );
 }
@@ -167,7 +171,7 @@ function ReadingCaption({ note }: { readonly note: string }) {
       <AuthorLabel id={labelId} author="reading" />
       <p>
         <span className="font-medium">How it applies: </span>
-        {note}
+        {unbroken(note)}
       </p>
     </figcaption>
   );

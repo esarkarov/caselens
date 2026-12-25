@@ -17,6 +17,9 @@ export function showPassage(elementId: string): void {
     ?.dispatchEvent(new Event(SHOW_PASSAGE, { bubbles: true }));
 }
 
+/** Whether a person has changed a reply draft; the renderer marks the field and keeps its text. */
+export const hasUnsentReply = (): boolean => document.querySelector('[data-unsent-reply]') !== null;
+
 function stateAt(state: Surface['state'], pointer: string): JsonValue | undefined {
   let node: JsonValue | undefined = state;
   for (const key of decodePointer(pointer)) {

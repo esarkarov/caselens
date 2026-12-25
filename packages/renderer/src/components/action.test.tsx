@@ -265,6 +265,159 @@ describe('action components', () => {
   });
 });
 
+describe('in a read-only host', () => {
+  const readOnly = (surface: unknown, host = createHost()) =>
+    render(
+      <fieldset disabled>
+        <SurfaceRenderer store={createSurfaceStore(surface)} host={host} />
+      </fieldset>,
+    );
+
+  it.each([
+    ['the server gives no effect', () => Promise.resolve(null)],
+    ['the effect cannot be read', () => Promise.reject(new Error('down'))],
+  ])('shows no error when %s, and leaves the reason to the host', async (_what, describeAction) => {
+    for (const [surface, controls] of [
+      [approval, ['Approve', 'Reject']],
+      [replyOf('Hello.'), ['Request revision', 'Send for approval']],
+    ] as const) {
+      const { container, unmount } = readOnly(surface, createHost({ describeAction }));
+      await waitFor(() => {
+        expect(screen.queryByText('Loading the effect summary…')).not.toBeInTheDocument();
+      });
+      expect(container).not.toHaveTextContent(
+        /unavailable|gave no effect|Change the draft|Sending asks/,
+      );
+      expect(container.querySelector('.text-bad')).toBeNull();
+      for (const name of controls) {
+        expect(button(name)).toBeDisabled();
+        expect(button(name)).not.toHaveAttribute('aria-describedby');
+      }
+      await expectNoSeriousA11yViolations(container);
+      unmount();
+    }
+  });
+
+  it('still shows the effect the server knows', async () => {
+    readOnly(approval);
+    expect(await screen.findByText(EFFECT)).toBeInTheDocument();
+    expect(button(/^Approve/)).toHaveAccessibleDescription(EFFECT);
+  });
+});
+
+describe('an edited draft while the server changes the view', () => {
+  const FORM = {
+    type: 'Form',
+    props: {
+      title: 'Missing facts',
+      statePath: '/facts',
+      fields: [{ kind: 'text', name: 'hub', label: 'Hub' }],
+    },
+  };
+  const viewOf = (body: string, rev = 3) =>
+    surfaceOf(
+      {
+        root: { type: 'Stack', props: {}, children: ['refund', 'reply', 'facts'] },
+        refund: { type: 'Text', props: { text: 'Refund' } },
+        reply: {
+          type: 'DraftEditor',
+          props: {
+            title: 'Reply to customer',
+            action: { actionId: 'sendReply', args: { body } },
+          },
+        },
+        facts: FORM,
+      },
+      { rev },
+    );
+  const editor = () => screen.getByLabelText<HTMLTextAreaElement>('Draft text');
+  const mark = () => document.querySelector('[data-unsent-reply]');
+
+  it('keeps the text, the cursor and the values of a form when another card is marked as done', async () => {
+    const user = userEvent.setup();
+    const { store } = renderSurface(viewOf('Hello.'));
+    const first = editor();
+    await user.type(screen.getByLabelText('Hub'), 'East');
+    await user.type(first, ' More.');
+    first.setSelectionRange(2, 4);
+
+    act(() => {
+      store.apply({
+        surfaceId: 's1',
+        baseRev: 3,
+        ops: [
+          {
+            op: 'upsert',
+            element: { id: 'refund', type: 'Text', props: { text: 'Done', tone: 'success' } },
+          },
+        ],
+      });
+    });
+    expect(screen.getByText('Done')).toBeInTheDocument();
+    act(() => {
+      store.replace(viewOf('Hello.', 4));
+    });
+
+    expect(editor()).toBe(first);
+    expect(first).toHaveFocus();
+    expect(first).toHaveValue('Hello. More.');
+    expect([first.selectionStart, first.selectionEnd]).toEqual([2, 4]);
+    expect(screen.getByLabelText('Hub')).toHaveValue('East');
+  });
+
+  it('forgets what was sent, and nothing else, when the host asks for a new look', async () => {
+    const user = userEvent.setup();
+    const store = createSurfaceStore(viewOf('Hello.'));
+    const host = createHost();
+    const { rerender } = render(<SurfaceRenderer store={store} host={host} />);
+    await user.type(screen.getByLabelText('Hub'), 'East');
+    await user.click(button('Submit'));
+    await user.type(editor(), ' More.');
+    await user.click(button('Request revision'));
+    expect(screen.getByText('Revision requested from the agent.')).toBeInTheDocument();
+    expect(screen.getByText('Your answers were sent to the agent.')).toBeInTheDocument();
+
+    rerender(
+      <SurfaceRenderer
+        store={store}
+        host={{ ...host, describeAction: () => Promise.resolve(EFFECT) }}
+      />,
+    );
+
+    expect(screen.queryByText('Revision requested from the agent.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Your answers were sent to the agent.')).not.toBeInTheDocument();
+    expect(editor()).toHaveValue('Hello. More.');
+    expect(screen.getByLabelText('Hub')).toHaveValue('East');
+    expectUsable(button('Request revision'));
+    expect(await screen.findByText(EFFECT)).toBeInTheDocument();
+  });
+
+  it('gives way to a new draft of the agent, which is closed again until it is read', async () => {
+    const user = userEvent.setup();
+    const { store } = renderSurface(viewOf('Hello.'));
+    await user.type(editor(), ' More.');
+    expect(
+      screen.queryByRole('button', { name: 'Read and edit the draft' }),
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      store.replace(viewOf('A new draft.', 4));
+    });
+    expect(editor()).toHaveValue('A new draft.');
+    expect(button('Read and edit the draft')).toBeInTheDocument();
+  });
+
+  it('is marked for the host only while it differs from the text of the agent', async () => {
+    const user = userEvent.setup();
+    renderSurface(viewOf('Hello.'));
+    expect(mark()).toBeNull();
+    await user.type(editor(), '!');
+    expect(mark()).toBe(editor());
+    await user.type(editor(), '{Backspace}');
+    expect(mark()).toBeNull();
+  });
+});
+
 describe('the closed draft', () => {
   const opener = () => screen.queryByRole('button', { name: 'Read and edit the draft' });
   const fold = () => document.getElementById(opener()?.getAttribute('aria-controls') ?? '');

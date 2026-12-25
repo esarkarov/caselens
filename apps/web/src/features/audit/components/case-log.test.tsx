@@ -157,17 +157,17 @@ describe('CaseLog', () => {
     expect(currentStep()).toHaveTextContent('Step 6 of 11: Agent. Published the case view');
     const view = screen.getByRole('group', { name: 'Case view at this step' });
     expect(within(view).getByText('The lamp arrived broken.')).toBeInTheDocument();
-    expect(await within(view).findByText(SUMMARY)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(view).toHaveTextContent(SUMMARY);
+    });
 
     for (let step = 6; step < 11; step += 1) await user.keyboard('{Enter}');
     expect(currentStep()).toHaveTextContent('Step 11 of 11');
     expect(next).toHaveFocus();
     expect(next).toHaveAttribute('aria-disabled', 'true');
-    expect(
-      within(screen.getByRole('group', { name: 'Case view at this step' })).getByText(
-        `Done: ${SUMMARY}`,
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Case view at this step' })).toHaveTextContent(
+      `Done: ${SUMMARY}`,
+    );
     const decisions = within(screen.getByRole('list', { name: 'Decisions so far' }));
     expect(decisions.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       `Avery Tier1 (person): Requested, and the server asked for approval: ${SUMMARY}`,
@@ -226,13 +226,28 @@ describe('CaseLog', () => {
     expect(currentStep()).toHaveTextContent('Step 7 of 11');
   });
 
+  it('gives one reason in a replay, and no error for an effect nobody knows', async () => {
+    server.actions = () => [200, { surfaceRev: 2, offers: [], actions: [] }];
+    const user = show();
+    await user.click(await screen.findByRole('button', { name: /^Published the case view/ }));
+    const region = screen.getByRole('group', { name: 'Case view at this step' });
+    await waitFor(() => {
+      expect(region).not.toHaveTextContent('Loading');
+    });
+    expect(within(region).getByRole('button', { name: 'Approve' })).toBeDisabled();
+
+    const reason = 'This is a replay. Nothing can be sent from here.';
+    expect(screen.getAllByText(reason)).toHaveLength(1);
+    expect(region).toHaveAccessibleDescription(reason);
+    expect(region).not.toHaveTextContent(/unavailable|gave no effect|stays disabled/);
+  });
+
   it('cannot send anything from a replayed view', async () => {
     const user = show();
     await user.click(await screen.findByRole('button', { name: /^Published the case view/ }));
     const view = within(screen.getByRole('group', { name: 'Case view at this step' }));
-    await view.findByText(SUMMARY);
 
-    const approve = view.getByRole('button', { name: `Approve ${SUMMARY}` });
+    const approve = await view.findByRole('button', { name: `Approve ${SUMMARY}` });
     expect(approve).toBeDisabled();
     await user.click(approve);
     await user.click(view.getByRole('button', { name: 'Reject' }));

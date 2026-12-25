@@ -252,6 +252,134 @@ describe('the reading line', () => {
   });
 });
 
+describe('the server check', () => {
+  const listed = () =>
+    within(screen.getByRole('list', { name: 'Proposed actions' }))
+      .getAllByRole('listitem')
+      .map((item) => item.firstElementChild?.textContent);
+
+  it('lists the proposals in the order of the view, whatever order the server gives', async () => {
+    show(['reply', 'warning', 'refund'], [refundOffer, replyOffer]);
+    await readingLine(`${REPLY_SUMMARY}, ${REFUND_SUMMARY}`);
+    expect(listed()).toEqual([REPLY_SUMMARY, REFUND_SUMMARY]);
+  });
+
+  it('puts a proposal that is not on the screen last', async () => {
+    show(['refund'], [replyOffer, refundOffer]);
+    await readingLine(REFUND_SUMMARY);
+    expect(listed()).toEqual([REFUND_SUMMARY, REPLY_SUMMARY]);
+  });
+});
+
+describe('order numbers and dates', () => {
+  it('stay on one line in the reading line, the record pane and the dialog', async () => {
+    const id = 'ORD-0A1B2C';
+    const summary = `Refund 57.00 EUR on order ${id}`;
+    const user = show(['refund'], [{ ...refundOffer, summary }]);
+    const held = (root: Element | null) =>
+      [...(root?.querySelectorAll('.whitespace-nowrap') ?? [])].filter(
+        ({ textContent }) => textContent === id,
+      );
+    expect(held(await readingLine(`Decide: ${summary}`))).toHaveLength(1);
+    expect(held(screen.getByRole('list', { name: 'Proposed actions' }))).toHaveLength(1);
+
+    await user.click(await screen.findByRole('button', { name: `Approve ${summary}` }));
+    const asked = screen.getByRole('dialog', { name: `${summary}?` });
+    expect(within(asked).getByText(`${id}?`)).toHaveClass('whitespace-nowrap');
+  });
+});
+
+describe('an edited reply beside another action', () => {
+  const draft = () => screen.getByLabelText<HTMLTextAreaElement>('Draft text');
+  const question = () => screen.getByLabelText('Question for the agent');
+  const investigate = () => screen.getByRole('button', { name: 'Investigate' });
+  const asking = () => screen.queryByRole('dialog', { name: 'Start a new run?' });
+  const questions = () => server.posted.filter(({ path }) => path.endsWith('/messages'));
+
+  it.each<[string, ActionStatus]>([
+    ['done', 'executed'],
+    ['waiting', 'pending_approval'],
+    ['denied', 'denied'],
+    ['failed', 'failed'],
+  ])('keeps its text when the refund is %s, and then sends it', async (_what, status) => {
+    server.answer = record(status);
+    const user = show(['refund', 'reply']);
+    const field = await screen.findByLabelText<HTMLTextAreaElement>('Draft text');
+    await user.type(field, ' Sorry.');
+    field.setSelectionRange(3, 5);
+    await user.click(await approveButton());
+    await user.click(within(dialog()).getByRole('button', { name: 'Approve' }));
+    await waitFor(() => {
+      expect(result()).not.toBeEmptyDOMElement();
+    });
+
+    expect(draft()).toBe(field);
+    expect(field).toHaveValue('We refunded the order. Sorry.');
+    expect([field.selectionStart, field.selectionEnd]).toEqual([3, 5]);
+
+    await user.click(screen.getByRole('button', { name: 'Request revision' }));
+    await waitFor(() => {
+      expect(server.posted).toHaveLength(2);
+    });
+    expect(server.posted[1]?.body).toMatchObject({
+      elementId: 'reply',
+      event: 'revise',
+      payload: { body: 'We refunded the order. Sorry.' },
+    });
+  });
+
+  it('keeps its text when a reject is cancelled, and the card can be rejected again', async () => {
+    const user = show(['refund', 'reply']);
+    await user.type(await screen.findByLabelText('Draft text'), ' Sorry.');
+    const reject = screen.getByRole('button', { name: 'Reject' });
+    await user.click(reject);
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    expect(draft()).toHaveValue('We refunded the order. Sorry.');
+    await waitFor(() => {
+      expect(reject).not.toHaveAttribute('aria-disabled');
+    });
+  });
+
+  it('is named before a question starts a run that may replace it', async () => {
+    const user = show(['refund', 'reply']);
+    await user.type(await screen.findByLabelText('Draft text'), ' Sorry.');
+    await user.type(question(), 'Why?');
+    await user.click(investigate());
+
+    expect(asking()).toHaveAccessibleDescription('Your changes to the reply may be replaced.');
+    const [stay, start] = within(asking() ?? document.body).getAllByRole('button');
+    expect(stay).toHaveAccessibleName('Stay');
+    expect(stay).toHaveFocus();
+    await user.click(stay ?? document.body);
+    expect(asking()).not.toBeInTheDocument();
+    expect(investigate()).toHaveFocus();
+    expect(questions()).toEqual([]);
+    expect(question()).toHaveValue('Why?');
+    expect(draft()).toHaveValue('We refunded the order. Sorry.');
+
+    await user.click(investigate());
+    expect(start).toHaveAccessibleName('Start run');
+    await user.click(screen.getByRole('button', { name: 'Start run' }));
+    expect(asking()).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(questions()).toHaveLength(1);
+    });
+    expect(investigate()).toHaveFocus();
+  });
+
+  it('is not asked about when the reply is as the agent wrote it', async () => {
+    const user = show(['refund', 'reply']);
+    await user.type(await screen.findByLabelText('Draft text'), '!{Backspace}');
+    await user.type(question(), 'Why?');
+    await user.click(investigate());
+    expect(asking()).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(questions()).toHaveLength(1);
+    });
+  });
+});
+
 describe('the confirmation before Approve', () => {
   it('says what the server would do, with the agent’s reason apart, and focuses Cancel', async () => {
     const user = show(['refund', 'warning'], [refundOffer]);

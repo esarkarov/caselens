@@ -33,23 +33,12 @@ export interface CaseViewProps {
   readonly author: Author;
   readonly published: boolean;
   readonly origin: SurfaceOrigin | null;
-  /** Changes when the cards must show only what the server says. */
-  readonly generation: number;
   readonly store: ComponentProps<typeof SurfaceRenderer>['store'];
   readonly host: RendererHost;
   readonly commands: RunCommands;
 }
 
-export function CaseView({
-  run,
-  author,
-  published,
-  origin,
-  generation,
-  store,
-  host,
-  commands,
-}: CaseViewProps) {
+export function CaseView({ run, author, published, origin, store, host, commands }: CaseViewProps) {
   const active = isActiveRun(run?.status);
   const interrupted = run?.status === 'interrupted';
   const caption = origin === null ? null : SURFACE_CAPTIONS[origin];
@@ -89,7 +78,7 @@ export function CaseView({
               {caption}
             </p>
           )}
-          <SurfaceRenderer key={generation} store={store} host={host} />
+          <SurfaceRenderer store={store} host={host} />
         </>
       ) : active ? (
         <>

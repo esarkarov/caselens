@@ -7,6 +7,7 @@ import { Skeleton } from '../fallbacks';
 import { SHOW_PASSAGE } from '../passages';
 import type { NodeProps, PropsOf } from '../registry';
 import { FOCUS_RING, TONE_BORDER, TONE_LABEL, cx } from './styles';
+import { unbroken } from './unbroken';
 
 const GAP = { none: 'gap-0', sm: 'gap-2', md: 'gap-4', lg: 'gap-6' } as const;
 
@@ -62,11 +63,11 @@ export function Card({ props, children }: NodeProps<PropsOf<typeof defs.Card>>) 
       {toneLabel !== null && <p className="text-label font-semibold text-ink2">{toneLabel}</p>}
       {props.title !== undefined && (
         <h3 id={titleId} className="text-passage-heading text-ink">
-          {props.title}
+          {unbroken(props.title)}
         </h3>
       )}
       {props.description !== undefined && (
-        <p className="text-body text-ink2">{props.description}</p>
+        <p className="text-body text-ink2">{unbroken(props.description)}</p>
       )}
       {children.length > 0 && <div className="flex flex-col gap-4">{children}</div>}
     </section>
@@ -117,7 +118,7 @@ export function Tabs({ props, children, emit }: NodeProps<PropsOf<typeof defs.Ta
               FOCUS_RING,
             )}
           >
-            {tab.label}
+            {unbroken(tab.label)}
           </RadixTabs.Trigger>
         ))}
       </RadixTabs.List>

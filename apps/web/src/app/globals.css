@@ -138,6 +138,14 @@
   --color-focus: #86dccf;
 }
 
+/* Chromium paints this text in the system colour but still reports the light ink of the sidebar. */
+@media (forced-colors: active) {
+  [data-nav-surface] {
+    --color-navink: CanvasText;
+    --color-navmut: CanvasText;
+  }
+}
+
 /* The phone's top bar stays at the top: a link target or a focused element is never under it. */
 @media (width < 64rem) {
   html:has([data-top-bar]) {

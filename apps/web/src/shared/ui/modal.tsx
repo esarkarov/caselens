@@ -4,6 +4,7 @@ import { Dialog } from 'radix-ui';
 import { useRef, type ReactNode, type Ref, type RefObject } from 'react';
 
 import { Button } from '@/shared/ui/button';
+import { unbroken } from '@/shared/ui/unbroken';
 
 export interface ModalProps {
   readonly open: boolean;
@@ -57,8 +58,8 @@ export function Modal({
             opener.current = null;
           }}
         >
-          <Dialog.Title className="text-view-heading">{title}</Dialog.Title>
-          <Dialog.Description className="text-ink2">{description}</Dialog.Description>
+          <Dialog.Title className="text-view-heading">{unbroken(title)}</Dialog.Title>
+          <Dialog.Description className="text-ink2">{unbroken(description)}</Dialog.Description>
           {children}
         </Dialog.Content>
       </Dialog.Portal>

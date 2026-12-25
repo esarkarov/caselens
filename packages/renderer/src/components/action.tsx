@@ -14,8 +14,10 @@ import { passageAnchor, showPassage, warningIds } from '../passages';
 import type { NodeProps, PropsOf } from '../registry';
 import { Authored } from './authorship';
 import { BOX, BUTTON, INPUT, MARKED_LINK, cx } from './styles';
+import { unbroken } from './unbroken';
 import { useAsync, type AsyncState } from './use-async';
 import { useReadOnlyHost } from './use-read-only-host';
+import { useSent } from './use-sent';
 
 type ApprovalProps = PropsOf<typeof defs.ApprovalCard>;
 
@@ -57,7 +59,7 @@ interface CardButtonProps {
   readonly reason: string | null;
   readonly id?: string;
   readonly labelledBy?: string | undefined;
-  readonly describedBy?: string;
+  readonly describedBy?: string | undefined;
   readonly onClick: () => void;
   readonly children: ReactNode;
 }
@@ -117,19 +119,25 @@ function useEffectText(action: ActionRef) {
 const textOf = (effect: AsyncState<string | null>): string | null =>
   effect.status === 'success' ? effect.value : null;
 
-/** What the server would do, first and largest in the card. */
+/**
+ * What the server would do, first and largest in the card. In a read-only host an effect nobody
+ * knows is no problem to solve, so nothing is said of it.
+ */
 function Effect({
   id,
   effect,
   size,
   unavailable,
+  readOnly,
 }: Readonly<{
   id: string;
   effect: AsyncState<string | null>;
   size: 'text-case-title' | 'text-view-heading';
   unavailable: string;
+  readOnly: boolean;
 }>) {
   const text = textOf(effect);
+  if (readOnly && text === null && effect.status !== 'loading') return null;
   return (
     <div className="flex flex-col gap-1">
       <p
@@ -137,9 +145,13 @@ function Effect({
         aria-busy={effect.status === 'loading'}
         className={cx('break-words text-ink', text === null ? 'text-body' : size)}
       >
-        {effect.status === 'loading'
-          ? 'Loading the effect summary…'
-          : (text ?? <span className="font-medium text-bad">{unavailable}</span>)}
+        {effect.status === 'loading' ? (
+          'Loading the effect summary…'
+        ) : text === null ? (
+          <span className="font-medium text-bad">{unavailable}</span>
+        ) : (
+          unbroken(text)
+        )}
       </p>
       {text !== null && <p className="text-label text-ink2">Effect, written by the server</p>}
     </div>
@@ -154,22 +166,25 @@ export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
   const [clicked, setClicked] = useState<typeof load | null>(null);
   const decided = clicked === load;
   const effectText = textOf(effect);
+  // The host says once why nothing can be used, so no control gives a reason of its own.
+  const [readOnly, cardRef] = useReadOnlyHost();
 
   return (
     <Authored author="proposed" className="gap-1">
-      <section aria-labelledby={`${baseId}-title`} className="flex flex-col gap-3">
+      <section ref={cardRef} aria-labelledby={`${baseId}-title`} className="flex flex-col gap-3">
         <Effect
           id={`${baseId}-effect`}
           effect={effect}
           size="text-case-title"
           unavailable="Effect summary unavailable. Approval stays disabled until the server can describe this action."
+          readOnly={readOnly}
         />
         <h3 id={`${baseId}-title`} className="text-passage-heading text-ink">
-          {props.title}
+          {unbroken(props.title)}
         </h3>
         <div className="text-body">
           <p className="text-label font-semibold text-ink">Agent&apos;s reason</p>
-          <p className="break-words whitespace-pre-line text-ink2">{props.rationale}</p>
+          <p className="break-words whitespace-pre-line text-ink2">{unbroken(props.rationale)}</p>
         </div>
         <WarningLink />
         <div className="flex flex-wrap gap-2">
@@ -177,15 +192,17 @@ export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
             look="primary"
             id={`${baseId}-approve`}
             labelledBy={effectText === null ? undefined : `${baseId}-approve ${baseId}-effect`}
-            describedBy={`${baseId}-effect`}
+            describedBy={readOnly && effectText === null ? undefined : `${baseId}-effect`}
             reason={
-              decided
-                ? WAITING
-                : effect.status === 'loading'
-                  ? 'The server is describing the effect.'
-                  : effectText === null
-                    ? 'The server gave no effect to approve.'
-                    : null
+              readOnly
+                ? null
+                : decided
+                  ? WAITING
+                  : effect.status === 'loading'
+                    ? 'The server is describing the effect.'
+                    : effectText === null
+                      ? 'The server gave no effect to approve.'
+                      : null
             }
             onClick={() => {
               setClicked(() => load);
@@ -222,21 +239,19 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
   const { effect } = useEffectText(action);
   const effectText = textOf(effect);
   const [draft, setDraft] = useState<{ readonly base: string; readonly text: string } | null>(null);
-  const [sent, setSent] = useState<{
-    readonly base: string;
-    readonly kind: 'send' | 'revise';
-  } | null>(null);
-  const [opened, setOpened] = useState(false);
-  const [readOnly, openRef] = useReadOnlyHost();
+  const [sent, setSent] = useSent<{ readonly base: string; readonly kind: 'send' | 'revise' }>();
+  const [opened, setOpened] = useState<string | null>(null);
+  const [readOnly, cardRef] = useReadOnlyHost();
   const text = draft?.base === body ? draft.text : body;
   const edited = text !== body;
   const status = sent?.base === body ? sent.kind : null;
   const reply = action.actionId === 'sendReply';
-  // A draft a person has opened or changed never closes again.
-  const open = opened || readOnly || draft !== null;
+  // A draft a person has opened or changed never closes again; a new one has not been read yet.
+  const open = readOnly || opened === body || draft?.base === body;
 
   const card = (
     <section
+      ref={cardRef}
       aria-labelledby={`${baseId}-title`}
       className={cx('flex flex-col gap-3', !reply && BOX)}
     >
@@ -245,20 +260,20 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
         effect={effect}
         size="text-view-heading"
         unavailable="Effect summary unavailable. Sending stays disabled until the server can describe this draft."
+        readOnly={readOnly}
       />
       <h3 id={`${baseId}-title`} className="text-passage-heading text-ink">
-        {props.title}
+        {unbroken(props.title)}
       </h3>
       <p className="text-body text-ink2">Channel: {CHANNEL[props.channel]}</p>
       {!open && (
         <button
-          ref={openRef}
           type="button"
           aria-expanded={false}
           aria-controls={`${baseId}-draft`}
           className={cx(BUTTON.outline, 'w-fit @min-[440px]/surface:hidden')}
           onClick={() => {
-            setOpened(true);
+            setOpened(body);
             // The button is gone after this click, so the focus goes to what it opened.
             setTimeout(() => {
               document.getElementById(`${baseId}-text`)?.focus();
@@ -280,27 +295,32 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
           rows={8}
           maxLength={4000}
           value={text}
-          aria-describedby={`${baseId}-hint`}
+          data-unsent-reply={reply && edited ? '' : undefined}
+          aria-describedby={readOnly ? undefined : `${baseId}-hint`}
           onChange={(event) => {
             setDraft({ base: body, text: event.target.value });
           }}
           className={cx(INPUT, 'w-full')}
         />
-        <p id={`${baseId}-hint`} className="text-body text-ink2">
-          {edited
-            ? 'You changed the draft. Ask the agent to revise it first, so the text sent for approval is the text you read.'
-            : 'Sending asks the server for approval. Nothing is sent from the browser.'}
-        </p>
+        {!readOnly && (
+          <p id={`${baseId}-hint`} className="text-body text-ink2">
+            {edited
+              ? 'You changed the draft. Ask the agent to revise it first, so the text sent for approval is the text you read.'
+              : 'Sending asks the server for approval. Nothing is sent from the browser.'}
+          </p>
+        )}
         <WarningLink />
         <div className="flex flex-wrap gap-2">
           <CardButton
             look="outline"
             reason={
-              !edited
-                ? 'Change the draft first.'
-                : text.trim() === ''
-                  ? 'The draft is empty.'
-                  : null
+              readOnly
+                ? null
+                : !edited
+                  ? 'Change the draft first.'
+                  : text.trim() === ''
+                    ? 'The draft is empty.'
+                    : null
             }
             onClick={() => {
               setSent({ base: body, kind: 'revise' });
@@ -311,17 +331,19 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
           </CardButton>
           <CardButton
             look="primary"
-            describedBy={`${baseId}-effect`}
+            describedBy={readOnly && effectText === null ? undefined : `${baseId}-effect`}
             reason={
-              edited
-                ? 'Request a revision first.'
-                : status === 'send'
-                  ? WAITING
-                  : effect.status === 'loading'
-                    ? 'The server is describing the effect.'
-                    : effectText === null
-                      ? 'The server gave no effect to send.'
-                      : null
+              readOnly
+                ? null
+                : edited
+                  ? 'Request a revision first.'
+                  : status === 'send'
+                    ? WAITING
+                    : effect.status === 'loading'
+                      ? 'The server is describing the effect.'
+                      : effectText === null
+                        ? 'The server gave no effect to send.'
+                        : null
             }
             onClick={() => {
               setSent({ base: body, kind: 'send' });

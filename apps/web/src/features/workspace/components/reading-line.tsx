@@ -3,6 +3,8 @@
 import type { SessionActionsResponse, Surface } from '@caselens/contracts';
 import { Fragment } from 'react';
 
+import { unbroken } from '@/shared/ui/unbroken';
+
 import { offerKeyOf } from '../command-outcome';
 import { readingOrder, warningIds } from '../passages';
 import { PassageLink } from './passage-link';
@@ -57,7 +59,7 @@ export function ReadingLine({ surface, actions, answered, onShow }: ReadingLineP
         <Fragment key={elementId}>
           {at === 0 ? null : ', '}
           <PassageLink elementId={elementId} onShow={onShow}>
-            {summary}
+            {unbroken(summary)}
           </PassageLink>
         </Fragment>
       ))}
