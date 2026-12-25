@@ -12,6 +12,3 @@ packages/db/migrations/
 *.snap
 .claude/skills/fastify-best-practices/
 .claude/skills/postgres-best-practices/
-.claude/skills/vercel-composition-patterns/
-.claude/skills/vercel-react-best-practices/
-.claude/skills/web-design-guidelines/

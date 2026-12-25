@@ -495,3 +495,5 @@ Sections 1–10 stay as written. The owner's task and decisions replace parts of
 | 3.1: no convention has enough evidence to loosen          | Folder depth is 4, features hold what they need, and query files may be split (amendments to ADR 0001 and ADR 0009)          |
 
 Still open from what this task touched: `apps/api/src/features/actions/README.md` and `apps/api/src/features/usage/README.md` describe planned slices with a `schema.ts`, while request and response schemas live in `@caselens/contracts`.
+
+2026-12-25: by the owner's decision, three of the five vendored skills in row D.3 were removed: `vercel-react-best-practices`, `vercel-composition-patterns` and `web-design-guidelines` ([third-party skills](third-party-skills.md#removed)).

@@ -87,6 +87,7 @@ CI order: `pnpm format:check`, `lint`, `typecheck`, `test`, `check:boundaries`, 
 
 - Add by name: `pnpm add <name>`. Don't name a version: for a release younger than 24 hours pnpm silently writes `minimumReleaseAgeExclude`. `pnpm-workspace.yaml` never gains a `minimumReleaseAge*` key. ADR 0009 allows an already-older version; naming any version asks the owner each time.
 - Versions are exact and the same in every manifest. See the `add-dependency` skill.
+- A third-party skill enters only by the owner's decision, from a named repository and commit, after every file was read, and never through a skills directory or an installer ([record](docs/claude-code/third-party-skills.md)).
 
 ## Gate A
 

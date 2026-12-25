@@ -22,102 +22,6 @@ Updates are manual; nothing tracks upstream.
 
 ## Vendored
 
-### vercel-react-best-practices
-
-- Source: <https://github.com/vercel-labs/agent-skills/tree/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/react-best-practices>
-- Commit: `5a37a6329fbad3666c3207392a6a7c0110e92efb`
-- License: MIT, declared by the repository; it has no license file. Declarations are quoted in `NOTICE.md`. Accepted by the owner on 2026-12-03.
-- Reviewed: 2026-12-03
-- Read through: `frontend-performance`
-- Local edits:
-  - 36 of the upstream rules, without server-side, Server Action, SWR, barrel-import, inline-script and JavaScript micro-optimization rules, among others.
-  - `SKILL.md`: new frontmatter and note; shorter introduction; the category table removed; the quick reference reduced to the vendored rules; one example path replaced; the reference to `AGENTS.md` removed.
-  - `NOTICE.md` added. Rule files are unchanged.
-
-| File                                                                        | SHA-256 here                                                       | SHA-256 upstream                                                   |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `vercel-react-best-practices/SKILL.md`                                      | `8ee2736bbb886a6133fead78c16943e823da6db6930ca0fc93d0a408dd8d32f2` | `71ed7794962fa6e803ee83030517b5b93a9f70fbfeb431ec4535c5480a8d8355` |
-| `vercel-react-best-practices/rules/advanced-effect-event-deps.md`           | `55ed8f9f27a1bff803d6fa55828176207714b02123cbb97ddb8a90d88024a723` | same                                                               |
-| `vercel-react-best-practices/rules/advanced-event-handler-refs.md`          | `a3097edeecfb2ff6851cd66ed8cdf0617c3c88180504bee824aa6e75a215bbbc` | same                                                               |
-| `vercel-react-best-practices/rules/advanced-init-once.md`                   | `3e4dc22173eb0e2b6dcf583e3babd862b8696328f8f59aee7c4d746c5bc05f6c` | same                                                               |
-| `vercel-react-best-practices/rules/advanced-use-latest.md`                  | `8a3f64dfe5a77d1564248faf17fe662ae75b55d497a243cb30b38eb07ccbbf9a` | same                                                               |
-| `vercel-react-best-practices/rules/async-cheap-condition-before-await.md`   | `03107c1f70a293cd58a8abc5474c5548e20ea4efdf01b6d45aae7ad0ac1cb32c` | same                                                               |
-| `vercel-react-best-practices/rules/async-defer-await.md`                    | `f3c142d090615abdcc99d31c123be37b31f0f1ed8d9ec9f7789a3bc6883ae0fb` | same                                                               |
-| `vercel-react-best-practices/rules/async-parallel.md`                       | `6d2f841896279e976dfcdc1ac89e70771ac188baadfd43c096b5706cb838b961` | same                                                               |
-| `vercel-react-best-practices/rules/bundle-analyzable-paths.md`              | `62090b5c815fd71bf1133dce754f51abc16a9456d0ccd025fd627de27726e92a` | same                                                               |
-| `vercel-react-best-practices/rules/bundle-conditional.md`                   | `09c8259c3efb04fc0abb8e412ccbda217c222ae8118516283e571c995fe3a7d4` | same                                                               |
-| `vercel-react-best-practices/rules/bundle-defer-third-party.md`             | `3719fb47b191e8db4fe22686ec88448ad5af9e6838585425abbe103d0b642e37` | same                                                               |
-| `vercel-react-best-practices/rules/bundle-dynamic-imports.md`               | `401817a7369f315fc5a68a1095742ff7d53d0461906880dc9d64a41495ee1986` | same                                                               |
-| `vercel-react-best-practices/rules/bundle-preload.md`                       | `d1f7cc28da7cd5ab249acd287edc5b761afcfb194e9cb62cd44c5f3543db2de2` | same                                                               |
-| `vercel-react-best-practices/rules/client-localstorage-schema.md`           | `0fb7cdf9dc93fdf22f87e3669f953fb9d4ac9b0be42eec4a29fe9a2560610b88` | same                                                               |
-| `vercel-react-best-practices/rules/client-passive-event-listeners.md`       | `1f35016f9053de69e884ee9be00654e37979c2ca85f5e57764dc2626ff7acb4b` | same                                                               |
-| `vercel-react-best-practices/rules/rendering-activity.md`                   | `1e5e7eaf3555e61d6a2e900089c676527d26259501db5594f59544b6c664f85a` | same                                                               |
-| `vercel-react-best-practices/rules/rendering-animate-svg-wrapper.md`        | `9c6ae0ca7a51434e803887c64cded760956579a1452ccb80a461a03f9c937c77` | same                                                               |
-| `vercel-react-best-practices/rules/rendering-conditional-render.md`         | `2ec2fa23c4148285144687050c52369adba3da2fbe3d486f8d3e0aad8f06f2bc` | same                                                               |
-| `vercel-react-best-practices/rules/rendering-content-visibility.md`         | `64eee6d5b916fe74df33363994b27fc7f71bea3bcedc7ee04bda23107ca3e6e4` | same                                                               |
-| `vercel-react-best-practices/rules/rendering-hoist-jsx.md`                  | `93b229560fae92005ed9a2a829064607b39b2e984e92d221d05b2d41df2b7c0e` | same                                                               |
-| `vercel-react-best-practices/rules/rendering-hydration-suppress-warning.md` | `915bacb934e2927d84b37a3f3d225a47b309ac8f9e494ed2bcb66ce07c5676a2` | same                                                               |
-| `vercel-react-best-practices/rules/rendering-resource-hints.md`             | `351b1095d641717b930f1b2253282b7120af3023bc74e06c17675168d4286864` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-defer-reads.md`                 | `234050a77faf50cb306be10a9e15bd4421134ab5907e75f13e6d78e2bd262dc9` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-dependencies.md`                | `17eb5830956fb56486fd3cfc7431f5849d39751730c05ad9e77dd4f0c27169c5` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-derived-state-no-effect.md`     | `cb11ec76f50aa7b6847269f02d79b120c889a30d9ecd2c1d578f75144419c77a` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-derived-state.md`               | `1c326bb67b01fb084eb00c8911b0a7cff54681c2315b629f88e49b64eaa6481d` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-functional-setstate.md`         | `5e68df6b2ae8058e67f476ff1ac67bde159f5a9d18df439e46eabcdeb7b52e58` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-lazy-state-init.md`             | `4ae844740f266fc8cbf050701230286624a2440ec5be67b9a63d9edc3c580573` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-memo-with-default-value.md`     | `81c47476564ad8a79fc68fc442734255ca7d6829424359464503fda0a9f9a0dd` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-memo.md`                        | `1f258990c2f27ff6256b3cc5c43300631bb3f0d81f749aed08d07fcdcc131dd1` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-move-effect-to-event.md`        | `abc2cbf167bee056743023351e96806a411d3398da8802093620aecf0721f029` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-no-inline-components.md`        | `1cc32907a770272524ba682eef9e7efdd8ad4533b6f89b718a1fcd7d1d0eb6a3` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-simple-expression-in-memo.md`   | `5bdcf2d1558ba5204e643c887b7b4060f89630969425651eb68e96427d97f800` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-split-combined-hooks.md`        | `6f45d703343484ef9acef9388397f3642966ae6a5a258899a0cf1f9977cfbf6c` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-transitions.md`                 | `60f4033909a62df5e5b8c601494f9e50a562e2f8c1c2d81eac24f38142265f1c` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-use-deferred-value.md`          | `8c3579576a61a949884167745dcfaf1d5426ba305cc61fd0a79602d70fda4909` | same                                                               |
-| `vercel-react-best-practices/rules/rerender-use-ref-transient-values.md`    | `f1a649af9d1d0b5c762f6c9c4c1c70c90d7df82aa10296ee87aadb78c1b76c54` | same                                                               |
-| `vercel-react-best-practices/NOTICE.md`                                     | `7ce28d312e33185dca730f6179eba0534d1441ae24fb7371c94f2c6630201fb7` | added here                                                         |
-
-### vercel-composition-patterns
-
-- Source: <https://github.com/vercel-labs/agent-skills/tree/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/composition-patterns>
-- Commit: `5a37a6329fbad3666c3207392a6a7c0110e92efb`
-- License: MIT, declared by the repository; it has no license file. Declarations are quoted in `NOTICE.md`. Accepted by the owner on 2026-12-03.
-- Reviewed: 2026-12-03
-- Read through: `react-component-design`
-- Local edits:
-  - `SKILL.md`: new frontmatter and note; the reference to `AGENTS.md` removed.
-  - The invisible emoji selector U+FE0F removed from `SKILL.md` and `rules/react19-no-forwardref.md`.
-  - `NOTICE.md` added. Other rule files are unchanged.
-
-| File                                                                       | SHA-256 here                                                       | SHA-256 upstream                                                   |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `vercel-composition-patterns/SKILL.md`                                     | `a13a4c6f31248ec2ce14a75c9fbb36fbfb9dce89c222b16f0d89fda18a4391c6` | `e38e0eaa609316b10423a9a138ed95e35099accd3f735585295c8a8f165c28a3` |
-| `vercel-composition-patterns/rules/architecture-avoid-boolean-props.md`    | `007555ebb020f4d552582a2c4db194db71a1fd33094012e5187bcfa4f8c392d5` | same                                                               |
-| `vercel-composition-patterns/rules/architecture-compound-components.md`    | `f246af13dc269b521cf20eb8ad99a0cb645beac381c8c9b117262c34612c8457` | same                                                               |
-| `vercel-composition-patterns/rules/patterns-children-over-render-props.md` | `7c45a0d21b3c4126a32cba916ee31adeae195386ad1dbbe6634aedb7457aa0ad` | same                                                               |
-| `vercel-composition-patterns/rules/patterns-explicit-variants.md`          | `8c19e596e61807549d01ce8c6954c6358199f97a8511c0c02c625ec0efda8c0e` | same                                                               |
-| `vercel-composition-patterns/rules/react19-no-forwardref.md`               | `57f8f671b4ccf3f468dfabb8c9f1160464bde9e94feb5b949809593d9d7b8f51` | `881830adb7534c4b2d70db426556646ad9837f5478f744f35641f635ada22227` |
-| `vercel-composition-patterns/rules/state-context-interface.md`             | `09e73afbf9285fa416679cc864a287b9e8b821d0969272ab784295386d8c9bc3` | same                                                               |
-| `vercel-composition-patterns/rules/state-decouple-implementation.md`       | `76a8c1eb29a70d8996ab3f71260345af2f7bc89deab815a421d6c87c6591a9c3` | same                                                               |
-| `vercel-composition-patterns/rules/state-lift-state.md`                    | `74c54038a6c554c748fe31cec673b80861b5d920b7553cf78cdf10d18b4b759b` | same                                                               |
-| `vercel-composition-patterns/NOTICE.md`                                    | `b4310e047cefdc59afc83ceb5a4a09cc1cc6617f89064b7cbd035dbad7cf84e9` | added here                                                         |
-
-### web-design-guidelines
-
-- Source: <https://github.com/vercel-labs/agent-skills/tree/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/web-design-guidelines>
-- Commit: `5a37a6329fbad3666c3207392a6a7c0110e92efb`
-- License: MIT. The skill: declared by `vercel-labs/agent-skills`, quoted in `NOTICE.md`. The rules in `references/command.md`: the `LICENSE` of `vercel-labs/web-interface-guidelines` (Copyright (c) 2025 Vercel Labs).
-- Reviewed: 2026-12-03
-- Read through: `react-component-design`
-- Local edits:
-  - `SKILL.md`: new frontmatter and note; the section on updating the snapshot (network commands) removed; one sentence that used the arguments placeholder reworded.
-  - `LICENSE` copied from `vercel-labs/web-interface-guidelines`; `NOTICE.md` added. `references/command.md` is unchanged and equals the upstream snapshot.
-
-| File                                          | SHA-256 here                                                       | SHA-256 upstream                                                   |
-| --------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `web-design-guidelines/SKILL.md`              | `5c422be3eeaa6d2becff23db13e80fd52c9661fbe38980beae7c0ad00f5a4273` | `360b1240acfffa95e76373db9f837a1f28aba8f6d4c361e3d588be0eaefaa070` |
-| `web-design-guidelines/references/command.md` | `d246b026f4f29b5823a9cc857f9edf3d2507002e055e32040cadeaf3b38e0234` | same                                                               |
-| `web-design-guidelines/LICENSE`               | `6cd1609c9c12233507cdd2ce0d32e9a721e3c27494951be06b90090deeeb7af2` | same                                                               |
-| `web-design-guidelines/NOTICE.md`             | `9563649e3fbb4a68eb1a91896773e8daed8c9f46f92f0ca08e7bbd8147cec033` | added here                                                         |
-
 ### fastify-best-practices
 
 - Source: <https://github.com/mcollina/skills/tree/c75d70dbfbe991d8cec42aeda0b64ff14fbb9ac7/skills/fastify>
@@ -169,9 +73,13 @@ Updates are manual; nothing tracks upstream.
 | `postgres-best-practices/references/schema-foreign-key-indexes.md` | `7587713d12a65a212365459b3d39e4717d8a79e4073b10bd62f1054d8192c0dd` | same                                                               |
 | `postgres-best-practices/LICENSE`                                  | `b65e575eb4f04a13c187d64e958321298e2ab84d67aa8428819f362056ba292c` | same                                                               |
 
+## Removed
+
+- 2026-12-25, by the owner's decision: `vercel-react-best-practices`, `vercel-composition-patterns` and `web-design-guidelines`, from `vercel-labs/agent-skills` at commit `5a37a6329fbad3666c3207392a6a7c0110e92efb`; the last one held `command.md` of `vercel-labs/web-interface-guidelines` at commit `434b7f91364665f2f733b310ec54809bf8f37937`. All were reviewed on 2026-12-03 under MIT. Their file hashes are in the git history of this page.
+
 ## Reviewed and not taken
 
-Files read at the same commits and left out. Of `vercel-labs/agent-skills` `README.md` only the license section was relied on. Files not listed on this page were not reviewed.
+Files read on 2026-12-03 at the commits named on this page and left out. Of `vercel-labs/agent-skills` `README.md` only the license section was relied on. Files not listed on this page were not reviewed.
 
 | Repository                             | File                                                                                 | SHA-256                                                            |
 | -------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |

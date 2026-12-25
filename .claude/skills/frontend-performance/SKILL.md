@@ -30,16 +30,13 @@ A slow screen, a larger bundle, excess renders, a proposal that is justified by 
 - TanStack Query is the cache for server data; its defaults live in `shared/lib/providers.tsx`.
 - Baselines are in [frontend architecture](../../../docs/frontend-architecture.md#performance).
 
-## Upstream guidance
-
-Read `.claude/skills/vercel-react-best-practices/SKILL.md` and the rule files it lists for candidate fixes.
-
 ## CaseLens overrides
 
+The Next.js guides below recommend patterns this repository has decided against. The records win.
+
 - Ignore advice that moves data fetching to the server, adds Server Actions or route handlers, or adds another fetching library ([ADR 0009](../../../docs/adr/0009-frontend-stack.md)).
-- A feature's `index.ts` stays its public entry even where a rule warns against barrel files.
-- No inline script through `dangerouslySetInnerHTML`, whatever a rule shows. No tool catches it here.
-- A package or `npx` tool a rule suggests is a dependency decision.
+- A feature's `index.ts` stays its public entry even where a guide warns against barrel files.
+- No inline script through `dangerouslySetInnerHTML`, whatever a guide shows. No tool catches it here.
 - Apply JavaScript micro-optimizations only to a measured hot path.
 
 ## Common mistakes

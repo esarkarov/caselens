@@ -49,10 +49,7 @@ The skills in `.claude/skills`. Each is also a slash command with its folder nam
 
 Vendored, reviewed and manual only. A CaseLens skill sends Claude to them by path, and its "CaseLens overrides" section wins over them.
 
-| Skill                         | Purpose                           | When to use                      | Source                                                                        |
-| ----------------------------- | --------------------------------- | -------------------------------- | ----------------------------------------------------------------------------- |
-| `vercel-react-best-practices` | React and Next.js performance     | Through `frontend-performance`   | [vercel-labs/agent-skills](third-party-skills.md#vercel-react-best-practices) |
-| `vercel-composition-patterns` | React composition                 | Through `react-component-design` | [vercel-labs/agent-skills](third-party-skills.md#vercel-composition-patterns) |
-| `web-design-guidelines`       | Interface and accessibility rules | Through `react-component-design` | [vercel-labs/agent-skills](third-party-skills.md#web-design-guidelines)       |
-| `fastify-best-practices`      | Fastify behaviour                 | Through `fastify-api-design`     | [mcollina/skills](third-party-skills.md#fastify-best-practices)               |
-| `postgres-best-practices`     | PostgreSQL rules                  | Through `database-design`        | [supabase/agent-skills](third-party-skills.md#postgres-best-practices)        |
+| Skill                     | Purpose           | When to use                  | Source                                                                 |
+| ------------------------- | ----------------- | ---------------------------- | ---------------------------------------------------------------------- |
+| `fastify-best-practices`  | Fastify behaviour | Through `fastify-api-design` | [mcollina/skills](third-party-skills.md#fastify-best-practices)        |
+| `postgres-best-practices` | PostgreSQL rules  | Through `database-design`    | [supabase/agent-skills](third-party-skills.md#postgres-best-practices) |
