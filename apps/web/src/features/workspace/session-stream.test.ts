@@ -167,6 +167,42 @@ describe('createSessionStream', () => {
     });
   });
 
+  describe('when the server ends the stream and no run is active', () => {
+    /** The stream that brings an action's result: the run is over, the log holds one event more. */
+    function afterACommand() {
+      const world = setup();
+      world.stream.start(snapshot(4, 'awaiting_user'));
+      world.server.current = snapshot(5, 'awaiting_user');
+      world.stream.observe(world.server.current);
+      world.latest().open();
+      world.latest().send(5, events.text);
+      return world;
+    }
+
+    it('reports no trouble, since the server has said everything', async () => {
+      const { stream, latest, connection } = afterACommand();
+      const seen: string[] = [];
+      stream.subscribe(() => seen.push(connection()));
+
+      latest().drop();
+      latest().fail();
+      await wait(60_000);
+
+      expect(seen).not.toContain('reconnecting');
+      expect(connection()).toBe('closed');
+    });
+
+    it('still reports it when the server cannot be reached', async () => {
+      const { server, latest, connection } = afterACommand();
+      server.failure = new Error('offline');
+
+      latest().fail();
+      await settle();
+
+      expect(connection()).toBe('reconnecting');
+    });
+  });
+
   describe('when the browser gives up', () => {
     it('stops for good if the server has nothing more', async () => {
       const { server, latest, sources, connection } = following();

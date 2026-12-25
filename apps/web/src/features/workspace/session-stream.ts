@@ -136,15 +136,17 @@ export function createSessionStream(deps: SessionStreamDeps): SessionStream {
       set({ connection: 'live' });
     };
     const onError = () => {
+      // With no active run the server ends a stream once it has said everything: nothing is wrong.
+      const ended = isActiveRun(sequencer.get().run?.status) ? 'reconnecting' : 'connecting';
       // Any answer other than a stream closes an EventSource for good: a 204, but also the
       // proxy's 500 while the API restarts.
       if (source.readyState === SOURCE_CLOSED) {
         interrupt();
-        set({ connection: 'reconnecting' });
+        set({ connection: ended });
         recover('later');
         return;
       }
-      set({ connection: 'reconnecting' });
+      set({ connection: ended });
       fruitless += 1;
       // The browser keeps resuming at the same place and gets nowhere: start from a snapshot.
       if (fruitless < MAX_FRUITLESS_RECONNECTS) return;
