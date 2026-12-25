@@ -202,3 +202,12 @@ This updates the S6 note above ("There is still no sign-out control") and the si
 - **What must always be seen** is in the header, not in a pane: reference and subject, type and status, the run word, the result of an action, trouble with the updates.
 - **Limits as money (B42), replacing D11a.** [ADR 0014](0014-phase-7-security-observability.md) kept limits in minor units without a currency (item a, "Policy currency"). In the record pane they are now amounts, "50.00 USD" when the server has compared a refund's currency with the order's, otherwise "50.00" and "In the currency of the order." `shared/lib/money.ts` takes the number of decimals from `CURRENCY_MINOR_DIGITS`. A policy still stores no currency. `/policies` still shows minor units until M15: the two screens differ until then, on purpose.
 - **Enforcement.** `workspace-panes.test.tsx`, `record-and-activity.test.tsx` and `tests/e2e/src/workspace.spec.ts` (every layout in the first painted frame and after loading, typed text through all layouts with one stream, a result on a phone, tabs by keyboard, axe and the page policy in both themes).
+
+## Status note (2026-12-25): a `401` while a sign-out waits for its answer (B92)
+
+This changes one case of "Who calls it" in the M0 status note above ("a `401` from any query, mutation or the stream's snapshot probe (once, no broadcast)"). Approved by the owner. The rest of that note stands.
+
+- **Rule.** While a sign-out waits for its answer, a `401` from any request, the `/me` check of a restored page included, counts as its confirmation: tell the other tabs, clear, and load `/sign-in?reason=signed-out`, once. Nothing waits for the late answer, and it adds nothing.
+- **Why.** The `401` cleared the page without the broadcast, and the page could be gone before the sign-out's own answer sent it, so the other tabs kept their case data.
+- **Unchanged.** A sign-out that fails without a `401` clears nothing and says so. A `401` without a waiting sign-out, or after a failed one, says that the session ended and is not broadcast.
+- **Where.** `SessionBoundary` now sends the broadcast, not `SignOutProvider`. Tests: `session-boundary.test.tsx` and the two-tab test in `tests/e2e/src/runs.spec.ts`.

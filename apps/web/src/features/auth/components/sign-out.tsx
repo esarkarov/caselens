@@ -7,7 +7,6 @@ import { Button } from '@/shared/ui/button';
 import { Modal, ModalCancel } from '@/shared/ui/modal';
 
 import { useSignOut } from '../queries';
-import { announceSignOut } from '../session-channel';
 import { useSessionControl } from './session-boundary';
 
 const problemOf = (error: unknown): string =>
@@ -45,10 +44,7 @@ const giveFocus = (targets: readonly (HTMLElement | null)[]) => {
  */
 export function SignOutProvider({ children }: Readonly<{ children: ReactNode }>) {
   const { signedOut, hasUnsent } = useSessionControl();
-  const signOut = useSignOut(() => {
-    announceSignOut();
-    signedOut();
-  });
+  const signOut = useSignOut(signedOut);
   const [asking, setAsking] = useState(false);
   const focusTargets = useRef<readonly (HTMLElement | null)[]>([]);
   const confirmed = useRef(false);

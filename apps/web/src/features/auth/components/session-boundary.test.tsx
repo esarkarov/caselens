@@ -9,6 +9,7 @@ import { leavePage } from '../leave-page';
 import { useSignIn } from '../queries';
 import { announceSignOut } from '../session-channel';
 import { SessionBoundary } from './session-boundary';
+import { SignOutProvider, useSignOutRequest } from './sign-out';
 
 vi.mock('../leave-page', () => ({ leavePage: vi.fn() }));
 const left = vi.mocked(leavePage);
@@ -20,9 +21,15 @@ const me = (userId: string) => ({
 });
 
 type Answer = readonly [number, unknown] | 'no answer';
-const server: { me: () => Answer; other: () => Answer; requests: string[] } = {
+const server: {
+  me: () => Answer;
+  other: () => Answer;
+  signOut: () => Promise<Answer>;
+  requests: string[];
+} = {
   me: () => [200, {}],
   other: () => [200, {}],
+  signOut: () => Promise.resolve([200, {}]),
   requests: [],
 };
 const refused = (status: number, code: string): Answer => [
@@ -83,6 +90,20 @@ function SignInAttempt() {
   );
 }
 
+function SignOutButton() {
+  const { request } = useSignOutRequest();
+  return (
+    <button
+      type="button"
+      onClick={(event) => {
+        request(event.currentTarget);
+      }}
+    >
+      Sign out
+    </button>
+  );
+}
+
 function show(children = <CaseData />) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -116,14 +137,17 @@ describe('SessionBoundary', () => {
       vi.fn((request: Request) => {
         const path = new URL(request.url).pathname;
         server.requests.push(`${request.method} ${path}`);
-        const answer = path === '/api/v1/me' ? server.me() : server.other();
-        if (answer === 'no answer') return Promise.reject(new TypeError('Failed to fetch'));
-        return Promise.resolve(
-          new Response(JSON.stringify(answer[1]), {
-            status: answer[0],
-            headers: { 'content-type': 'application/json' },
-          }),
-        );
+        const respond = (answer: Answer) => {
+          if (answer === 'no answer') return Promise.reject(new TypeError('Failed to fetch'));
+          return Promise.resolve(
+            new Response(JSON.stringify(answer[1]), {
+              status: answer[0],
+              headers: { 'content-type': 'application/json' },
+            }),
+          );
+        };
+        if (path === '/api/v1/auth/sign-out') return server.signOut().then(respond);
+        return respond(path === '/api/v1/me' ? server.me() : server.other());
       }),
     );
   });
@@ -238,6 +262,104 @@ describe('SessionBoundary', () => {
 
     expect(left).not.toHaveBeenCalled();
     expect(screen.getByText('HG-1001: a customer')).toBeInTheDocument();
+  });
+
+  describe('while a sign-out waits for its answer', () => {
+    let answerSignOut: (answer: Answer) => void;
+    let told: unknown[];
+    let otherTab: BroadcastChannel;
+    const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    beforeEach(() => {
+      told = [];
+      otherTab = new BroadcastChannel('caselens-auth');
+      otherTab.onmessage = (event: MessageEvent) => told.push(event.data);
+      server.signOut = () =>
+        new Promise((resolve) => {
+          answerSignOut = resolve;
+        });
+    });
+    afterEach(() => {
+      otherTab.close();
+    });
+
+    async function signingOut() {
+      const client = show(
+        <SignOutProvider>
+          <CaseData />
+          <Command />
+          <SignOutButton />
+        </SignOutProvider>,
+      );
+      await caseShown();
+      act(() => {
+        screen.getByRole('button', { name: 'Sign out' }).click();
+      });
+      await waitFor(() => {
+        expect(server.requests).toContain('POST /api/v1/auth/sign-out');
+      });
+      return client;
+    }
+
+    it.each([
+      [
+        'a query',
+        async (client: QueryClient) => {
+          await client.invalidateQueries({ queryKey: ['cases'] });
+        },
+      ],
+      [
+        'a mutation',
+        () => {
+          screen.getByRole('button', { name: 'Send' }).click();
+        },
+      ],
+      [
+        'the check of a restored page',
+        () => {
+          window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        },
+      ],
+    ])('takes a 401 from %s as its confirmation, once', async (_, ask) => {
+      const client = await signingOut();
+      server.me = () => refused(401, 'unauthenticated');
+      server.other = () => refused(401, 'unauthenticated');
+
+      await act(async () => {
+        await ask(client);
+      });
+
+      await waitFor(() => {
+        expect(left.mock.calls).toEqual([['signed_out']]);
+      });
+      expect(screen.getByRole('status')).toHaveTextContent('You are signed out.');
+      expect(screen.queryByText('HG-1001: a customer')).toBeNull();
+      await waitFor(() => {
+        expect(told).toEqual(['signed-out']);
+      });
+
+      answerSignOut([200, {}]);
+      await settled();
+      expect(told).toEqual(['signed-out']);
+      expect(left).toHaveBeenCalledOnce();
+    });
+
+    it('says that the session ended, and tells no other tab, once the sign-out has failed', async () => {
+      const client = await signingOut();
+      await act(async () => {
+        answerSignOut(refused(500, 'internal_error'));
+        await Promise.resolve();
+      });
+      expect(await screen.findByRole('alert')).toHaveTextContent('Not signed out:');
+      expect(left).not.toHaveBeenCalled();
+
+      server.other = () => refused(401, 'unauthenticated');
+      await act(() => client.invalidateQueries({ queryKey: ['cases'] }));
+
+      expect(left.mock.calls).toEqual([['ended']]);
+      await settled();
+      expect(told).toEqual([]);
+    });
   });
 
   it('clears when another tab signed out, without a request of its own', async () => {

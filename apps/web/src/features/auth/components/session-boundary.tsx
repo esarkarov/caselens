@@ -11,13 +11,18 @@ import { PRODUCT_TITLE } from '@/shared/lib/document-title';
 import { closeEventSources } from '@/shared/sse/open-event-source';
 
 import { leavePage } from '../leave-page';
-import { isSignIn } from '../queries';
-import { onSignOutElsewhere } from '../session-channel';
+import { authKeys, isSignIn } from '../queries';
+import { announceSignOut, onSignOutElsewhere } from '../session-channel';
 import { createSessionEnd, type SessionEndReason } from '../session-end';
 
 export interface SessionControl {
-  /** The server confirmed the sign-out: clear this tab. */
+  /** The server confirmed the sign-out: tell the other tabs, once, and clear this one. */
   readonly signedOut: () => void;
+  /**
+   * A request answered `401`. While a sign-out waits for its answer this confirms it: the page
+   * leaves before a late answer could still tell the other tabs.
+   */
+  readonly lost: (reason: 'ended' | 'signed_out') => void;
   /** Marks text the person has not sent until the returned function is called. */
   readonly holdUnsent: () => () => void;
   readonly hasUnsent: () => boolean;
@@ -25,6 +30,7 @@ export interface SessionControl {
 
 const OUTSIDE: SessionControl = {
   signedOut: () => undefined,
+  lost: () => undefined,
   holdUnsent: () => () => undefined,
   hasUnsent: () => false,
 };
@@ -88,9 +94,16 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
       },
       leave: leavePage,
     });
+    let told = false;
     const value: SessionControl = {
       signedOut: () => {
+        if (!told) announceSignOut();
+        told = true;
         ending.end('signed_out');
+      },
+      lost: (reason) => {
+        if (client.isMutating({ mutationKey: authKeys.signOut() }) > 0) value.signedOut();
+        else ending.end(reason);
       },
       holdUnsent: () => {
         const held = Symbol('unsent');
@@ -107,7 +120,7 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
   useEffect(() => {
     let answered = false;
     const lost = () => {
-      session.end(answered ? 'ended' : 'signed_out');
+      control.lost(answered ? 'ended' : 'signed_out');
     };
     const stopQueries = client.getQueryCache().subscribe((event) => {
       if (event.type !== 'updated') return;
@@ -127,7 +140,7 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
       stopMutations();
       stopListening();
     };
-  }, [client, session]);
+  }, [client, control, session]);
 
   useEffect(() => {
     const settle = (next: View) => {
@@ -142,7 +155,7 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
         if (answer.principal.userId === known.id) settle({ kind: 'shown' });
         else session.end('user_changed');
       } catch (error) {
-        if (isUnauthenticated(error)) session.end('ended');
+        if (isUnauthenticated(error)) control.lost('ended');
         else settle({ kind: 'unverified' });
       }
     };
@@ -153,7 +166,7 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
     return () => {
       window.removeEventListener('pageshow', onShow);
     };
-  }, [known, session]);
+  }, [control, known, session]);
 
   if (view.kind === 'ended') {
     return (

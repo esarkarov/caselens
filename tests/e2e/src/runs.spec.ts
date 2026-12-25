@@ -444,6 +444,44 @@ test('signing out in one tab clears another tab, which sends no request of its o
   await other.close();
 });
 
+test('a 401 while a sign-out waits for its answer signs out here and in another tab', async ({
+  page,
+  context,
+}) => {
+  await openCase(page, CASES.happy);
+  const other = await context.newPage();
+  await other.goto('/cases');
+  const listed = other.getByRole('link', { name: new RegExp(`^${CASES.happy}:`) });
+  await expect(listed).toBeVisible();
+  await other.waitForLoadState('networkidle');
+  const asked: string[] = [];
+  other.on('request', (sent) => {
+    if (new URL(sent.url()).pathname.startsWith('/api/')) asked.push(sent.url());
+  });
+
+  // The server signs out at once; its answer never reaches the page.
+  const signedOutOnServer = new Promise<number>((resolve, reject) => {
+    void page
+      .route('**/api/v1/auth/sign-out', async (route) => {
+        resolve((await route.fetch()).status());
+      })
+      .catch(reject);
+  });
+  await signOut(page);
+  expect(await signedOutOnServer).toBe(200);
+  await expect(page.getByText('Signing out…')).toBeVisible();
+
+  const refused = page.waitForResponse((response) => response.status() === 401);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Audit' }).click();
+  await refused;
+
+  await expect(other).toHaveURL(/\/sign-in\?reason=signed-out$/);
+  await expect(listed).toHaveCount(0);
+  expect(asked, 'the other tab asked nothing').toEqual([]);
+  await expect(page).toHaveURL(/\/sign-in\?reason=signed-out$/);
+  await other.close();
+});
+
 test('Back after signing out shows no case data, and a page restored from the cache checks first', async ({
   page,
 }) => {

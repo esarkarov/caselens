@@ -501,10 +501,6 @@ test('every route has its title, a case is named by its reference only, and sign
     .getByRole('link', { name: 'Cases' })
     .click();
   await expect(page).toHaveTitle('Cases · CaseLens');
-  // A request still on its way during sign-out is answered 401 and names another reason (B92).
-  await expect(
-    page.getByRole('link', { name: new RegExp(`^${JOURNEY_CASES.lateDelivery}:`) }),
-  ).toBeVisible();
 
   await signOut(page);
   await expect(page).toHaveURL(/\/sign-in\?reason=signed-out$/);
