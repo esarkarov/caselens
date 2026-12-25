@@ -53,7 +53,7 @@ Tones: `danger` → `bad`, `success` → `ok`, `info` and `neutral` → ink on p
 
 ## Author labels (M10, ADR 0008 R-3)
 
-`components/authorship.tsx` (internal): a visible label above the passage that names its `group`, never a heading. Record (DataTable, Timeline), Policy with the clause key (a resolved PolicyCitation's clause), "Agent's reading, not policy" (its note), "Proposed by the agent" (ApprovalCard), "Drafted by the agent" (DraftEditor with `sendReply`, withdrawn while a person's edit is in the box). No other component is labelled.
+`components/authorship.tsx` (internal): a visible label above the passage that names its `group`, never a heading. Record (DataTable, Timeline), Policy (a resolved PolicyCitation's clause; the key shows in the heading below and completes the group's name), "Agent's reading, not policy" (its note), "Proposed by the agent" (ApprovalCard), "Drafted by the agent" (DraftEditor with `sendReply`, withdrawn while a person's edit is in the box). No other component is labelled.
 
 ## Tests
 
