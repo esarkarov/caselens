@@ -16,7 +16,7 @@ const ROUTE_GROUP = new RegExp(`^\\(${KEBAB}\\)$`);
 const FOLDER = new RegExp(
   `^(?:${KEBAB}|\\(${KEBAB}\\)|\\[${CAMEL}\\]|\\[\\.\\.\\.${CAMEL}\\]|\\[\\[\\.\\.\\.${CAMEL}\\]\\])$`,
 );
-// kebab-case stem plus lowercase suffixes: `gallery.test.tsx`, `page.dev.tsx`, `globals.css`.
+// kebab-case stem plus lowercase suffixes: `case-list.test.tsx`, `not-found.test.tsx`, `globals.css`.
 const FILE = new RegExp(`^${KEBAB}(?:\\.[a-z0-9]+)+$`);
 const FILE_EXCEPTIONS = new Set(['README.md']);
 
@@ -57,7 +57,7 @@ describe('apps/web/src naming and depth', () => {
   it.each([
     'app/(app)/cases/[caseId]/page.tsx',
     'app/(auth)/sign-in/page.tsx',
-    'app/dev/components/page.dev.tsx',
+    'app/not-found.test.tsx',
     'app/docs/[...slug]/page.tsx',
     'app/docs/[[...slug]]/page.tsx',
     'features/cases/components/case-list.test.tsx',

@@ -223,6 +223,10 @@ for (const theme of ['light', 'dark'] as const) {
       'Done. The server ran the action.',
     );
     await expectNoSeriousViolations(page, 'case after an action ran');
+    await openCase(page, JOURNEY_CASES.missingFacts);
+    await ask(page);
+    await expect(page.getByRole('form', { name: 'Missing facts' })).toBeVisible();
+    await expectNoSeriousViolations(page, 'case with a form');
 
     await page.goto('/approvals');
     await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible();
@@ -352,6 +356,94 @@ test('mono text uses only the weights shipped, no text asks for italic, and noth
   expect(await fontFaults(page), 'replay').toEqual([]);
   await context.close();
 });
+
+test('every other case view the agent proposes draws mono only at the weights shipped', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const context = await themedContext(browser, null);
+  const page = await context.newPage();
+  await signIn(page, USERS.manager.email);
+  await openCase(page, JOURNEY_CASES.aboveLimit);
+  await ask(page);
+  await expect(page.getByRole('region', { name: 'Refund the full order' })).toBeVisible();
+  expect(await fontFaults(page), 'case with a refund above the limit').toEqual([]);
+  await openCase(page, JOURNEY_CASES.accountAccess);
+  await ask(page);
+  await expect(page.getByRole('region', { name: 'Escalate to tier 2' })).toBeVisible();
+  expect(await fontFaults(page), 'case with an escalation').toEqual([]);
+  await openCase(page, JOURNEY_CASES.missingFacts);
+  await ask(page);
+  const form = page.getByRole('form', { name: 'Missing facts' });
+  await expect(form).toBeVisible();
+  expect(await fontFaults(page), 'case with a form').toEqual([]);
+  await form.getByLabel('Order number').fill('ORD-0A1B2C');
+  await form.getByLabel('Purchase date').fill('2026-10-02');
+  await button(form, 'Send to the agent').click();
+  await expect(page.getByRole('status', { name: 'Action result' })).toHaveText(
+    'Sent to the agent. It is working on it.',
+  );
+  await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
+  await expect(page.getByRole('region', { name: 'Provided by the reviewer' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Internal note' })).toBeVisible();
+  expect(await fontFaults(page), 'case after the form').toEqual([]);
+  await context.close();
+});
+
+for (const width of [1280, 390]) {
+  test(`on a case page, a key-value list ${width > 640 ? 'aligns each label and value on the first baseline' : 'stacks each value under its label'} at ${String(width)} px`, async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const context = await themedContext(browser, null, { viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    await signIn(page, USERS.manager.email);
+    await openCase(page, JOURNEY_CASES.lateDelivery);
+    await ask(page);
+    const list = page.getByRole('region', { name: 'Case facts' });
+    await expect(list.getByText('Shipping fee')).toBeVisible();
+    const rows = await list.evaluate((section) => {
+      const firstBaseline = (element: Element): number => {
+        const probe = document.createElement('span');
+        probe.style.cssText = 'display:inline-block;width:0;height:0';
+        element.prepend(probe);
+        const baseline = probe.getBoundingClientRect().bottom;
+        probe.remove();
+        return baseline;
+      };
+      return [...section.querySelectorAll('dt')].map((term) => {
+        const value = term.nextElementSibling;
+        if (value?.tagName !== 'DD') throw new Error(`No value after ${term.textContent}`);
+        const [termBox, valueBox] = [term, value].map((element) => element.getBoundingClientRect());
+        return {
+          label: term.textContent,
+          termBaseline: firstBaseline(term),
+          valueBaseline: firstBaseline(value),
+          termRight: termBox?.right ?? 0,
+          termBottom: termBox?.bottom ?? 0,
+          valueLeft: valueBox?.left ?? 0,
+          valueTop: valueBox?.top ?? 0,
+        };
+      });
+    });
+    expect(rows.map((row) => row.label)).toEqual([
+      'Customer',
+      'Promised',
+      'Delivered',
+      'Carrier',
+      'Shipping fee',
+    ]);
+    for (const row of rows) {
+      if (width > 640) {
+        expect(row.valueLeft, row.label).toBeGreaterThan(row.termRight);
+        expect(Math.abs(row.valueBaseline - row.termBaseline), row.label).toBeLessThan(0.5);
+      } else {
+        expect(row.valueTop, row.label).toBeGreaterThanOrEqual(row.termBottom - 0.5);
+      }
+    }
+    await context.close();
+  });
+}
 
 test('with the font files blocked, every page is readable and a case can be read and an action approved', async ({
   browser,

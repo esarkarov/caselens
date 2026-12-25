@@ -325,6 +325,33 @@ async function tabTo(page: Page, target: Locator): Promise<void> {
   await expect(target, 'reached with the Tab key').toBeFocused();
 }
 
+test('journey 1 with the keyboard only: the refund is approved and a revision of the draft requested', async ({
+  page,
+}) => {
+  await openCase(page, USERS.tier1.email, JOURNEY_CASES.lateDelivery);
+  await ask(page, 'Why is order 8f3a21 late?');
+
+  const approve = button(card(page, 'Refund the shipping fee'), 'Approve');
+  await expect(approve).toBeEnabled();
+  await tabTo(page, approve);
+  await page.keyboard.press('Enter');
+  await expect(result(page)).toHaveText('Done. The server ran the action.');
+
+  const reply = card(page, 'Reply to the customer');
+  await tabTo(page, reply.getByLabel('Draft text'));
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' Thank you!');
+  await expect(button(reply, 'Send for approval')).toBeDisabled();
+  await page.keyboard.press('Tab');
+  await expect(button(reply, 'Request revision')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(result(page)).toHaveText('Sent to the agent. It is working on it.');
+  await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
+  await expect(card(page, 'Reply to the customer').getByLabel('Draft text')).toHaveValue(
+    /Thank you!$/,
+  );
+});
+
 test('journey 2: a refund above the limit is approved with the keyboard and runs once', async ({
   page,
   browser,
