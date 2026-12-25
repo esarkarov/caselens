@@ -37,3 +37,7 @@ Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barr
 - `page-frame.ts` is not used by the case page any more: its header and panes have their own padding.
 - `button.tsx` — with `disabledReason` the button stays the same element, so one that becomes unavailable while focused keeps the focus. The workspace's "Investigate" is its first product user.
 - `request-problem.tsx` — `retry` (`missing`, `onRetry`) is for one part of a page: it says what is missing and offers "Try again". A `401` and a refused CSRF token keep their own words.
+
+## Decisions (M12b)
+
+- `modal.tsx` — `initialFocus` names the element that gets the focus on opening, and `ModalCancel` takes a `ref` for it. The dialog stands above sticky parts of the page and scrolls when it is taller than the window.

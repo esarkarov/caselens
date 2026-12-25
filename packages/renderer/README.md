@@ -55,6 +55,14 @@ Tones: `danger` → `bad`, `success` → `ok`, `info` and `neutral` → ink on p
 
 `components/authorship.tsx` (internal): a visible label above the passage that names its `group`, never a heading. Record (DataTable, Timeline), Policy (a resolved PolicyCitation's clause; the key shows in the heading below and completes the group's name), "Agent's reading, not policy" (its note), "Proposed by the agent" (ApprovalCard), "Drafted by the agent" (DraftEditor with `sendReply`, withdrawn while a person's edit is in the box). No other component is labelled.
 
+## The case view (M12b, ADR 0008)
+
+- **Margin.** Where the renderer's root is at least 600 px wide (`@container/surface`), the author label of a top-level passage stands in a 104 px margin and all text starts at one edge. Inside a card, a grid or a tab, and in a narrower view, the label stays above. CSS only.
+- **Anchors** (`passages.ts`, internal). An element without children is wrapped in `id="passage-<element id>"`, focusable from script. A `caselens:show-passage` event on it opens the tab it is in, brings it into view and focuses it. The host may set `--passage-offset`, the height of what sticks to the top (default `1rem`). The web repeats the prefix and the event name; its `passages.test.tsx` holds the two together.
+- **Timeline** (`components/time-scale.tsx`). A numbered strip at true distances, then one row per entry. No strip with fewer than 3 or more than 24 entries, a missing or invalid time, equal times or entries out of order. More than 8 entries: the first 3 and last 3 with a button for the rest.
+- **Cards.** The server's effect, the agent's title and reason, the link to the first warning, the buttons. A button that cannot be used keeps the focus (`aria-disabled`) and shows its reason. Below 440 px a reply draft is closed behind "Read and edit the draft" until it is opened; it stays open in a read-only host.
+- **Tabs** keep hidden panels mounted. **DataTable** shows a pager only for more than one page. **KeyValueList** puts key and value on one line where they fit.
+
 ## Tests
 
 Vitest + React Testing Library + jsdom (`pnpm --filter @caselens/renderer test`):

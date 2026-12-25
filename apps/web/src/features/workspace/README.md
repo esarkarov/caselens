@@ -41,3 +41,12 @@ Panes (UI milestone M12a; replaces the run controls, run activity and single col
 - `components/case-view.tsx` has the states of the case view: none yet, being built, present, and ended without one.
 - `message-author.ts` decides who wrote a sentence from the log, never from its words; the `audit` feature uses it too. `run-events.ts` keeps the latest run's events and puts lookups into words. `use-run-commands.ts` starts, retries and cancels a run.
 - `session-stream.ts`: when no run is active, the end of a stream is not reported as trouble.
+
+Decisions (UI milestone M12b):
+
+- `components/case-header.tsx` is the header: reference and subject, type, status, run word, "Log and replay", the result of an action, and `components/reading-line.tsx`, which leads to the warnings and to every decision still open.
+- `passages.ts` finds warnings (a `Text` with tone `warning`) and the reading order in the surface document, and moves the view and the focus to a passage. `components/passage-link.tsx` is the link in marker colours.
+- `components/approve-dialog.tsx`: Approve in a card asks first. `use-workspace-commands.ts` holds the waiting approval (`approving`) and sends it only if the view still has the same revision and offer. Cancel sends nothing and lets the cards ask for their effect again without a new mount.
+- `command-outcome.ts` names the action in every answer, with the server's summary: "Done: Refund 6.00 USD on order ORD-8F3A21."
+- `use-renderer-host.ts` keeps the data loaders when only the commands are new; otherwise every table would load again.
+- `session-stream.ts`: a run counts as active from the moment the server accepted the command that starts it; its snapshot read ends after 10 seconds; "Updates paused" stays until an event or a complete snapshot arrives.
