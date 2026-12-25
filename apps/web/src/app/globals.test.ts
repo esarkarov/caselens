@@ -156,6 +156,10 @@ describe('colour tokens in globals.css', () => {
     }
   });
 
+  it('never lets the browser fake a weight or a slant the font files do not hold', () => {
+    expect(block(/@layer base\s*\{/)).toMatch(/html\s*\{[^}]*font-synthesis:\s*none;/);
+  });
+
   it('lets native controls and scrollbars follow the theme', () => {
     expect(block(/:root\s*\{/)).toMatch(/color-scheme:\s*light;/);
     expect(block(/:root\[data-theme='dark'\]\s*\{/)).toMatch(/color-scheme:\s*dark;/);
