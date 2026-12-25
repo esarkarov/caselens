@@ -28,7 +28,7 @@ Pages, layouts, routing, loading and error states, `next.config.ts`, or a decisi
 - Layout, naming and imports: [frontend architecture](../../../docs/frontend-architecture.md).
 - `/api` is rewritten to Fastify. Only `next.config.ts` reads the environment, and no `NEXT_PUBLIC_*` variable is used.
 - Files in the root-layout chain import specific files, so Axios and Zod stay out of it.
-- `page.dev.tsx` is a page that exists only under `next dev`. Dynamic segments are `[camelCase]`.
+- Dynamic segments are `[camelCase]`.
 
 ## CaseLens overrides
 

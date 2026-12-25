@@ -5,7 +5,7 @@ How code is laid out, named and imported in the web app. The stack itself is in 
 ## Layout of `src/`
 
 ```
-app/          routes only: layout.tsx, page.tsx, globals.css; dev/components/ (dev-only gallery)
+app/          routes only: layout.tsx, page.tsx, globals.css
 features/     one folder per product slice: auth, cases, workspace, approvals, audit, usage, settings
 shared/       api-client/ (apiFetch, apiGet, apiSend, errors), lib/ (Providers), sse/ (openEventSource), ui/ (Radix primitives, later)
 ```
@@ -15,7 +15,7 @@ Imports flow one way: **`app` → `features` → `shared`**. `shared` never impo
 Target tree for Phases 5–6. Each folder is created only when a screen needs it, never as a placeholder. Phase 5 added `(auth)/sign-in`, `(app)/cases` and `(app)/cases/[caseId]`, the `auth`, `cases` and `workspace` features and `shared/sse`:
 
 ```
-app/       (auth)/sign-in/  (app)/{cases,cases/[caseId],approvals,policies,audit,usage,settings}/  dev/components/
+app/       (auth)/sign-in/  (app)/{cases,cases/[caseId],approvals,policies,audit,usage,settings}/
            error.tsx, not-found.tsx, loading.tsx per segment (Phase 6)
 features/  <name>/index.ts, plus what it needs: components/  queries.ts  use-<x>.ts  *.test.tsx
 shared/    api-client/  lib/  ui/  sse/
@@ -29,10 +29,10 @@ shared/    api-client/  lib/  ui/  sse/
 
 | Topic     | Rule                                                                                                                                                                                                                                                                                                                                               |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Files     | kebab-case. Components are PascalCase exports from `.tsx` files. Hooks are exported as `useCaseFilters` from `use-case-filters.ts`. Tests sit next to the code as `*.test.ts(x)`. Dynamic segments are `[camelCase]`. `page.dev.tsx` is the dev-only page extension (`next.config.ts`).                                                            |
+| Files     | kebab-case. Components are PascalCase exports from `.tsx` files. Hooks are exported as `useCaseFilters` from `use-case-filters.ts`. Tests sit next to the code as `*.test.ts(x)`. Dynamic segments are `[camelCase]`.                                                                                                                              |
 | Types     | Contract shapes are always the contracts' inferred types (PascalCase, same name as the schema). Local props and unions use `type`; use `interface` only for object contracts that get implemented, like `ResponseSchema`. String-literal unions, never `enum`. No `xSchema` names and no feature `schemas/`.                                       |
 | Queries   | `queries.ts`: query-key factory, query options, hooks and mutations. When it serves several resources and is hard to read, split it into `<resource>-queries.ts` files, each with its own key factory (ADR 0009 amendment). Typed path builders (such as `casePath`) sit beside it. No `api/`, `services/`, `repositories/` or `managers/` layers. |
-| Constants | Query keys stay in `queries.ts`. Add a feature constant only when it is reused or meaningful, and `shared/constants` only once two consumers exist. Never copy a constant from contracts or catalog; derive its type instead (the gallery types its version as `typeof CATALOG_VERSION`).                                                          |
+| Constants | Query keys stay in `queries.ts`. Add a feature constant only when it is reused or meaningful, and `shared/constants` only once two consumers exist. Never copy a constant from contracts or catalog; derive its type instead (`features/audit/fake-case.ts` types its version as `typeof CATALOG_VERSION`).                                        |
 | Shared    | No `shared/components`, `hooks`, `types` or `utils` until a second consumer exists. No empty placeholder folders.                                                                                                                                                                                                                                  |
 
 A schema used only by a form needs a separate decision to add `zod` as a direct web dependency (ADR 0009, _Deferred_).
@@ -51,12 +51,12 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 - **A feature is imported only through its `index.ts`** (`@/features/cases`), from other features and from `app` alike.
 - **No other barrels.** Files in the root-layout chain import the specific file. `shared/lib/providers.tsx` imports `@/shared/api-client/contract-error`, not `@/shared/api-client`, so that Axios and Zod stay out of the layout that ships on every route (ADR 0009 amendment).
 - **Order of import groups:** node and external packages, then `@caselens/*`, then `@/`, then relative, then CSS. This is a written convention only, with no sorting tool.
-- The one `../../` in the tree, `gallery.test.tsx` importing `next.config.ts`, reaches outside `src/` where `@/` cannot go; it carries an explained `eslint-disable`.
+- No import in `src/` uses `../../`. The font paths in `src/app/fonts.ts` are file paths for `next/font/local`, not imports.
 
 ## Client and server components
 
 - Pages and layouts are Server Components that render client feature components.
-- `'use client'` goes on the smallest component that needs state, effects, browser APIs or client hooks, such as `Providers`, the gallery, the sign-in form, the case list and the case workspace.
+- `'use client'` goes on the smallest component that needs state, effects, browser APIs or client hooks, such as `Providers`, the sign-in form, the case list and the case workspace.
 - Server data is fetched in the browser with TanStack Query through `shared/api-client`; Server Components render layouts, navigation and static chrome only (ADR 0009).
 - Live run state is not query data: it comes from the event stream through the renderer's sequencer and surface store. A settled run refreshes the snapshot query, which holds the messages ([ADR 0012](adr/0012-browser-session-stream.md)).
 - Only `shared/sse` constructs an `EventSource`.
@@ -64,7 +64,7 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 
 ## Performance
 
-- No blanket `memo`, `useMemo` or `useCallback`. Use them where identity matters, as the gallery does for the renderer `host`.
+- No blanket `memo`, `useMemo` or `useCallback`. Use them where identity matters, as `replayed-view.tsx` does for the renderer `host`.
 - `next/dynamic` only for measured heavy or route-specific code.
 - The root layout's size is measured with the method in [audit F.2](frontend-stack-audit.md#f2-measured-bundle-impact). On 2026-12-01 the baseline route was 177.5 KB gzip, unchanged by the move to `@/`.
 
@@ -72,7 +72,7 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 
 - Behaviour-oriented tests with Testing Library, colocated with the code. Shared setup lives in `apps/web/vitest.setup.ts`.
 - `user-event` is available; MSW is not used. Tests stub `fetch`, and `EventSource` with `features/workspace/fake-event-source.ts`.
-- End-to-end tests stay in `tests/e2e`. The run tests drive a production build (`next start`); the smoke and gallery tests use `next dev`.
+- End-to-end tests stay in `tests/e2e`. The run tests drive a production build (`next start`); the smoke tests use `next dev`.
 
 ## What enforces what
 
@@ -90,7 +90,7 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 | `@/` imports always resolve                                                                 | `no-unresolvable`; the checker fails if `apps/web/tsconfig.json` is missing or invalid |
 | No `../../` imports in `apps/web/src`                                                       | ESLint core `no-restricted-imports`, block `caselens/web-imports` (`pnpm lint`)        |
 | kebab-case names; at most 4 folders, route groups not counted                               | `tests/repo/src/web-conventions.test.ts` (`pnpm test`)                                 |
-| Gallery catalog version matches the catalog                                                 | `tsc` (`typeof CATALOG_VERSION`)                                                       |
+| A fake case's catalog version matches the catalog                                           | `tsc` (`typeof CATALOG_VERSION`)                                                       |
 
 The dependency-cruiser rules are tested against a generated fixture in `tests/repo/src/boundaries.test.ts`, where every web violation is written with `@/`. Because dependency-cruiser resolves `@/*` for every cruised file, a package that borrowed the alias would land in `apps/web` and fail its workspace-graph rule; the fixture covers that case too.
 
@@ -120,6 +120,6 @@ Not enforced by a tool: the order of import groups, the `'use client'` placement
 ## Design system foundation (added 2026-12-24, UI milestone M10)
 
 - **Tokens.** `src/app/globals.css` defines 22 colours, 12 type roles, two radii and two shadows in `@theme`, with Tailwind's defaults cleared (`--color-*: initial` and the same for sizes, radii and shadows). The dark values are written twice, for `data-theme="dark"` and for `prefers-color-scheme: dark` without `data-theme="light"`; `globals.test.ts` proves both copies equal and every contrast pair in both themes. `tests/repo/src/design-tokens.test.ts` refuses a raw palette class, hex, `dark:`, default size, radius, shadow or `tabular-nums` in `src` and in `packages/renderer/src`.
-- **Theme.** The root layout reads the `cl-theme` cookie and sets `data-theme` only for `light` or `dark`; without it the system decides. `shared/lib/theme-provider.tsx` holds the choice and writes the cookie; `shared/ui/theme-choice.tsx` is the control in the `(app)` header and the gallery. No inline script ([ADR 0009 amendment](adr/0009-frontend-stack.md#amendment-2026-12-24-design-system-packages-and-the-theme-cookie-ui-milestone-m10)). The signed-out screens (sign-in, `/`, not-found, the error page) get the theme from the cookie but show no control. There is no `global-error.tsx`; Next's built-in page for a root-layout failure has its own styles and no tokens.
-- **Fonts.** `src/app/fonts.ts` loads Schibsted Grotesk (one variable file, 400 to 900, preloaded, size-adjusted Arial fallback) and IBM Plex Mono 400 and 500 (not preloaded, `ui-monospace` fallback) from `apps/web/fonts/` — outside `src/`, whose naming test refuses the files' names. Mono is for ids only, at 400 or 500: give a mono span `font-medium` where its parent is heavier. `html` sets `font-synthesis: none`, so the browser never fakes a weight or an italic; no file holds an italic. The e2e font scan (`tests/e2e/src/font-faults.ts`) checks every text element of the product pages and the gallery.
+- **Theme.** The root layout reads the `cl-theme` cookie and sets `data-theme` only for `light` or `dark`; without it the system decides. `shared/lib/theme-provider.tsx` holds the choice and writes the cookie; `shared/ui/theme-choice.tsx` is the control in the `(app)` header. No inline script ([ADR 0009 amendment](adr/0009-frontend-stack.md#amendment-2026-12-24-design-system-packages-and-the-theme-cookie-ui-milestone-m10)). The signed-out screens (sign-in, `/`, not-found, the error page) get the theme from the cookie but show no control. There is no `global-error.tsx`; Next's built-in page for a root-layout failure has its own styles and no tokens.
+- **Fonts.** `src/app/fonts.ts` loads Schibsted Grotesk (one variable file, 400 to 900, preloaded, size-adjusted Arial fallback) and IBM Plex Mono 400 and 500 (not preloaded, `ui-monospace` fallback) from `apps/web/fonts/` — outside `src/`, whose naming test refuses the files' names. Mono is for ids only, at 400 or 500: give a mono span `font-medium` where its parent is heavier. `html` sets `font-synthesis: none`, so the browser never fakes a weight or an italic; no file holds an italic. The e2e font scan (`tests/e2e/src/font-faults.ts`) checks every text element of the product pages, including a case page for each fake scenario.
 - **Shared components.** `shared/ui/cn.ts`, `focus-ring.ts`, `field.ts`, `table.ts`, and Button with `class-variance-authority` ([shared/ui README](../apps/web/src/shared/ui/README.md)).

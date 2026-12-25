@@ -54,3 +54,7 @@ Chromium → next start :3100 → test proxy :4101 → API (built main.js) :4100
 ```
 
 `tests/e2e/src/harness` resets that database, runs the API and records, holds and cuts event streams; it forces a drop by destroying the stream's socket while holding the reconnect back, and produces an interrupted run by killing the API and starting it again. Each test has its own seeded case, with fake-runner scenarios chosen by case reference. **Only this test instance** runs with a 1 s heartbeat, a 4 s stale threshold and a 1 s reaper; no default and no limit in the product changed. The smoke and gallery tests still use `next dev`, because the gallery exists only there.
+
+## Amendment (2026-12-25): the development gallery is removed
+
+The owner does not use it, so only the smoke tests run on `next dev` now.

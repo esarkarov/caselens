@@ -346,3 +346,5 @@ What the numbers mean:
 - `HydrationBoundary` prefetch, if D.2 is ever revisited.
 - `next analyze` output in CI.
 - Release ages again on the day of install: versions marked "newest eligible" move daily.
+
+Note (2026-12-25): the dev-only gallery this audit mentions was removed because the owner does not use it.

@@ -304,3 +304,7 @@ The owner decided B63 in the P7-S5 task. An interaction starts a run, so it also
 - **Production policy now:** `default-src 'self'; script-src 'nonce-<n>' 'strict-dynamic'; style-src 'self' 'nonce-<n>'; connect-src 'self'; img-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`.
 - **Checked:** the whole string in `apps/web/src/content-security-policy.test.ts` and `tests/e2e/src/policy.spec.ts`; the font files come from `/_next/static/media/` with `Cache-Control: public, max-age=31536000, immutable` and no request leaves the origin (`tests/e2e/src/appearance.spec.ts`); with the font files blocked, pages stay readable and an action can be approved.
 - **Limit:** the files hold Latin-1 only. Letters such as ş, ğ and ə show in the fallback font (backlog).
+
+## Amendment (2026-12-25): the development gallery is removed
+
+The owner does not use it, so `/dev/components` no longer exists under `next dev` either; the development policy is unchanged, and the gallery rows above are history.

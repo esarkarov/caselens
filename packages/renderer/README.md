@@ -68,4 +68,4 @@ Vitest + React Testing Library + jsdom (`pnpm --filter @caselens/renderer test`)
 - server rendering and hydration;
 - one focused test per component.
 
-Every component test runs `axe-core` for structural rules. jsdom can't evaluate contrast or layout, so `color-contrast` is disabled there and covered by the Playwright axe run on the gallery (`/dev/components`).
+Every component test runs `axe-core` for structural rules. jsdom can't evaluate contrast or layout, so `color-contrast` is disabled there. The token pairs are checked by `apps/web/src/app/globals.test.ts`, and the Playwright axe runs on case pages in both themes (`tests/e2e/src/appearance.spec.ts`) cover the components the fake scenarios show; the rest are backlog B83.

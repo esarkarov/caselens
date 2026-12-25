@@ -189,3 +189,7 @@ The owner approves the snapshot by committing it with this record.
 ## Amendment (2026-12-25): the Policy label without the clause key
 
 The owner's review of the M10 screenshots: the Policy label repeated the clause key that the heading shows right below it. The label now reads "Policy"; the group is named by the label and the key in the heading together, so its accessible name still holds the key ("Policy LD-1"). If a later change shows a clause without that heading, the key returns to the label; today every resolved clause has it. Enforced by `packages/renderer/src/components/authorship.test.tsx`: the label's text is exactly "Policy", the key appears only in the heading, and the group's name includes the key.
+
+## Amendment (2026-12-25): the development gallery is removed
+
+The owner does not use it, so `src/app/dev/components` and its `.dev.tsx` page extension are gone; the browser checks of the catalog now run on case pages (`tests/e2e/src/appearance.spec.ts`, `journeys.spec.ts`), and the components no fake scenario shows are backlog B83, for M17 (Storybook).

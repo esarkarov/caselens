@@ -364,3 +364,5 @@ The full traceability table is in the [decision register, section C](architectur
 - The two reviewing agents read code only and ran nothing; each of their findings used here was checked by reading the cited code. How dependency-cruiser classifies an inline `import { type X }`, which Better Auth endpoints answer, and whether Zod 4 puts the input into issues were not checked.
 - Pool pressure, first-load latency and two-process behaviour are reasoned from code.
 - The PRD was read from text extracted from the PDF; table layout was partly lost, and the role table in 3.5 was read with that caveat.
+
+Note (2026-12-25): the dev gallery described here was removed because the owner does not use it.

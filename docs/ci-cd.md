@@ -72,7 +72,7 @@ The tests (`tests/repo/src/audit-report.test.ts`) run the script against clean, 
 
 ### End-to-end tests: what changes later
 
-- Phase 5 did the two changes planned here: the run tests use a production build (`next build`, `next start` and the built API), and the E2E job has a database. The smoke and gallery tests stay on `next dev`, since the gallery exists only there.
+- Phase 5 did the two changes planned here: the run tests use a production build (`next build`, `next start` and the built API), and the E2E job has a database. The smoke tests stay on `next dev`.
 - **Phase 6:** the five user journeys of PRD 3.3 join the run tests. Each needs its own seeded case, because a session allows one active run.
 
 ## Dependabot

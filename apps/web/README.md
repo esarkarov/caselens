@@ -5,7 +5,6 @@ Next.js App Router application (React 19, Tailwind CSS 4, TanStack Query).
 | Path                             | Role                                                                                                                                                                                                                          |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/app/`                       | Routes and layouts only: `/`, `(auth)/sign-in`, `(app)/cases`, `(app)/cases/[caseId]`, `(app)/cases/[caseId]/log`, `(app)/approvals`, `(app)/audit`, `(app)/usage`; the `(app)` shell layout, `error.tsx` and `not-found.tsx` |
-| `src/app/dev/components/`        | Development-only component gallery (`page.dev.tsx`, stub loaders, interaction log)                                                                                                                                            |
 | `src/features/*`                 | `approvals`, `audit`, `auth`, `cases`, `navigation`, `usage`, `workspace`; settings is README-only                                                                                                                            |
 | `src/shared/api-client`          | `apiFetch`, `apiGet`, `apiSend`, `ApiError`, `ApiContractError`, `deniedReasonOf` for `/api/v1` (Axios)                                                                                                                       |
 | `src/shared/sse`                 | `openEventSource`, the only place that constructs an `EventSource`                                                                                                                                                            |
@@ -21,13 +20,13 @@ Component model: Server Components for layouts and static chrome; the navigation
 
 May import `@caselens/renderer`, `@caselens/contracts`, and `@caselens/catalog` (type-only). Never `apps/api`, `@caselens/agent`, `@caselens/db`.
 
-The gallery route uses the `.dev.tsx` page extension, which `next.config.ts` registers only for `next dev` (`PHASE_DEVELOPMENT_SERVER`). Production builds don't contain it, so it answers 404. It isn't linked from any page and makes no API calls. `globals.css` adds `@source` for `packages/renderer/src` so that Tailwind generates the renderer's classes.
+`globals.css` adds `@source` for `packages/renderer/src` so that Tailwind generates the renderer's classes.
 
 Scripts: `pnpm dev` (port 3000), `pnpm build`, `pnpm start`, `pnpm test`, `pnpm typecheck` (`next typegen && tsc`), `pnpm lint`.
 
 ## Design system and fonts (M10)
 
-- Tokens, themes and the `cl-theme` cookie: [frontend architecture](../../docs/frontend-architecture.md#design-system-foundation-added-2026-12-24-ui-milestone-m10). The gallery has a theme choice and a shared-components section.
+- Tokens, themes and the `cl-theme` cookie: [frontend architecture](../../docs/frontend-architecture.md#design-system-foundation-added-2026-12-24-ui-milestone-m10). The theme choice is in the `(app)` header.
 - `fonts/` holds the font files and their OFL licences, copied unchanged (`.gitattributes` marks `*.woff2` binary). It sits outside `src/`, whose naming test refuses the files' names. `src/app/fonts.ts` loads them with `next/font/local`; the policy allows `font-src 'self'` and nothing more, so since M10 the overlay's fonts need no development addition.
 
 ## Content-Security-Policy and headers (P7-S4)
