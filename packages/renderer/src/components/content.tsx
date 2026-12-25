@@ -108,7 +108,7 @@ export function KeyValueList({ props }: NodeProps<PropsOf<typeof defs.KeyValueLi
           {props.title}
         </h3>
       )}
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-body sm:grid-cols-[minmax(8rem,auto)_1fr]">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-body sm:grid-cols-[minmax(8rem,auto)_1fr] sm:items-baseline">
         {props.items.map((item, index) => (
           <div key={index} className="contents">
             <dt className="text-label text-muted">{item.label}</dt>
@@ -122,17 +122,22 @@ export function KeyValueList({ props }: NodeProps<PropsOf<typeof defs.KeyValueLi
   );
 }
 
+/** The heading right under the label shows the clause id, so the id names the group from there. */
 function ClauseBody({ clause }: { readonly clause: PolicyClause }) {
   const labelId = useId();
+  const keyId = useId();
   return (
     <div
       role="group"
-      aria-labelledby={labelId}
+      aria-labelledby={`${labelId} ${keyId}`}
       className={cx('flex flex-col gap-1', authorLine('policy'))}
     >
-      <AuthorLabel id={labelId} author="policy" clauseKey={clause.clauseKey} />
+      <AuthorLabel id={labelId} author="policy" />
       <p className="text-passage-heading text-ink">
-        <span className="font-mono text-label text-ink2">{clause.clauseKey}</span> {clause.title}
+        <span id={keyId} className="font-mono text-label font-medium text-ink2">
+          {clause.clauseKey}
+        </span>{' '}
+        {clause.title}
       </p>
       <blockquote className="text-body whitespace-pre-line text-ink">{clause.text}</blockquote>
     </div>

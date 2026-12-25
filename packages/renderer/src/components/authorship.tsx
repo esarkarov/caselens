@@ -9,8 +9,9 @@ import { cx } from './styles';
  */
 export type Author = 'record' | 'policy' | 'reading' | 'proposed' | 'drafted';
 
-const LABEL: Readonly<Record<Exclude<Author, 'policy'>, string>> = {
+const LABEL: Readonly<Record<Author, string>> = {
   record: 'Record',
+  policy: 'Policy',
   reading: "Agent's reading, not policy",
   proposed: 'Proposed by the agent',
   drafted: 'Drafted by the agent',
@@ -30,9 +31,8 @@ export const authorLine = (author: Author, withdrawn = false): string =>
 export function AuthorLabel({
   id,
   author,
-  clauseKey,
   withdrawn = false,
-}: Readonly<{ id: string; author: Author; clauseKey?: string; withdrawn?: boolean }>) {
+}: Readonly<{ id: string; author: Author; withdrawn?: boolean }>) {
   return (
     <p
       id={id}
@@ -40,13 +40,7 @@ export function AuthorLabel({
       aria-hidden={withdrawn ? true : undefined}
       className={cx('text-label font-semibold text-ink2', withdrawn && 'invisible')}
     >
-      {author === 'policy' ? (
-        <>
-          Policy <span className="font-mono">{clauseKey}</span>
-        </>
-      ) : (
-        LABEL[author]
-      )}
+      {LABEL[author]}
     </p>
   );
 }

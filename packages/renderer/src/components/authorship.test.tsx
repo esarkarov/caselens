@@ -55,11 +55,14 @@ function expectNoLabel(): void {
   expect(screen.queryByRole('group')).not.toBeInTheDocument();
 }
 
-/** The group a label names, after checking the label is visible text placed before the passage. */
+/**
+ * The group a label names, after checking the label is visible text placed before the passage.
+ * The label is the first of the elements that name the group.
+ */
 function passageOf(name: string | RegExp): HTMLElement {
   const group = screen.getByRole('group', { name });
-  const labelId = group.getAttribute('aria-labelledby');
-  expect(labelId).not.toBeNull();
+  const labelId = group.getAttribute('aria-labelledby')?.split(' ')[0];
+  expect(labelId).toBeDefined();
   const label = document.getElementById(labelId ?? '');
   expect(label).not.toBeNull();
   expect(label?.tagName).toBe('P');
@@ -86,7 +89,7 @@ describe('author labels', () => {
     await expectNoSeriousA11yViolations(container);
   });
 
-  it('labels the resolved clause as Policy with its clause id, and the note as the agent reading', async () => {
+  it('labels the resolved clause as Policy, names it with its clause id, and labels the note as the agent reading', async () => {
     const { container } = renderSurface(
       single('PolicyCitation', { clauseId: CLAUSE_ID, note: 'Six days late.' }),
     );
@@ -94,6 +97,12 @@ describe('author labels', () => {
 
     const policy = passageOf('Policy LD-1');
     expect(policy).toHaveClass(...DOUBLE);
+    const [label] = labelElements();
+    expect(label).toHaveTextContent(/^Policy$/);
+    const clauseKey = within(policy).getByText('LD-1');
+    expect(label).not.toContainElement(clauseKey);
+    expect(clauseKey.parentElement).toHaveTextContent('LD-1 Late delivery refunds');
+    expect(clauseKey).toHaveClass('font-mono', 'font-medium');
     expect(within(policy).getByText(/more than 5 business days late/)).toBeInTheDocument();
     expect(within(policy).queryByText('Six days late.')).not.toBeInTheDocument();
 
