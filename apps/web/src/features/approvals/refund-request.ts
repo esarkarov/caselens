@@ -1,4 +1,6 @@
-import { ACTION_ARGS, CURRENCY_MINOR_DIGITS, type ActionRecord } from '@caselens/contracts';
+import { ACTION_ARGS, type ActionRecord } from '@caselens/contracts';
+
+import { formatMinor } from '@/shared/lib/money';
 
 export interface RefundRequest {
   readonly orderId: string;
@@ -11,6 +13,5 @@ export function refundRequestOf(record: ActionRecord): RefundRequest | null {
   const args = ACTION_ARGS.issueRefund.safeParse(record.args);
   if (!args.success) return null;
   const { orderId, amountMinor, currency } = args.data;
-  const amount = (amountMinor / 10 ** CURRENCY_MINOR_DIGITS).toFixed(CURRENCY_MINOR_DIGITS);
-  return { orderId, amount: `${amount} ${currency}` };
+  return { orderId, amount: formatMinor(amountMinor, currency) };
 }

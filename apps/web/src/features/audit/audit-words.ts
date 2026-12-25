@@ -1,6 +1,5 @@
 import {
   ActionId,
-  CURRENCY_MINOR_DIGITS,
   DenialReason,
   type AuditEntry,
   type JsonValue,
@@ -8,6 +7,7 @@ import {
 } from '@caselens/contracts';
 
 import { ACTION_LABELS, DENIAL_WORDS } from '@/shared/lib/action-words';
+import { formatMinor } from '@/shared/lib/money';
 
 const TYPE_WORDS: ReadonlyMap<string, string> = new Map([
   ['run.started', 'Run started'],
@@ -67,9 +67,6 @@ const ROLE_NAMES: ReadonlyMap<string, string> = new Map([
 
 const spaced = (code: string): string => code.replaceAll('_', ' ');
 
-const minorAmount = (minor: number): string =>
-  (minor / 10 ** CURRENCY_MINOR_DIGITS).toFixed(CURRENCY_MINOR_DIGITS);
-
 /** Why the server refused or denied something, from the code it recorded. */
 export function reasonWords(code: string): string {
   const denial = DenialReason.safeParse(code);
@@ -86,7 +83,9 @@ function limitWords(policy: JsonValue): string | null {
   const limits = policy.refundApprovalLimitMinor;
   if (limits === null || typeof limits !== 'object' || Array.isArray(limits)) return null;
   const words = Object.entries(limits).flatMap(([role, minor]) =>
-    typeof minor === 'number' ? [`${ROLE_NAMES.get(role) ?? role} ${minorAmount(minor)}`] : [],
+    typeof minor === 'number'
+      ? [`${ROLE_NAMES.get(role) ?? role} ${formatMinor(minor, null)}`]
+      : [],
   );
   return words.length === 0 ? null : words.join(', ');
 }
@@ -119,7 +118,7 @@ export function detailFacts({ details }: Pick<AuditEntry, 'details'>): readonly 
   const committed = details.committedRefundMinor;
   add(
     'Already refunded on the order',
-    typeof committed === 'number' ? minorAmount(committed) : null,
+    typeof committed === 'number' ? formatMinor(committed, null) : null,
   );
   add('Limits at that time', details.policy === undefined ? null : limitWords(details.policy));
   const roleName = (role: string) => ROLE_NAMES.get(role) ?? role;
