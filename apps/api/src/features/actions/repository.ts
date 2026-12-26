@@ -17,6 +17,8 @@ import {
   type Transaction,
 } from '@caselens/db';
 
+import type { PastAction } from './history';
+
 export type ActionRow = typeof actions.$inferSelect;
 export type ActionInsert = Omit<
   typeof actions.$inferInsert,
@@ -189,6 +191,44 @@ export function createActionsRepository() {
       return selectStored(executor)
         .where(and(eq(actions.organizationId, organizationId), eq(actions.sessionId, sessionId)))
         .orderBy(desc(actions.createdAt), desc(actions.id))
+        .limit(limit);
+    },
+
+    /**
+     * The session's actions that were not rejected, the live ones first and then the newest, with
+     * the number of all of them on every row. A case has one session, so this is the case.
+     */
+    listPast(
+      executor: Executor,
+      organizationId: string,
+      sessionId: string,
+      limit: number,
+    ): Promise<(PastAction & { total: string })[]> {
+      return executor
+        .select({
+          actionId: actions.actionId,
+          summary: actions.summary,
+          status: sql<PastAction['status']>`${actions.status}`,
+          createdAt: actions.createdAt,
+          executedAt: actions.executedAt,
+          updatedAt: actions.updatedAt,
+          decidedAt: approvals.decidedAt,
+          total: sql<string>`(count(*) over ())::text`,
+        })
+        .from(actions)
+        .leftJoin(approvals, approvalOfAction)
+        .where(
+          and(
+            eq(actions.organizationId, organizationId),
+            eq(actions.sessionId, sessionId),
+            sql`${actions.status} <> 'rejected'`,
+          ),
+        )
+        .orderBy(
+          desc(inArray(actions.status, [...LIVE_STATUSES])),
+          desc(actions.createdAt),
+          desc(actions.id),
+        )
         .limit(limit);
     },
 

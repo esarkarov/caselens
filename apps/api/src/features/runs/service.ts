@@ -89,7 +89,7 @@ export interface RunsDeps {
   readonly sessions: Pick<SessionsService, 'getSessionForOrg' | 'inLockedTransaction'>;
   readonly actions: Pick<
     ActionsService,
-    'findOwnPendingRequest' | 'rejectOwnRequest' | 'listRecentDecisions'
+    'findOwnPendingRequest' | 'rejectOwnRequest' | 'listRecentDecisions' | 'readHistory'
   >;
   readonly cases: Pick<CasesService, 'getVisible'>;
   readonly organizations: Pick<OrganizationsService, 'getSettings' | 'getRunCaps'>;
@@ -372,11 +372,14 @@ export function createRunsService(db: Database, deps: RunsDeps) {
   const blocksFor = (
     interaction: JsonObject | null,
     notes: readonly DecisionNote[],
+    history: string | null,
   ): DataBlock[] => [
     ...(interaction === null
       ? []
       : [{ name: 'interaction' as const, data: canonicalJson(interaction) }]),
     ...notes.map((note) => ({ name: 'decision_note' as const, data: canonicalJson(note) })),
+    // Last, so that a block over the limit of the message could only ever be this one.
+    ...(history === null ? [] : [{ name: 'action_history' as const, data: history }]),
   ];
 
   /** Admits a run for a message or an interaction: one locked transaction, then the executor. */
@@ -483,6 +486,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     const row = await repository.find(db, organizationId, runId);
     if (!row) throw notFound('Run');
     const notes = await deps.actions.listRecentDecisions(organizationId, session.id);
+    const history = await deps.actions.readHistory(organizationId, session.id);
     const context: RunContext = {
       organizationId,
       sessionId: session.id,
@@ -493,7 +497,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       requestId: admission.requestId,
       caseSummary: CaseSummary.parse(found),
       userMessage: admission.content,
-      dataBlocks: blocksFor(admission.interaction, notes),
+      dataBlocks: blocksFor(admission.interaction, notes, history),
       budgets,
       policyVersionId: policyVersion?.id ?? null,
       priorDatasets: [],
@@ -597,6 +601,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
 
     const userMessage = await repository.findUserMessageForRun(db, run.organizationId, run.id);
     const notes = await deps.actions.listRecentDecisions(run.organizationId, run.sessionId);
+    const history = await deps.actions.readHistory(run.organizationId, run.sessionId);
     const priorDatasets = await deps.datasets.listForRun(run.organizationId, run.sessionId, run.id);
     requireKnownCost(run.organizationId, 'retry', requestId, principal.userId);
 
@@ -656,7 +661,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       requestId,
       caseSummary: summary,
       userMessage: userMessage?.content ?? '',
-      dataBlocks: blocksFor(userMessage?.interaction ?? null, notes),
+      dataBlocks: blocksFor(userMessage?.interaction ?? null, notes, history),
       budgets: run.budgets,
       policyVersionId: run.policyVersionId,
       priorDatasets,

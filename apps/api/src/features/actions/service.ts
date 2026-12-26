@@ -32,6 +32,7 @@ import { createApprovalsRepository } from './approval-repository';
 import { createApprovalCommands } from './approvals';
 import { NO_LIMITS, decideAction, type Decision } from './decide-action';
 import type { ActionExecutorPort, ExecutionOutcome } from './executor';
+import { describeHistory } from './history';
 import { answerStatus, toRecord, type ActionResult } from './records';
 import { readOffer, type StoredOffer, type ValidatedAction } from './registry';
 import {
@@ -42,6 +43,7 @@ import {
 } from './repository';
 
 const MAX_LISTED_ACTIONS = 50;
+const MAX_PAST_ACTIONS = 10;
 
 export interface ActionsServiceDeps {
   readonly logger: Logger;
@@ -462,6 +464,15 @@ export function createActionsService(db: Database, deps: ActionsServiceDeps) {
         return { status: 202, action: toRecord(await load(organizationId, id)) };
       }
       return execute(organizationId, id, decision.action, requestId);
+    },
+
+    /**
+     * What a run is told of the case's earlier actions, or `null` without any. An action that
+     * finishes later is missed: the check in `requestAction` is what prevents a repeat.
+     */
+    async readHistory(organizationId: string, sessionId: string): Promise<string | null> {
+      const rows = await repository.listPast(db, organizationId, sessionId, MAX_PAST_ACTIONS);
+      return describeHistory(rows, Number(rows[0]?.total ?? 0));
     },
 
     async listSessionActions(
