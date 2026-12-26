@@ -191,6 +191,9 @@ describe('fake agent proposals', () => {
 
     const actions = actionsOf(surface);
     expect(actions.map((action) => action.actionId)).toEqual(['escalateCase', 'sendReply']);
+    expect(ofType(surface, 'ApprovalCard')[0]?.props.rationale).toMatch(
+      /^Policy \S+ may apply to this case: an account with a security flag is escalated, and no refund is issued\.$/,
+    );
     const reply = JSON.stringify(actions[1]);
     for (const value of Object.values(SENSITIVE)) expect(reply).not.toContain(value);
     expect(reply).not.toMatch(/locked|failed sign-ins|security flag/i);

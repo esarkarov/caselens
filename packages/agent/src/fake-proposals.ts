@@ -178,7 +178,7 @@ function escalationSurface(
       type: 'ApprovalCard',
       props: {
         title: 'Escalate to tier 2',
-        rationale: `Policy ${clause} applies: an account with a security flag is escalated, and no refund is issued.`,
+        rationale: `Policy ${clause} may apply to this case: an account with a security flag is escalated, and no refund is issued.`,
         action: {
           actionId: 'escalateCase',
           args: { reason: `Account access case with a security flag; policy ${clause}.` },
