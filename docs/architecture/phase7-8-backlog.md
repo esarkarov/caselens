@@ -103,7 +103,7 @@ Decided by the owner on 2026-12-22 ([ADR 0014](../adr/0014-phase-7-security-obse
 - **P7-S6:** F5, F7.
 - **P7-S7:** S1.
 - **P7-S10:** B15, B19 (detection only; the sweep is Phase 8), B20, B26.
-- **P7-S11:** B30, B31, B32, B33, B34, B39.
+- **P7-S11:** B30, B31, B32, B33, B34, B39, B109.
 - **P7-S9a, P7-S9b:** F6 in S9a; B13 after the owner's live smoke (O1), in S9b.
 - **P7-S13:** B40, B41, B43.
 - **P7-S14:** B54, B55, B56, B57; F4, S2.
@@ -446,3 +446,7 @@ UI milestone M13c, earlier actions and clear reasons ([ADR 0010 amendment](../ad
 - **B106, Low (M14):** when an order already has a refund, the approval card does not show the earlier amount next to the new one.
 - **B107, Low (M14):** the note "The customer's message was cut" in the Record pane should use the yellow marker, because a person must look.
 - **B108, Low:** the history gives the server's summary of a reply or a note, "Send this reply to the customer by email", and not its text. The agent can't tell a second, different reply from the one that was sent, and may hold back a useful one. **Cost to close:** a short, cut quote of the text in the summary or in the block.
+
+## Found in the dependency update (2026-12-27)
+
+- **B109, Low (route size after the dependency update, P7-S11):** with the F.2 method, every signed-in route grew by about 6.1 KB (gzip) in the update of the production packages: `/cases` from 321.2 to 327.3 KB, `/cases/x` from 359.4 to 365.5 KB. `/` grew by 1.8 KB and `/sign-in` by 2.3 KB. Radix 1.8.1 to 1.9.1 is about 3.7 KB of the 6.1, measured with a build in which only Radix was put back (`/cases` 323.6 KB). Next, TanStack Query and axios together are the other 2.4 KB. The owner accepted the growth on 2026-12-27. **Cost to close:** in P7-S11, measure from these new sizes and look at what the Radix part loads on each route.
