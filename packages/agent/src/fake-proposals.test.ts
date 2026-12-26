@@ -145,6 +145,9 @@ describe('fake agent proposals', () => {
       },
       { actionId: 'sendReply', args: { body: expect.stringContaining('6.00 USD') as unknown } },
     ]);
+    expect(ofType(surface, 'ApprovalCard')[0]?.props.rationale).toBe(
+      'Policy LD-1 may apply to this case. The amount is the shipping fee of order ORD-8F3A21, as read from the order.',
+    );
     expect(ofType(surface, 'DraftEditor')[0]?.props.channel).toBe('email');
     expect(hooks.started.map((event) => event.tool)).not.toContain('patchSurface');
     expect(hooks.texts.join(' ')).not.toMatch(/refunded|was sent|approved/i);

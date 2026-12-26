@@ -146,7 +146,7 @@ function refundSurface(
       type: 'ApprovalCard',
       props: {
         title: amount === 'shipping' ? 'Refund the shipping fee' : 'Refund the full order',
-        rationale: `Policy ${clause} applies to this case. The amount is ${what} of order ${order.orderRef}, as read from the order.`,
+        rationale: `Policy ${clause} may apply to this case. The amount is ${what} of order ${order.orderRef}, as read from the order.`,
         action: {
           actionId: 'issueRefund',
           args: { orderId: order.orderRef, amountMinor, currency: order.currency },
