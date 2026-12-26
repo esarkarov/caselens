@@ -54,11 +54,23 @@ const rowsSeen = ({ tool, rowCount, previewRows }: Finished): string | null => {
     : `The agent saw ${String(previewRows)} of the ${String(rowCount)} rows`;
 };
 
+/** What the customer can have written, which is named when it was cut. */
+const customerTextCut = (message: boolean, subject: boolean): string | null => {
+  if (message && subject) {
+    return "The customer's message and the case subject were cut. The agent did not read all of them";
+  }
+  if (message) return "The customer's message was cut. The agent did not read all of it";
+  return subject ? 'The case subject was cut. The agent did not read all of it' : null;
+};
+
 const textCut = ({ tool, cutColumns = [] }: Finished): string | null => {
   if (cutColumns.length === 0) return null;
-  if (tool !== 'getCase' || !cutColumns.includes('customerMessage')) return 'Long text was cut';
-  const message = "The customer's message was cut. The agent did not read all of it";
-  return cutColumns.length === 1 ? message : `${message}. Other long text was cut too`;
+  const message = tool === 'getCase' && cutColumns.includes('customerMessage');
+  const subject = tool === 'getCase' && cutColumns.includes('subject');
+  const named = customerTextCut(message, subject);
+  if (named === null) return 'Long text was cut';
+  const others = cutColumns.length - Number(message) - Number(subject);
+  return others === 0 ? named : `${named}. Other long text was cut too`;
 };
 
 const noteOf = (finished: Finished): string | null => {
