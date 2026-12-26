@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { notFound } from '../../platform/errors';
 import { decodeCursor, encodeCursor } from '../../platform/http';
 import type { SessionsService } from '../sessions';
+import { inWords } from './display-words';
 import { createDatasetsRepository } from './repository';
 
 const RowCursor = z.object({ idx: z.number().int().min(0) });
@@ -100,7 +101,9 @@ export function createDatasetsService(db: Database, { sessions }: DatasetsDeps) 
         afterIdx,
         query.limit + 1,
       );
-      const items = rows.slice(0, query.limit);
+      const items = rows
+        .slice(0, query.limit)
+        .map(({ idx, row }) => ({ idx, row: inWords(dataset.toolName, row) }));
       const last = items.at(-1);
       return {
         datasetId: dataset.id,

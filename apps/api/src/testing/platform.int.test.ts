@@ -1,5 +1,5 @@
 import { DatasetRowsPage, ListCasesResponse, MeResponse, ROLES } from '@caselens/contracts';
-import { and, eq, member } from '@caselens/db';
+import { and, datasetRows, eq, member } from '@caselens/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { withoutRequestId } from './api-support';
@@ -192,6 +192,33 @@ describe('auth and platform', () => {
       expect(last.items.map((item) => item.idx)).toEqual([6]);
       expect(last.nextCursor).toBeNull();
       expect(last).toMatchObject({ rowCount: 7, columns: [{ key: 'sku', label: 'SKU' }] });
+    });
+
+    it('serves statuses and kinds as words, and keeps the stored values', async () => {
+      const row = { status: 'arrived_at_hub', kind: 'arrived_at_hub', note: 'left_as_it_is' };
+      const scans = await services.datasets.createDataset(tenant.organizationId, {
+        sessionId,
+        toolName: 'getShipmentEvents',
+        columns: [{ key: 'status', label: 'Status' }],
+        rows: [row, { ...row, status: 'held_by_customs' }],
+      });
+
+      expect(scans.preview[0]).toEqual(row);
+      expect((await page(scans.id, '')).items.map((item) => item.row)).toEqual([
+        { ...row, status: 'Arrived at hub' },
+        { ...row, status: 'Held by customs' },
+      ]);
+      const stored = await harness.database.db
+        .select({ row: datasetRows.row })
+        .from(datasetRows)
+        .where(
+          and(
+            eq(datasetRows.organizationId, tenant.organizationId),
+            eq(datasetRows.datasetId, scans.id),
+            eq(datasetRows.idx, 0),
+          ),
+        );
+      expect(stored).toEqual([{ row }]);
     });
 
     it('returns an empty page for an empty dataset', async () => {
