@@ -11,6 +11,7 @@ import {
   USERS,
   WEB_ORIGIN,
 } from './runs-setup';
+import { stubLookups } from './stubbed-lookups';
 import { WARNING, addWarning } from './warned-view';
 import { panes, showPane } from './workspace-panes';
 
@@ -567,6 +568,33 @@ test('HG-1001 shows no code, ISO date or US date in the case, its log or its rep
     .last()
     .click();
   await expectReadable('log and replay');
+  await page.context().close();
+});
+
+test('the record pane says which rows the agent saw and that the customer’s message was cut', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const page = await openPage(browser, 1440);
+  await openCase(page, USERS.manager.email, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+  const read = page.getByRole('list', { name: 'What the agent read' }).getByRole('listitem');
+  await expect(read.filter({ hasText: 'Shipment events' })).toHaveText('Shipment events7 rows');
+
+  await stubLookups(page);
+  await page.reload();
+
+  await expect(read.filter({ hasText: 'Shipment events' })).toHaveText(
+    'Shipment events21 rowsThe agent saw the newest 20',
+  );
+  await expect(read.filter({ hasText: 'Case details' })).toHaveText(
+    "Case details1 rowThe customer's message was cut. The agent did not read all of it",
+  );
+  await expect(read.filter({ hasText: 'Customer history' })).toHaveText('Customer history3 rows');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await showPane(page, 'Record');
+  await expectNoSeriousViolations(page, 'record pane, 390 px');
+  expect(await pageScrollsSideways(page)).toBe(false);
   await page.context().close();
 });
 
