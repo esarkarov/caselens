@@ -1,7 +1,6 @@
 import {
   DatasetColumn,
   JsonObject,
-  READ_PREVIEW_MAX_ROWS,
   ReadToolName,
   newId,
   type ReadToolResult,
@@ -15,6 +14,7 @@ import { z } from 'zod';
 import { notFound } from '../../platform/errors';
 import { decodeCursor, encodeCursor } from '../../platform/http';
 import type { SessionsService } from '../sessions';
+import { describePreview, previewFor } from './agent-preview';
 import { inWords } from './display-words';
 import { createDatasetsRepository } from './repository';
 
@@ -41,7 +41,7 @@ export function createDatasetsService(db: Database, { sessions }: DatasetsDeps) 
       const dataset = CreateDatasetInput.parse(input);
       await sessions.getSessionForOrg(organizationId, dataset.sessionId, executor);
       const id = newId('dataset');
-      const preview = dataset.rows.slice(0, READ_PREVIEW_MAX_ROWS);
+      const { preview, ...described } = previewFor(dataset.toolName, dataset.rows);
       await repository.insert(
         organizationId,
         {
@@ -55,7 +55,7 @@ export function createDatasetsService(db: Database, { sessions }: DatasetsDeps) 
         dataset.rows,
         executor,
       );
-      return { id, rowCount: dataset.rows.length, preview };
+      return { id, rowCount: dataset.rows.length, preview, ...described };
     },
 
     async listForRun(
@@ -63,22 +63,26 @@ export function createDatasetsService(db: Database, { sessions }: DatasetsDeps) 
       sessionId: string,
       runId: string,
     ): Promise<{ tool: ReadToolName; result: ReadToolResult }[]> {
-      const rows = await repository.listByRun(organizationId, sessionId, runId);
-      return rows.flatMap((row) => {
-        const tool = ReadToolName.safeParse(row.toolName);
-        if (!tool.success) return [];
-        return [
-          {
-            tool: tool.data,
-            result: {
-              datasetId: row.id,
-              rowCount: row.rowCount,
-              columns: row.columns,
-              preview: row.preview,
-            },
+      const found = await repository.listByRun(organizationId, sessionId, runId);
+      const loaded: { tool: ReadToolName; result: ReadToolResult }[] = [];
+      for (const dataset of found) {
+        const tool = ReadToolName.safeParse(dataset.toolName);
+        if (!tool.success) continue;
+        const { id, rowCount, columns, preview } = dataset;
+        const stored = await repository.pageRows(organizationId, id, -1, rowCount);
+        const rows = stored.map(({ row }) => row);
+        loaded.push({
+          tool: tool.data,
+          result: {
+            datasetId: id,
+            rowCount,
+            columns,
+            preview,
+            ...describePreview(tool.data, rows, preview),
           },
-        ];
-      });
+        });
+      }
+      return loaded;
     },
 
     async getRowsPage(

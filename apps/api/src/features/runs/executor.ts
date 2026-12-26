@@ -317,6 +317,8 @@ export function startRunExecutor(
               ok: event.ok,
               ...(event.datasetId === undefined ? {} : { datasetId: event.datasetId }),
               ...(event.rowCount === undefined ? {} : { rowCount: event.rowCount }),
+              ...(event.previewRows === undefined ? {} : { previewRows: event.previewRows }),
+              ...(event.cutColumns === undefined ? {} : { cutColumns: [...event.cutColumns] }),
               summary: event.summary.slice(0, 500),
             },
           });
@@ -403,7 +405,7 @@ export function startRunExecutor(
     caseData: env.caseData.forCase(ctx.organizationId, ctx.caseId),
     datasets: {
       async store(input) {
-        const created = await write(() =>
+        const { id, ...stored } = await write(() =>
           owned((tx) =>
             env.datasets.createDataset(
               ctx.organizationId,
@@ -418,12 +420,7 @@ export function startRunExecutor(
             ),
           ),
         );
-        return {
-          datasetId: created.id,
-          rowCount: created.rowCount,
-          columns: [...input.columns],
-          preview: created.preview,
-        };
+        return { datasetId: id, columns: [...input.columns], ...stored };
       },
     },
     policy: {

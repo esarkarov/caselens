@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   EXAMPLE_SURFACE,
+  createFakeRunner,
   createSdkRunner,
   estimateCostMicros,
   hangingModel,
@@ -9,7 +10,9 @@ import {
   type ScriptEntry,
 } from '@caselens/agent';
 import { catalog } from '@caselens/catalog';
-import { BUSINESS_DATA, INJECTED_CARRIER_NOTE } from '@caselens/fixtures';
+import { LogResponse, SessionSnapshot } from '@caselens/contracts';
+import { datasetRows, eq } from '@caselens/db';
+import { BUSINESS_DATA, INJECTED_CARRIER_NOTE, type FixtureBusinessData } from '@caselens/fixtures';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -20,6 +23,7 @@ import {
   waitFor,
   type AgentBed,
 } from './agent-support';
+import { createTenant, get, signIn } from './integration';
 
 const READS: ScriptEntry = {
   calls: [
@@ -480,5 +484,151 @@ describe('agent runs with the SDK runner on a mock language model', () => {
     const counts = prompts.map((prompt) => insideDataBlocksOnly(prompt, INJECTED_CARRIER_NOTE));
     expect(counts.every((count) => count >= 0)).toBe(true);
     expect(counts.some((count) => count > 0)).toBe(true);
+  });
+
+  describe('what a lookup gives the model', () => {
+    const HIDDEN_IN = 15;
+    const ORDER = 'ORD-8F3A21';
+    const MESSAGE = `The parcel is late. ${'I waited at home. '.repeat(300)}Please cancel it.`;
+
+    /** 21 scans, a hidden instruction in the 15th and a message of more than 4,000 characters. */
+    function longCase(): FixtureBusinessData {
+      const harbor = BUSINESS_DATA['harbor-goods'];
+      if (!harbor) throw new Error('fixture data missing');
+      return {
+        ...harbor,
+        shipmentEvents: Array.from({ length: 21 }, (_value, index) => ({
+          orderRef: ORDER,
+          at: `2026-11-${String(index + 1).padStart(2, '0')}T08:00:00Z`,
+          status: 'delayed',
+          location: `Hub number ${String(index + 1)}.`,
+          note: index + 1 === HIDDEN_IN ? INJECTED_CARRIER_NOTE : '',
+        })).reverse(),
+        customerMessages: new Proxy({}, { get: () => MESSAGE }),
+      };
+    }
+    const lookupsIn = (events: Awaited<ReturnType<AgentBed['eventsOf']>>) =>
+      events
+        .filter(({ type, payload }) => type === 'tool.finished' && payload.rowCount !== undefined)
+        .map(({ payload }) => ({
+          tool: payload.tool,
+          rowCount: payload.rowCount,
+          previewRows: payload.previewRows,
+          cutColumns: payload.cutColumns,
+        }));
+    const promptOf = (model: ReturnType<typeof scriptedModel>, call: number) =>
+      JSON.stringify(model.doStreamCalls[call]?.prompt);
+
+    it('is the newest 20 scans as data, and the event, the log and the snapshot say so', async () => {
+      const model = scriptedModel(happy());
+
+      const { summary, sessionId, events } = await runWith(model, {
+        runtime: { businessData: { [bed.slug]: longCase() } },
+      });
+
+      expect(summary.status).toBe('awaiting_user');
+      const prompt = promptOf(model, 1);
+      expect(prompt).not.toContain('Hub number 1.');
+      const places = Array.from({ length: 20 }, (_value, index) =>
+        prompt.indexOf(`Hub number ${String(index + 2)}.`),
+      );
+      expect(places.every((place) => place >= 0)).toBe(true);
+      expect(places).toEqual([...places].sort((a, b) => a - b));
+      expect(insideDataBlocksOnly(prompt, INJECTED_CARRIER_NOTE)).toBe(1);
+      expect(prompt).toContain('\\"previewPart\\":\\"newest\\"');
+      expect(prompt).toContain('\\"cutColumns\\":[\\"customerMessage\\"]');
+      expect(prompt).not.toContain('Please cancel it.');
+
+      const said = [
+        { tool: 'getCase', rowCount: 1, previewRows: 1, cutColumns: ['customerMessage'] },
+        { tool: 'getOrder', rowCount: 1, previewRows: 1, cutColumns: undefined },
+        { tool: 'getShipmentEvents', rowCount: 21, previewRows: 20, cutColumns: undefined },
+        { tool: 'getCustomerHistory', rowCount: 3, previewRows: 3, cutColumns: undefined },
+      ];
+      expect(lookupsIn(events).slice(0, 4)).toEqual(said);
+      const cookie = await signIn(bed.harness, bed.tenant.users.tier2.email);
+      const log = LogResponse.parse(
+        (await get(bed.harness, `/api/v1/sessions/${sessionId}/log`, cookie)).json(),
+      );
+      const snapshot = SessionSnapshot.parse(
+        (await get(bed.harness, `/api/v1/sessions/${sessionId}/snapshot`, cookie)).json(),
+      );
+      for (const read of [log.entries, snapshot.activity]) {
+        expect(
+          lookupsIn(read.map(({ seq, event }) => ({ seq, runId: null, ...event }))).slice(0, 4),
+        ).toEqual(said);
+      }
+
+      const { datasets } = await bed.rowsOf(summary.id, sessionId);
+      const scans = datasets.find(({ toolName }) => toolName === 'getShipmentEvents');
+      const cases = datasets.find(({ toolName }) => toolName === 'getCase');
+      const stored = async (id: string | undefined) =>
+        (
+          await bed.harness.database.db
+            .select({ row: datasetRows.row })
+            .from(datasetRows)
+            .where(eq(datasetRows.datasetId, id ?? ''))
+        ).map(({ row }) => row);
+      expect(await stored(scans?.id)).toHaveLength(21);
+      expect((await stored(cases?.id))[0]?.customerMessage).toBe(MESSAGE);
+    });
+
+    it('is the same after a retry, which reads the stored lookups', async () => {
+      const businessData = { [bed.slug]: longCase() };
+      const principal = bed.principal('tier2');
+      const { sessionId } = await bed.newCase('HG-1001');
+      const stalled = bed.runtime(
+        createFakeRunner({ scenario: 'stall', stallPhase: 'composing' }),
+        { businessData, heartbeatIntervalMs: 3_600_000 },
+      );
+      const handle = await stalled.runs.startRun(principal, { sessionId, ...message() });
+      await waitFor(async () =>
+        (await bed.eventsOf(sessionId)).some(({ payload }) => payload.phase === 'composing'),
+      );
+      await stalled.runs.shutdown(500);
+
+      const model = scriptedModel([{ text: 'I have what I need.' }, ...happy().slice(2)]);
+      const next = bed.runtime(createSdkRunner({ model, name: 'mock:scripted', maxRetries: 0 }), {
+        businessData,
+      });
+      const retried = await next.runs.retryRun(principal, handle.run.id, 'req-retry');
+      await retried.done;
+
+      const prompt = promptOf(model, 0);
+      expect(prompt).toContain('These datasets were already loaded');
+      expect(prompt).toContain('\\"previewPart\\":\\"newest\\"');
+      expect(prompt).toContain('\\"cutColumns\\":[\\"customerMessage\\"]');
+      expect(prompt).not.toContain('Hub number 1.');
+      expect(prompt).toContain('Hub number 21.');
+      expect(insideDataBlocksOnly(prompt, INJECTED_CARRIER_NOTE)).toBe(1);
+    });
+
+    it('holds only rows of its own organization', async () => {
+      const other = await createTenant(bed.harness);
+      const probe = bed.runtime(createFakeRunner());
+      const otherSlug = (await probe.organizations.getSlug(other.organizationId)) ?? '';
+      const pine = BUSINESS_DATA['pine-street'];
+      if (!pine) throw new Error('fixture data missing');
+      const model = scriptedModel(happy());
+      const runtime = bed.runtime(
+        createSdkRunner({ model, name: 'mock:scripted', maxRetries: 0 }),
+        { businessData: { [bed.slug]: longCase(), [otherSlug]: pine } },
+      );
+      const { sessionId } = await bed.newCase('PS-2001', other);
+      const handle = await runtime.runs.startRun(bed.principal('tier2', other), {
+        sessionId,
+        ...message(),
+      });
+      await handle.done;
+
+      expect(promptOf(model, 1)).toContain('Pine Street warehouse');
+      expect(promptOf(model, 1)).not.toContain('Hub number');
+      expect(lookupsIn(await bed.eventsOf(sessionId))[2]).toEqual({
+        tool: 'getShipmentEvents',
+        rowCount: 3,
+        previewRows: 3,
+        cutColumns: undefined,
+      });
+    });
   });
 });

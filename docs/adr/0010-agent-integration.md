@@ -140,3 +140,23 @@ Approved by the owner on 2026-12-26 (the M13 prompt, P-1, word for word).
 - **Size.** The system prompt grew from 25,692 to 26,091 characters. What the lookups of HG-1001 return did not change.
 - **Unchanged:** tool names, descriptions and schemas, the components, the phases. The prompt names no origin of a view and no internal setting.
 - **Tests.** `prompts.test.ts` pins the sentences, the example's text and the absence of internal names; `fake-runner.test.ts` and `fake-proposals.test.ts` pin the texts. Not checked: a real model.
+
+## Amendment (2026-12-26): what a lookup shows the agent (M13b, A-1)
+
+Approved by the owner on 2026-12-26. This ends "Held" and "The preview stays at 5 rows" in the amendment above. The contract fields are in the [ADR 0008 amendment](0008-generative-ui-runtime.md#amendment-2026-12-26-gate-a-a-1-what-a-lookup-shows-the-agent-ui-milestone-m13b).
+
+The preview is made once, where the dataset is stored (`apps/api/src/features/datasets/agent-preview.ts`). The stored rows stay whole.
+
+- **Rows.** At most 20: the newest 20 of `getShipmentEvents` and `getCustomerHistory`, the first 20 of any other lookup, always in their stored order.
+- **A policy clause is never cut.** Up to 4,000 characters it is whole. A longer one is left out as a whole row and counts as not shown.
+- **The customer's message** (`getCase.customerMessage`) is whole up to 4,000 characters. A longer one is cut with "…" and named in `cutColumns`.
+- **Any other text** is cut with "…" at 1,000 characters, the texts inside an order's items included. A cut never splits a surrogate pair.
+- **The case subject is not limited yet.** It can be the customer's own words, so its limit waits for the owner ([backlog B100](../architecture/phase7-8-backlog.md#closed-in-m13b-2026-12-26)).
+- **Size.** At most 16,000 characters, measured on the preview as JSON after `escapeData`, which is what the model receives. Whole rows are left out: the oldest where the lookup has a time order, otherwise the last. The case row is never left out, so a case whose escaped text is longer than that passes the limit. An order whose one row is longer is left out, and the agent and the person are told that none of it was shown.
+- **Rule 12 of the prompt** is the held sentence, extended to texts that were cut and rows that were left out. When the customer's message was cut, the agent must say so on the screen and never claim to have read all of it.
+- **A retry** gives the agent the stored preview again. What it says about that preview is worked out from the stored rows, so a preview stored before M13b is described as it is: its first 5 rows.
+- **Other paths of a customer's words to the model:** the subject in the case message (no limit), the reviewer's question if the text was pasted there (4,000), and the `interaction` and `decision_note` blocks (16,000 each, at most 8).
+- **The fake runner's** refund reason now reads "Policy LD-1 may apply to this case".
+- **Size for HG-1001.** The system prompt grew from 26,091 to 26,635 characters and the five lookups from about 4,067 to about 4,346.
+- **Unchanged:** tool names, descriptions and input schemas, the phases, the run's budgets. A run still has no budget for input tokens.
+- **Tests.** `agent-preview.test.ts` holds each limit at, below and above its value; `sdk-runs.int.test.ts` checks what the SDK runner's model receives, the retry and a second organization; `prompts.test.ts` pins rule 12. Not checked: whether a real model follows it.
