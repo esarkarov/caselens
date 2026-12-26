@@ -401,3 +401,18 @@ UI milestone M12c, corrections after the pilot review ([ADR 0008 status note](..
 Found in M12c:
 
 - **B96, Low (a broken number in two other places):** the token rule covers the case view, dialogs, the reading line and the record pane, as the owner listed. On a phone the result notice under the title still breaks ("ORD-" / "8F3A21"), and so can a message in the activity pane. **Cost to close:** `unbroken()` in `shared/ui/notice.tsx` and `activity-pane.tsx`, with the expectations that read their text.
+
+## Closed in M13 (2026-12-26)
+
+UI milestone M13, words and dates, partly built ([ADR 0008 status note](../adr/0008-generative-ui-runtime.md), [ADR 0010 amendment](../adr/0010-agent-integration.md)). A-1 is stopped, see B97.
+
+- **B75, closed.** The renderer writes "20 Nov 2026", "13 Nov 2026, 08:10 UTC" and "6.00 USD". Evidence: `packages/renderer/src/format.test.ts` in two time zones; `apps/web/src/features/workspace/formats.test.tsx`, renderer against web; `decisions.workspace.spec.ts`, "HG-1001 shows no code, ISO date or US date in the case, its log or its replay". Seen failing with the old formats.
+- **B96, closed.** `unbroken()` is in the result notice and in the texts of the activity pane. Evidence: `notice.test.tsx`, `record-and-activity.test.tsx`; `decisions.workspace.spec.ts` checks the activity pane at every width, and the notice at 1440, 390 and 320 px.
+
+B95 stays open: the page of HG-1001 at 390 px is still 2430 px long. The new dates wrap in the table as the old ones did.
+
+Found in M13:
+
+- **B97, Medium (A-1, Gate A, before P7-S9a):** nothing limits the size of a lookup's result, a row or a cell, and a run has no budget for input tokens. The 16,000 characters of [ADR 0010](../adr/0010-agent-integration.md) cover the server's data blocks only. So the agent still gets 5 rows, "What the agent read" still says "The agent saw the first 5", and the prompt sentence "A lookup may show only part of its rows…" is held. **Proposal, for the owner:** approve A-1 with two limits on the preview, applied where it is made (`createDataset`): at most 1,000 characters in one text cell, cut with "…", and at most 16,000 characters for the preview as JSON, reached by leaving out whole rows, the oldest first where the lookup has a time order and the last ones elsewhere. The stored rows stay whole. `previewRows` then counts the rows the agent received, and the result says when a cell was cut, which needs one more optional field.
+- **B98, Low (codes the agent reads, before P7-S9a):** the words for shipment statuses and history kinds are put on where rows are served to a person. The agent reads the stored codes, because code compares them, so a real model can still write `label_created` in a sentence. The same holds for a table over the case or the order, whose codes and times in a text column show raw. The fake runner does neither. **Cost to close:** words beside the codes in what the agent reads, which changes a tool's result.
+- **B99, Low (M16):** a note in the log can still break an id ("LD-" / "1"). B96 named the notice and the activity pane only. **Cost to close:** `unbroken()` in `features/audit/components/case-log.tsx`.
