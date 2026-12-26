@@ -1,6 +1,6 @@
 import type { JsonValue } from '@caselens/contracts';
 
-import { formatDate, formatDateTime } from '../format';
+import { formatDate, formatDateTime, momentOf as momentOfText } from '../format';
 
 /** In percent of the scale; at 320 px it is just wider than one numbered point. */
 const NEAREST = 8.5;
@@ -10,14 +10,9 @@ const FEWEST_ENTRIES = 3;
 const LANE_HEIGHT = 24;
 const RADIUS = 9;
 
-const ISO_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/;
-
 /** Milliseconds, only for a value that names one moment without guessing. */
-export function momentOf(value: JsonValue | undefined): number | null {
-  if (typeof value !== 'string' || !ISO_TIME.test(value)) return null;
-  const moment = Date.parse(value);
-  return Number.isNaN(moment) ? null : moment;
-}
+export const momentOf = (value: JsonValue | undefined): number | null =>
+  typeof value === 'string' ? momentOfText(value) : null;
 
 /** Whether the moments never go back, or never go forward. */
 export const inOrder = (moments: readonly number[]): boolean =>

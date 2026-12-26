@@ -56,8 +56,8 @@ describe('content components', () => {
       }),
     );
     expect(screen.getByRole('region', { name: 'Order facts' })).toBeInTheDocument();
-    expect(screen.getByText('$42.00')).toBeInTheDocument();
-    expect(screen.getByText('Nov 20, 2026')).toHaveAttribute('datetime', '2026-11-20');
+    expect(screen.getByText('42.00 USD')).toBeInTheDocument();
+    expect(screen.getByText('20 Nov 2026')).toHaveAttribute('datetime', '2026-11-20');
     expect(screen.getByText('1,200')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Refund policy' })).toHaveAttribute(
       'href',

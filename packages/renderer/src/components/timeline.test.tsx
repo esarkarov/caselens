@@ -55,7 +55,7 @@ describe('Timeline rows', () => {
     const { container } = await show(days(2));
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(2);
-    expect(rows[1]).toHaveTextContent('2Nov 2, 2026, 9:00 AM UTCscan 2Hub');
+    expect(rows[1]).toHaveTextContent('22 Nov 2026, 09:00 UTCscan 2Hub');
     await expectNoSeriousA11yViolations(container);
   });
 
@@ -124,8 +124,8 @@ describe('Timeline time scale', () => {
     expect(figure).not.toBeNull();
     const numbers = [...(strip()?.querySelectorAll('text') ?? [])].map((node) => node.textContent);
     expect(numbers).toEqual(['1', '2', '3']);
-    expect(within(figure as HTMLElement).getByText('Nov 1, 2026')).toBeInTheDocument();
-    expect(within(figure as HTMLElement).getByText('Nov 3, 2026')).toBeInTheDocument();
+    expect(within(figure as HTMLElement).getByText('1 Nov 2026')).toBeInTheDocument();
+    expect(within(figure as HTMLElement).getByText('3 Nov 2026')).toBeInTheDocument();
   });
 
   it.each([
@@ -135,6 +135,7 @@ describe('Timeline time scale', () => {
     ['a time that is no date', [day(1), 'yesterday', day(3)]],
     ['a time that only looks like a date to a browser', [day(1), '2', day(3)]],
     ['a time without its zone', [day(1), '2026-11-02T09:00:00', day(3)]],
+    ['a day that does not exist', [day(1), '2026-11-31T09:00:00Z', day(3)]],
     ['a number for a time', [day(1), 5, day(3)]],
     ['equal times', [day(1), day(1), day(1)]],
   ])('is left out for %s, and every row stays', async (_case, times) => {

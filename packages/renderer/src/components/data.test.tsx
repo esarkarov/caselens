@@ -30,7 +30,7 @@ describe('data components', () => {
     const { container, host } = renderSurface(table(DATASET_ID, { selectable: true }));
     expect(container.querySelector('tbody')).toHaveAttribute('aria-busy', 'true');
     expect(await screen.findByText('SKU-100')).toBeInTheDocument();
-    expect(screen.getByText('$10.00')).toBeInTheDocument();
+    expect(screen.getByText('10.00 USD')).toBeInTheDocument();
     expect(screen.getByText('Rows 1–5 of 12')).toBeInTheDocument();
     expect(host.datasetCalls).toEqual([[DATASET_ID, null, 5]]);
 

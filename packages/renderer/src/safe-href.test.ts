@@ -35,11 +35,11 @@ describe('safeHref', () => {
 
 describe('money and cell formatting', () => {
   it('formats integer minor units with the currency, never through floats', () => {
-    expect(formatMoney({ amountMinor: 4200, currency: 'USD' })).toBe('$42.00');
-    expect(formatMoney({ amountMinor: 5, currency: 'GBP' })).toBe('£0.05');
-    expect(formatMoney({ amountMinor: 123_456_789, currency: 'EUR' })).toBe('€1,234,567.89');
+    expect(formatMoney({ amountMinor: 4200, currency: 'USD' })).toBe('42.00 USD');
+    expect(formatMoney({ amountMinor: 5, currency: 'GBP' })).toBe('0.05 GBP');
+    expect(formatMoney({ amountMinor: 123_456_789, currency: 'EUR' })).toBe('1234567.89 EUR');
     expect(formatMoney({ amountMinor: Number.MAX_SAFE_INTEGER, currency: 'USD' })).toBe(
-      '$90,071,992,547,409.91',
+      '90071992547409.91 USD',
     );
   });
 
@@ -47,7 +47,7 @@ describe('money and cell formatting', () => {
     expect(formatCell('money', { amountMinor: 1.5, currency: 'USD' })).toBe('—');
     expect(formatCell('number', 'many')).toBe('—');
     expect(formatCell('text', { nested: true })).toBe('—');
-    expect(formatCell('date', '2026-11-20')).toBe('Nov 20, 2026');
+    expect(formatCell('date', '2026-11-20')).toBe('20 Nov 2026');
     expect(formatCell('text', null)).toBe('—');
   });
 });

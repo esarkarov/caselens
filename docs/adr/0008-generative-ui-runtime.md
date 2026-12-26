@@ -217,3 +217,14 @@ The owner does not use it, so `src/app/dev/components` and its `.dev.tsx` page e
 - **Unbroken numbers.** A word with a hyphen and a digit, such as an order number or a date, stays on one line when it has at most 14 characters, punctuation included; up to 20 characters it does so where the renderer is at least 440 px wide. A longer one may break, so that it cannot make the page wider. It is a class on a `span` around the word (`components/unbroken.tsx`); the characters stay as they are.
 - **Read-only host.** Where the host disables everything (the replay), a card shows no error for an effect nobody knows, and no control gives a reason of its own. The host says the one reason.
 - **Enforcement.** `components/action.test.tsx`, `components/unbroken.test.tsx`; in the web `components/decisions.test.tsx`, `passages.test.tsx` and `case-log.test.tsx`; `tests/e2e/src/decisions.workspace.spec.ts`.
+
+## Status note (2026-12-26): renderer formats and the fallback title (UI milestone M13, R-1)
+
+**By the owner, through the M13 prompt.** The contract part of M13 (A-1, more preview rows for the agent) is **not built**: the check before it found no size limit on a lookup's result, so it waits for the owner (backlog B97). No export, prop, contract, catalog schema or snapshot changes here, and there is no Gate A approval to record.
+
+- **Formats.** This replaces "Formatting is fixed to `en-US` and `UTC`" above for dates and amounts. A date is "20 Nov 2026"; a time is "13 Nov 2026, 08:10 UTC", 24-hour, always in UTC and always with the word; an amount is "6.00 USD", in integer arithmetic and without a thousands separator, as in the web. Plain numbers keep `en-US`. The exported `formatMoney` has the same signature and the new text.
+- **A value that names no moment** (not ISO, or a day that does not exist, such as 30 February) shows as it is. `Date` alone would move it to another day. The time scale uses the same rule, so such a value draws no strip.
+- **The same as the web.** The renderer imports nothing from the web and exports no date format. `apps/web/src/features/workspace/formats.test.tsx` draws shared examples with the renderer and compares them with the web's functions, around midnight, at the end of a year and in two process time zones. It is in the web because a test in `tests/` may not import source.
+- **Words for codes** are put on by the API where rows are served (`apps/api/src/features/datasets/display-words.ts`), not by the renderer.
+- **The fallback view** is titled "No analysis in this view" for both reasons, because CaseLens did make a view. The texts below the title stay.
+- **Views stored earlier** show the new dates, amounts and words, because these are made when a view is drawn or its rows are served. Text that was stored in a view stays: an ISO date the agent wrote in a sentence, or the old title of a fallback.

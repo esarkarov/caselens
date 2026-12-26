@@ -154,3 +154,10 @@ Not enforced by a tool: the order of import groups, the `'use client'` placement
 - **Unsent changes (M12c).** `hasUnsentReply` in `passages.ts` reads the attribute `data-unsent-reply` that the renderer sets on a changed draft; `question-form.tsx` asks before it starts a run then.
 - **Numbers on one line (M12c).** `shared/ui/unbroken.tsx` keeps a short order number or date together in the reading line, the record pane and dialogs. The renderer has the same rule for the case view; `passages.test.tsx` compares them. Such a text is split over elements, so a test reads it with `toHaveTextContent` or an accessible name, not `getByText`.
 - **Marker colours:** `passage-link.tsx` is the fourth file allowed to use them.
+
+## One format for dates and amounts (added 2026-12-26, UI milestone M13)
+
+- **The renderer formats as the web does.** This replaces the sentence about the renderer under "One time format" above. It keeps its own code (`packages/renderer/src/format.ts`) and imports nothing from the web. `features/workspace/formats.test.tsx` draws shared examples and compares them with `utc-time.ts` and `money.ts` in two process time zones; change a format on both sides, or that test fails.
+- **Codes become words in the API,** where the rows of a dataset are served. A screen does not translate them again.
+- **Numbers on one line, two more places.** The result notice and the texts of the activity pane go through `unbroken()`. `Notice` therefore wraps its text in one element, so that the icon and the text stay two items of the row.
+- **Native date fields** keep the browser's own format.
