@@ -31,4 +31,14 @@ describe('Notice', () => {
       expect(region).toHaveFocus();
     },
   );
+
+  it('keeps an order number on one line, inside one sentence beside the icon', () => {
+    const text = 'Done: Refund 6.00 USD on order ORD-8F3A21.';
+    render(<Notice label="Result" notice={{ id: 1, tone: 'success', text }} />);
+
+    const region = screen.getByRole('status', { name: 'Result' });
+    expect(region.textContent).toBe(text);
+    expect(screen.getByText('ORD-8F3A21.')).toHaveClass('whitespace-nowrap');
+    expect(region.children).toHaveLength(2);
+  });
 });

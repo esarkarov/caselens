@@ -45,3 +45,4 @@ Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barr
 ## Corrections (M12c)
 
 - `unbroken.tsx` — `unbroken(text)` keeps a short order number or date on one line and leaves the characters as they are. `modal.tsx` uses it for the title and the description, the workspace for the reading line and the record pane. The renderer has its own copy.
+- `notice.tsx` (M13) uses it too, in one `span` beside the icon.

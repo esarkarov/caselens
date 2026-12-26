@@ -420,6 +420,26 @@ describe('the activity pane', () => {
     expect(entry).not.toHaveTextContent('Agent');
   });
 
+  it('keeps numbers and ids on one line in questions, replies and notes', () => {
+    const earlier = newId('run');
+    show(
+      finished(
+        ['Order ORD-1A was read.', 'See ORD-4D.'],
+        [
+          message('user', 'Where is ORD-2B?', earlier),
+          message('agent', 'It is with ORD-3C.', earlier),
+          message('user', 'Why is ORD-5E late?'),
+          message('agent', 'See ORD-4D.'),
+        ],
+      ),
+    );
+
+    for (const token of ['ORD-1A', 'ORD-2B?', 'ORD-3C.', 'ORD-4D.', 'ORD-5E']) {
+      expect(within(pane('Activity')).getByText(token)).toHaveClass('whitespace-nowrap');
+    }
+    expect(latest()).toHaveTextContent('Why is ORD-5E late?');
+  });
+
   it('marks the current phase in words, and only while the run works', () => {
     show(snapshot(1, 'gathering', { activity: numbered([events.phase]) }));
     expect(screen.getByRole('list', { name: 'Phase list' })).toHaveTextContent(

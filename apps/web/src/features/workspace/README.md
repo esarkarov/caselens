@@ -57,3 +57,8 @@ Corrections (UI milestone M12c):
 - `components/actions-panel.tsx` lists the proposals in the order of the view; those that are not on the screen come last. It takes nothing else from the view.
 - `components/case-header.tsx` puts the status under the title when the two do not fit on one line.
 - Server texts in the reading line, the record pane and dialogs go through `shared/ui/unbroken.tsx`.
+
+Words and dates (UI milestone M13):
+
+- The texts of the activity pane go through `unbroken()` too.
+- `formats.test.tsx` holds the renderer's dates and amounts to those of `shared/lib/utc-time.ts` and `money.ts`.

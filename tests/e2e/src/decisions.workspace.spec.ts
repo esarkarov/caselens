@@ -469,14 +469,13 @@ test('the status goes under a title it has no room beside, and no order number i
   const title = page.getByRole('heading', { level: 1 });
   await expect(card(page, 'Refund the shipping fee')).toContainText(REFUND);
 
-  /** Texts with a short order number, date or policy key on two lines; the activity pane is apart. */
+  /** Texts with a short order number, date or policy key on two lines. */
   const broken = () =>
     page.evaluate(() => {
       const found: string[] = [];
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) {
         const node = walker.currentNode as Text;
-        if (node.parentElement?.closest('section[aria-labelledby$="-activity-heading"]')) continue;
         for (const { 0: token, index } of node.data.matchAll(/\S+/g)) {
           if (token.length > 14 || !/-/.test(token) || !/\d/.test(token)) continue;
           const range = document.createRange();
@@ -518,6 +517,56 @@ test('the status goes under a title it has no room beside, and no order number i
     expect(await broken(), `${where}, dialog`).toEqual([]);
     await page.keyboard.press('Escape');
   }
+
+  await approveCard(page, 'Refund the shipping fee');
+  await expect(result(page)).toContainText('ORD-8F3A21');
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(panes(page)).toHaveAttribute('data-layout', width === 1440 ? 'three' : 'one');
+    expect(await broken(), `${String(width)} px, result notice`).toEqual([]);
+    expect(await pageScrollsSideways(page), `${String(width)} px, result notice`).toBe(false);
+  }
+  await page.context().close();
+});
+
+test('HG-1001 shows no code, ISO date or US date in the case, its log or its replay', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const page = await openPage(browser, 1440);
+  await openCase(page, USERS.manager.email, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+
+  const expectReadable = async (where: string) => {
+    await expect(page.getByText('Out for delivery', { exact: true })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Order', exact: true })).toHaveCount(3);
+    await expect(page.getByText('6.00 USD', { exact: true })).toBeVisible();
+    await expect(card(page, 'Refund the shipping fee')).toContainText(REFUND);
+    const shown = await page.locator('body').innerText();
+    expect(shown, where).toContain('13 Nov 2026, 08:10 UTC');
+    expect(shown, where).toContain('20 November 2026');
+    const raw = [
+      /\b[a-z]+_[a-z_]+\b/g,
+      /\b\d{4}-\d{2}-\d{2}/g,
+      /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2},? \d{4}/g,
+      /\b\d{1,2}:\d{2}\s?[AP]M\b/gi,
+      /[$€£]\s?\d/g,
+    ].flatMap((pattern) => shown.match(pattern) ?? []);
+    expect(raw, where).toEqual([]);
+  };
+
+  for (const pane of ['Case view', 'Record', 'Activity']) {
+    await expect(page.getByRole('region', { name: pane, exact: true })).toBeVisible();
+  }
+  await expectReadable('case page');
+
+  await page.getByRole('link', { name: 'Log and replay' }).click();
+  await page
+    .getByRole('list', { name: 'Steps' })
+    .getByRole('button', { name: /^Published the case view/ })
+    .last()
+    .click();
+  await expectReadable('log and replay');
   await page.context().close();
 });
 

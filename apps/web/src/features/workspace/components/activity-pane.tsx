@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
+import { unbroken } from '@/shared/ui/unbroken';
 
 import { AUTHOR_LABELS, type Author } from '../message-author';
 import { viewChangeOf } from '../run-events';
@@ -28,10 +29,10 @@ const Disclosure = ({ label, children }: Readonly<{ label: string; children: Rea
   </details>
 );
 
-const Sentence = ({ author, children }: Readonly<{ author: string; children: ReactNode }>) => (
+const Sentence = ({ author, children }: Readonly<{ author: string; children: string }>) => (
   <div>
     <p className="text-label font-semibold text-ink2">{author}</p>
-    <p className="break-words whitespace-pre-line">{children}</p>
+    <p className="break-words whitespace-pre-line">{unbroken(children)}</p>
   </div>
 );
 
@@ -41,7 +42,7 @@ const Questions = ({ messages }: Readonly<{ messages: readonly Message[] }>) =>
       key={message.id}
       className="border-l-4 border-accent pl-2.5 font-semibold break-words whitespace-pre-line"
     >
-      {message.content}
+      {unbroken(message.content)}
     </p>
   ));
 
@@ -67,7 +68,7 @@ function TechnicalDetails({
         {tools.map((tool) => (
           <li key={tool.seq} data-seq={tool.seq} className="break-words">
             <span className="font-mono">{tool.tool}</span> · {OUTCOMES[tool.outcome]}
-            {tool.summary === null ? null : <span> · {tool.summary}</span>}
+            {tool.summary === null ? null : <span> · {unbroken(tool.summary)}</span>}
           </li>
         ))}
       </ul>

@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 
 import { cn } from '@/shared/ui/cn';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
+import { unbroken } from '@/shared/ui/unbroken';
 
 export type Tone = 'success' | 'progress' | 'problem';
 
@@ -54,7 +55,9 @@ export function Notice({ label, notice }: NoticeProps) {
       {Icon === undefined ? null : (
         <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', tone?.ink)} />
       )}
-      {notice?.text}
+      {notice === null ? null : (
+        <span className="min-w-0 wrap-break-word">{unbroken(notice.text)}</span>
+      )}
     </p>
   );
 }
