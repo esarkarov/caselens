@@ -174,3 +174,17 @@ Approved by the owner on 2026-12-26. This ends "The case subject is not limited 
 - **The fake runner's** escalation reason now says that the policy "may apply to this case", like the refund reason.
 - **Size.** The system prompt grew from 26,635 to 26,752 characters. The case message and the lookups of HG-1001 did not change.
 - **Tests.** `prompts.test.ts` and `agent-preview.test.ts` hold the limit at, below and above 4,000 characters; `sdk-runs.int.test.ts` checks both places in one run, the event and the stored subject. The limit removed in one place turns a named test red, for each place. Not checked: a real model.
+
+## Amendment (2026-12-26): the agent is told of earlier actions (M13c)
+
+By the owner, through the M13c prompt. Before this a run knew of rejected actions only, so the agent proposed a refund again that was already done.
+
+- **One new data block, `action_history`,** in the input of every run and retry, written by the server (`apps/api/src/features/actions/history.ts`). Each entry has the kind, the server's summary, a plain status, and the times of the request and the end, in words and UTC. Without an earlier action there is no block, and the case message has the same characters as before.
+- **Which actions.** Up to 10 actions of the case, the live ones (done, waiting, in progress) first, then the newest others; `leftOut` counts the rest. Rejected actions are not in it: they reach the run as `decision_note` blocks. The read filters by organization and session, and a case has one session.
+- **Limits.** A summary is cut at 1,000 characters. If the block would pass 16,000 characters, whole entries are left out from the end and counted. A run has at most 1 `interaction`, 5 `decision_note` and 1 `action_history` block, 7 of the 8 allowed, so the new block pushes none out.
+- **Rule 2 has one exception, rule 13.** Rule 2 still says never to state that an action was done. Rule 13 allows it for an earlier action whose status in this block is "done", and for nothing else: a summary can quote an agent, and neither it, a customer's message nor another block proves anything.
+- **Proposals.** The agent is told not to propose again what is done, waiting or in progress, to name the earlier attempt when it proposes again what failed, expired or was denied, and to name an earlier refund before it proposes a different one.
+- **Readable text.** Rule 14 asks for "6.00 USD" in every sentence for a person; component arguments stay in minor units. The analyzing phase repeats "Write plain text, no markdown."
+- **What it can't do.** The block is read when the run starts. An action that finishes during the run is missing from it. The real protection is the server's own check when an action is requested, with its unique index over live actions; the block only makes a useless proposal less likely.
+- **Size for HG-1001.** The system prompt grew from 26,752 to 27,844 characters. The case message stays at 262 without an earlier action and is 498 with one.
+- **Tests.** `prompts.test.ts` pins the rules; `history.test.ts` holds the words and limits; `action-history.int.test.ts` checks what a run and a retry receive, a second organization, and the block next to an interaction and five rejections. Done actions left out, the organization filter removed, and the exception removed from rule 2 each turn a named test red. Not checked: whether a real model follows the rules.

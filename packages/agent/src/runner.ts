@@ -63,7 +63,7 @@ export interface PriorDataset {
 }
 
 /** The only labels a server-written data block may carry; nothing from a request or the model. */
-export const DATA_BLOCK_NAMES = ['interaction', 'decision_note'] as const;
+export const DATA_BLOCK_NAMES = ['interaction', 'decision_note', 'action_history'] as const;
 export type DataBlockName = (typeof DATA_BLOCK_NAMES)[number];
 
 export interface DataBlock {
