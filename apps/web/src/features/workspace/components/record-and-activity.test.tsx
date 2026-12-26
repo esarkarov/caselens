@@ -204,7 +204,7 @@ describe('the record pane', () => {
 
     expect(
       await within(pane('Record')).findByText(
-        'Not available: the amount is more than can still be refunded on this order',
+        'Not available: the amount is more than can still be refunded on this order.',
       ),
     ).toBeInTheDocument();
     expect(within(pane('Record')).queryByText('Can be sent')).toBeNull();
@@ -361,6 +361,20 @@ describe('the activity pane', () => {
     expect(notes).toHaveTextContent('Looking.');
     expect(notes).not.toHaveTextContent(REPLY);
     expect(latest()).toHaveTextContent('Why is it late?');
+  });
+
+  it('shows agent text without paired bold marks, and a question as it was typed', () => {
+    const marked = 'Refund **6.00 USD** now, 5 * 3 and **open.';
+    show(
+      finished(
+        ['**Looking** at it.', marked],
+        [message('user', '**Why?**'), message('agent', marked)],
+      ),
+    );
+
+    expect(count('Refund 6.00 USD now, 5 * 3 and **open.')).toBe(1);
+    expect(within(latest()).getByText('Looking at it.')).toBeInTheDocument();
+    expect(within(latest()).getByText('**Why?**')).toBeInTheDocument();
   });
 
   it('keeps a last note that is not the reply', () => {
@@ -619,7 +633,7 @@ describe('when the action offers cannot be read (B87)', () => {
     expect(alert).toHaveTextContent(
       'The server check could not be loaded, so nothing can be sent from the case view.',
     );
-    expect(pane('Case view')).toHaveTextContent(/Effect summary unavailable/);
+    expect(pane('Case view')).toHaveTextContent('This could not be loaded.');
 
     server.actions = [200, OFFERS];
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));

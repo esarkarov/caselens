@@ -28,7 +28,10 @@ export interface RendererHost {
     limit: number,
   ) => Promise<DatasetRowsPage>;
   readonly resolvePolicyClause: (clauseId: string) => Promise<PolicyClause | null>;
-  readonly describeAction: (action: ActionRef) => Promise<string | null>;
+  /** The server's summary, or in words why the server would not take the action; null: unknown. */
+  readonly describeAction: (
+    action: ActionRef,
+  ) => Promise<string | { readonly unavailable: string } | null>;
   readonly allowedLinkHosts: ReadonlySet<string>;
   readonly onUnsupported: (report: UnsupportedReport) => void;
 }

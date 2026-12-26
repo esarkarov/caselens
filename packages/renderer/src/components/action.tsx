@@ -1,15 +1,8 @@
 import type * as defs from '@caselens/catalog';
 import type { ActionRef } from '@caselens/contracts';
-import {
-  useCallback,
-  useId,
-  useState,
-  useSyncExternalStore,
-  type MouseEvent,
-  type ReactNode,
-} from 'react';
+import { useCallback, useId, useState, useSyncExternalStore, type MouseEvent } from 'react';
 
-import { useHost, useStore } from '../context';
+import { useHost, useStore, type RendererHost } from '../context';
 import { passageAnchor, showPassage, warningIds } from '../passages';
 import type { NodeProps, PropsOf } from '../registry';
 import { Authored } from './authorship';
@@ -53,55 +46,63 @@ function WarningLink() {
   );
 }
 
-interface CardButtonProps {
+interface CardButton {
+  readonly label: string;
   readonly look: keyof typeof BUTTON;
   /** Why the button can't be used now; it stays focusable and the words are tied to it. */
   readonly reason: string | null;
+  /** Can't be used, for a reason the card already shows and `describedBy` names. */
+  readonly refused?: boolean;
   readonly id?: string;
   readonly labelledBy?: string | undefined;
   readonly describedBy?: string | undefined;
   readonly onClick: () => void;
-  readonly children: ReactNode;
 }
 
-function CardButton({
-  look,
-  reason,
-  id,
-  labelledBy,
-  describedBy,
-  onClick,
-  children,
-}: CardButtonProps) {
-  const reasonId = useId();
-  const described = [describedBy, reason === null ? undefined : reasonId]
-    .filter((value) => value !== undefined)
-    .join(' ');
+/** The buttons side by side, and below them each reason once, so that no reason parts them. */
+function CardButtons({ buttons }: Readonly<{ buttons: readonly CardButton[] }>) {
+  const baseId = useId();
+  const reasons = [...new Set(buttons.flatMap(({ reason }) => reason ?? []))];
+  const idOf = (reason: string) => `${baseId}-${String(reasons.indexOf(reason))}`;
   return (
-    <div className="flex flex-col items-start gap-1">
-      <button
-        type="button"
-        id={id}
-        className={BUTTON[look]}
-        aria-disabled={reason === null ? undefined : true}
-        aria-labelledby={labelledBy}
-        aria-describedby={described === '' ? undefined : described}
-        onClick={reason === null ? onClick : undefined}
-      >
-        {children}
-      </button>
-      {reason !== null && (
-        <p id={reasonId} className="text-label text-muted">
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap gap-2">
+        {buttons.map(({ label, look, reason, refused, id, labelledBy, describedBy, onClick }) => {
+          const disabled = reason !== null || refused === true;
+          const described = [describedBy, reason === null ? undefined : idOf(reason)]
+            .filter((value) => value !== undefined)
+            .join(' ');
+          return (
+            <button
+              key={label}
+              type="button"
+              id={id}
+              className={BUTTON[look]}
+              aria-disabled={disabled ? true : undefined}
+              aria-labelledby={labelledBy}
+              aria-describedby={described === '' ? undefined : described}
+              onClick={disabled ? undefined : onClick}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      {reasons.map((reason) => (
+        <p key={reason} id={idOf(reason)} className="text-label text-muted">
           {reason}
         </p>
-      )}
+      ))}
     </div>
   );
 }
 
+type Answer = Awaited<ReturnType<RendererHost['describeAction']>>;
+
 /**
- * What the server would do. While the host describes the same action once more, the card keeps the
- * text it has, so nothing moves; `load` is new each time the host asks for that.
+ * What the server would do, or why it would not. While the host describes the same action once
+ * more, the card keeps the text it has, so nothing moves; `load` is new each time the host asks for
+ * that.
  */
 function useEffectText(action: ActionRef) {
   const { describeAction } = useHost();
@@ -109,19 +110,26 @@ function useEffectText(action: ActionRef) {
   const latest = useAsync(load);
   const [known, setKnown] = useState<{
     readonly action: ActionRef;
-    readonly effect: AsyncState<string | null>;
+    readonly effect: AsyncState<Answer>;
   } | null>(null);
   if (latest.status !== 'loading' && known?.effect !== latest) setKnown({ action, effect: latest });
-  const kept = known?.action === action && textOf(known.effect) !== null ? known.effect : latest;
+  const answered = known?.effect.status === 'success' && known.effect.value !== null;
+  const kept = answered && known.action === action ? known.effect : latest;
   return { load, effect: latest.status === 'loading' ? kept : latest };
 }
 
-const textOf = (effect: AsyncState<string | null>): string | null =>
-  effect.status === 'success' ? effect.value : null;
+const textOf = (effect: AsyncState<Answer>): string | null =>
+  effect.status === 'success' && typeof effect.value === 'string' ? effect.value : null;
+
+const refusalOf = (effect: AsyncState<Answer>): string | null =>
+  effect.status === 'success' && typeof effect.value === 'object'
+    ? (effect.value?.unavailable ?? null)
+    : null;
 
 /**
- * What the server would do, first and largest in the card. In a read-only host an effect nobody
- * knows is no problem to solve, so nothing is said of it.
+ * What the server would do, first and largest in the card, or why it would not, which is
+ * information and no fault. In a read-only host neither a refusal nor an effect nobody knows is a
+ * problem to solve, so nothing is said of it.
  */
 function Effect({
   id,
@@ -131,12 +139,13 @@ function Effect({
   readOnly,
 }: Readonly<{
   id: string;
-  effect: AsyncState<string | null>;
+  effect: AsyncState<Answer>;
   size: 'text-case-title' | 'text-view-heading';
   unavailable: string;
   readOnly: boolean;
 }>) {
   const text = textOf(effect);
+  const refusal = refusalOf(effect);
   if (readOnly && text === null && effect.status !== 'loading') return null;
   return (
     <div className="flex flex-col gap-1">
@@ -147,10 +156,14 @@ function Effect({
       >
         {effect.status === 'loading' ? (
           'Loading the effect summary…'
-        ) : text === null ? (
-          <span className="font-medium text-bad">{unavailable}</span>
-        ) : (
+        ) : text !== null ? (
           unbroken(text)
+        ) : refusal !== null ? (
+          unbroken(refusal)
+        ) : (
+          <span className="font-medium text-bad">
+            {effect.status === 'error' ? 'This could not be loaded.' : unavailable}
+          </span>
         )}
       </p>
       {text !== null && <p className="text-label text-ink2">Effect, written by the server</p>}
@@ -166,6 +179,7 @@ export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
   const [clicked, setClicked] = useState<typeof load | null>(null);
   const decided = clicked === load;
   const effectText = textOf(effect);
+  const refused = refusalOf(effect) !== null;
   // The host says once why nothing can be used, so no control gives a reason of its own.
   const [readOnly, cardRef] = useReadOnlyHost();
 
@@ -187,41 +201,40 @@ export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
           <p className="break-words whitespace-pre-line text-ink2">{unbroken(props.rationale)}</p>
         </div>
         <WarningLink />
-        <div className="flex flex-wrap gap-2">
-          <CardButton
-            look="primary"
-            id={`${baseId}-approve`}
-            labelledBy={effectText === null ? undefined : `${baseId}-approve ${baseId}-effect`}
-            describedBy={readOnly && effectText === null ? undefined : `${baseId}-effect`}
-            reason={
-              readOnly
+        <CardButtons
+          buttons={[
+            {
+              label: 'Approve',
+              look: 'primary',
+              id: `${baseId}-approve`,
+              labelledBy: effectText === null ? undefined : `${baseId}-approve ${baseId}-effect`,
+              describedBy: readOnly && effectText === null ? undefined : `${baseId}-effect`,
+              refused,
+              reason: readOnly
                 ? null
                 : decided
                   ? WAITING
                   : effect.status === 'loading'
                     ? 'The server is describing the effect.'
-                    : effectText === null
+                    : effectText === null && !refused
                       ? 'The server gave no effect to approve.'
-                      : null
-            }
-            onClick={() => {
-              setClicked(() => load);
-              emit('approve', { actionId: action.actionId, args: action.args });
-            }}
-          >
-            Approve
-          </CardButton>
-          <CardButton
-            look="outline"
-            reason={decided ? WAITING : null}
-            onClick={() => {
-              setClicked(() => load);
-              emit('reject', { actionId: action.actionId });
-            }}
-          >
-            Reject
-          </CardButton>
-        </div>
+                      : null,
+              onClick: () => {
+                setClicked(() => load);
+                emit('approve', { actionId: action.actionId, args: action.args });
+              },
+            },
+            {
+              label: 'Reject',
+              look: 'outline',
+              reason: decided ? WAITING : null,
+              onClick: () => {
+                setClicked(() => load);
+                emit('reject', { actionId: action.actionId });
+              },
+            },
+          ]}
+        />
         <p role="status" className="text-body text-ink2 empty:-mt-3">
           {decided && 'Nothing is done until the result is shown.'}
         </p>
@@ -238,6 +251,7 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
   const body = action.args.body;
   const { effect } = useEffectText(action);
   const effectText = textOf(effect);
+  const refused = refusalOf(effect) !== null;
   const [draft, setDraft] = useState<{ readonly base: string; readonly text: string } | null>(null);
   const [sent, setSent] = useSent<{ readonly base: string; readonly kind: 'send' | 'revise' }>();
   const [opened, setOpened] = useState<string | null>(null);
@@ -310,30 +324,29 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
           </p>
         )}
         <WarningLink />
-        <div className="flex flex-wrap gap-2">
-          <CardButton
-            look="outline"
-            reason={
-              readOnly
+        <CardButtons
+          buttons={[
+            {
+              label: 'Request revision',
+              look: 'outline',
+              reason: readOnly
                 ? null
                 : !edited
-                  ? 'Change the draft first.'
+                  ? 'Change the draft first to request a revision.'
                   : text.trim() === ''
                     ? 'The draft is empty.'
-                    : null
-            }
-            onClick={() => {
-              setSent({ base: body, kind: 'revise' });
-              emit('revise', { body: text });
-            }}
-          >
-            Request revision
-          </CardButton>
-          <CardButton
-            look="primary"
-            describedBy={readOnly && effectText === null ? undefined : `${baseId}-effect`}
-            reason={
-              readOnly
+                    : null,
+              onClick: () => {
+                setSent({ base: body, kind: 'revise' });
+                emit('revise', { body: text });
+              },
+            },
+            {
+              label: 'Send for approval',
+              look: 'primary',
+              describedBy: readOnly && effectText === null ? undefined : `${baseId}-effect`,
+              refused,
+              reason: readOnly
                 ? null
                 : edited
                   ? 'Request a revision first.'
@@ -341,18 +354,16 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
                     ? WAITING
                     : effect.status === 'loading'
                       ? 'The server is describing the effect.'
-                      : effectText === null
+                      : effectText === null && !refused
                         ? 'The server gave no effect to send.'
-                        : null
-            }
-            onClick={() => {
-              setSent({ base: body, kind: 'send' });
-              emit('send', { actionId: action.actionId, args: { body } });
-            }}
-          >
-            Send for approval
-          </CardButton>
-        </div>
+                        : null,
+              onClick: () => {
+                setSent({ base: body, kind: 'send' });
+                emit('send', { actionId: action.actionId, args: { body } });
+              },
+            },
+          ]}
+        />
         <p role="status" className="text-body text-ink2 empty:-mt-3">
           {status === 'send' && 'Sent for approval.'}
           {status === 'revise' && 'Revision requested from the agent.'}

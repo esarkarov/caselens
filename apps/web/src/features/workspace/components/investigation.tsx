@@ -138,6 +138,7 @@ export function Investigation({
               sessionId={sessionId}
               caseRecord={caseRecord}
               surface={surface}
+              answered={answeredOffers}
               onReject={rejecting.requestReject}
               runEvents={runEvents}
               run={

@@ -598,6 +598,50 @@ test('the record pane says which rows the agent saw and that the customer’s me
   await page.context().close();
 });
 
+for (const width of [1440, 390]) {
+  test(`a refund that was done is named on the card when it is proposed again at ${String(width)} px`, async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const page = await openPage(browser, width);
+    await openCase(page, USERS.tier1.email, JOURNEY_CASES.lateDelivery);
+    await ask(page);
+    await approveCard(page, 'Refund the shipping fee');
+    await expect(result(page)).toHaveText(`Done: ${REFUND}.`);
+    await expect(card(page, 'Refund the shipping fee')).toHaveCount(0);
+
+    await ask(page);
+    const refund = card(page, 'Refund the shipping fee');
+    const said = new RegExp(
+      `^Already done on \\d{1,2} [A-Z][a-z]{2} \\d{4}, \\d{2}:\\d{2} UTC: ${REFUND}\\. It cannot be requested again\\.$`,
+    );
+    const approve = button(refund, 'Approve');
+    await expect(approve).toHaveAccessibleDescription(said);
+    await expect(approve).toHaveAttribute('aria-disabled', 'true');
+    await expect(refund).not.toContainText('Effect, written by the server');
+    await expect(readingLine(page)).toHaveText(`Decide: ${REPLY}`);
+
+    const [approveBox, rejectBox] = [
+      await approve.boundingBox(),
+      await button(refund, 'Reject').boundingBox(),
+    ];
+    if (approveBox === null || rejectBox === null) throw new Error('A button has no box');
+    expect(rejectBox.y).toBe(approveBox.y);
+    expect(rejectBox.x - (approveBox.x + approveBox.width)).toBeLessThanOrEqual(8);
+    await expectNoSeriousViolations(page, `already done, ${String(width)} px`);
+
+    const effectId = (await approve.getAttribute('aria-describedby')) ?? '';
+    const words = await page.locator(`[id="${effectId}"]`).innerText();
+    await showPane(page, 'Record');
+    await expect(page.getByRole('list', { name: 'Proposed actions' })).toContainText(words);
+    const requests = page.getByRole('list', { name: 'Requests' }).getByRole('listitem');
+    await expect(requests).toHaveCount(1);
+    await expect(requests).toContainText(REFUND);
+    await expect(requests).toContainText('Status: Done');
+    await page.context().close();
+  });
+}
+
 test('the time scale stays readable with forced colours', async ({ browser }) => {
   test.setTimeout(120_000);
   const page = await openPage(browser, 390, { forcedColors: 'active' });

@@ -1,5 +1,6 @@
 import {
   ActionRequest,
+  DenialReason,
   Interaction,
   newId,
   type ActionRecord,
@@ -12,6 +13,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { DENIAL_WORDS } from '@/shared/lib/action-words';
 
 import { POLL_INTERVAL_MS } from '../action-queries';
 import { FakeEventSource, caseRecord, sessionId, snapshot } from '../fake-event-source';
@@ -192,7 +195,7 @@ const started = (): Answer => [
   },
 ];
 
-function show(rev = 1, view: Surface = surface(rev)) {
+function mount(rev = 1, view: Surface = surface(rev)): QueryClient {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   server.snapshot = snapshot(1, null, { surface: view });
   render(
@@ -200,6 +203,11 @@ function show(rev = 1, view: Surface = surface(rev)) {
       <Investigation sessionId={sessionId} snapshot={server.snapshot} caseRecord={caseRecord} />
     </QueryClientProvider>,
   );
+  return client;
+}
+
+function show(...what: Parameters<typeof mount>) {
+  mount(...what);
   return userEvent.setup();
 }
 
@@ -243,13 +251,17 @@ async function sendDraft(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await usable('Send for approval'));
 }
 
-async function draftUnavailable() {
+const ANSWERED = 'Not available: the server already answered this proposal.';
+
+async function draftUnavailable(reason = ANSWERED) {
   const draft = screen.getByRole('region', { name: 'Reply' });
   await waitFor(() => {
-    expect(within(draft).getByText(/Effect summary unavailable/)).toBeInTheDocument();
+    expect(within(draft).getByText(reason)).toBeInTheDocument();
   });
   expectRefused(sendButton());
 }
+
+const refundCard = () => screen.getByRole('region', { name: 'Refund the order' });
 
 const dialog = () => screen.getByRole('dialog', { name: 'Reject this request' });
 
@@ -471,7 +483,7 @@ describe('workspace actions', () => {
     await waitFor(() => {
       expectRefused(screen.getByRole('button', { name: 'Approve' }));
     });
-    expect(screen.getByText(/Effect summary unavailable/)).toBeInTheDocument();
+    expect(refundCard()).toHaveTextContent(ANSWERED);
   });
 
   it('keeps an offer the requester rejected from being approved', async () => {
@@ -499,21 +511,129 @@ describe('workspace actions', () => {
     server.actions = offers(1, 'already_requested');
     const user = show();
 
-    expect(
-      await within(panel()).findAllByText('Not available: it was already requested'),
-    ).toHaveLength(2);
+    const refundTaken = `Already requested: ${REFUND_SUMMARY}.`;
+    const replyTaken = `Already requested: ${REPLY_SUMMARY}.`;
+    const listed = await within(panel()).findByRole('list', { name: 'Proposed actions' });
+    expect(listed).toHaveTextContent(refundTaken);
+    expect(listed).toHaveTextContent(replyTaken);
     await waitFor(() => {
-      expect(
-        within(screen.getByRole('region', { name: 'Refund the order' })).getByText(
-          /Effect summary unavailable/,
-        ),
-      ).toBeInTheDocument();
+      expect(refundCard()).toHaveTextContent(refundTaken);
     });
     expectRefused(screen.getByRole('button', { name: 'Approve' }));
-    await draftUnavailable();
+    await draftUnavailable(replyTaken);
     await user.click(sendButton());
 
     expect(posted('/actions')).toEqual([]);
+  });
+
+  const requested = (status: ActionStatus) => (): SessionActionsResponse => ({
+    ...offers(1, 'already_requested'),
+    actions: [
+      record(status),
+      record(status, {
+        elementId: 'reply',
+        actionId: 'sendReply',
+        args: { body: REPLY_BODY },
+        summary: REPLY_SUMMARY,
+      }),
+    ],
+  });
+  const refusedFor =
+    (blocked: NonNullable<SessionActionsResponse['offers'][number]['blocked']>) => () =>
+      offers(1, blocked);
+
+  it.each<[string, () => SessionActionsResponse, (summary: string) => string]>([
+    [
+      'done',
+      requested('executed'),
+      (summary) =>
+        `Already done on 11 Dec 2026, 09:00 UTC: ${summary}. It cannot be requested again.`,
+    ],
+    [
+      'waiting for approval',
+      requested('pending_approval'),
+      (summary) => `Already requested: ${summary}. It is waiting for approval.`,
+    ],
+    [
+      'running',
+      requested('executing'),
+      (summary) => `Already approved: ${summary}. It is being carried out.`,
+    ],
+    [
+      'requested with a status not known',
+      refusedFor('already_requested'),
+      (summary) => `Already requested: ${summary}.`,
+    ],
+    ...DenialReason.options.map((reason): [string, () => SessionActionsResponse, () => string] => [
+      reason,
+      refusedFor(reason),
+      () => `Not available: ${DENIAL_WORDS[reason]}.`,
+    ]),
+    ['case_closed', refusedFor('case_closed'), () => 'Not available: the case is closed.'],
+  ])('says the same on both cards and in the server check: %s', async (_what, answer, words) => {
+    server.actions = answer();
+    const user = show();
+    const listed = await within(panel()).findByRole('list', { name: 'Proposed actions' });
+    const [refundItem, replyItem] = within(listed).getAllByRole('listitem');
+
+    for (const [region, item, summary, name] of [
+      [refundCard(), refundItem, REFUND_SUMMARY, 'Approve'],
+      [screen.getByRole('region', { name: 'Reply' }), replyItem, REPLY_SUMMARY, sendButton()],
+    ] as const) {
+      const control = typeof name === 'string' ? screen.getByRole('button', { name }) : name;
+      await waitFor(() => {
+        expect(control).toHaveAccessibleDescription(words(summary));
+      });
+      expect(region.querySelector('p')).toHaveTextContent(words(summary));
+      expect(region.querySelector('.text-bad')).toBeNull();
+      expect(region).not.toHaveTextContent('Effect, written by the server');
+      expect(item).toHaveTextContent(words(summary));
+      expect(item).not.toHaveTextContent('Can be sent');
+      expectRefused(control);
+      await user.click(control);
+    }
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(posted('/actions')).toEqual([]);
+    expect(screen.queryByTestId('reading-line')).toBeNull();
+  });
+
+  it('says on both what happened to a request while the page is open', async () => {
+    server.actions = requested('pending_approval')();
+    const client = mount();
+    await waitFor(() => {
+      expect(refundCard()).toHaveTextContent('It is waiting for approval.');
+    });
+
+    server.actions = requested('executed')();
+    await act(() => client.invalidateQueries());
+
+    await waitFor(() => {
+      expect(refundCard()).toHaveTextContent('Already done on 11 Dec 2026, 09:00 UTC');
+    });
+    expect(panel()).toHaveTextContent('Already done on 11 Dec 2026, 09:00 UTC');
+
+    server.actions = offers(1);
+    await act(() => client.invalidateQueries());
+    await usable(`Approve ${REFUND_SUMMARY}`);
+    expect(await within(panel()).findAllByText('Can be sent')).toHaveLength(2);
+  });
+
+  it('says in the server check too that the server already answered', async () => {
+    const user = show();
+    server.onInteraction = started;
+    await usable(`Approve ${REFUND_SUMMARY}`);
+    await user.click(screen.getByRole('button', { name: 'Reject' }));
+    await giveReason(user, 'Wrong order');
+    await announced(REJECTED);
+
+    await waitFor(() => {
+      expect(refundCard()).toHaveTextContent(ANSWERED);
+    });
+    const [refundItem, replyItem] = within(
+      within(panel()).getByRole('list', { name: 'Proposed actions' }),
+    ).getAllByRole('listitem');
+    expect(refundItem).toHaveTextContent(ANSWERED);
+    expect(replyItem).toHaveTextContent('Can be sent');
   });
 
   it('resends the same key while a click is retried and uses a new one after an answer', async () => {
@@ -1097,7 +1217,12 @@ describe('ActionsPanel polling', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <ActionsPanel sessionId={sessionId} surface={null} onReject={vi.fn()} />
+        <ActionsPanel
+          sessionId={sessionId}
+          surface={null}
+          answered={new Set()}
+          onReject={vi.fn()}
+        />
       </QueryClientProvider>,
     );
     await waitFor(() => {

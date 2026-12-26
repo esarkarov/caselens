@@ -129,8 +129,88 @@ describe('action components', () => {
 
     const failing = createHost({ describeAction: () => Promise.reject(new Error('down')) });
     renderSurface(approval, { host: failing });
-    expect(await screen.findByText(/Effect summary unavailable/)).toBeInTheDocument();
+    expect(await screen.findByText('This could not be loaded.')).toHaveClass('text-bad');
     expectRefused(button('Approve'), 'The server gave no effect to approve.');
+  });
+
+  const REASON = 'Already done on 25 Dec 2026, 14:03 UTC: Refund 6.00 USD on order ORD-8F3A21.';
+
+  it.each([
+    ['ApprovalCard', approval, 'Approve', []],
+    [
+      'DraftEditor',
+      replyOf('Hello.'),
+      'Send for approval',
+      ['Change the draft first to request a revision.'],
+    ],
+  ] as const)(
+    '%s shows why the server would not take the action, as information',
+    async (_what, surface, name, otherReasons) => {
+      const user = userEvent.setup();
+      const host = createHost({ describeAction: () => Promise.resolve({ unavailable: REASON }) });
+      const { container } = renderSurface(surface, { host });
+
+      const reason = await screen.findByText((_text, element) => element?.textContent === REASON, {
+        selector: 'p',
+      });
+      expect(reason).toHaveClass('text-ink');
+      expect(container.querySelector('.text-bad')).toBeNull();
+      expect(container).not.toHaveTextContent(
+        /Effect, written by the server|gave no effect|summary unavailable/,
+      );
+      expect(button(name)).toHaveAttribute('aria-disabled', 'true');
+      expect(button(name)).toHaveAccessibleDescription(REASON);
+      const helpers = [...container.querySelectorAll('p.text-muted')];
+      expect(helpers.map(({ textContent }) => textContent)).toEqual(otherReasons);
+      await user.click(button(name));
+      expect(host.dispatched).toEqual([]);
+      await expectNoSeriousA11yViolations(container);
+    },
+  );
+
+  it('ApprovalCard keeps Reject usable, and its reason while the host looks again', async () => {
+    const user = userEvent.setup();
+    const store = createSurfaceStore(approval);
+    const host = createHost({ describeAction: () => Promise.resolve({ unavailable: 'Taken.' }) });
+    const { rerender } = render(<SurfaceRenderer store={store} host={host} />);
+    await screen.findByText('Taken.');
+    expectUsable(button('Reject'));
+
+    rerender(
+      <SurfaceRenderer
+        store={store}
+        host={{ ...host, describeAction: () => Promise.resolve(EFFECT) }}
+      />,
+    );
+    expect(screen.getByText('Taken.')).toBeInTheDocument();
+    expect(button('Approve')).toHaveAttribute('aria-disabled', 'true');
+    expect(await screen.findByText(EFFECT)).toBeInTheDocument();
+    expect(screen.queryByText('Taken.')).not.toBeInTheDocument();
+    await user.click(button(/^Approve/));
+    expect(host.dispatched).toHaveLength(1);
+  });
+
+  it('puts every reason below the row of buttons, once, and ties it to its button', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderSurface(approval);
+    const row = button('Approve').parentElement;
+    expect(row).toBe(button('Reject').parentElement);
+    expect(row).toHaveTextContent(/^ApproveReject$/);
+    expect(row?.nextElementSibling).toHaveTextContent('The server is describing the effect.');
+    await screen.findByText(EFFECT);
+    await user.click(button(/^Approve/));
+    expect(screen.getAllByText('Wait for the answer.')).toHaveLength(1);
+    expectRefused(button(/^Approve/), 'Wait for the answer.');
+    expectRefused(button('Reject'), 'Wait for the answer.');
+    unmount();
+
+    renderSurface(replyOf('Hello.'));
+    const drafts = button('Request revision').parentElement;
+    expect(drafts).toBe(button('Send for approval').parentElement);
+    expect(drafts).toHaveTextContent(/^Request revisionSend for approval$/);
+    expect(button('Request revision')).toHaveAccessibleDescription(
+      'Change the draft first to request a revision.',
+    );
   });
 
   it('ApprovalCard can be decided again when the host describes the action anew', async () => {
@@ -166,7 +246,7 @@ describe('action components', () => {
     const send = button('Send for approval');
     const revise = button('Request revision');
     expect(editor).toHaveValue('Hello, we refunded the shipping fee.');
-    expectRefused(revise, 'Change the draft first.');
+    expectRefused(revise, 'Change the draft first to request a revision.');
     await waitFor(() => {
       expectUsable(send);
     });
@@ -260,7 +340,7 @@ describe('action components', () => {
     renderSurface(draft, {
       host: createHost({ describeAction: () => Promise.reject(new Error('down')) }),
     });
-    expect(await screen.findByText(/Effect summary unavailable/)).toBeInTheDocument();
+    expect(await screen.findByText('This could not be loaded.')).toHaveClass('text-bad');
     expectRefused(send(), 'The server gave no effect to send.');
   });
 });
@@ -276,6 +356,10 @@ describe('in a read-only host', () => {
   it.each([
     ['the server gives no effect', () => Promise.resolve(null)],
     ['the effect cannot be read', () => Promise.reject(new Error('down'))],
+    [
+      'the server would not take the action today',
+      () => Promise.resolve({ unavailable: 'The effect is unavailable.' }),
+    ],
   ])('shows no error when %s, and leaves the reason to the host', async (_what, describeAction) => {
     for (const [surface, controls] of [
       [approval, ['Approve', 'Reject']],
@@ -286,7 +370,7 @@ describe('in a read-only host', () => {
         expect(screen.queryByText('Loading the effect summary…')).not.toBeInTheDocument();
       });
       expect(container).not.toHaveTextContent(
-        /unavailable|gave no effect|Change the draft|Sending asks/,
+        /unavailable|could not be loaded|gave no effect|Change the draft|Sending asks/,
       );
       expect(container.querySelector('.text-bad')).toBeNull();
       for (const name of controls) {

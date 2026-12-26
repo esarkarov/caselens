@@ -88,16 +88,29 @@ export interface RecordPaneProps extends ReadInRunProps {
   readonly caseRecord: Case;
   /** Only for the order of the proposals; none of its words are shown here. */
   readonly surface: Surface | null;
+  readonly answered: ReadonlySet<string>;
   readonly onReject: (record: ActionRecord) => void;
 }
 
 /** What the server says. No word here is taken from the case view the agent composed. */
-export function RecordPane({ sessionId, caseRecord, surface, onReject, ...read }: RecordPaneProps) {
+export function RecordPane({
+  sessionId,
+  caseRecord,
+  surface,
+  answered,
+  onReject,
+  ...read
+}: RecordPaneProps) {
   const actions = useSessionActions(sessionId);
   return (
     <>
       <p className="text-label text-ink2">From the server, not the agent.</p>
-      <ActionsPanel sessionId={sessionId} surface={surface} onReject={onReject} />
+      <ActionsPanel
+        sessionId={sessionId}
+        surface={surface}
+        answered={answered}
+        onReject={onReject}
+      />
       <PartHeading>Case</PartHeading>
       <CaseFacts caseRecord={caseRecord} />
       <PartHeading>What the agent read</PartHeading>

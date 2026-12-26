@@ -15,7 +15,8 @@ import { Button } from '@/shared/ui/button';
 import { unbroken } from '@/shared/ui/unbroken';
 
 import { useSessionActions } from '../action-queries';
-import { BLOCK_WORDS } from '../command-outcome';
+import { offerKeyOf } from '../command-outcome';
+import { refusalOf } from '../offer-refusal';
 import { readingOrder } from '../passages';
 import { PartHeading } from './part-heading';
 
@@ -56,14 +57,14 @@ function inViewOrder(offers: readonly ActionOffer[], surface: Surface | null): A
 const summaryOf = (item: ActionOffer | ActionRecord) =>
   item.summary ?? `${ACTION_LABELS[item.actionId]}: the server could not describe it`;
 
-function OfferItem({ offer }: Readonly<{ offer: ActionOffer }>) {
+function OfferItem({ offer, refusal }: Readonly<{ offer: ActionOffer; refusal: string | null }>) {
   return (
     <li className="flex flex-col gap-0.5 py-2">
       <span className="font-semibold break-words">{unbroken(summaryOf(offer))}</span>
-      <span className="text-ink2">
-        {offer.blocked === null ? 'Can be sent' : `Not available: ${BLOCK_WORDS[offer.blocked]}`}
+      <span className="break-words text-ink2">
+        {refusal === null ? 'Can be sent' : unbroken(refusal)}
       </span>
-      {offer.requiredRole === null ? null : (
+      {offer.requiredRole === null || refusal !== null ? null : (
         <span className="text-ink2">Needs approval by {ROLE_WORDS[offer.requiredRole]}</span>
       )}
     </li>
@@ -131,6 +132,8 @@ export interface ActionsPanelProps {
   readonly sessionId: string;
   /** The view on the screen, which gives the proposals their order and nothing else. */
   readonly surface: Surface | null;
+  /** The offers the server has already answered in this view. */
+  readonly answered: ReadonlySet<string>;
   /** Rejects a request waiting for approval; the server allows only its requester. */
   readonly onReject: (record: ActionRecord) => void;
 }
@@ -139,8 +142,10 @@ export interface ActionsPanelProps {
  * What the server says of each proposal, and the session's requests as it records them. No word of
  * the agent's surface is shown here, so a card the model wrote cannot pass for it.
  */
-export function ActionsPanel({ sessionId, surface, onReject }: ActionsPanelProps) {
+export function ActionsPanel({ sessionId, surface, answered, onReject }: ActionsPanelProps) {
   const { data, error } = useSessionActions(sessionId);
+  const isAnswered = (offer: ActionOffer) =>
+    surface !== null && answered.has(offerKeyOf(surface, offer));
   const unread = error ? 'This could not be loaded.' : 'Loading…';
   return (
     <>
@@ -153,7 +158,11 @@ export function ActionsPanel({ sessionId, surface, onReject }: ActionsPanelProps
         <>
           <ul aria-label="Proposed actions" className="flex flex-col divide-y divide-line">
             {inViewOrder(data.offers, surface).map((offer) => (
-              <OfferItem key={offer.elementId} offer={offer} />
+              <OfferItem
+                key={offer.elementId}
+                offer={offer}
+                refusal={refusalOf(offer, data.actions, isAnswered(offer))}
+              />
             ))}
           </ul>
           <p className="text-label text-ink2">

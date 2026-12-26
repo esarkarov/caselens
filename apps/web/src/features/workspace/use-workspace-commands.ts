@@ -5,10 +5,11 @@ import type {
   ActionRef,
   ActionRequest,
   Interaction,
+  SessionActionsResponse,
   Surface,
 } from '@caselens/contracts';
 import type { SurfaceStore } from '@caselens/renderer';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { actionKeys, requestAction, sessionActionsQuery } from './action-queries';
@@ -27,6 +28,7 @@ import {
   type OfferBlock,
   type Outcome,
 } from './command-outcome';
+import { NOT_ACCEPTED, refusalOf } from './offer-refusal';
 import { sendInteraction, snapshotQuery } from './queries';
 
 type Pending = {
@@ -69,6 +71,10 @@ export interface CommandNotice {
 }
 
 const NONE_ANSWERED: ReadonlySet<string> = new Set();
+
+/** Every refusal of the last read as one text, so that a read that changes none renders nothing. */
+const allRefusals = ({ offers, actions }: SessionActionsResponse): string =>
+  offers.flatMap((offer) => refusalOf(offer, actions) ?? []).join('\n');
 
 /** After these answers a run that the server accepted is on its way. */
 const startsRun = (outcome: Outcome): boolean =>
@@ -415,18 +421,33 @@ export function useWorkspaceCommands(
     if (request !== null && !busy.current) void send(request);
   }, [send]);
 
-  /** The server-written summary of an offer the card may still send, or null. */
+  /** The server-written summary of an offer the card may still send, or why it may not. */
   const describeAction = useCallback(
-    async (action: ActionRef): Promise<string | null> => {
+    async (action: ActionRef): Promise<string | { unavailable: string } | null> => {
       const surface = store.get();
-      if (surface === null || answered.current.has(offerKeyOf(surface, action))) return null;
+      if (surface === null) return null;
       let actions = await client.query(sessionActionsQuery(sessionId));
       if (actions.surfaceRev !== surface.rev) actions = await freshActions();
       const offer = actions.offers.find((candidate) => sameOffer(candidate, action));
-      return offer?.blocked === null ? offer.summary : null;
+      if (offer === undefined) return { unavailable: NOT_ACCEPTED };
+      const isAnswered = answered.current.has(offerKeyOf(surface, action));
+      const unavailable = refusalOf(offer, actions.actions, isAnswered);
+      return unavailable === null ? offer.summary : { unavailable };
     },
     [client, freshActions, sessionId, store],
   );
+
+  // A request can settle while the page is open: the cards then look again, like "Server check".
+  const { data: refusals = '' } = useQuery({
+    ...sessionActionsQuery(sessionId),
+    enabled: false,
+    select: allRefusals,
+  });
+  const [shownRefusals, setShownRefusals] = useState(refusals);
+  if (refusals !== shownRefusals) {
+    setShownRefusals(refusals);
+    setDescribed((now) => ({ ...now, attempt: now.attempt + 1 }));
+  }
 
   // A new identity per attempt makes the cards ask again without mounting them again, so a draft
   // keeps its text.

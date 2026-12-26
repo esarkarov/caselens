@@ -241,3 +241,14 @@ The owner approved A-1 on 2026-12-26 in two messages, after the status note abov
 - **No new export, so no snapshot changes.** The snapshot of `contracts` holds export names only, so it doesn't show this change; `preview-fields.test.ts` pins the fields, and an old result and an old event without them.
 
 The limits and the prompt rule are in the [ADR 0010 amendment](0010-agent-integration.md#amendment-2026-12-26-what-a-lookup-shows-the-agent-m13b-a-1), the release order in the [ADR 0011 status note](0011-sse-gateway.md#status-note-2026-12-26-what-the-agent-received-in-the-event-payload-m13b-a-1).
+
+## Amendment (2026-12-26): Gate A, a card says why an action is not available (UI milestone M13c)
+
+The owner approved on 2026-12-26: "`describeAction` of the exported `RendererHost` may also return `{ unavailable: string }`. Nothing else in `contracts`, `catalog` or `renderer` exports changes."
+
+- **The change** in `packages/renderer/src/context.ts`: the result was `Promise<string | null>` and is `Promise<string | { readonly unavailable: string } | null>`. A host that returns only a string or `null` still compiles. No export name changes, so the snapshot, which holds names only, doesn't show this change.
+- **A string** is the server's effect, as before. **`{ unavailable }`** is why the server would not take the action: the card shows it in the place of the effect, in the normal text colour, without "Effect, written by the server", and Approve or Send stays disabled. The button is tied to these words and has no second reason. **`null`** still means that nobody knows, and a failed read says "This could not be loaded."
+- **The words are the host's.** The web makes them in one place, `apps/web/src/features/workspace/offer-refusal.ts`, for the card and for "Server check", so the two can't disagree.
+- **A read-only host** (the replay) shows no refusal: what is true today says nothing about the moment that is replayed.
+- **Reasons below the row.** In both cards every reason why a button can't be used stands below the whole row of buttons, once, still tied to its button. The one for "Request revision" is now "Change the draft first to request a revision.", because it no longer stands under that button.
+- **Enforcement.** `components/action.test.tsx`; in the web `offer-refusal.test.ts` and `components/actions-panel.test.tsx`; `tests/e2e/src/decisions.workspace.spec.ts`, "a refund that was done is named on the card when it is proposed again". A refusal that enables Approve, and "done" swapped with "waiting", each turn a named test red.
