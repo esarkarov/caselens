@@ -9,6 +9,7 @@ import { Button } from '@/shared/ui/button';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { unbroken } from '@/shared/ui/unbroken';
 
+import { withoutBoldMarks } from '../bold-marks';
 import { AUTHOR_LABELS, type Author } from '../message-author';
 import { viewChangeOf } from '../run-events';
 import { isActiveRun } from '../session-stream';
@@ -32,7 +33,7 @@ const Disclosure = ({ label, children }: Readonly<{ label: string; children: Rea
 const Sentence = ({ author, children }: Readonly<{ author: string; children: string }>) => (
   <div>
     <p className="text-label font-semibold text-ink2">{author}</p>
-    <p className="break-words whitespace-pre-line">{unbroken(children)}</p>
+    <p className="break-words whitespace-pre-line">{unbroken(withoutBoldMarks(children))}</p>
   </div>
 );
 
