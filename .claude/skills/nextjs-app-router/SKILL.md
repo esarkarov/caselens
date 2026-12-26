@@ -51,4 +51,4 @@ Routes and components changed, the server/client decision for each new component
 
 ## Official documentation
 
-In `apps/web/node_modules/next/dist/docs/01-app/`: `01-getting-started/05-server-and-client-components.md`, `01-getting-started/10-error-handling.md`, `03-api-reference/`. Online: [App Router](https://nextjs.org/docs/app).
+In `apps/web/node_modules/next/dist/docs/app/`: `getting-started/server-and-client-components.md`, `getting-started/error-handling.md`, `api-reference/`. Online: [App Router](https://nextjs.org/docs/app).

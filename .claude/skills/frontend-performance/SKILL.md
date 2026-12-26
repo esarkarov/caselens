@@ -51,4 +51,4 @@ Metric, method, before and after, the change, trade-offs and what was not measur
 
 ## Official documentation
 
-In `apps/web/node_modules/next/dist/docs/01-app/02-guides/`: `package-bundling.md`, `lazy-loading.md`, `production-checklist.md`. Online: [Web Vitals](https://web.dev/articles/vitals).
+In `apps/web/node_modules/next/dist/docs/app/guides/`: `package-bundling.md`, `lazy-loading.md`, `production-checklist.md`. Online: [Web Vitals](https://web.dev/articles/vitals).
