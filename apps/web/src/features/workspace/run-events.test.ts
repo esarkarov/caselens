@@ -1,4 +1,4 @@
-import { newId, READ_PREVIEW_MAX_ROWS, type ServerEvent } from '@caselens/contracts';
+import { newId, type ServerEvent } from '@caselens/contracts';
 import { createSessionSequencer, createSurfaceStore } from '@caselens/renderer';
 import { describe, expect, it } from 'vitest';
 
@@ -13,7 +13,17 @@ const begin = (toolCallId: string, tool: Tool): ServerEvent => ({
   type: 'tool.started',
   payload: { runId, toolCallId, tool },
 });
-const end = (toolCallId: string, tool: Tool, ok: boolean, rowCount?: number): ServerEvent => ({
+type Seen = Pick<
+  Extract<ServerEvent, { type: 'tool.finished' }>['payload'],
+  'previewRows' | 'cutColumns'
+>;
+const end = (
+  toolCallId: string,
+  tool: Tool,
+  ok: boolean,
+  rowCount?: number,
+  seen: Seen = {},
+): ServerEvent => ({
   type: 'tool.finished',
   payload: {
     runId,
@@ -22,6 +32,7 @@ const end = (toolCallId: string, tool: Tool, ok: boolean, rowCount?: number): Se
     ok,
     summary: 'tool_error',
     ...(rowCount === undefined ? {} : { rowCount }),
+    ...seen,
   },
 });
 
@@ -46,11 +57,11 @@ describe('lookupsOf', () => {
         begin('1', 'getCase'),
         end('1', 'getCase', true, 1),
         begin('2', 'getShipmentEvents'),
-        end('2', 'getShipmentEvents', true, READ_PREVIEW_MAX_ROWS + 2),
+        end('2', 'getShipmentEvents', true, 7),
         begin('3', 'getOrder'),
         end('3', 'getOrder', false),
         begin('4', 'searchPolicy'),
-        end('4', 'searchPolicy', true, READ_PREVIEW_MAX_ROWS),
+        end('4', 'searchPolicy', true, 5),
       ]),
       false,
     );
@@ -61,6 +72,63 @@ describe('lookupsOf', () => {
       ['Order', 'Not read', null],
       ['Policy clauses', '5 rows', null],
     ]);
+  });
+
+  const MESSAGE_CUT = "The customer's message was cut. The agent did not read all of it";
+
+  it.each<[string, Tool, number, Seen, string | null]>([
+    ['every scan', 'getShipmentEvents', 7, { previewRows: 7 }, null],
+    [
+      'the newest scans',
+      'getShipmentEvents',
+      21,
+      { previewRows: 20 },
+      'The agent saw the newest 20',
+    ],
+    [
+      'the newest history',
+      'getCustomerHistory',
+      9,
+      { previewRows: 3 },
+      'The agent saw the newest 3',
+    ],
+    [
+      'some clauses, whichever they are',
+      'searchPolicy',
+      3,
+      { previewRows: 2 },
+      'The agent saw 2 of the 3 rows',
+    ],
+    ['no row', 'getOrder', 1, { previewRows: 0 }, 'The agent saw none of it'],
+    ['no row of several', 'searchPolicy', 2, { previewRows: 0 }, 'The agent saw none of them'],
+    [
+      'a cut message',
+      'getCase',
+      1,
+      { previewRows: 1, cutColumns: ['customerMessage'] },
+      MESSAGE_CUT,
+    ],
+    [
+      'a cut message and another cut text',
+      'getCase',
+      1,
+      { previewRows: 1, cutColumns: ['customerName', 'customerMessage'] },
+      `${MESSAGE_CUT}. Other long text was cut too`,
+    ],
+    [
+      'left-out rows and a cut text',
+      'getShipmentEvents',
+      21,
+      { previewRows: 16, cutColumns: ['note'] },
+      'The agent saw the newest 16. Long text was cut',
+    ],
+    ['an older run with more than 5 rows', 'getOrder', 6, {}, 'The agent saw the first 5'],
+    ['an older run with 20 rows', 'getShipmentEvents', 20, {}, 'The agent saw the first 5'],
+    ['an older run with 5 rows', 'getShipmentEvents', 5, {}, null],
+  ])('says what the agent saw: %s', (_case, tool, rows, seen, note) => {
+    const [read] = lookupsOf(numbered([end('1', tool, true, rows, seen)]), false);
+
+    expect(read?.note).toBe(note);
   });
 
   it('does not count publishing a view as a lookup', () => {

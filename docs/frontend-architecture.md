@@ -161,3 +161,9 @@ Not enforced by a tool: the order of import groups, the `'use client'` placement
 - **Codes become words in the API,** where the rows of a dataset are served. A screen does not translate them again.
 - **Numbers on one line, two more places.** The result notice and the texts of the activity pane go through `unbroken()`. `Notice` therefore wraps its text in one element, so that the icon and the text stay two items of the row.
 - **Native date fields** keep the browser's own format.
+
+## What the agent read (added 2026-12-26, UI milestone M13b)
+
+- **The record pane says it from the event,** `previewRows` and `cutColumns` of `tool.finished`, never from today's limit in `contracts`: a run keeps what was true when it ran. An event without `previewRows` is older and had at most the first 5 rows, a number `run-events.ts` holds itself.
+- **"The newest"** is said only of shipment events and customer history. For any other lookup the pane says "The agent saw 2 of the 3 rows", because a row in the middle can be the missing one.
+- **A cut customer's message** has its own sentence; any other cut text is "Long text was cut".

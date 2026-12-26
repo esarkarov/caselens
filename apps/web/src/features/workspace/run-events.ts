@@ -1,9 +1,4 @@
-import {
-  READ_PREVIEW_MAX_ROWS,
-  type ReadToolName,
-  type SequencedEvent,
-  type ServerEvent,
-} from '@caselens/contracts';
+import type { ReadToolName, SequencedEvent, ServerEvent } from '@caselens/contracts';
 import type { SessionSequencer } from '@caselens/renderer';
 
 const LOOKUP_NAMES: Readonly<Record<ReadToolName, string>> = {
@@ -36,10 +31,41 @@ const rowsOf = ({ ok, rowCount }: Finished): string => {
   return `${String(rowCount)} ${rowCount === 1 ? 'row' : 'rows'}`;
 };
 
-const noteOf = ({ ok, rowCount }: Finished): string | null =>
-  ok && rowCount !== undefined && rowCount > READ_PREVIEW_MAX_ROWS
-    ? `The agent saw the first ${String(READ_PREVIEW_MAX_ROWS)}`
-    : null;
+/** Runs from before the events said it: the agent always saw at most the first 5 rows. */
+const EARLIER_PREVIEW_ROWS = 5;
+
+/** Their rows go from old to new, and the agent gets the newest. */
+const TIME_ORDERED: ReadonlySet<string> = new Set<ReadToolName>([
+  'getShipmentEvents',
+  'getCustomerHistory',
+]);
+
+const rowsSeen = ({ tool, rowCount, previewRows }: Finished): string | null => {
+  if (rowCount === undefined) return null;
+  if (previewRows === undefined) {
+    return rowCount > EARLIER_PREVIEW_ROWS
+      ? `The agent saw the first ${String(EARLIER_PREVIEW_ROWS)}`
+      : null;
+  }
+  if (previewRows >= rowCount) return null;
+  if (previewRows === 0) return `The agent saw none of ${rowCount === 1 ? 'it' : 'them'}`;
+  return TIME_ORDERED.has(tool)
+    ? `The agent saw the newest ${String(previewRows)}`
+    : `The agent saw ${String(previewRows)} of the ${String(rowCount)} rows`;
+};
+
+const textCut = ({ tool, cutColumns = [] }: Finished): string | null => {
+  if (cutColumns.length === 0) return null;
+  if (tool !== 'getCase' || !cutColumns.includes('customerMessage')) return 'Long text was cut';
+  const message = "The customer's message was cut. The agent did not read all of it";
+  return cutColumns.length === 1 ? message : `${message}. Other long text was cut too`;
+};
+
+const noteOf = (finished: Finished): string | null => {
+  if (!finished.ok) return null;
+  const notes = [rowsSeen(finished), textCut(finished)].filter((note) => note !== null);
+  return notes.length === 0 ? null : notes.join('. ');
+};
 
 /** Every lookup of a run in order, the failed and refused ones included. */
 export function lookupsOf(entries: readonly SequencedEvent[], active: boolean): readonly Lookup[] {

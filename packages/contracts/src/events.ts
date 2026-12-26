@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { ActionStatus, ApprovalStatus } from './actions';
 import { ActionRecordId, ApprovalId, DatasetId, RunId } from './ids';
 import { ActionId } from './interactions';
-import { RunErrorCode, RunPhase, ToolName } from './runs';
+import { ReadToolResult, RunErrorCode, RunPhase, ToolName } from './runs';
 import { ElementId, Surface, SurfacePatch } from './surface';
 
 const Rev = z.number().int().nonnegative();
@@ -29,6 +29,9 @@ export const ToolFinishedPayload = z.strictObject({
   ok: z.boolean(),
   datasetId: DatasetId.optional(),
   rowCount: z.number().int().min(0).optional(),
+  /** How many rows the agent received; absent in events stored before M13b. */
+  previewRows: z.number().int().min(0).optional(),
+  cutColumns: ReadToolResult.shape.cutColumns,
   summary: Summary,
 });
 /** Who made a view: the server sets it, never the model, a tool result or a request. */

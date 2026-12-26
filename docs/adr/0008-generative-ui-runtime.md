@@ -228,3 +228,16 @@ The owner does not use it, so `src/app/dev/components` and its `.dev.tsx` page e
 - **Words for codes** are put on by the API where rows are served (`apps/api/src/features/datasets/display-words.ts`), not by the renderer.
 - **The fallback view** is titled "No analysis in this view" for both reasons, because CaseLens did make a view. The texts below the title stay.
 - **Views stored earlier** show the new dates, amounts and words, because these are made when a view is drawn or its rows are served. Text that was stored in a view stays: an ISO date the agent wrote in a sentence, or the old title of a fallback.
+
+## Amendment (2026-12-26): Gate A A-1, what a lookup shows the agent (UI milestone M13b)
+
+The owner approved A-1 on 2026-12-26 in two messages, after the status note above held it, with limits on the preview and a separate limit for the customer's message. In `packages/contracts/src/runs.ts` and `events.ts`:
+
+- **Changed value:** `READ_PREVIEW_MAX_ROWS` is 20, was 5. A stored preview of 5 rows still parses.
+- **`ReadToolResult.previewPart`** (optional): `all`, `newest` or `first`. It is absent when none of these is true, for example when a clause between two others was left out.
+- **`ReadToolResult.cutColumns`** (optional): the columns in which the preview holds a cut text, 1 to 20 names of 1 to 64 characters; absent when nothing was cut.
+- **`ToolFinishedPayload.previewRows`** (optional): how many rows the agent received; absent in events stored before M13b.
+- **`ToolFinishedPayload.cutColumns`** (optional): the same schema as in the result.
+- **No new export, so no snapshot changes.** The snapshot of `contracts` holds export names only, so it doesn't show this change; `preview-fields.test.ts` pins the fields, and an old result and an old event without them.
+
+The limits and the prompt rule are in the [ADR 0010 amendment](0010-agent-integration.md#amendment-2026-12-26-what-a-lookup-shows-the-agent-m13b-a-1), the release order in the [ADR 0011 status note](0011-sse-gateway.md#status-note-2026-12-26-what-the-agent-received-in-the-event-payload-m13b-a-1).

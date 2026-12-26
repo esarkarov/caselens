@@ -180,7 +180,7 @@ describe('auth and platform', () => {
     it('stores a preview and pages rows by idx through first, middle and last pages', async () => {
       const dataset = await createDataset(7);
       expect(dataset.rowCount).toBe(7);
-      expect(dataset.preview).toHaveLength(5);
+      expect(dataset.preview).toHaveLength(7);
 
       const first = await page(dataset.id, '?limit=3');
       const middle = await page(dataset.id, `?limit=3&cursor=${first.nextCursor ?? ''}`);

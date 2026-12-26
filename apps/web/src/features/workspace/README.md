@@ -62,3 +62,7 @@ Words and dates (UI milestone M13):
 
 - The texts of the activity pane go through `unbroken()` too.
 - `formats.test.tsx` holds the renderer's dates and amounts to those of `shared/lib/utc-time.ts` and `money.ts`.
+
+What the agent read (UI milestone M13b):
+
+- `run-events.ts` says which rows the agent saw and whether text was cut, from the event itself. An event without `previewRows` is from an older run and keeps "The agent saw the first 5".

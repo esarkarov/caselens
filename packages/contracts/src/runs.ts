@@ -80,13 +80,18 @@ export const PHASE_TOOLS: Readonly<Record<AgentPhase, readonly ToolName[]>> = Ob
   composing: UI_TOOLS,
 });
 
-export const READ_PREVIEW_MAX_ROWS = 5;
+export const READ_PREVIEW_MAX_ROWS = 20;
 
 export const ReadToolResult = z.strictObject({
   datasetId: DatasetId,
+  /** Every stored row, not only those of the preview. */
   rowCount: z.number().int().min(0),
   columns: z.array(DatasetColumn),
   preview: z.array(JsonObject).max(READ_PREVIEW_MAX_ROWS),
+  /** Absent when the preview is none of these, such as a clause left out between two others. */
+  previewPart: z.enum(['all', 'newest', 'first']).optional(),
+  /** The columns in which the preview holds a cut text; absent when nothing was cut. */
+  cutColumns: z.array(z.string().min(1).max(64)).min(1).max(20).optional(),
 });
 export type ReadToolResult = z.infer<typeof ReadToolResult>;
 
