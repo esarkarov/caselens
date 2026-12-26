@@ -1,4 +1,4 @@
-import { escapeData } from '@caselens/agent';
+import { CUT_MARK, MAX_CUSTOMER_TEXT_CHARS, cutText, escapeData } from '@caselens/agent';
 import {
   READ_PREVIEW_MAX_ROWS,
   type JsonObject,
@@ -7,20 +7,19 @@ import {
 } from '@caselens/contracts';
 
 const MAX_TEXT_CHARS = 1_000;
-const MAX_WHOLE_TEXT_CHARS = 4_000;
+const MAX_CLAUSE_CHARS = 4_000;
 const MAX_PREVIEW_CHARS = 16_000;
-const CUT = '…';
 
 /** Stored from old to new, so the newest rows are the last ones. */
 const TIME_ORDERED: ReadonlySet<string> = new Set(['getShipmentEvents', 'getCustomerHistory']);
 
 /**
  * Texts with a limit of their own. A clause over its limit is left out before this, as a rule is
- * never shown cut. The subject can be the customer's own words and stays as stored.
+ * never shown cut. The subject can be the customer's own words, like the message.
  */
 const TEXT_LIMITS: ReadonlyMap<string, number> = new Map([
-  ['getCase.customerMessage', MAX_WHOLE_TEXT_CHARS],
-  ['getCase.subject', Infinity],
+  ['getCase.customerMessage', MAX_CUSTOMER_TEXT_CHARS],
+  ['getCase.subject', MAX_CUSTOMER_TEXT_CHARS],
   ['searchPolicy.text', Infinity],
 ]);
 
@@ -29,13 +28,6 @@ export type AgentPreview = Described & Pick<ReadToolResult, 'preview'>;
 
 const isObject = (value: JsonValue | undefined): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-function cutText(text: string, limit: number): string {
-  if (text.length <= limit) return text;
-  const end = limit - CUT.length;
-  const splitsPair = (text.codePointAt(end - 1) ?? 0) > 0xffff;
-  return text.slice(0, splitsPair ? end - 1 : end) + CUT;
-}
 
 function cutTexts(value: JsonValue, limit: number): JsonValue {
   if (typeof value === 'string') return cutText(value, limit);
@@ -55,7 +47,7 @@ const cutRow = (toolName: string, row: JsonObject): JsonObject =>
   );
 
 const isOverlongClause = (toolName: string, { text }: JsonObject): boolean =>
-  toolName === 'searchPolicy' && typeof text === 'string' && text.length > MAX_WHOLE_TEXT_CHARS;
+  toolName === 'searchPolicy' && typeof text === 'string' && text.length > MAX_CLAUSE_CHARS;
 
 /** Leaves out whole rows, the oldest or else the last, until the model's text fits. */
 function withinSize(rows: readonly JsonObject[], newest: boolean): JsonObject[] {
@@ -81,9 +73,9 @@ function compare(shown: JsonValue | undefined, stored: JsonValue | undefined): L
   if (typeof shown === 'string' && typeof stored === 'string') {
     if (shown === stored) return 'same';
     const isCut =
-      shown.endsWith(CUT) &&
+      shown.endsWith(CUT_MARK) &&
       stored.length > shown.length &&
-      stored.startsWith(shown.slice(0, -CUT.length));
+      stored.startsWith(shown.slice(0, -CUT_MARK.length));
     return isCut ? 'cut' : 'other';
   }
   if (Array.isArray(shown) && Array.isArray(stored)) {

@@ -131,11 +131,37 @@ describe('the customer’s message', () => {
     expect(previewPart).toBe('all');
     expect(cutColumns).toBeUndefined();
   });
+});
 
-  it('leaves the subject of the case as it is stored', () => {
-    const rows = [{ subject: 's'.repeat(1_500), customerMessage: 'Hello' }];
+describe('the subject of the case', () => {
+  const caseRow = (subject: string, customerMessage = 'Hello') => [{ subject, customerMessage }];
+
+  it.each([1_500, 3_999, 4_000])('stays whole at %i characters', (length) => {
+    const rows = caseRow('s'.repeat(length));
 
     expect(previewFor('getCase', rows)).toEqual({ preview: rows, previewPart: 'all' });
+  });
+
+  it('is cut to 4,000 characters at 4,001, says so and leaves the row as it was', () => {
+    const rows = caseRow('s'.repeat(4_001));
+
+    expect(previewFor('getCase', rows)).toEqual({
+      preview: caseRow(`${'s'.repeat(3_999)}…`),
+      previewPart: 'all',
+      cutColumns: ['subject'],
+    });
+    expect(rows[0]?.subject).toHaveLength(4_001);
+  });
+
+  it('is cut beside a cut message, and the row is kept when it passes the limit of a preview', () => {
+    const { preview, cutColumns } = previewFor(
+      'getCase',
+      caseRow('<'.repeat(4_001), '<'.repeat(4_001)),
+    );
+
+    expect(sizeOf(preview)).toBeGreaterThan(16_000);
+    expect(preview).toEqual(caseRow(`${'<'.repeat(3_999)}…`, `${'<'.repeat(3_999)}…`));
+    expect(cutColumns).toEqual(['subject', 'customerMessage']);
   });
 });
 

@@ -160,3 +160,17 @@ The preview is made once, where the dataset is stored (`apps/api/src/features/da
 - **Size for HG-1001.** The system prompt grew from 26,091 to 26,635 characters and the five lookups from about 4,067 to about 4,346.
 - **Unchanged:** tool names, descriptions and input schemas, the phases, the run's budgets. A run still has no budget for input tokens.
 - **Tests.** `agent-preview.test.ts` holds each limit at, below and above its value; `sdk-runs.int.test.ts` checks what the SDK runner's model receives, the retry and a second organization; `prompts.test.ts` pins rule 12. Not checked: whether a real model follows it.
+
+## Amendment (2026-12-26): the case subject has the limit of the customer's message (B100)
+
+Approved by the owner on 2026-12-26. This ends "The case subject is not limited yet" and "the subject in the case message (no limit)" in the amendment above.
+
+- **In both places** the subject is whole up to 4,000 characters; a longer one is cut with "…", never inside a surrogate pair. The stored subject stays whole, in the case and in the dataset.
+- **In the case lookup** `cutColumns` names `subject`. The case row is still never left out.
+- **In the case message** the case summary gets the line "subject: cut, you see only its beginning", only when it was cut. The line is outside the `untrusted()` block, and the subject is escaped inside it, so a subject can't write the line itself. A message with a shorter subject has the same characters as before.
+- **Rule 12** gains one sentence: "The same holds for the case subject when cutColumns names subject or the case summary says that the subject was cut."
+- **The record pane** says "The case subject was cut. The agent did not read all of it", from the event of the case lookup. A run that never read the case has no such event, so the pane says nothing then, although the case message was cut (backlog B102). No contract field was added.
+- **One home for the rule:** `packages/agent/src/cut-text.ts` holds the cut and the 4,000 characters; the API imports both.
+- **The fake runner's** escalation reason now says that the policy "may apply to this case", like the refund reason.
+- **Size.** The system prompt grew from 26,635 to 26,752 characters. The case message and the lookups of HG-1001 did not change.
+- **Tests.** `prompts.test.ts` and `agent-preview.test.ts` hold the limit at, below and above 4,000 characters; `sdk-runs.int.test.ts` checks both places in one run, the event and the stored subject. The limit removed in one place turns a named test red, for each place. Not checked: a real model.

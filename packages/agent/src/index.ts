@@ -1,6 +1,7 @@
 export const PACKAGE_NAME = '@caselens/agent';
 
 export { estimateCostMicros, type ModelPrices } from './cost';
+export { CUT_MARK, MAX_CUSTOMER_TEXT_CHARS, cutText } from './cut-text';
 export {
   AGENT_PROVIDERS,
   createLanguageModel,

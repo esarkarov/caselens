@@ -7,6 +7,7 @@ import {
   type SurfaceIssue,
 } from '@caselens/contracts';
 
+import { MAX_CUSTOMER_TEXT_CHARS, cutText } from './cut-text';
 import type { DataBlock, PriorDataset } from './runner';
 
 export const UNTRUSTED_OPEN = '<untrusted_data';
@@ -83,7 +84,7 @@ Rules:
 9. Write dates in words, such as 20 November 2026. Write plain text, without markdown.
 10. If a count depends on a term that the policy does not define, such as business days, give it as a condition and not as a fact.
 11. Use a text with the tone warning only for something a person must check before deciding. Write one for each such matter, and place it before the action it concerns.
-12. A lookup may show only part of its rows. rowCount is the total, and the result says which part you see. If a conclusion depends on rows you did not see, say so. previewPart is all, newest or first; without it, rows that were too long were left out. A text that was too long ends in "…", and cutColumns names its column; the same holds for a conclusion that depends on the missing text. If cutColumns names customerMessage, you read only the beginning of the customer's message: say so on the screen, and never claim to have read all of it.`;
+12. A lookup may show only part of its rows. rowCount is the total, and the result says which part you see. If a conclusion depends on rows you did not see, say so. previewPart is all, newest or first; without it, rows that were too long were left out. A text that was too long ends in "…", and cutColumns names its column; the same holds for a conclusion that depends on the missing text. If cutColumns names customerMessage, you read only the beginning of the customer's message: say so on the screen, and never claim to have read all of it. The same holds for the case subject when cutColumns names subject or the case summary says that the subject was cut.`;
 
 const PROPOSALS = `Proposing actions (ApprovalCard, DraftEditor, Form):
 - Next to every proposal the person sees an effect summary that the server computes from the arguments and its own records, not your title or rationale. Write a title and rationale that agree with it. The server refuses a proposal whose arguments do not match the case.
@@ -118,6 +119,7 @@ export function buildCaseMessage(
   userMessage: string,
   dataBlocks: readonly DataBlock[] = [],
 ): string {
+  const subject = cutText(summary.subject, MAX_CUSTOMER_TEXT_CHARS);
   return [
     '<case_summary>',
     `reference: ${summary.externalRef}`,
@@ -125,8 +127,9 @@ export function buildCaseMessage(
     `status: ${summary.status}`,
     `customer: ${summary.customerRef}`,
     `order: ${summary.orderRef ?? 'none'}`,
+    ...(subject === summary.subject ? [] : ['subject: cut, you see only its beginning']),
     '</case_summary>',
-    untrusted('case_subject', summary.subject),
+    untrusted('case_subject', subject),
     ...dataBlocks.slice(0, MAX_DATA_BLOCKS).map(dataBlock),
     '<reviewer_request>',
     escapeData(userMessage),

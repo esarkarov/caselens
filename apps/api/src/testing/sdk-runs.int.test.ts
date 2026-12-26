@@ -11,7 +11,7 @@ import {
 } from '@caselens/agent';
 import { catalog } from '@caselens/catalog';
 import { LogResponse, SessionSnapshot } from '@caselens/contracts';
-import { datasetRows, eq } from '@caselens/db';
+import { cases, datasetRows, eq } from '@caselens/db';
 import { BUSINESS_DATA, INJECTED_CARRIER_NOTE, type FixtureBusinessData } from '@caselens/fixtures';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -601,6 +601,48 @@ describe('agent runs with the SDK runner on a mock language model', () => {
       expect(prompt).not.toContain('Hub number 1.');
       expect(prompt).toContain('Hub number 21.');
       expect(insideDataBlocksOnly(prompt, INJECTED_CARRIER_NOTE)).toBe(1);
+    });
+
+    it('is a cut subject in the case message and in the lookup, and the stored subject stays whole', async () => {
+      const subject = `${'Where is my parcel? '.repeat(250)}Please call me.`;
+      const model = scriptedModel(happy());
+      const runtime = bed.runtime(createSdkRunner({ model, name: 'mock:scripted', maxRetries: 0 }));
+      const { caseId, sessionId } = await bed.newCase('HG-1001');
+      const { db } = bed.harness.database;
+      await db.update(cases).set({ subject }).where(eq(cases.id, caseId));
+
+      const handle = await runtime.runs.startRun(bed.principal('tier2'), {
+        sessionId,
+        ...message(),
+      });
+      expect((await handle.done).status).toBe('awaiting_user');
+
+      const beginning = `${subject.slice(0, 3_999)}…`;
+      expect(promptOf(model, 0)).toContain('subject: cut, you see only its beginning');
+      expect(insideDataBlocksOnly(promptOf(model, 0), beginning)).toBe(1);
+      expect(insideDataBlocksOnly(promptOf(model, 1), beginning)).toBe(2);
+      expect(promptOf(model, 1)).toContain('\\"cutColumns\\":[\\"subject\\"]');
+      for (let call = 0; call < model.doStreamCalls.length; call += 1) {
+        expect(promptOf(model, call)).not.toContain('Please call me.');
+      }
+      expect(lookupsIn(await bed.eventsOf(sessionId))[0]).toEqual({
+        tool: 'getCase',
+        rowCount: 1,
+        previewRows: 1,
+        cutColumns: ['subject'],
+      });
+      const { datasets } = await bed.rowsOf(handle.run.id, sessionId);
+      const read = datasets.find(({ toolName }) => toolName === 'getCase');
+      const rows = await db
+        .select({ row: datasetRows.row })
+        .from(datasetRows)
+        .where(eq(datasetRows.datasetId, read?.id ?? ''));
+      expect(rows[0]?.row.subject).toBe(subject);
+      const [kept] = await db
+        .select({ subject: cases.subject })
+        .from(cases)
+        .where(eq(cases.id, caseId));
+      expect(kept?.subject).toBe(subject);
     });
 
     it('holds only rows of its own organization', async () => {
