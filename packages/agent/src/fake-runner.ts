@@ -7,12 +7,7 @@ import type {
 } from '@caselens/contracts';
 
 import { PROPOSAL_SCENARIOS, buildProposalSurface, isProposalScenario } from './fake-proposals';
-import {
-  FAKE_SURFACE_ID,
-  buildCaseSurface,
-  buildInvalidSurface,
-  describeFindings,
-} from './fake-surface';
+import { buildCaseSurface, buildInvalidSurface, describeFindings } from './fake-surface';
 import {
   AgentRunError,
   type AgentRunner,
@@ -229,7 +224,7 @@ class FakeSession implements AgentSession {
       });
       if (output.ok) {
         await this.input.hooks.onText(
-          `The case view is ready. Surface ${FAKE_SURFACE_ID} summarises the evidence for ${this.input.caseSummary.externalRef}.`,
+          `The case view is ready. It shows the evidence for ${this.input.caseSummary.externalRef}.`,
         );
         return { stop: 'done' };
       }

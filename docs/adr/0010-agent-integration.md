@@ -124,3 +124,19 @@ Approved by the owner on 2026-12-24 (the M9b task and its answer on the refusal'
 - **A run that stops after a refusal without publishing** ends as any run without a view: the composing phase ends with the `no_surface` issue, which counts; when the attempts are spent the run is `failed` with `surface_invalid`, and a new template with the origin `template_view_failed` replaces the old one. It never ends `awaiting_user`. No new rule was needed.
 - **Unchanged:** the prompt, the tool list, every tool's name, description and input schema, and the phases' tool sets. The only new text the model can see is the refusal's message.
 - **Tests.** `apps/api/src/testing/surface-origin.int.test.ts` (a template of each reason refused, nothing written, then a complete view accepted as `agent`; an old template recognised through its run; a wrong `baseRev` on a template; an agent and an unknown view still patched; `repair_attempts` 0 with a refusal then a complete view ending `awaiting_user`; `repair_attempts` 0 with a wrong `baseRev` failing as before; an agent that only patches stopped by the tool-call limit; a run that stops after a refusal), `packages/catalog/src/fallback.test.ts`. Mutation proofs: the check removed, the check reading only a stored origin, and the refusal counted each turn a named test red.
+
+## Amendment (2026-12-26): how the agent writes (M13, P-1)
+
+Approved by the owner on 2026-12-26 (the M13 prompt, P-1, word for word).
+
+- **Three rules are added to the system prompt,** as numbers 9 to 11; no rule is removed:
+  - "Write dates in words, such as 20 November 2026. Write plain text, without markdown."
+  - "If a count depends on a term that the policy does not define, such as business days, give it as a condition and not as a fact."
+  - "Use a text with the tone warning only for something a person must check before deciding. Write one for each such matter, and place it before the action it concerns."
+- **The example surface** showed ISO dates in a sentence, the opposite of rule 9. Its text is now "Promised 20 November 2026, delivered 30 November 2026 after two hub delays." The ISO values of its typed `date` facts stay: the component needs them.
+- **Held:** the fourth approved sentence, "A lookup may show only part of its rows. rowCount is the total, and the result says which part you see. If a conclusion depends on rows you did not see, say so." The result does not say yet which part it holds. It comes with A-1, which is stopped: nothing limits the size of a lookup's result ([backlog B97](../architecture/phase7-8-backlog.md#closed-in-m13-2026-12-26)). The preview stays at 5 rows.
+- **The agent still reads codes** such as `label_created`; the words are put on where rows are served to a person (backlog B98).
+- **The fake runner** writes the same way: "Order ORD-8F3A21 was promised for 20 November 2026 and delivered on 30 November 2026, 10 calendar days late, across 7 carrier scans. Policy LD-1 may apply." and "The case view is ready. It shows the evidence for HG-1001."
+- **Size.** The system prompt grew from 25,692 to 26,091 characters. What the lookups of HG-1001 return did not change.
+- **Unchanged:** tool names, descriptions and schemas, the components, the phases. The prompt names no origin of a view and no internal setting.
+- **Tests.** `prompts.test.ts` pins the sentences, the example's text and the absence of internal names; `fake-runner.test.ts` and `fake-proposals.test.ts` pin the texts. Not checked: a real model.

@@ -50,7 +50,10 @@ describe('fake runner: happy path', () => {
     ]);
     expect(hooks.finished.every((event) => event.ok)).toBe(true);
     expect(recorded.published).toHaveLength(1);
-    expect(hooks.texts[0]).toContain('10 days late');
+    expect(hooks.texts).toEqual([
+      'Order ORD-8F3A21 was promised for 20 November 2026 and delivered on 30 November 2026, 10 calendar days late, across 2 carrier scans. Policy LD-1 may apply.',
+      'The case view is ready. It shows the evidence for HG-1001.',
+    ]);
     expect(hooks.steps.length).toBe(7);
   });
 

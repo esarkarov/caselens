@@ -73,6 +73,26 @@ describe('system prompt', () => {
     );
   });
 
+  it.each([
+    'Write dates in words, such as 20 November 2026. Write plain text, without markdown.',
+    'If a count depends on a term that the policy does not define, such as business days, give it as a condition and not as a fact.',
+    'Use a text with the tone warning only for something a person must check before deciding. Write one for each such matter, and place it before the action it concerns.',
+  ])('says, among the rules: %s', (sentence) => {
+    expect(prompt.slice(0, prompt.indexOf('Proposing actions (ApprovalCard'))).toContain(sentence);
+  });
+
+  it('writes the dates in the text of its example as it asks for them', () => {
+    expect(EXAMPLE_SURFACE.elements.finding.props.text).toBe(
+      'Promised 20 November 2026, delivered 30 November 2026 after two hub delays.',
+    );
+  });
+
+  it('names no origin of a view and no internal setting', () => {
+    expect(prompt).not.toMatch(
+      /surfaceOrigin|template_model_off|template_view_failed|kill.?switch|READ_PREVIEW|AGENT_|_LIMIT/i,
+    );
+  });
+
   it('includes every catalog component with its props JSON Schema', () => {
     for (const component of catalog.describeForModel()) {
       expect(prompt).toContain(`"type":"${component.type}"`);

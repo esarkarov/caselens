@@ -1,7 +1,13 @@
 import { JsonObject, type CaseSummary, type JsonValue } from '@caselens/contracts';
 import { z } from 'zod';
 
-import { buildCaseView, toSurface, type CaseView, type FakeDatasets } from './fake-surface';
+import {
+  buildCaseView,
+  dateInWords,
+  toSurface,
+  type CaseView,
+  type FakeDatasets,
+} from './fake-surface';
 import type { DataBlock } from './runner';
 
 /** The scripted proposals of the fake agent, one per journey. */
@@ -209,7 +215,7 @@ function missingFactsSurface(
   const orderNumber = str(submitted?.orderNumber)?.slice(0, 32);
   if (submitted === null || orderNumber === undefined) return extend(view, [FACTS_FORM]);
   const purchaseDate = str(submitted.purchaseDate);
-  const bought = purchaseDate === undefined ? '' : `, bought on ${purchaseDate}`;
+  const bought = purchaseDate === undefined ? '' : `, bought on ${dateInWords(purchaseDate)}`;
   return extend(view, [
     text(
       'summary',

@@ -218,7 +218,12 @@ describe('fake agent proposals', () => {
     expect(ofType(second.surface, 'Form')).toEqual([]);
     expect(JSON.stringify(ofType(second.surface, 'KeyValueList'))).toContain('ORD-0A1B2C');
     expect(actionsOf(second.surface)).toEqual([
-      { actionId: 'addNote', args: { body: expect.stringContaining('ORD-0A1B2C') as unknown } },
+      {
+        actionId: 'addNote',
+        args: {
+          body: 'The customer named order ORD-0A1B2C, bought on 2 October 2026. Link it to this case before deciding on a refund.',
+        },
+      },
     ]);
     expect(ofType(second.surface, 'DraftEditor')[0]?.props.channel).toBe('note');
   });

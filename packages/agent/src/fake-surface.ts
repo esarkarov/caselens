@@ -8,7 +8,7 @@ import type {
 
 export type FakeDatasets = ReadonlyMap<ReadToolName, ReadToolResult>;
 
-export const FAKE_SURFACE_ID = 'case-view';
+const FAKE_SURFACE_ID = 'case-view';
 const CATALOG_VERSION = '2026.12';
 const DAY_MS = 86_400_000;
 const CURRENCIES: readonly string[] = ['USD', 'EUR', 'GBP'];
@@ -27,6 +27,20 @@ const humanize = (value: string): string => {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 };
 
+const LONG_DATE = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** "20 November 2026", as the prompt asks of a model; anything but a real day stays as it is. */
+export function dateInWords(value: string): string {
+  const date = new Date(value);
+  const isDay = !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  return isDay ? LONG_DATE.format(date) : value;
+}
+
 export function describeFindings(summary: CaseSummary, datasets: FakeDatasets): string {
   const order = firstRow(datasets, 'getOrder');
   const promised = str(order?.promisedBy);
@@ -42,7 +56,7 @@ export function describeFindings(summary: CaseSummary, datasets: FakeDatasets): 
   if (promised !== undefined && delivered !== undefined) {
     const late = Math.round((Date.parse(delivered) - Date.parse(promised)) / DAY_MS);
     if (late > 0) {
-      return `Order ${summary.orderRef} was promised for ${promised} and delivered on ${delivered}, ${String(late)} days late, across ${String(scans)} carrier scans.${citation}`;
+      return `Order ${summary.orderRef} was promised for ${dateInWords(promised)} and delivered on ${dateInWords(delivered)}, ${String(late)} calendar days late, across ${String(scans)} carrier scans.${citation}`;
     }
   }
   return `Order ${summary.orderRef} has ${String(scans)} carrier scans on record.${citation}`;
