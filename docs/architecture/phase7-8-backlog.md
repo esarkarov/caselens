@@ -426,3 +426,12 @@ UI milestone M13b, what a lookup shows the agent ([ADR 0008 amendment](../adr/00
 Found in M13b:
 
 - **B100, Medium (the owner decides, before P7-S9a):** the case subject has no limit. It can be the customer's own words (HG-1001's subject is the customer's question), so it was not given the 1,000 characters of other texts. It reaches the agent whole in `getCase` and in the case message of every run. **Proposal:** the rule of the customer's message in both places: whole up to 4,000 characters, a longer one cut with "…" and flagged. **Cost to close:** one limit in `agent-preview.ts`, the same cut and a flag in `buildCaseMessage`, and a sentence in the record pane.
+
+## Closed after M13b (2026-12-26)
+
+- **B100, closed.** The owner approved the proposal ([ADR 0010 amendment](../adr/0010-agent-integration.md#amendment-2026-12-26-the-case-subject-has-the-limit-of-the-customers-message-b100)). Evidence: `prompts.test.ts` ("the subject in the case message"), `agent-preview.test.ts` ("the subject of the case"), `run-events.test.ts`, `sdk-runs.int.test.ts` ("is a cut subject in the case message and in the lookup…"). The limit removed in either place turns a named test red.
+
+New:
+
+- **B101, Medium (before P7-S9a):** a run has no limit on its total input. Each text and each lookup has one, but not their sum: up to 8 blocks of 16,000 characters (`interaction`, `decision_note`) go into the case message, five lookups of up to about 16,000 characters each can follow, and every model call of the run sends them again. B72 names the missing token budget and plans it for P7-S10; this entry asks for the decision before the evals, because a limit changes what the model reads. **Cost to close:** a decision on the limit and on what is left out first, then a check in the runner or the executor.
+- **B102, Low (contract field, Gate A):** a run whose agent never reads the case gets a cut subject in its case message, and the agent is told, but the record pane says nothing: it learns of a cut only from the event of the case lookup. The prompt asks for the case lookup, so this needs a subject over 4,000 characters and an agent that skips it. **Cost to close:** an optional field on `run.started`, which the owner has to approve.
