@@ -25,6 +25,9 @@ export interface ToolFinishEvent {
   readonly durationMs: number;
   readonly datasetId?: string;
   readonly rowCount?: number;
+  /** How many of the rows the model received. */
+  readonly previewRows?: number;
+  readonly cutColumns?: readonly string[];
   readonly errorCode?: ToolErrorCode;
   readonly cause?: unknown;
 }

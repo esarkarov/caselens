@@ -33,6 +33,52 @@ describe('toolbox read tools', () => {
     expect(hooks.finished[0]).toMatchObject({ ok: true, summary: 'Shipment events: 2 rows' });
   });
 
+  it('tells the host how many rows the model got and which columns were cut, not the total twice', async () => {
+    const { ports } = createRecordedPorts();
+    const hooks = createRecordedHooks();
+    const toolbox = createToolbox({
+      ports: {
+        ...ports,
+        datasets: {
+          store: async (input) => ({
+            ...(await ports.datasets.store(input)),
+            rowCount: 21,
+            previewPart: 'newest',
+            cutColumns: ['note'],
+          }),
+        },
+      },
+      hooks,
+      signal: new AbortController().signal,
+    });
+
+    const output = await toolbox.execute(
+      { toolCallId: 'c1', tool: 'getShipmentEvents', args: {} },
+      PHASE_TOOLS.gathering,
+    );
+
+    expect(modelView(output)).toMatchObject({
+      rowCount: 21,
+      previewPart: 'newest',
+      cutColumns: ['note'],
+    });
+    expect(hooks.finished[0]).toMatchObject({
+      rowCount: 21,
+      previewRows: 2,
+      cutColumns: ['note'],
+      summary: 'Shipment events: 21 rows',
+    });
+  });
+
+  it('names no cut column when nothing was cut', async () => {
+    const { run, hooks } = setup();
+
+    await run('getOrder', {});
+
+    expect(hooks.finished[0]).toMatchObject({ rowCount: 1, previewRows: 1 });
+    expect(hooks.finished[0]).not.toHaveProperty('cutColumns');
+  });
+
   it('rejects model-supplied organization or case ids without touching a port', async () => {
     const { run, recorded, hooks } = setup();
 

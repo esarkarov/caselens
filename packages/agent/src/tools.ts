@@ -10,7 +10,7 @@ import type {
 import { z } from 'zod';
 
 import type { AgentPorts, PolicyClauseHit } from './ports';
-import type { AgentHooks } from './runner';
+import type { AgentHooks, ToolFinishEvent } from './runner';
 
 type HandlerResult =
   | { readonly kind: 'dataset'; readonly tool: ReadToolName; readonly result: ReadToolResult }
@@ -174,7 +174,10 @@ export function createToolbox({ ports, hooks, signal, now = Date.now }: ToolboxO
       const finish = async (
         output: ToolOutput,
         summary: string,
-        extra: { datasetId?: string; rowCount?: number; cause?: unknown } = {},
+        extra: Pick<
+          ToolFinishEvent,
+          'datasetId' | 'rowCount' | 'previewRows' | 'cutColumns' | 'cause'
+        > = {},
       ): Promise<ToolOutput> => {
         await hooks.onToolFinished({
           toolCallId: call.toolCallId,
@@ -214,7 +217,12 @@ export function createToolbox({ ports, hooks, signal, now = Date.now }: ToolboxO
         return finish(
           { ok: true, data: result },
           `${LABELS[handled.tool]}: ${plural(result.rowCount, 'row')}`,
-          { datasetId: result.datasetId, rowCount: result.rowCount },
+          {
+            datasetId: result.datasetId,
+            rowCount: result.rowCount,
+            previewRows: result.preview.length,
+            ...(result.cutColumns === undefined ? {} : { cutColumns: result.cutColumns }),
+          },
         );
       }
       if (handled.result.ok) {

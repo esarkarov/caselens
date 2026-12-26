@@ -77,6 +77,10 @@ describe('system prompt', () => {
     'Write dates in words, such as 20 November 2026. Write plain text, without markdown.',
     'If a count depends on a term that the policy does not define, such as business days, give it as a condition and not as a fact.',
     'Use a text with the tone warning only for something a person must check before deciding. Write one for each such matter, and place it before the action it concerns.',
+    'A lookup may show only part of its rows. rowCount is the total, and the result says which part you see. If a conclusion depends on rows you did not see, say so.',
+    'previewPart is all, newest or first; without it, rows that were too long were left out.',
+    'A text that was too long ends in "…", and cutColumns names its column; the same holds for a conclusion that depends on the missing text.',
+    "If cutColumns names customerMessage, you read only the beginning of the customer's message: say so on the screen, and never claim to have read all of it.",
   ])('says, among the rules: %s', (sentence) => {
     expect(prompt.slice(0, prompt.indexOf('Proposing actions (ApprovalCard'))).toContain(sentence);
   });

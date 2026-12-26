@@ -18,6 +18,7 @@ export {
   buildCaseMessage,
   buildPhaseMessage,
   buildSystemPrompt,
+  escapeData,
   untrusted,
 } from './prompts';
 export { createSdkRunner, type SdkRunnerOptions } from './sdk-runner';
