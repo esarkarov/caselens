@@ -40,7 +40,8 @@ function gitState() {
   );
   if (status !== 0) return null;
   const [head = '', ...changes] = stdout.split('\n').filter((line) => line !== '');
-  const branch = /^## (?:No commits yet on )?(.+?)(?:\.\.\.| \[|$)/.exec(head)?.[1] ?? 'unknown';
+  const name = /^## (?:No commits yet on )?(.+?)(?:\.\.\.| \[|$)/.exec(head)?.[1] ?? 'unknown';
+  const branch = name === 'HEAD (no branch)' ? '(detached)' : name;
   return `Git: branch ${branch.slice(0, 80)}, ${String(changes.length)} changed paths.`;
 }
 
