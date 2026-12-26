@@ -13,6 +13,7 @@ The closed, versioned catalog of the 16 surface components the agent may compose
 - `applyPatch(surface, patch)` is a pure reducer. It checks `rev` (`RevMismatchError`) and `surfaceId`, shares the structure of untouched elements and refuses `__proto__`, `constructor` and `prototype` paths and ids (`PatchError`). `setPointer` and `readPointer` use own-property lookups only.
 - `buildFallbackSurface(caseSummary, { surfaceId })` builds a fixed template surface (heading, notice, case facts) for when the agent's output can't be repaired. The template is validated on every call.
   - Since M9b it takes `reason` (`model_off` or `view_failed`), and the notice says why CaseLens made the view and that it holds no analysis and no proposed action (R-2, [ADR 0010 amendment](../../docs/adr/0010-agent-integration.md#amendment-2026-12-24-the-fallback-says-why-and-a-template-is-never-patched-m9b-b78-r-2)).
+  - Since M13 the notice is titled "No analysis in this view" for both reasons.
 - `eventRoute(def, event)` returns the route declared for an event, or `undefined` for undeclared ones.
 
 `Unsupported` is not a catalog component. It is the fallback `@caselens/renderer` shows for unknown `type@v`, invalid props or render errors, so the model never sees it.

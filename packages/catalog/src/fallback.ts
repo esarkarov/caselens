@@ -56,7 +56,7 @@ export function buildFallbackSurface(input: CaseSummary, options: FallbackOption
       notice: {
         id: 'notice',
         type: 'Card',
-        props: { title: 'Automatic view unavailable', tone: 'warning' },
+        props: { title: 'No analysis in this view', tone: 'warning' },
         children: ['notice-text'],
       },
       'notice-text': {

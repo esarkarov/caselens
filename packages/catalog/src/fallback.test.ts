@@ -27,6 +27,14 @@ describe('buildFallbackSurface', () => {
     },
   );
 
+  it.each(['model_off', 'view_failed'] as const)(
+    'is titled by what it lacks, not as unavailable (%s)',
+    (reason) => {
+      const surface = buildFallbackSurface(summary, { surfaceId: 'ses_fallback', reason });
+      expect(surface.elements.notice?.props.title).toBe('No analysis in this view');
+    },
+  );
+
   it('says the model is off, and that asking again gives the same view', () => {
     const surface = buildFallbackSurface(summary, {
       surfaceId: 'ses_fallback',

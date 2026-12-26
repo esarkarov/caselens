@@ -711,6 +711,8 @@ test('with the model switched off, the page and the replay say that CaseLens mad
       await expect(
         page.getByText('The AI model is switched off on this server. CaseLens made this view'),
       ).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'No analysis in this view' })).toBeVisible();
+      await expect(page.getByText('Automatic view unavailable')).toHaveCount(0);
       await claimsNothingOfTheAgent();
       await atBothWidths(page, expectNoSeriousViolations);
     };
