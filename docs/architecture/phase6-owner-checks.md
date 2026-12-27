@@ -54,7 +54,7 @@ Open **Settings**. Your own row says "You. Your own role cannot be changed." wit
 
 ### Usage (Avery, then Casey)
 
-After a run or two, Avery's **Usage** says "Your usage: the runs you started." and lists only Avery. Casey's says "Organization usage: the runs every member started." and lists everyone. Days are UTC, the last day is included, and the cost reads "Cost not available for some runs" unless both `AGENT_PRICE_*` variables are set.
+After a run or two, Avery's **Usage** says "Your usage: the runs you started." and lists only Avery. Casey's says "Organization usage: the runs every member started." and lists everyone. Days are UTC, the last day is included, and the cost reads "Not complete" unless both `AGENT_PRICE_*` variables are set.
 
 ### Policies and the case filter (Blake)
 

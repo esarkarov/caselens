@@ -188,33 +188,43 @@ export function Replay({
                 Next step
               </Button>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                size="small"
-                {...(before ? {} : { disabledReason: 'No person decided anything earlier.' })}
-                onClick={() => {
-                  go(before);
-                }}
-              >
-                Previous decision
-              </Button>
-              <Button
-                variant="outline"
-                size="small"
-                {...(after
-                  ? {}
-                  : {
-                      disabledReason: complete
-                        ? 'No person decided anything later.'
-                        : 'No later decision in the loaded part of the log.',
-                    })}
-                onClick={() => {
-                  go(after);
-                }}
-              >
-                Next decision
-              </Button>
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="small"
+                  aria-disabled={before === undefined}
+                  aria-describedby={before ? undefined : `${id}-no-earlier`}
+                  onClick={() => {
+                    go(before);
+                  }}
+                >
+                  Previous decision
+                </Button>
+                <Button
+                  variant="outline"
+                  size="small"
+                  aria-disabled={after === undefined}
+                  aria-describedby={after ? undefined : `${id}-no-later`}
+                  onClick={() => {
+                    go(after);
+                  }}
+                >
+                  Next decision
+                </Button>
+              </div>
+              {before ? null : (
+                <p id={`${id}-no-earlier`} className="text-label text-muted">
+                  No person decided anything earlier.
+                </p>
+              )}
+              {after ? null : (
+                <p id={`${id}-no-later`} className="text-label text-muted">
+                  {complete
+                    ? 'No person decided anything later.'
+                    : 'No later decision in the loaded part of the log.'}
+                </p>
+              )}
             </div>
           </div>
           <p

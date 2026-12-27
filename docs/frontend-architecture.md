@@ -205,5 +205,5 @@ Not enforced by a tool: the order of import groups, the `'use client'` placement
 - **Decision jumps** stop at what a person requested, approved or rejected, not at what the server answered.
 - **Two tabs below 1024 px,** Steps and View. Choosing a step opens the view and moves the focus to the step's line.
 - **What a role may do** is written once in the web (`features/settings/role-permissions.ts`) and compared with the server by `tests/repo/src/role-permissions.test.ts`, which runs the API's own rules with their imports replaced. The server decides; the table only says so.
-- **Costs** are added as integers and turned into two decimals last (`features/usage/usage-cost.ts`). No currency is shown, because none is recorded (backlog B121).
+- **Costs** are added as integers and turned into two decimals last (`features/usage/usage-cost.ts`). They are in US dollars, because the model prices always are ([ADR 0014 amendment](adr/0014-phase-7-security-observability.md#amendment-2026-12-27-model-prices-are-in-us-dollars-b121)); the web writes "USD" itself. "Not complete" stands for a sum with a run that has no recorded cost.
 - **The cost chart is our own SVG.** Positions are attributes and colours are classes, so the page policy needs no exception. It is an image with a description, and the table below it holds the same numbers.

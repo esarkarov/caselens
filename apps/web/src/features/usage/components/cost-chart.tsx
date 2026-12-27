@@ -2,7 +2,7 @@ import { useId } from 'react';
 
 import { formatUtcDate } from '@/shared/lib/utc-time';
 
-import { costScale, costWords, type UsageDay } from '../usage-cost';
+import { costAmount, costScale, costWords, type UsageDay } from '../usage-cost';
 import { daysIn, type DayRange } from '../usage-range';
 
 /** Few enough that two labels never meet on a phone. */
@@ -66,18 +66,18 @@ export function CostChart({ days, range }: CostChartProps) {
         Estimated cost per day
       </h2>
       <p className="text-body text-ink2">
-        In the currency of the model prices. A day without a run is an empty place. {peak}
+        In US dollars (USD). A day without a run is an empty place. {peak}
         {unknown ? ' “?” is a day with a run that has no recorded cost.' : ''}
       </p>
       <div
         role="img"
-        aria-label={`Bar chart of the estimated cost per day, ${period}. ${peak} The table below has every number.`}
+        aria-label={`Bar chart of the estimated cost per day in USD, ${period}. ${peak} The table below has every number.`}
         className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 pt-2 text-label text-ink2"
       >
         <div className="flex h-44 flex-col-reverse justify-between text-right">
           {ticks.map((tick) => (
             <span key={tick} className="-my-2.5">
-              {costWords(tick)}
+              {costAmount(tick)}
             </span>
           ))}
         </div>

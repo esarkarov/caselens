@@ -1,9 +1,9 @@
 import type { UsageResponse, UsageRow } from '@caselens/contracts';
 
-/** One hundredth of the currency of the prices, in the micro-units the server counts. */
+/** One US cent in the micro-units the server counts: its model prices are in US dollars (ADR 0014). */
 const CENT = 10_000;
 
-const NO_COST = 'Cost not available for some runs';
+export const NOT_COMPLETE = 'Not complete';
 
 type UsageSums = UsageResponse['totals'];
 
@@ -12,11 +12,15 @@ export interface UsageDay extends UsageSums {
 }
 
 /** Two decimals, from the integer. Never add the results: add the integers. */
-export function costWords(micros: number | null): string {
-  if (micros === null) return NO_COST;
-  if (micros > 0 && micros < CENT) return 'less than 0.01';
+export function costAmount(micros: number): string {
   const cents = (BigInt(micros) + BigInt(CENT / 2)) / BigInt(CENT);
   return `${(cents / 100n).toLocaleString('en')}.${String(cents % 100n).padStart(2, '0')}`;
+}
+
+export function costWords(micros: number | null): string {
+  if (micros === null) return NOT_COMPLETE;
+  if (micros > 0 && micros < CENT) return `less than ${costAmount(CENT)} USD`;
+  return `${costAmount(micros)} USD`;
 }
 
 /**

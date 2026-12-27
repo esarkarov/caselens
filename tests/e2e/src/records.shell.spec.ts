@@ -235,12 +235,12 @@ test('usage draws the cost of each day without an inline style, and the table ha
   await signIn(page, USERS.manager.email);
   await page.goto('/usage');
 
-  await expect(chart(page)).toHaveAccessibleName(/Highest: 0\.40 on /);
+  await expect(chart(page)).toHaveAccessibleName(/Highest: 0\.40 USD on /);
   await expect(chart(page).locator('rect')).toHaveCount(5);
   expect(await page.locator('main [style]').count()).toBe(0);
   const table = page.getByRole('table', { name: 'Usage per person and UTC day' });
   await expect(table.getByRole('row').filter({ hasText: 'Day total' })).toHaveCount(3);
-  await expect(table.getByRole('row').filter({ hasText: '0.40' })).toHaveCount(1);
+  await expect(table.getByRole('row').filter({ hasText: '0.40 USD' })).toHaveCount(1);
 
   await tabTo(page, page.getByLabel('First day (UTC)'));
   await tabTo(page, button(page, 'Show usage'));

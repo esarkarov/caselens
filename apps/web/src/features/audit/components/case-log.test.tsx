@@ -399,6 +399,8 @@ describe('CaseLog', () => {
 
     expect(next).toHaveAttribute('aria-disabled', 'true');
     expect(next).toHaveAccessibleDescription('No person decided anything later.');
+    expect(previous.nextElementSibling).toBe(next);
+    expect(next.parentElement).toHaveTextContent(/^Previous decisionNext decision$/);
     await user.click(next);
     expect(currentStep()).toHaveTextContent('Step 12 of 13');
 
@@ -409,6 +411,7 @@ describe('CaseLog', () => {
     expect(currentStep()).toHaveTextContent('Requested, and the server asked for approval');
     expect(previous).toHaveFocus();
     expect(previous).toHaveAccessibleDescription('No person decided anything earlier.');
+    expect(previous.nextElementSibling).toBe(next);
 
     await user.click(next);
     expect(currentStep()).toHaveTextContent('Approved');

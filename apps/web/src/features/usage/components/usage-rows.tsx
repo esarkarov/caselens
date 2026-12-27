@@ -8,7 +8,7 @@ import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table'
 import { costWords, usageByDay } from '../usage-cost';
 
 export const LABEL = 'Usage per person and UTC day';
-const NUMBER = `${TABLE_CELL} text-right`;
+const NUMBER = `${TABLE_CELL} text-right whitespace-nowrap`;
 
 type Sums = UsageResponse['totals'];
 

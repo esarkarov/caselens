@@ -312,3 +312,11 @@ The owner does not use it, so `/dev/components` no longer exists under `next dev
 ## Status note (2026-12-27): no Recharts on the usage page (UI milestone M16)
 
 **By the owner, through the M16 prompt.** Recharts is not adopted for `/usage`: it needs about 100 KB gzip for one chart, and its inline styles conflict with the page policy above, which stays unchanged. The cost per day is our own SVG, with no inline style (`apps/web/src/features/usage/components/cost-chart.tsx`; `tests/e2e/src/records.shell.spec.ts` sees no policy violation).
+
+## Amendment (2026-12-27): model prices are in US dollars (B121)
+
+**By the owner.** `AGENT_PRICE_INPUT_MICROS_PER_MTOK` and `AGENT_PRICE_OUTPUT_MICROS_PER_MTOK` are always in US dollars: millionths of a dollar per million tokens. So `cost_micros` and `monthly_spend_ceiling_micros`, which are in the unit of the prices, are millionths of a US dollar. This replaces "whatever currency they are written in" in the P7-S6 note above, and "price units" for `/usage` in [ADR 0013](0013-actions-and-approvals.md).
+
+- **The screen.** `/usage` writes "0.86 USD" and "less than 0.01 USD" and names USD in the chart. A sum that a run without a recorded cost is part of reads "Not complete", which replaces "Cost not available for some runs" in ADR 0013.
+- **No new setting and no API field.** The web writes "USD" itself (`apps/web/src/features/usage/usage-cost.ts`).
+- **Not enforced.** The API cannot tell the currency of a number. An operator who sets a price in another currency gets a wrong cost and a wrong ceiling; `.env.example`, the README and the [runbook](../runbook.md#agent-runs) say to convert it first.

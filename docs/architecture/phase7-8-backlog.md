@@ -101,7 +101,7 @@ Decided by the owner on 2026-12-22 ([ADR 0014](../adr/0014-phase-7-security-obse
 - **P7-S3:** B1.
 - **P7-S4:** B8, B9 (the test with an `https` base; the proxy part is Phase 8); F3.
 - **P7-S6:** F5, F7.
-- **P7-S7:** S1.
+- **P7-S7:** S1, B122.
 - **P7-S10:** B15, B19 (detection only; the sweep is Phase 8), B20, B26.
 - **P7-S11:** B30, B31, B32, B33, B34, B39, B109.
 - **P7-S9a, P7-S9b:** F6 in S9a; B13 after the owner's live smoke (O1), in S9b.
@@ -504,9 +504,9 @@ Closed:
 
 - **B99:** clause ids, order numbers and case numbers stay on one line in the log, the replay, the queue, the policies, the breadcrumb and the case header, and a time in a table of the case view keeps its "UTC".
 - **B118:** the owner's decision is to keep "50.00" with "In the currency of the order.".
+- **B121** (nothing recorded the currency of the model prices): the owner's decision is that they are always in US dollars ([ADR 0014 amendment](../adr/0014-phase-7-security-observability.md#amendment-2026-12-27-model-prices-are-in-us-dollars-b121)), and `/usage` writes "0.13 USD".
 
 New:
 
-- **B121, Low (the owner's decision):** nothing records the currency of the model prices: they are micro-units of whatever currency they are written in ([ADR 0013](../adr/0013-actions-and-approvals.md), [ADR 0014](../adr/0014-phase-7-security-observability.md)). So `/usage` shows "0.13" and says "in the currency of those prices", and not "0.13 USD" as in the M16 prompt. **Cost to close:** the owner states in ADR 0014 and the runbook that the prices are in US dollars, and the page writes "USD"; or a setting beside the prices and an optional field on `UsageResponse` (Gate A).
-- **B122, Low (contract field, Gate A):** the usage answer has no cost when one run lacks it, and does not say how many do, so the page can only say "at least one". The query already counts the runs with a cost. **Cost to close:** an optional count of runs without a cost on each row and on the totals.
+- **B122, Low (P7-S7; contract field, Gate A):** the usage answer has no cost when one run lacks it, and does not say how many do, so the page can only say "at least one". The query already counts the runs with a cost. **Cost to close:** an optional count of runs without a cost on each row and on the totals.
 - **B123, Low (contract field, Gate A):** an audit entry has the id of its case and not its number, so the page offers "Log and replay" and "Only this case" without naming the case. **Cost to close:** an optional case reference on `AuditEntry`, left out for `admin`, who sees no case content.

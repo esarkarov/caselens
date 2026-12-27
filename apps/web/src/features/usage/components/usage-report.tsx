@@ -12,7 +12,7 @@ import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { usageQuery } from '../queries';
-import { usageByDay } from '../usage-cost';
+import { NOT_COMPLETE, usageByDay } from '../usage-cost';
 import { dayRangeOf, defaultRange, toUsageQuery, utcDay, type DayRange } from '../usage-range';
 import { CostChart } from './cost-chart';
 import { UsageRangeForm } from './usage-range-form';
@@ -70,8 +70,8 @@ function Summary({ usage, days }: Readonly<{ usage: UsageResponse; days: DayRang
       </dl>
       {usage.totals.costMicros === null ? (
         <p className="text-body text-ink2">
-          At least one run has no recorded cost. The server does not say how many, so the sum of the
-          others is not shown as the cost.
+          “{NOT_COMPLETE}”: at least one run has no recorded cost. The server does not say how many,
+          so the sum of the others is not shown as the cost.
         </p>
       ) : null}
     </section>
@@ -145,9 +145,9 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
       <div className="flex flex-col gap-2">
         <p className="text-body">{scopeWords(role)}</p>
         <p className="text-body text-ink2">
-          The cost is an estimate from the model prices the server is configured with, in the
-          currency of those prices. The bill of the model provider decides. Days are UTC days, and a
-          run counts on the day it started.
+          The cost is an estimate in US dollars, from the model prices the server is configured
+          with. The bill of the model provider decides. Days are UTC days, and a run counts on the
+          day it started.
           {role === 'admin' ? ' Administrators see counts and costs only, never case content.' : ''}
         </p>
       </div>

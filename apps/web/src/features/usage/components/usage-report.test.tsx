@@ -136,9 +136,16 @@ describe('UsageReport', () => {
     const rows = within(await table()).getAllByRole('row');
     expect(rows.map(cellsOf)).toEqual([
       ['Day (UTC)', 'Person', 'Runs', 'Input tokens', 'Output tokens', 'Estimated cost'],
-      ['15 Dec 2026', 'Avery Tier1', '2', '1,250', '300', 'less than 0.01'],
-      ['16 Dec 2026', 'Blair Tier2', '1', '10', '5', 'Cost not available for some runs'],
-      ['Total', '3', '1,260', '305', 'Cost not available for some runs'],
+      ['15 Dec 2026', 'Avery Tier1', '2', '1,250', '300', 'less than 0.01 USD'],
+      ['16 Dec 2026', 'Blair Tier2', '1', '10', '5', 'Not complete'],
+      ['Total', '3', '1,260', '305', 'Not complete'],
+    ]);
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    expect(Array.from(summary.querySelectorAll('dd'), (value) => value.textContent)).toEqual([
+      '3',
+      '1,260',
+      '305',
+      'Not complete',
     ]);
     expect(
       await screen.findByText('Organization usage: the runs every member started.'),
@@ -147,7 +154,9 @@ describe('UsageReport', () => {
       '2 rows for the runs started from 11 Dec 2026 to 17 Dec 2026, both included, oldest day first. Every row of these days is shown.',
     );
     expect(
-      screen.getByText(/At least one run has no recorded cost\. The server does not say how many/),
+      screen.getByText(
+        /^“Not complete”: at least one run has no recorded cost\. The server does not say how many/,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText(/Days are UTC days/)).toBeInTheDocument();
   });
@@ -170,9 +179,11 @@ describe('UsageReport', () => {
       '1,002',
       '9,007,199,254,740,991',
       '0',
-      '0.13',
+      '0.13 USD',
     ]);
-    expect(screen.getByText(/The bill of the model provider decides\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^The cost is an estimate in US dollars.*The bill of the model provider/),
+    ).toBeInTheDocument();
   });
 
   it('adds a day total where a day has several people, from the integers', async () => {
@@ -190,10 +201,10 @@ describe('UsageReport', () => {
 
     const totals = within(await table()).getAllByRole('row', { name: /Day total/ });
     expect(totals.map(cellsOf)).toEqual([
-      ['15 Dec 2026', 'Day total', '80', '50,000', '12,000', '0.16'],
+      ['15 Dec 2026', 'Day total', '80', '50,000', '12,000', '0.16 USD'],
     ]);
     expect(
-      screen.getByRole('img', { name: /Highest: 0\.16 on 15 Dec 2026\./ }),
+      screen.getByRole('img', { name: /Highest: 0\.16 USD on 15 Dec 2026\./ }),
     ).toBeInTheDocument();
   });
 
@@ -209,7 +220,7 @@ describe('UsageReport', () => {
     expect(screen.queryByRole('table')).toBeNull();
     const [first] = within(list).getAllByRole('listitem');
     expect(first).toHaveTextContent(
-      'Avery Tier115 Dec 2026Runs2Input tokens1,250Output tokens300Estimated costless than 0.01',
+      'Avery Tier115 Dec 2026Runs2Input tokens1,250Output tokens300Estimated costless than 0.01 USD',
     );
   });
 

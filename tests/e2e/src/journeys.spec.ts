@@ -820,12 +820,13 @@ interface UsageAnswer {
 
 /** The same words the screen uses, written here again so the test does not trust the screen. */
 const costText = (micros: number | null): string => {
-  if (micros === null) return 'Cost not available for some runs';
-  if (micros > 0 && micros < 10_000) return 'less than 0.01';
-  return (Math.round(micros / 10_000) / 100).toLocaleString('en', {
+  if (micros === null) return 'Not complete';
+  if (micros > 0 && micros < 10_000) return 'less than 0.01 USD';
+  const dollars = (Math.round(micros / 10_000) / 100).toLocaleString('en', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+  return `${dollars} USD`;
 };
 const countText = (value: number) => value.toLocaleString('en');
 

@@ -1,7 +1,7 @@
 import type { UsageRow } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { costScale, costWords, usageByDay } from './usage-cost';
+import { costAmount, costScale, costWords, usageByDay } from './usage-cost';
 
 const rowOf = (
   day: string,
@@ -20,17 +20,17 @@ const rowOf = (
 
 describe('costWords', () => {
   it.each([
-    [0, '0.00'],
-    [1, 'less than 0.01'],
-    [9_999, 'less than 0.01'],
-    [10_000, '0.01'],
-    [14_999, '0.01'],
-    [15_000, '0.02'],
-    [128_052, '0.13'],
-    [1_000_000, '1.00'],
-    [1_234_567_890, '1,234.57'],
-    [9_007_199_254_740_991, '9,007,199,254.74'],
-    [null, 'Cost not available for some runs'],
+    [0, '0.00 USD'],
+    [1, 'less than 0.01 USD'],
+    [9_999, 'less than 0.01 USD'],
+    [10_000, '0.01 USD'],
+    [14_999, '0.01 USD'],
+    [15_000, '0.02 USD'],
+    [128_052, '0.13 USD'],
+    [1_000_000, '1.00 USD'],
+    [1_234_567_890, '1,234.57 USD'],
+    [9_007_199_254_740_991, '9,007,199,254.74 USD'],
+    [null, 'Not complete'],
   ])('writes %s micro-units as %s', (micros, words) => {
     expect(costWords(micros)).toBe(words);
   });
@@ -42,7 +42,7 @@ describe('usageByDay', () => {
     const [day] = usageByDay(rows);
 
     expect(day?.costMicros).toBe(160_000);
-    expect(costWords(day?.costMicros ?? null)).toBe('0.16');
+    expect(costWords(day?.costMicros ?? null)).toBe('0.16 USD');
   });
 
   it('does not know the cost of a day with a run that has none', () => {
@@ -66,7 +66,7 @@ describe('costScale', () => {
   ])('ends at a round amount above %s', (max, labels) => {
     const scale = costScale(max);
 
-    expect(scale.ticks.map(costWords)).toEqual(labels);
+    expect(scale.ticks.map(costAmount)).toEqual(labels);
     expect(scale.top).toBeGreaterThanOrEqual(max);
   });
 });

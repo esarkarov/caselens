@@ -89,6 +89,8 @@ curl -i http://127.0.0.1:4000/api/v1/readyz   # readiness (checks the database; 
 
 Seeded users (password = `SEED_PASSWORD`, default `caselens-dev-password`): `tier1@harbor.example`, `tier2@harbor.example`, `manager@harbor.example`, `admin@harbor.example` (organization _Harbor Goods_), and `admin@pine.example`, `tier1@pine.example` (_Pine Street Supply_). Sign in with `POST /api/v1/auth/sign-in/email`. The [runbook](docs/runbook.md#signing-in) has a curl example.
 
+The `AGENT_PRICE_*` settings, the model prices a run's cost is computed from, are always in US dollars, and the usage page shows costs in USD ([runbook](docs/runbook.md#agent-runs)).
+
 More detail, including shutdown, ports and troubleshooting: [docs/runbook.md](docs/runbook.md).
 
 ## Root scripts

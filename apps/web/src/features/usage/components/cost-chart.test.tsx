@@ -52,11 +52,13 @@ describe('CostChart', () => {
 
     expect(
       screen.getByRole('img', {
-        name: 'Bar chart of the estimated cost per day, 1 Dec 2026 to 3 Dec 2026. Highest: 0.13 on 3 Dec 2026. The table below has every number.',
+        name: 'Bar chart of the estimated cost per day in USD, 1 Dec 2026 to 3 Dec 2026. Highest: 0.13 USD on 3 Dec 2026. The table below has every number.',
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Estimated cost per day' })).toBeInTheDocument();
-    expect(screen.getByText(/Highest: 0\.13 on 3 Dec 2026\./)).toBeVisible();
+    expect(
+      screen.getByText(/^In US dollars \(USD\)\..*Highest: 0\.13 USD on 3 Dec 2026\./),
+    ).toBeVisible();
   });
 
   it('marks a day whose cost is not known, and a day that cost nothing, without a bar', () => {
