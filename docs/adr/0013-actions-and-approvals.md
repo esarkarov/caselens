@@ -618,3 +618,29 @@ Built as the amendment of 2026-12-22 decided; the sign-in row, the read lines an
 - **Role changes.** As decided; the rows are described in the ADR 0014 status note. The judgment under _Rules as built_ of the S10b status note is replaced for `403` and `409`.
 - **Closed case.** An action request on a closed case now writes the line `action request refused: the case is closed` with the request id, organization and session, and stays `409` with no row, like the approval decision on a closed case.
 - **Escalation.** The summary quotes the reason as the agent's proposal, on one line and at most 300 UTF-16 units, the measure of the contract's bound, without splitting a character: `Escalate this case. Reason proposed by the agent, not checked by the server: “…”`. It is plain text, and the web shows it as text. This closes the S7 known limit "The escalation summary hides the reason". No audit row or replay step gains case text: audit rows hold no summary, and the replay reads the session log, which case readers already get.
+
+## Amendment (2026-12-27): a person can reject a proposal that nobody requested (B113)
+
+Decided by the owner on 2026-12-27. It replaces "A reject with nothing pending answers `409`" and "A rejection is a decision on a request" of the 2026-12-10 amendment for slice S5, for a proposal on an `ApprovalCard` that is still available. Everything else about the requester's reject and the approver's stands. The reason: Reject on such a card could never be stored, so the typed reason reached nobody.
+
+### Built
+
+- **Route.** `POST /sessions/:id/actions/decline` takes the renderer's `Interaction` and answers `ActionResponse` with `200`. Both schemas existed; no export of `contracts`, `catalog` or `renderer`, no snapshot and no migration changed. It counts against the `actionRequests` limit.
+- **What is stored.** An `actions` row with status `rejected`, the reason in `decision_reason` and no `approvals` row. "Rejected without an approval" means exactly this case. The summary is the one the server writes for a request.
+- **One transaction.** Under the session lock the server checks the case, the view and its revision, the card, its action, a live request for the same action and the rules of a request. It then writes the row, replaces the card and appends one audit row `action.declined` (details `{actionId}`; the reason stays out). If the card can't be replaced, nothing is stored and the answer is `409`, because an approval could still follow.
+- **Who.** Everyone who sees the case: the assigned `tier1`, and `tier2` and `manager`. An `admin` gets `403`; a hidden case and one of another organization are `404`. A rejection has no effect outside CaseLens, so there is no limit and no second person.
+- **Refusals.** A closed case, an old revision, an action already requested and one the server would not take answer `409`, a reason that is not 1 to 500 characters after trimming `400`. They write no action, no audit row and no view change.
+- **Repeats.** `clientEventId` is the idempotency key: the same request answers the stored row, another one under the same key `409`.
+- **No run.** Nothing starts by itself. The next run gets the rejection as a `decision_note` block with `rejectedBy: 'reviewer'` and the sentence that a person rejected the proposal and nothing was requested or ran. The reason stays inside `untrusted()`. The five most recent rejections are given, as before.
+- **The card.** The server replaces it with a `Text` that says who rejected what, when and why. The web shows that text as the decision of a person, with the margin "Decided by a person", only when a stored action proves it: element, time, summary and reason have to match. A text of the same form without such a record is shown neither as the agent's nor as a decision. The renderer is unchanged; the web replaces its `Text` component through the exported registry.
+- **The sentence about the next run** is shown only while no run started after the rejection and it is among the five that a run is given.
+- **Failures.** The dialog stays open until the server has stored the rejection, and keeps the reason to copy when it did not, also for the `404` of an API that does not know the route.
+- **Other tabs.** An idle event stream is closed, so the page reads the session's actions every 15 seconds while a proposal can still be decided. A changed list makes it follow the log.
+- **Log and replay.** The log keeps the original view and then the replacement. The timeline names the replacement "Rejected the proposal: …", by the person.
+
+### Known limits
+
+- Another tab shows a rejection after up to 15 seconds, and later when the browser slows a tab in the background. The read costs four requests a minute for each open case with a proposal that can still be decided.
+- With the model switched off, a run calls no model, so the agent is told by the first run that does. The page can't know this in advance.
+- A `DraftEditor` has no Reject, and the route refuses it with `404`.
+- The same proposal may be made again by a later run, and can then be requested or rejected again.

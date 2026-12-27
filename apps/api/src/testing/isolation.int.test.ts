@@ -206,6 +206,16 @@ describe('tenant isolation between two organizations', () => {
           args: { body: 'x' },
           surfaceRev: 1,
         }),
+      decline: ({ sessionId }) =>
+        post(`/api/v1/sessions/${sessionId}/actions/decline`, {
+          surfaceId: 'case-view',
+          rev: 1,
+          elementId: 'refund',
+          event: 'reject',
+          route: 'agent',
+          payload: { actionId: 'issueRefund', reason: 'x' },
+          clientEventId: randomUUID(),
+        }),
     };
 
     for (const [route, call] of Object.entries(routes)) {

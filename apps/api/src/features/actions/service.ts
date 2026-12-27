@@ -6,7 +6,6 @@ import {
   type Principal,
   type RoleLimits,
   type SessionActionsResponse,
-  type Surface,
 } from '@caselens/contracts';
 import { isUniqueViolation, type Database, type Transaction } from '@caselens/db';
 import type { Logger } from 'pino';
@@ -31,10 +30,11 @@ import type { SurfacesService } from '../surfaces';
 import { createApprovalsRepository } from './approval-repository';
 import { createApprovalCommands } from './approvals';
 import { NO_LIMITS, decideAction, type Decision } from './decide-action';
+import { createDeclineCommand } from './decline';
 import type { ActionExecutorPort, ExecutionOutcome } from './executor';
 import { describeHistory } from './history';
 import { answerStatus, toRecord, type ActionResult } from './records';
-import { readOffer, type StoredOffer, type ValidatedAction } from './registry';
+import { offerAt, readOffer, type StoredOffer, type ValidatedAction } from './registry';
 import {
   IDEMPOTENCY_CONSTRAINT,
   LIVE_OFFER_CONSTRAINT,
@@ -57,12 +57,6 @@ export interface ActionsServiceDeps {
   readonly organizations: Pick<OrganizationsService, 'getApprovalTtlMs'>;
   readonly members: Pick<AuthPort, 'findMember'>;
   readonly executor: ActionExecutorPort;
-}
-
-function offerAt(surface: Surface | null, elementId: string): StoredOffer | null {
-  if (surface === null || !Object.hasOwn(surface.elements, elementId)) return null;
-  const element = surface.elements[elementId];
-  return element ? readOffer(element) : null;
 }
 
 const statusOf = (decision: Exclude<Decision, { outcome: 'blocked' }>): ActionStatus =>
@@ -270,6 +264,7 @@ export function createActionsService(db: Database, deps: ActionsServiceDeps) {
       load,
       execute,
     }),
+    ...createDeclineCommand(deps, repository),
 
     async requestAction(
       principal: Principal,

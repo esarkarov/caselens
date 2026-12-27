@@ -42,7 +42,7 @@ const TIME = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
 });
 
-const inWords = (at: Date): string => `${DATE.format(at)}, ${TIME.format(at)} UTC`;
+export const inWords = (at: Date): string => `${DATE.format(at)}, ${TIME.format(at)} UTC`;
 
 function finishedAt(action: PastAction): Date | null {
   switch (action.status) {

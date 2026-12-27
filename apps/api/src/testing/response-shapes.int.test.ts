@@ -266,6 +266,27 @@ const CASES: Readonly<Record<string, ShapeCase>> = {
       202: async (fixture) => (await requestRefund(fixture, 'tier1')).response,
     },
   },
+  [`POST ${API_PREFIX}/sessions/:id/actions/decline`]: {
+    schema: ActionResponse,
+    carries: ['action.id', 'action.requestedBy.name', 'action.decisionReason'],
+    sends: {
+      200: async ({ bed, happy }) => {
+        const { sessionId, rev } = await offerSession(bed, happy, 'HG-1002', {
+          refund: refundCard(100),
+        });
+        return happy.post(
+          `${API_PREFIX}/sessions/${sessionId}/actions/decline`,
+          await happy.cookie('tier2'),
+          interactionBody(
+            'refund',
+            'reject',
+            { actionId: 'issueRefund', reason: 'Not covered' },
+            rev,
+          ),
+        );
+      },
+    },
+  },
   [`GET ${API_PREFIX}/sessions/:id/actions`]: {
     schema: SessionActionsResponse,
     carries: ['surfaceRev', 'offers.0.elementId', 'actions.0.requestedBy.userId'],

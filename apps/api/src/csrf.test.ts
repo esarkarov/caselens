@@ -18,6 +18,7 @@ const EXPECTED: Readonly<Record<string, 'token' | 'origin only'>> = {
   'POST /api/v1/runs/:id/cancel': 'token',
   'POST /api/v1/sessions/:id/interactions': 'token',
   'POST /api/v1/sessions/:id/actions': 'token',
+  'POST /api/v1/sessions/:id/actions/decline': 'token',
   'POST /api/v1/approvals/:approvalId/decision': 'token',
   'PATCH /api/v1/members/:id': 'token',
   'POST /api/v1/cases/:caseId/session': 'token',

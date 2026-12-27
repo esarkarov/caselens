@@ -6,6 +6,7 @@ import {
   type BoundedJsonObject,
   type DenialReason,
   type Element,
+  type Surface,
 } from '@caselens/contracts';
 import type { z } from 'zod';
 
@@ -52,6 +53,12 @@ export function readOffer(element: Element): StoredOffer | null {
     return { component: 'DraftEditor', channel: props.data.channel, actionId, args };
   }
   return null;
+}
+
+export function offerAt(surface: Surface | null, elementId: string): StoredOffer | null {
+  if (surface === null || !Object.hasOwn(surface.elements, elementId)) return null;
+  const element = surface.elements[elementId];
+  return element ? readOffer(element) : null;
 }
 
 function isSupported(offer: StoredOffer): boolean {

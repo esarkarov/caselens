@@ -64,13 +64,15 @@ export function toRecord(stored: StoredAction): ActionRecord {
 
 /**
  * A rejected action as a later run is told it (ADR 0013, decision 11). Every field is server data;
- * the requester's reason is their own text and reaches the model only inside a data block.
+ * a person's reason is their own text and reaches the model only inside a data block.
  */
 export interface DecisionNote {
   readonly actionId: ActionId;
   readonly summary: string | null;
   readonly status: 'rejected';
-  readonly rejectedBy: 'approver' | 'requester';
+  /** `reviewer`: a person rejected the proposal itself, which nobody had requested. */
+  readonly rejectedBy: 'approver' | 'requester' | 'reviewer';
+  readonly meaning?: string;
   readonly name: string;
   readonly role: Role | null;
   readonly reason: string | null;
@@ -79,7 +81,20 @@ export interface DecisionNote {
 
 export function toDecisionNote(stored: StoredAction, role: Role | null): DecisionNote {
   const { row, approval } = stored;
-  const byRequester = approval?.decidedBy === row.requestedBy;
+  if (approval === null) {
+    return {
+      actionId: row.actionId,
+      summary: row.summary,
+      status: 'rejected',
+      rejectedBy: 'reviewer',
+      meaning: 'A person rejected this proposal. Nothing was requested and nothing ran.',
+      name: stored.requesterName,
+      role,
+      reason: row.decisionReason,
+      decidedAt: row.createdAt.toISOString(),
+    };
+  }
+  const byRequester = approval.decidedBy === row.requestedBy;
   return {
     actionId: row.actionId,
     summary: row.summary,
@@ -88,6 +103,6 @@ export function toDecisionNote(stored: StoredAction, role: Role | null): Decisio
     name: (byRequester ? stored.requesterName : stored.deciderName) ?? '',
     role,
     reason: byRequester ? row.decisionReason : null,
-    decidedAt: approval?.decidedAt?.toISOString() ?? null,
+    decidedAt: approval.decidedAt?.toISOString() ?? null,
   };
 }

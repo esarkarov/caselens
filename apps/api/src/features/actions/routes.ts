@@ -3,6 +3,7 @@ import {
   ActionResponse,
   ApprovalDecisionRequest,
   ApprovalParams,
+  Interaction,
   ListApprovalsQuery,
   ListApprovalsResponse,
   SessionActionsResponse,
@@ -17,7 +18,7 @@ import type { ActionsService } from './service';
 export interface ActionsRoutesOptions {
   actions: Pick<
     ActionsService,
-    'requestAction' | 'listSessionActions' | 'listApprovals' | 'decideApproval'
+    'requestAction' | 'declineProposal' | 'listSessionActions' | 'listApprovals' | 'decideApproval'
   >;
 }
 
@@ -35,6 +36,17 @@ export const actionsRoutes: FastifyPluginCallback<ActionsRoutesOptions> = (
       const result = await actions.requestAction(principalOf(request), id, body, request.id);
       void reply.status(result.status);
       return ActionResponse.parse({ action: result.action });
+    },
+  );
+
+  app.post(
+    '/sessions/:id/actions/decline',
+    { config: { rateLimit: 'actionRequests' } },
+    async (request) => {
+      const { id } = parseInput(SessionParams, request.params, 'params');
+      const body = parseInput(Interaction, request.body, 'body');
+      const { action } = await actions.declineProposal(principalOf(request), id, body, request.id);
+      return ActionResponse.parse({ action });
     },
   );
 

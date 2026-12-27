@@ -190,7 +190,10 @@ export function createActionsRepository() {
       return found;
     },
 
-    /** The session's rejected actions, the most recently decided first. */
+    /**
+     * The session's rejected actions, the most recently decided first. A rejected proposal has no
+     * approval: it was decided when it was stored.
+     */
     listRejected(
       executor: Executor,
       organizationId: string,
@@ -205,7 +208,7 @@ export function createActionsRepository() {
             eq(actions.status, 'rejected'),
           ),
         )
-        .orderBy(sql`${approvals.decidedAt} desc nulls last`, desc(actions.id))
+        .orderBy(sql`coalesce(${approvals.decidedAt}, ${actions.createdAt}) desc`, desc(actions.id))
         .limit(limit);
     },
 

@@ -62,6 +62,13 @@ const ROUTES: readonly RouteCase[] = [
     url: (id) => `/api/v1/sessions/${id}/actions`,
   },
   {
+    name: 'proposal rejections',
+    lowered: 'actionRequestsPerUserMinute',
+    role: 'tier2',
+    method: 'POST',
+    url: (id) => `/api/v1/sessions/${id}/actions/decline`,
+  },
+  {
     name: 'approval decisions',
     lowered: 'approvalDecisionsPerUserMinute',
     role: 'manager',

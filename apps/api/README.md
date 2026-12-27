@@ -39,6 +39,7 @@ Routes (all under `/api/v1`; everything except `healthz`, `readyz` and `auth/*` 
 | `POST /sessions/:id/interactions`                        | same visibility; agent-routed events of the stored surface only          |
 | `POST /runs/:id/cancel`, `.../retry`                     | same visibility                                                          |
 | `POST /sessions/:id/actions`, `GET .../actions`          | same visibility; offers are read from the stored surface                 |
+| `POST /sessions/:id/actions/decline`                     | same visibility; rejects a proposal nobody requested, starts no run      |
 | `GET /approvals`, `POST /approvals/:approvalId/decision` | `tier2`, `manager`; `tier1` and `admin` get 403; never one's own request |
 | `GET /policies`, `GET /policies/:versionId`              | any member                                                               |
 | `GET /members`, `PATCH /members/:id`                     | `admin` only; never one's own role, never the last admin                 |

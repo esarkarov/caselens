@@ -16,6 +16,7 @@ const EXPECTED: Readonly<Record<string, string>> = {
   'POST /api/v1/runs/:id/cancel': 'exempt',
   'POST /api/v1/sessions/:id/interactions': 'interactions',
   'POST /api/v1/sessions/:id/actions': 'actionRequests',
+  'POST /api/v1/sessions/:id/actions/decline': 'actionRequests',
   'POST /api/v1/approvals/:approvalId/decision': 'approvalDecisions',
   'PATCH /api/v1/members/:id': 'roleChanges',
   'POST /api/v1/cases/:caseId/session': 'exempt',

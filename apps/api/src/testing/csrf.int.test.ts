@@ -190,6 +190,23 @@ describe('CSRF token on mutating routes', () => {
         stored: async () => ({ rows: await sessionRows(sessionId), calls: executor.calls.length }),
       };
     },
+    'POST /sessions/:id/actions/decline': async () => {
+      const card = refundCard(600);
+      const { sessionId, rev } = await offerSession(bed, api, 'HG-1002', { refund: card });
+      return {
+        method: 'POST',
+        url: `/api/v1/sessions/${sessionId}/actions/decline`,
+        body: interactionBody(
+          'refund',
+          'reject',
+          { actionId: 'issueRefund', reason: 'Not covered' },
+          rev,
+        ),
+        role: 'tier2',
+        accepted: 200,
+        stored: () => sessionRows(sessionId),
+      };
+    },
     'POST /approvals/:approvalId/decision': async () => {
       const orderRef = ORDER_REFS[nextOrder] ?? '';
       nextOrder += 1;
