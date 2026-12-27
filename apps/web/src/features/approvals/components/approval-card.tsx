@@ -133,7 +133,7 @@ function Request({ item }: Readonly<{ item: ApprovalItem }>) {
       {decided === null ? null : (
         <dl className="mt-3 flex flex-col gap-3">
           {reason === null ? null : <Fact label="Reason">{unbroken(reason)}</Fact>}
-          <Fact label="Result">{describeResult(action)}</Fact>
+          <Fact label="Result">{unbroken(describeResult(action))}</Fact>
         </dl>
       )}
     </AuthoredPart>

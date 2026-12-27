@@ -63,6 +63,7 @@ describe('CaseWorkspace', () => {
         'HG-1002: Where is my lamp?',
       );
     });
+    expect(screen.getByText('HG-1002:')).toHaveClass('whitespace-nowrap');
     expect(screen.getByText('Late delivery, open')).toBeInTheDocument();
     expect(await screen.findByRole('status', { name: 'Run status' })).toHaveTextContent(
       'No investigation yet',

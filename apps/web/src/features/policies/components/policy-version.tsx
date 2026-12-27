@@ -10,6 +10,7 @@ import { ROLE_LABELS } from '@/shared/lib/role-labels';
 import { cn } from '@/shared/ui/cn';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
+import { unbroken } from '@/shared/ui/unbroken';
 
 import { policyVersionQuery } from '../queries';
 
@@ -61,8 +62,8 @@ function typeWords(value: string): string {
 const Clause = ({ clause }: Readonly<{ clause: PolicyClause }>) => (
   <li className="flex flex-col gap-1 border-l-5 border-double border-ink2 pl-3.5">
     <p className="font-mono text-side-pane wrap-anywhere text-ink2">{clause.clauseKey}</p>
-    <h4 className="text-passage-heading wrap-anywhere">{clause.title}</h4>
-    <p className="max-w-prose wrap-anywhere whitespace-pre-wrap">{clause.text}</p>
+    <h4 className="text-passage-heading wrap-anywhere">{unbroken(clause.title)}</h4>
+    <p className="max-w-prose wrap-anywhere whitespace-pre-wrap">{unbroken(clause.text)}</p>
     {clause.appliesTo.length === 0 ? null : (
       <p className="text-label wrap-anywhere text-ink2">
         Applies to: {clause.appliesTo.map(typeWords).join(', ')}

@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { CaseBreadcrumb } from '@/features/navigation';
 import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '@/shared/lib/case-words';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
+import { unbroken } from '@/shared/ui/unbroken';
 
 export interface CaseHeaderProps {
   readonly caseId: string;
@@ -28,7 +29,7 @@ export function CaseHeader({ caseId, caseRecord, runStatus, children }: CaseHead
         <CaseBreadcrumb caseId={caseId} reference={caseRecord?.externalRef ?? null} onCasePage />
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1.5">
           <h1 className="max-w-full min-w-0 text-case-title wrap-break-word">
-            {caseRecord ? `${caseRecord.externalRef}: ${caseRecord.subject}` : 'Case'}
+            {caseRecord ? unbroken(`${caseRecord.externalRef}: ${caseRecord.subject}`) : 'Case'}
           </h1>
           <div className="flex max-w-full flex-wrap items-baseline gap-x-4.5 gap-y-1 text-body">
             <p className="text-ink2">

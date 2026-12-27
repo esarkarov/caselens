@@ -70,6 +70,7 @@ function Cell({ kind, value }: { readonly kind: CellKind; readonly value: JsonVa
       </span>
     );
   }
+  if (kind === 'datetime') return <span className="whitespace-nowrap">{text}</span>;
   return <>{unbroken(text)}</>;
 }
 
@@ -283,7 +284,7 @@ function EntryTime({ value }: { readonly value: JsonValue | undefined }) {
   if (typeof value !== 'string') return <span className={className}>Time unknown</span>;
   if (momentOf(value) === null) return <span className={className}>{unbroken(value)}</span>;
   return (
-    <time dateTime={value} className={className}>
+    <time dateTime={value} className={cx(className, 'whitespace-nowrap')}>
       {formatDateTime(value) ?? value}
     </time>
   );

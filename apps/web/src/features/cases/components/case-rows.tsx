@@ -2,10 +2,10 @@ import type { Case } from '@caselens/contracts';
 import Link from 'next/link';
 
 import { CASE_TYPE_WORDS } from '@/shared/lib/case-words';
-import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { cn } from '@/shared/ui/cn';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { TABLE } from '@/shared/ui/table';
+import { unbroken } from '@/shared/ui/unbroken';
 
 import { CaseStatusLabel } from './case-status-label';
 
@@ -16,7 +16,7 @@ export interface CaseRowsProps {
   readonly userId: string | undefined;
 }
 
-const COLUMNS = ['Case', 'Subject', 'Type', 'Status', 'Assignee', 'Updated'] as const;
+const COLUMNS = ['Case', 'Subject', 'Type', 'Status', 'Assignee'] as const;
 const CELL = 'px-3 py-4 align-baseline';
 
 const isDone = ({ status }: Case) => status === 'resolved' || status === 'closed';
@@ -25,11 +25,7 @@ const assigneeWords = ({ assigneeUserId }: Case, userId: string | undefined) =>
   assigneeUserId === null ? 'Unassigned' : assigneeUserId === userId ? 'You' : 'Assigned';
 
 const Reference = ({ of }: Readonly<{ of: Case }>) => (
-  <span className="font-mono text-side-pane">{of.externalRef}</span>
-);
-
-const Updated = ({ of }: Readonly<{ of: Case }>) => (
-  <time dateTime={of.updatedAt}>{formatUtcDateTime(of.updatedAt)}</time>
+  <span className="font-mono text-side-pane">{unbroken(of.externalRef)}</span>
 );
 
 /** The name starts with the reference, because two cases can have the same subject. */
@@ -43,7 +39,7 @@ const SubjectLink = ({ of }: Readonly<{ of: Case }>) => (
       FOCUS_RING,
     )}
   >
-    {of.subject}
+    {unbroken(of.subject)}
   </Link>
 );
 
@@ -76,9 +72,6 @@ export function CaseTable({ label, cases, userId }: CaseRowsProps) {
               <CaseStatusLabel status={item.status} />
             </td>
             <td className={CELL}>{assigneeWords(item, userId)}</td>
-            <td className={cn(CELL, 'min-w-28 lg:whitespace-nowrap')}>
-              <Updated of={item} />
-            </td>
           </tr>
         ))}
       </tbody>
@@ -105,12 +98,7 @@ export function CaseCards({ label, cases, userId }: CaseRowsProps) {
               <CaseStatusLabel status={item.status} />
             </span>
           </div>
-          <div className="flex flex-wrap justify-between gap-x-4 text-side-pane">
-            <span>{assigneeWords(item, userId)}</span>
-            <span>
-              Updated <Updated of={item} />
-            </span>
-          </div>
+          <span className="text-side-pane">{assigneeWords(item, userId)}</span>
         </li>
       ))}
     </ul>

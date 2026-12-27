@@ -221,7 +221,7 @@ for (const { name, options } of [
       .getByRole('main')
       .getByRole(options.viewport.width < 760 ? 'list' : 'table', { name: 'Cases', exact: true });
     await expect(cases.getByRole('link')).toHaveCount(6);
-    await expect(cases.locator('time').first()).toHaveText(/ UTC$/);
+    await expect(cases.locator('time')).toHaveCount(0);
     expect(await sidewaysScroll(page), 'queue').toBe(0);
 
     await page.goto('/policies');

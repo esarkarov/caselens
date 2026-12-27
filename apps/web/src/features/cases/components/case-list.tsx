@@ -7,11 +7,11 @@ import type { ReactNode } from 'react';
 import { useMe } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
 import { CASE_STATUS_WORDS } from '@/shared/lib/case-words';
+import { useMinWidth } from '@/shared/lib/use-min-width';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { useCases } from '../queries';
-import { useWideQueue } from '../use-wide-queue';
 import { CaseCards, CaseTable } from './case-rows';
 
 const ASSIGNED_TO_ME_URL = '/cases?assigned=me';
@@ -117,7 +117,8 @@ const isFinal = (error: unknown) =>
 export function CaseList() {
   const asked = useSearchParams().get('assigned') === 'me';
   const me = useMe();
-  const wide = useWideQueue();
+  // The loading rows repeat this width in CSS.
+  const wide = useMinWidth('760px');
   const principal = me.data?.principal;
   const canNarrow = principal?.role === 'tier2' || principal?.role === 'manager';
   const waitingForMe = asked && principal === undefined;

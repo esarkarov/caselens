@@ -25,6 +25,14 @@ const table = (datasetId: string, extra: Record<string, unknown> = {}) =>
   });
 
 describe('data components', () => {
+  it('DataTable keeps a time and its UTC on one line', async () => {
+    renderSurface(table(DATASET_ID, { columns: [{ key: 'at', label: 'At', kind: 'datetime' }] }));
+
+    const [first] = await screen.findAllByText(/ UTC$/);
+    expect(first).toHaveTextContent(/^10 Nov 2026, 09:00 UTC$/);
+    expect(first).toHaveClass('whitespace-nowrap');
+  });
+
   it('DataTable loads pages, sorts locally and pages through a data event', async () => {
     const user = userEvent.setup();
     const { container, host } = renderSurface(table(DATASET_ID, { selectable: true }));

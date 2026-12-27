@@ -388,7 +388,7 @@ describe('CaseList: assigned to me', () => {
         .map((cell) => cell.textContent);
     };
 
-    it('has the reference first, then the subject, type, status, assignee and time', async () => {
+    it('has the reference first, then the subject, type, status and assignee, and no time (B119)', async () => {
       const cells = await cellsOf({ updatedAt: '2026-12-23T22:56:04.000Z' });
 
       expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
@@ -397,16 +397,15 @@ describe('CaseList: assigned to me', () => {
         'Type',
         'Status',
         'Assignee',
-        'Updated',
       ]);
-      expect(cells).toEqual([
-        'HG-2001',
-        'Where is my order?',
-        'Late delivery',
-        'Open',
-        'You',
-        '23 Dec 2026, 22:56 UTC',
-      ]);
+      expect(cells).toEqual(['HG-2001', 'Where is my order?', 'Late delivery', 'Open', 'You']);
+    });
+
+    it('keeps an order number in a subject on one line (B99)', async () => {
+      await cellsOf({ subject: 'Where is order ORD-8F3A21 now?' });
+
+      expect(screen.getByText('ORD-8F3A21')).toHaveClass('whitespace-nowrap');
+      expect(screen.getByRole('link')).toHaveTextContent('Where is order ORD-8F3A21 now?');
     });
 
     it.each([
@@ -480,14 +479,9 @@ describe('CaseList: assigned to me', () => {
 
     const list = await screen.findByRole('list', { name: 'Cases' });
     expect(screen.queryByRole('table')).toBeNull();
-    const words = [
-      'HG-2001',
-      'Where is my order?',
-      'Late delivery',
-      'Open',
-      'You',
-      'Updated 1 Dec 2026, 00:00 UTC',
-    ];
+    const words = ['HG-2001', 'Where is my order?', 'Late delivery', 'Open', 'You'];
+    expect(list).not.toHaveTextContent('Updated');
+    expect(within(list).getByText('HG-2001')).toHaveClass('whitespace-nowrap');
     const at = words.map((word) => list.textContent.indexOf(word));
     expect(at).toEqual([...at].sort((a, b) => a - b));
     expect(at).not.toContain(-1);

@@ -56,6 +56,7 @@ describe('Timeline rows', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(2);
     expect(rows[1]).toHaveTextContent('22 Nov 2026, 09:00 UTCscan 2Hub');
+    expect(rows[1]?.querySelector('time')).toHaveClass('whitespace-nowrap');
     await expectNoSeriousA11yViolations(container);
   });
 

@@ -93,7 +93,7 @@ export function AppShell({ initialChoice, account, children }: AppShellProps) {
               {reference === null ? (
                 <span>{pageName(pathname)}</span>
               ) : (
-                <span className="font-mono font-medium">{reference}</span>
+                <span className="font-mono font-medium whitespace-nowrap">{reference}</span>
               )}
             </div>
             <Dialog.Portal>

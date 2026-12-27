@@ -221,6 +221,16 @@ describe('PolicyList', () => {
     expect(server.requested).toEqual(['/api/v1/policies', `/api/v1/policies/${activeId}`]);
   });
 
+  it('never breaks a clause id across two lines (B99)', async () => {
+    server.clauses = {
+      [activeId]: [{ ...lateDelivery, title: 'Before LD-2 applies', text: 'See also LD-3.' }],
+    };
+    show();
+
+    expect(await screen.findByText('LD-2')).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText('LD-3.')).toHaveClass('whitespace-nowrap');
+  });
+
   it('cuts nothing of a clause of 4,000 characters', async () => {
     const text = `${'Unbreakable'.repeat(363)} <b>end</b>`.slice(-4000);
     server.clauses = { [activeId]: [{ ...lateDelivery, text }] };

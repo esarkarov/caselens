@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
+import { unbroken } from '@/shared/ui/unbroken';
 
 const LINK = `font-medium text-accent underline underline-offset-4 ${FOCUS_RING}`;
 
@@ -29,11 +30,11 @@ export function CaseBreadcrumb({ caseId, reference, onCasePage }: CaseBreadcrumb
             </span>
             {onCasePage ? (
               <span aria-current="page" className="font-mono font-medium text-ink">
-                {reference}
+                {unbroken(reference)}
               </span>
             ) : (
               <Link className={`${LINK} font-mono`} href={`/cases/${encodeURIComponent(caseId)}`}>
-                {reference}
+                {unbroken(reference)}
               </Link>
             )}
           </li>
