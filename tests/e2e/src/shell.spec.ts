@@ -272,7 +272,7 @@ test('in the rail, every link and control keeps its name, shown in a tooltip on 
     'Audit',
     'Usage',
     'Expand sidebar',
-    'Account: Manager',
+    `Account: ${USERS.manager.name}, Manager`,
   ]) {
     await page.keyboard.press('Tab');
     const focused = page.locator(':focus');
@@ -430,7 +430,7 @@ test('the next person to sign in sees only their own links, role and count', asy
   const approvals = mainNav(page).getByRole('link', { name: /^Approvals/ });
   await expect(approvals).toHaveAccessibleName('Approvals, 1 waiting');
   await expect(approvals.locator('[aria-hidden="true"]').last()).toHaveText('1');
-  await expect(accountButton(page)).toHaveAccessibleName('Account: Manager');
+  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${USERS.manager.name}, Manager`);
   await expect(sidebar(page)).toContainText('Harbor Goods');
   expect(asked).toHaveLength(1);
   await page.waitForTimeout(12_000);
@@ -445,7 +445,9 @@ test('the next person to sign in sees only their own links, role and count', asy
   await expect(page.getByRole('heading', { level: 1, name: 'Cases' })).toBeVisible();
 
   await expect(mainNav(page).getByRole('link')).toHaveText(['Cases', 'Policies', 'Usage']);
-  await expect(accountButton(page)).toHaveAccessibleName('Account: Tier 1 agent');
+  await expect(accountButton(page)).toHaveAccessibleName(
+    `Account: ${USERS.tier1.name}, Tier 1 agent`,
+  );
   await expect(page.getByText('Manager')).toHaveCount(0);
   expect(asked).toEqual([]);
   await context.close();

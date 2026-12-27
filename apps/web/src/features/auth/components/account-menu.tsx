@@ -24,9 +24,13 @@ const isThemeChoice = (value: string): value is ThemeChoice =>
 const ITEM =
   'flex min-h-9 cursor-default items-center gap-2 rounded-control px-2 text-body text-ink outline-none select-none data-[disabled]:text-muted data-[highlighted]:bg-pane data-[highlighted]:outline-2 data-[highlighted]:outline-focus';
 
+/** The first character as a reader sees it, whatever the script. */
+const initialOf = (words: string) =>
+  Array.from(new Intl.Segmenter().segment(words))[0]?.segment.toUpperCase();
+
 /**
- * Theme and sign-out, opened from the person's role (`/me` names no person). In the rail the
- * button shows the role's initial and keeps its full name.
+ * Theme and sign-out, opened from the person's own name and role, or the role alone when `/me`
+ * has no name. In the rail the button shows an initial and keeps its full name.
  */
 export function AccountMenu() {
   const me = useMe().data;
@@ -36,7 +40,8 @@ export function AccountMenu() {
   const trigger = useRef<HTMLButtonElement>(null);
   if (!me) return null;
   const role = ROLE_LABELS[me.principal.role];
-  const name = `Account: ${role}`;
+  const person = me.name;
+  const name = `Account: ${person === undefined ? role : `${person}, ${role}`}`;
 
   return (
     <DropdownMenu.Root modal={false}>
@@ -50,9 +55,22 @@ export function AccountMenu() {
             aria-hidden="true"
             className="hidden size-7 shrink-0 items-center justify-center rounded-full border border-navmut text-label font-bold text-navink rail:flex"
           >
-            {role.charAt(0)}
+            {initialOf(person ?? role)}
           </span>
-          <span className="truncate text-side-pane font-bold text-navink rail:sr-only">{role}</span>
+          <span className="flex min-w-0 flex-col text-left rail:sr-only">
+            {person === undefined ? null : (
+              <span className="truncate text-side-pane font-bold text-navink">{person}</span>
+            )}{' '}
+            <span
+              className={
+                person === undefined
+                  ? 'truncate text-side-pane font-bold text-navink'
+                  : 'truncate text-label font-normal text-navmut'
+              }
+            >
+              {role}
+            </span>
+          </span>
           <ChevronsUpDown
             aria-hidden="true"
             className="ml-auto size-4 shrink-0 rail:hidden"

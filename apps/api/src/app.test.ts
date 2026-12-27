@@ -79,6 +79,33 @@ describe('buildApp', () => {
     });
   });
 
+  describe('the name on /me', () => {
+    const nameFor = async (userName: string | null) => {
+      const principal = { userId: 'u1', organizationId: 'o1', role: 'tier2' as const };
+      const response = await start({
+        auth: {
+          port: fakeAuthPort(principal, userName),
+          handler: () => Promise.resolve(new Response()),
+          csrf: unitCsrfTokens(),
+        },
+      }).inject({ method: 'GET', url: '/api/v1/me' });
+      expect(response.statusCode).toBe(200);
+      return MeResponse.parse(response.json()).name;
+    };
+
+    it('is the name of the session, trimmed', async () => {
+      expect(await nameFor(' Tess Tier ')).toBe('Tess Tier');
+    });
+
+    it.each([null, '', '   '])('is left out when there is none (%j)', async (userName) => {
+      expect(await nameFor(userName)).toBeUndefined();
+    });
+
+    it('is cut to what the contract carries', async () => {
+      expect(await nameFor('x'.repeat(5_000))).toBe(`${'x'.repeat(199)}…`);
+    });
+  });
+
   it('propagates a safe inbound request id', async () => {
     const response = await start().inject({
       method: 'GET',

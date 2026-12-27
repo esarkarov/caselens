@@ -19,7 +19,7 @@ export function RailTooltip({ label, children }: Readonly<{ label: string; child
         <Tooltip.Content
           side="right"
           sideOffset={10}
-          className="z-30 rounded-control bg-ink px-2.5 py-1 text-label font-semibold whitespace-nowrap text-sheet"
+          className="z-30 rounded-control bg-ink px-2.5 py-1 text-label font-semibold wrap-anywhere text-sheet w-max max-w-72"
         >
           {label}
         </Tooltip.Content>

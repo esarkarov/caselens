@@ -201,3 +201,8 @@ The organization lock of the [amendment of 2026-12-22](#amendment-2026-12-22-csr
 
 - **Release rule.** The web that reads `ApprovalItem.earlierRefunds` ([ADR 0008](0008-generative-ui-runtime.md#amendment-2026-12-27-gate-a-the-earlier-refunds-on-an-approval-ui-milestone-m14)) goes out before or with the API that sends it. Against an older API the page leaves the sentence out and never says that there was no earlier refund.
 - **The other order and a rollback break nothing,** because an approval item is not a strict object: an older web drops the field. It is a response and not a stored event, so nothing stays behind. This follows from the schema and was not measured with an older build. There is no deployed environment yet.
+
+## Status note (2026-12-27): the person's own name on /me (M15)
+
+- **Release rule.** The web and the API can go out in either order, and either can be rolled back alone, because `MeResponse` ([ADR 0008](0008-generative-ui-runtime.md#amendment-2026-12-27-gate-a-the-persons-own-name-ui-milestone-m15)) is not a strict object and the field is optional: an older web drops the name, and a newer web shows the role alone when no name comes. Both directions are tested on the schema (`packages/contracts/src/platform.test.ts`), not with an older build.
+- **If `MeResponse` ever becomes strict,** the web that knows a new field has to go out before or with the API that sends it, as for the event payloads above. There is no deployed environment yet.

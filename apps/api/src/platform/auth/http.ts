@@ -12,15 +12,19 @@ import type {
 import { unauthenticated } from '../errors';
 import { SAFE_METHODS } from '../http';
 import { describeFailure } from '../logging';
+import { shownMemberName } from '../member-name';
 import type { LimitCharge, RateLimiter } from '../rate-limit';
-import { AUTH_BASE_PATH, type AuthModule, type AuthPort } from './better-auth';
+import { AUTH_BASE_PATH, type AuthModule, type AuthPort, type AuthSession } from './better-auth';
 import { hasValidCookie, type CsrfCheck, type CsrfTokens, type TokenSession } from './csrf';
 
 declare module 'fastify' {
   interface FastifyRequest {
     principal: Principal | null;
-    /** The session `authenticate` resolved, which the CSRF token is bound to. */
-    authSession: TokenSession | null;
+    /**
+     * The session `authenticate` resolved, which the CSRF token is bound to. The name is for the
+     * person's own `/me` only and is never logged.
+     */
+    authSession: (TokenSession & Pick<AuthSession, 'userName'>) | null;
   }
 }
 
@@ -148,7 +152,11 @@ export function authenticate(port: AuthPort): onRequestAsyncHookHandler {
     const principal = session?.principal;
     if (!session || !principal) throw unauthenticated();
     request.principal = principal;
-    request.authSession = { id: session.id, expiresAt: session.expiresAt };
+    request.authSession = {
+      id: session.id,
+      expiresAt: session.expiresAt,
+      userName: session.userName,
+    };
     request.log = request.log.child({ organizationId: principal.organizationId });
     reply.log = request.log;
   };
@@ -190,7 +198,8 @@ export const meRoutes: FastifyPluginCallback<MeRoutesOptions> = (app, options, d
     if (session && !hasValidCookie(csrf, request, session.id)) {
       void reply.header('set-cookie', csrf.setCookie(csrf.issue(session.id), session));
     }
-    return MeResponse.parse({ principal, organization });
+    const name = shownMemberName(session?.userName?.trim() ?? '');
+    return MeResponse.parse({ principal, organization, ...(name === '' ? {} : { name }) });
   });
   done();
 };

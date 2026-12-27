@@ -298,3 +298,14 @@ The owner did not approve the extra member and decided instead: "When describeAc
 - **Unchanged:** while the effect is loading, unknown (`null`) or could not be read, the buttons are drawn as before. A `DraftEditor` keeps its text and "Request revision", and only Send is disabled. The replay shows every button, disabled. The buttons come back when the server would take the action again.
 - **Not settled:** Reject on a card that is available can't be stored either, because nobody requested its action (backlog B113).
 - **Enforcement.** `components/action.test.tsx`; in the web `components/actions-panel.test.tsx` and `components/decisions.test.tsx`; `tests/e2e/src/decisions.workspace.spec.ts`, "a refund that was done is named on the card when it is proposed again".
+
+## Amendment (2026-12-27): Gate A, the person's own name (UI milestone M15)
+
+The owner approved one optional field through the M15 prompt, and confirms it by committing this record with it. It closes backlog B85.
+
+- **The change** in `packages/contracts/src/platform.ts`: `MeResponse` gains the optional `name`, a string of 1 to 200 characters. No export name changes, so the snapshot of names doesn't show it; no catalog schema, renderer export or migration changes.
+- **What it holds.** The name of the account behind the request's own session, which `GET /me` already resolved; there is no new query and no way to ask for another person. It is trimmed and cut to 200 characters like every member name (`platform/member-name`), and left out when it is blank.
+- **Never logged.** The name stays on `request.authSession` and in the response body, and neither is written to a log.
+- **Release rule:** [ADR 0011 status note](0011-sse-gateway.md#status-note-2026-12-27-the-persons-own-name-on-me-m15).
+- **Enforcement.** `platform.test.ts` in `contracts`; `app.test.ts` and `platform.int.test.ts` in the API (every role, a blank and a very long name, nothing personal in the logs); `account-menu.test.tsx` in the web.
+- **Not approved, not built:** names of assignees in the case list (backlog B117).

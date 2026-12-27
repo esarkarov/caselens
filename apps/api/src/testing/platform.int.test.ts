@@ -1,7 +1,11 @@
 import { DatasetRowsPage, ListCasesResponse, MeResponse, ROLES } from '@caselens/contracts';
-import { and, datasetRows, eq, member } from '@caselens/db';
+import { and, datasetRows, eq, member, user } from '@caselens/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { buildApp } from '../app';
+import { createLogger } from '../platform/logging';
+import { createRateLimiter } from '../platform/rate-limit';
+import { captureLogs } from './agent-support';
 import { withoutRequestId } from './api-support';
 import { createServices } from './fixtures';
 import {
@@ -9,11 +13,13 @@ import {
   createHarness,
   createTenant,
   get,
+  harnessRateLimits,
   insertCase,
   signIn,
   type Harness,
   type Tenant,
 } from './integration';
+import { silentEventFeed } from './unit-deps';
 
 describe('auth and platform', () => {
   let harness: Harness;
@@ -27,6 +33,15 @@ describe('auth and platform', () => {
       headers: { origin, 'content-type': 'application/json' },
       payload: { email, password: TEST_PASSWORD },
     });
+
+  const nameOf = async (userId: string): Promise<string> => {
+    const [found] = await harness.database.db
+      .select({ name: user.name })
+      .from(user)
+      .where(eq(user.id, userId));
+    if (!found) throw new Error('the person is missing');
+    return found.name;
+  };
 
   beforeAll(async () => {
     harness = await createHarness();
@@ -63,6 +78,71 @@ describe('auth and platform', () => {
         organizationId: tenant.organizationId,
         role,
       });
+    });
+
+    it.each(ROLES)('gives the %s role its own name on /me, and nobody else’s', async (role) => {
+      const cookie = await signIn(harness, tenant.users[role].email);
+      const own = await nameOf(tenant.users[role].id);
+
+      expect(MeResponse.parse((await get(harness, '/api/v1/me', cookie)).json()).name).toBe(own);
+    });
+
+    it('cuts a stored name that is longer than the contract carries, and leaves out a blank one', async () => {
+      const other = await createTenant(harness);
+      const cookie = await signIn(harness, other.users.tier1.email);
+      const store = (name: string) =>
+        harness.database.db.update(user).set({ name }).where(eq(user.id, other.users.tier1.id));
+
+      await store('x'.repeat(5_000));
+      const long = MeResponse.parse((await get(harness, '/api/v1/me', cookie)).json());
+      expect(long.name).toBe(`${'x'.repeat(199)}…`);
+
+      await store('  ');
+      const blank = await get(harness, '/api/v1/me', cookie);
+      expect(blank.statusCode).toBe(200);
+      expect(blank.json()).not.toHaveProperty('name');
+    });
+
+    it('logs no name, email or password for a sign-in and /me', async () => {
+      const logs = captureLogs();
+      const app = buildApp({
+        logger: createLogger({ log: { level: 'trace' } }, logs.stream),
+        database: harness.database,
+        auth: harness.auth,
+        appBaseUrl: harness.config.auth.appBaseUrl,
+        runtime: harness.runtime,
+        eventFeed: silentEventFeed,
+        shutdownTimeoutMs: 5_000,
+        rateLimiter: createRateLimiter({ settings: harnessRateLimits() }),
+      });
+      try {
+        const { id, email } = tenant.users.tier2;
+        const send = (password: string) =>
+          app.inject({
+            method: 'POST',
+            url: '/api/v1/auth/sign-in/email',
+            headers: { origin: harness.config.auth.appBaseUrl, 'content-type': 'application/json' },
+            payload: { email, password },
+          });
+        expect((await send(`${TEST_PASSWORD}-wrong`)).statusCode).toBe(401);
+        const signedIn = await send(TEST_PASSWORD);
+        expect(signedIn.statusCode).toBe(200);
+        const me = await app.inject({
+          method: 'GET',
+          url: '/api/v1/me',
+          headers: { cookie: signedIn.cookies.map((one) => `${one.name}=${one.value}`).join('; ') },
+        });
+        const name = await nameOf(id);
+        expect(MeResponse.parse(me.json()).name).toBe(name);
+
+        expect(logs.lines.some((line) => JSON.stringify(line).includes('/api/v1/me'))).toBe(true);
+        const written = JSON.stringify(logs.lines);
+        for (const personal of [name, email, TEST_PASSWORD]) {
+          expect(written).not.toContain(personal);
+        }
+      } finally {
+        await app.close();
+      }
     });
 
     it('rejects a mutating auth request from an untrusted origin', async () => {

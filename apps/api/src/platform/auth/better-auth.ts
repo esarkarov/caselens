@@ -40,9 +40,13 @@ export interface StoredMember {
   readonly role: Role;
 }
 
-/** A live session: its id and end, and its principal when it has one organization and a role. */
+/**
+ * A live session: its id and end, the person's name as stored, and its principal when it has one
+ * organization and a role.
+ */
 export interface AuthSession extends TokenSession {
   readonly principal: Principal | null;
+  readonly userName: string | null;
 }
 
 export interface AuthPort {
@@ -184,6 +188,7 @@ export function createAuth(options: AuthOptions): AuthModule {
       id: result.session.id,
       expiresAt: result.session.expiresAt,
       principal: await principalOf(result.user.id, result.session.activeOrganizationId),
+      userName: result.user.name,
     };
   };
 

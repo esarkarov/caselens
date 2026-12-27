@@ -31,11 +31,15 @@ export const unitCsrfTokens = () =>
 const SESSION_LIFETIME_MS = 60 * 60 * 1000;
 
 /** A port whose every request belongs to one session of `principal`, or to none. */
-export function fakeAuthPort(principal: Principal | null = null): AuthPort {
+export function fakeAuthPort(
+  principal: Principal | null = null,
+  userName: string | null = null,
+): AuthPort {
   const session = principal && {
     id: randomUUID(),
     expiresAt: new Date(Date.now() + SESSION_LIFETIME_MS),
     principal,
+    userName,
   };
   return {
     resolveSession: () => Promise.resolve(session),

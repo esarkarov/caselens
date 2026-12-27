@@ -25,6 +25,7 @@ const announced = vi.mocked(announceSignOut);
 type Answer = readonly [number, unknown] | 'no answer' | Promise<readonly [number, unknown]>;
 const server: {
   role: Role;
+  name?: string;
   signOut: () => Answer;
   sent: { path: string; token: string | null }[];
 } = {
@@ -41,6 +42,7 @@ const ORG = globalThis.crypto.randomUUID();
 const me = () => ({
   principal: { userId: globalThis.crypto.randomUUID(), organizationId: ORG, role: server.role },
   organization: { id: ORG, name: 'Harbor Goods', slug: 'harbor' },
+  ...(server.name === undefined ? {} : { name: server.name }),
 });
 
 function Unsent({ unsent }: Readonly<{ unsent: boolean }>) {
@@ -90,6 +92,7 @@ describe('AccountMenu', () => {
     announced.mockClear();
     server.sent = [];
     server.role = 'manager';
+    delete server.name;
     server.signOut = () => [200, { success: true }];
     token = globalThis.crypto.randomUUID();
     document.cookie = `caselens-csrf=${token}`;
@@ -138,6 +141,35 @@ describe('AccountMenu', () => {
         expect(within(button).getByText(initial)).toHaveAttribute('aria-hidden', 'true');
       },
     );
+
+    it.each([
+      ['tier1', 'Tier 1 agent'],
+      ['tier2', 'Tier 2 agent'],
+      ['manager', 'Manager'],
+      ['admin', 'Administrator'],
+    ] as const)('shows the name of a %s with the role below it', async (role, label) => {
+      server.role = role;
+      server.name = 'Émile Zola';
+      show();
+
+      const button = await screen.findByRole('button', { name: `Account: Émile Zola, ${label}` });
+      const name = within(button).getByText('Émile Zola');
+      expect(
+        name.compareDocumentPosition(within(button).getByText(label)) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(within(button).getByText('É')).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    it('cuts a very long name on the screen only', async () => {
+      server.name = `${'Wolfeschlegel'.repeat(15)} Sr`;
+      show();
+
+      const button = await screen.findByRole('button', {
+        name: `Account: ${server.name}, Manager`,
+      });
+      expect(within(button).getByText(server.name)).toHaveClass('truncate');
+    });
 
     it('opens a menu that hides nothing else from assistive technology', async () => {
       const { user } = show();
