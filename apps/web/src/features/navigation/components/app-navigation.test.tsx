@@ -406,6 +406,26 @@ describe('the sidebar', () => {
       );
     });
 
+    it('says on the menu button that requests wait, and marks it', async () => {
+      server.role = 'tier2';
+      server.approvals = () => [200, { items: [approval(OTHER_ID)], nextCursor: null }];
+      show();
+
+      const opener = await screen.findByRole('button', {
+        name: 'Open navigation. Approvals, 1 waiting',
+      });
+      expect(within(opener).getByText('1')).toHaveClass('bg-mark', 'text-markink');
+      expect(within(opener).getByText('1')).toHaveAttribute('aria-hidden', 'true');
+      expect(requested.filter((path) => path === '/api/v1/approvals')).toHaveLength(1);
+    });
+
+    it('does not ask for the count for a role without approvals', async () => {
+      show();
+      await within(sidebar()).findByRole('link', { name: 'Cases' });
+      expect(screen.getByRole('button', { name: 'Open navigation' })).toBeInTheDocument();
+      expect(requested).not.toContain('/api/v1/approvals');
+    });
+
     it('names a case page by its reference once it is known, in the top bar and the title', () => {
       document.head.innerHTML = '<title>Case · CaseLens</title>';
       route.pathname = '/cases/case_x';

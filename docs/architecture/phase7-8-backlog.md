@@ -461,3 +461,24 @@ The weekday count and the late period ([ADR 0008 amendment](../adr/0008-generati
 Closed after GA-4 and GA-5 (2026-12-27):
 
 - **B111:** the owner approved the sentence. It shows only when the page doesn't know the component, its version or one of its properties ([ADR 0008 status note](../adr/0008-generative-ui-runtime.md#status-note-2026-12-27-even-weekday-boxes-and-a-note-that-asks-for-a-reload)).
+
+## Found in M14 (2026-12-27)
+
+The approvals page ([ADR 0008 amendment](../adr/0008-generative-ui-runtime.md#amendment-2026-12-27-gate-a-the-earlier-refunds-on-an-approval-ui-milestone-m14)).
+
+Closed:
+
+- **B106:** the page shows what was already refunded or requested on the order, and the sum with this request.
+- **B107:** the note about a cut customer's message or subject has the yellow marker.
+
+Partly closed:
+
+- **B105, now Low (exported renderer type, Gate A):** Reject on an action that was already requested opens no dialog and sends nothing; the notice says why, and for a waiting request where to reject it. A reason is no longer asked for and lost. The card still draws both buttons. **Cost to close:** one optional member in the result of `RendererHost.describeAction`, such as `{ unavailable, final: true }`, with which `ApprovalCard` draws no buttons. The owner has to approve it.
+
+New:
+
+- **B112, Medium (contract field, migration):** the approvals page does not show the agent's title, reason and warnings, because an action row stores neither the view's revision nor those texts. **Cost to close:** store them with the request, send them as an optional field and show them as the agent's.
+- **B113, Medium (a decision):** a reject on a card that nobody requested answers `409` and stores nothing (ADR 0013, S5), so its reason does not reach the next run. That holds for "the amount is too high" too, where Reject was kept because its reason was thought to help. The reason now stays on the page to copy. **Cost to close:** accept such a reject as feedback to the agent, or leave Reject out there as well.
+- **B114, Low (contract field, Gate A):** an approval does not name the policy version it was made under, so the page takes a version created after the request as another one. A version that was created before the request and activated after it would be missed; no part of the product activates a version today. **Cost to close:** send the version that the `approval.requested` audit row already has.
+- **B115, Low:** the approvals list goes from old to new, 100 at a time, and the page reads the first page. With more than 100 decided requests a history tab shows the oldest ones and says so. **Cost to close:** newest first for decided requests, and paging.
+- **B116, Medium (the owner, before P7-S9a):** a real-model run on HG-1001 is still open after M13c, GA-4, GA-5 and the update of the `ai` package. Only the fake runner and the scripted model have seen these changes. **Cost to close:** one run by the owner with a spending limit, and a look at its view.

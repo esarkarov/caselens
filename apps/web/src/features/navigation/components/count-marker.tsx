@@ -1,6 +1,6 @@
 /**
  * The marker: a person must look (design system section 1, rule 2). The number is drawn here; the
- * link says it in words. In the rail it stays, smaller, on the icon.
+ * link or button around it says it in words. In the rail it stays, smaller, on the icon.
  */
 export function CountMarker({ count }: Readonly<{ count: string }>) {
   return (

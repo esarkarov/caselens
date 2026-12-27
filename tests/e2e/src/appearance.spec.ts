@@ -234,8 +234,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible();
     await expectNoSeriousViolations(page, 'approvals');
     for (const [verb, title] of [
-      ['Approve', 'Approve this request'],
-      ['Reject', 'Reject this request'],
+      ['Approve refund', 'Refund 57.00 USD on order ORD-91C0D4?'],
+      ['Reject…', 'Reject this refund?'],
     ] as const) {
       await page.getByRole('button', { name: new RegExp(`^${verb}: `) }).click();
       const dialog = page.getByRole('dialog', { name: title });

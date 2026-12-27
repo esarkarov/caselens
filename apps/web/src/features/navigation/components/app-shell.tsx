@@ -13,6 +13,7 @@ import { PageReferenceContext, ShellPlaceContext, type ShellPlace } from '../she
 import { sidebarCookie, type SidebarChoice } from '../sidebar-choice';
 import { useViewport, type Viewport } from '../use-viewport';
 import { CollapseControl } from './collapse-control';
+import { OpenNavigationName } from './open-navigation-name';
 import { SidebarContent } from './sidebar-content';
 
 const TOP_BAR_BUTTON = `flex size-10 items-center justify-center rounded-control -ml-2 hover:bg-nav2 ${FOCUS_RING}`;
@@ -85,9 +86,9 @@ export function AppShell({ initialChoice, account, children }: AppShellProps) {
               data-nav-surface=""
               className="sticky top-0 z-20 flex min-h-14 items-center gap-3 bg-nav px-3.5 py-2 text-body font-bold text-navink lg:hidden"
             >
-              <Dialog.Trigger ref={drawerButton} className={TOP_BAR_BUTTON}>
+              <Dialog.Trigger ref={drawerButton} className={cn(TOP_BAR_BUTTON, 'relative')}>
                 <Menu aria-hidden="true" className="size-5" strokeWidth={1.7} />
-                <span className="sr-only">Open navigation</span>
+                <OpenNavigationName />
               </Dialog.Trigger>
               {reference === null ? (
                 <span>{pageName(pathname)}</span>

@@ -1,8 +1,16 @@
 'use client';
 
-import type { ApprovalDecisionRequest, ApprovalItem } from '@caselens/contracts';
+import type {
+  ApprovalDecisionRequest,
+  ApprovalItem,
+  ApprovalStatus,
+  ListApprovalsResponse,
+} from '@caselens/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { policiesQuery } from '@/features/policies';
 import { ApiError } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
@@ -12,10 +20,14 @@ import { ReasonDialog } from '@/shared/ui/reason-dialog';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { describeDecision, toneOfDecision } from '../decision-outcome';
-import { isRefused, usePendingApprovals } from '../queries';
-import { refundRequestOf } from '../refund-request';
+import { standingOf, type Person } from '../decision-standing';
+import { decisionWords } from '../decision-words';
+import { isRefused, useApprovals } from '../queries';
+import { tabAddress, tabOf } from '../queue-tabs';
 import { useApprovalDecision, type DecisionNotice } from '../use-approval-decision';
-import { ApprovalRow } from './approval-row';
+import { ApprovalCard } from './approval-card';
+import { DecisionPanel } from './decision-panel';
+import { QueueTabList } from './queue-tab-list';
 
 interface Asked {
   readonly decision: ApprovalDecisionRequest['decision'];
@@ -23,59 +35,76 @@ interface Asked {
   readonly approvalId: string;
 }
 
-/** Why a listed request takes no decision, or null; the server decides in any case. */
-function closedReason(
-  { action }: ApprovalItem,
-  settled: ReadonlySet<string>,
-  now: number,
-): string | null {
-  const { approval } = action;
-  if (approval === null) return 'This request has no approval to decide.';
-  if (settled.has(approval.id)) return 'The server already answered for this request.';
-  if (approval.status === 'expired' || Date.parse(approval.expiresAt) <= now) {
-    return 'Expired. It can no longer be decided.';
-  }
-  return approval.status === 'pending' && action.status === 'pending_approval'
-    ? null
-    : 'Already decided.';
-}
-
-const waitingText = (count: number): string => {
-  if (count === 0) return 'No request is waiting for a decision.';
-  return count === 1
-    ? '1 request is waiting for a decision.'
-    : `${String(count)} requests are waiting for a decision.`;
-};
-
-const askToApprove = ({ action }: ApprovalItem): string => {
-  const refund = refundRequestOf(action);
-  const effect =
-    refund === null ? (action.summary ?? '') : `Refund ${refund.amount} on order ${refund.orderId}`;
-  return `${effect}. The server runs it as soon as you approve.`;
-};
-
-const askToReject = ({ action }: ApprovalItem): string =>
-  `${action.summary ?? 'This request'}. Say why you reject it. Nothing runs, and the requester sees your reason.`;
-
 const noticeOf = ({ id, outcome, item }: DecisionNotice) => ({
   id,
   tone: toneOfDecision(outcome),
   text: [describeDecision(outcome), item.action.summary].filter(Boolean).join(' '),
 });
 
-export function ApprovalQueue() {
-  const queue = usePendingApprovals();
+/**
+ * The soonest expiry first, which only a whole list can say; of a first page, the server's order
+ * stays.
+ */
+function inOrder(status: ApprovalStatus, { items, nextCursor }: ListApprovalsResponse) {
+  if (status !== 'pending' || nextCursor !== null) return items;
+  const expiry = ({ action }: ApprovalItem) => Date.parse(action.approval?.expiresAt ?? '') || 0;
+  return [...items].sort((a, b) => expiry(a) - expiry(b));
+}
+
+function waitingText(count: number, whole: boolean): string {
+  const waiting =
+    count === 0
+      ? 'No request is waiting for a decision.'
+      : count === 1
+        ? '1 request is waiting for a decision.'
+        : `${String(count)} requests are waiting for a decision.`;
+  return whole
+    ? waiting
+    : `${waiting} Only the oldest are listed; the next ones follow as these are decided.`;
+}
+
+function settledText(count: number, whole: boolean): string {
+  const listed = count === 1 ? '1 request.' : `${String(count)} requests, the oldest first.`;
+  return whole ? listed : `${listed} Only the oldest are listed.`;
+}
+
+/** The shape of one request, so that the page keeps its place when the answer comes. */
+const LoadingCard = () => (
+  <div className="flex flex-col gap-3 py-8.5">
+    <p className="text-body text-ink2">Loading requests…</p>
+    <div aria-hidden="true" className="flex flex-col gap-4">
+      <div className="h-14 w-56 max-w-full bg-line" />
+      <div className="h-5 w-96 max-w-full bg-line" />
+      <div className="h-20 w-full max-w-2xl bg-line" />
+      <div className="h-11 w-full max-w-2xl bg-line" />
+    </div>
+  </div>
+);
+
+export interface ApprovalQueueProps {
+  /** Who is signed in, or undefined until the server says. */
+  readonly person: Person | undefined;
+  /** Set when the server could not say who is signed in. */
+  readonly personProblem: { readonly error: unknown; readonly onRetry: () => void } | null;
+}
+
+export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
+  const router = useRouter();
+  const { status, list, empty } = tabOf(useSearchParams().get('status'));
+  const tabsId = useId();
+  const tabId = (of: ApprovalStatus) => `${tabsId}-${of}`;
+  const queue = useApprovals(status);
+  const policies = useQuery(policiesQuery());
   const { notice, sending, settled, decide } = useApprovalDecision();
   const [asked, setAsked] = useState<Asked | null>(null);
-  const headingId = useId();
-  const heading = useRef<HTMLHeadingElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const focused = useRef<HTMLElement | null>(null);
 
-  // A row that leaves the queue takes the focus inside it along; the heading takes it over.
+  // A request that leaves the list takes the focus inside it along; the panel takes it over.
   useEffect(() => {
     if (focused.current?.isConnected !== false) return;
     focused.current = null;
-    if (document.activeElement === document.body) heading.current?.focus();
+    if (document.activeElement === document.body) panel.current?.focus();
   });
 
   if (queue.error instanceof ApiError && queue.error.status === 403) {
@@ -85,22 +114,11 @@ export function ApprovalQueue() {
       </p>
     );
   }
-  if (queue.error && (isRefused(queue.error) || !queue.data)) {
-    return <RequestProblem error={queue.error} />;
-  }
-  if (!queue.data) return <p className="text-body text-ink2">Loading approvals…</p>;
+  if (isRefused(queue.error)) return <RequestProblem error={queue.error} />;
 
-  // The time of the last read: each poll moves it on, so an expired row loses its controls.
+  // The time of the last read: each poll moves it on, so an expired request loses its controls.
   const now = Math.max(queue.dataUpdatedAt, queue.errorUpdatedAt);
-  const rows = queue.data.items.map((item) => ({
-    item,
-    closed: closedReason(item, settled, now),
-  }));
 
-  const ask = (decision: Asked['decision'], item: ApprovalItem) => {
-    const approvalId = item.action.approval?.id;
-    if (approvalId !== undefined) setAsked({ decision, item, approvalId });
-  };
   const confirm = (request: ApprovalDecisionRequest) => {
     if (asked === null) return;
     setAsked(null);
@@ -111,66 +129,133 @@ export function ApprovalQueue() {
       setAsked(null);
     },
     focusAfterDismiss: (opener: HTMLElement | null) => {
-      (opener?.isConnected ? opener : heading.current)?.focus();
+      (opener?.isConnected ? opener : panel.current)?.focus();
     },
+  };
+  const words = asked === null ? null : decisionWords(asked.item);
+  // Decided elsewhere or expired while the reason is being typed.
+  const left =
+    asked !== null &&
+    status === 'pending' &&
+    queue.data?.nextCursor === null &&
+    !queue.data.items.some(({ action }) => action.approval?.id === asked.approvalId);
+
+  const content = () => {
+    const problem =
+      personProblem ??
+      (queue.error ? { error: queue.error, onRetry: () => void queue.refetch() } : null);
+    if (problem !== null && (queue.data === undefined || person === undefined)) {
+      return (
+        <RequestProblem
+          error={problem.error}
+          retry={{ missing: 'The requests could not be loaded.', onRetry: problem.onRetry }}
+        />
+      );
+    }
+    // The limits come first too, or their sentence would move the rest of a card.
+    if (queue.data === undefined || person === undefined || policies.isPending) {
+      return <LoadingCard />;
+    }
+
+    const whole = queue.data.nextCursor === null;
+    const rows = inOrder(status, queue.data).map((item) => ({
+      item,
+      standing: standingOf(item, person, settled, now),
+    }));
+    const open = rows.filter(({ standing }) => standing.kind !== 'closed').length;
+    return (
+      <>
+        {queue.error ? (
+          <RequestProblem
+            error={queue.error}
+            retry={{
+              missing: 'The queue could not be refreshed, so this list may be out of date.',
+              onRetry: () => void queue.refetch(),
+            }}
+          />
+        ) : null}
+        <p
+          role="status"
+          aria-label="Queue"
+          className={rows.length === 0 ? 'max-w-[52ch] pt-4 text-lead' : 'text-body text-ink2'}
+        >
+          {rows.length === 0
+            ? empty
+            : status === 'pending'
+              ? waitingText(open, whole)
+              : settledText(rows.length, whole)}
+        </p>
+        {rows.length === 0 ? null : (
+          <ul
+            aria-label={list}
+            className="flex flex-col divide-y divide-line"
+            onFocus={(event) => {
+              focused.current = event.target;
+            }}
+            onBlur={() => {
+              focused.current = null;
+            }}
+          >
+            {rows.map(({ item, standing }) => {
+              const approvalId = item.action.approval?.id;
+              const ask = (decision: Asked['decision']) => () => {
+                if (approvalId !== undefined) setAsked({ decision, item, approvalId });
+              };
+              return (
+                <ApprovalCard key={item.action.id} item={item} policies={policies.data?.items}>
+                  {status === 'pending' ? (
+                    <DecisionPanel
+                      item={item}
+                      standing={standing}
+                      sending={
+                        sending !== null && sending.approvalId === approvalId
+                          ? sending.decision
+                          : null
+                      }
+                      busy={sending !== null}
+                      onApprove={ask('approve')}
+                      onReject={ask('reject')}
+                    />
+                  ) : null}
+                </ApprovalCard>
+              );
+            })}
+          </ul>
+        )}
+      </>
+    );
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4">
-      <Notice label="Decision result" notice={notice && noticeOf(notice)} />
-      <h2
-        id={headingId}
-        ref={heading}
-        tabIndex={-1}
-        className={`text-view-heading ${FOCUS_RING_ANY}`}
-      >
-        Waiting for a decision
-      </h2>
-      <p role="status" aria-label="Queue" className="text-body text-ink2">
-        {waitingText(rows.filter((row) => row.closed === null).length)}
-        {queue.data.nextCursor === null
-          ? null
-          : ' Only the oldest are listed; the next ones follow as these are decided.'}
-      </p>
-      {queue.error ? (
-        <p role="alert" className="text-body">
-          The queue could not be refreshed, so this list may be out of date.
-        </p>
-      ) : null}
-      {rows.length === 0 ? null : (
-        <ul
-          aria-label="Pending approvals"
-          className="flex flex-col divide-y divide-line"
-          onFocus={(event) => {
-            focused.current = event.target;
+    <>
+      <div className="flex flex-col gap-5">
+        <QueueTabList
+          selected={status}
+          panelId={`${tabsId}-panel`}
+          tabId={tabId}
+          onSelect={(next) => {
+            router.push(tabAddress(next), { scroll: false });
           }}
-          onBlur={() => {
-            focused.current = null;
-          }}
+        />
+        <Notice label="Decision result" notice={notice && noticeOf(notice)} />
+        <div
+          ref={panel}
+          role="tabpanel"
+          id={`${tabsId}-panel`}
+          aria-labelledby={tabId(status)}
+          tabIndex={0}
+          className={FOCUS_RING_ANY}
         >
-          {rows.map(({ item, closed }) => (
-            <ApprovalRow
-              key={item.action.id}
-              item={item}
-              closed={closed}
-              sending={sending}
-              onApprove={() => {
-                ask('approve', item);
-              }}
-              onReject={() => {
-                ask('reject', item);
-              }}
-            />
-          ))}
-        </ul>
-      )}
+          {content()}
+        </div>
+      </div>
       <Modal
         open={asked?.decision === 'approve'}
-        title="Approve this request"
-        description={asked === null ? '' : askToApprove(asked.item)}
+        title={words?.approveTitle ?? ''}
+        description={words?.approveText ?? ''}
         {...dismissal}
       >
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap justify-end gap-2.5">
           {/* First, so that it takes focus: a held Enter key must not confirm. */}
           <ModalCancel />
           <Button
@@ -178,20 +263,21 @@ export function ApprovalQueue() {
               confirm({ decision: 'approve' });
             }}
           >
-            Approve request
+            {words?.approve}
           </Button>
         </div>
       </Modal>
       <ReasonDialog
         open={asked?.decision === 'reject'}
-        title="Reject this request"
-        description={asked === null ? '' : askToReject(asked.item)}
-        confirmLabel="Reject request"
+        title={words?.rejectTitle ?? ''}
+        description={words?.rejectText ?? ''}
+        confirmLabel={words?.reject ?? ''}
+        ended={left ? 'This request is no longer waiting for a decision.' : null}
         onConfirm={(reason) => {
           confirm({ decision: 'reject', reason });
         }}
         {...dismissal}
       />
-    </section>
+    </>
   );
 }

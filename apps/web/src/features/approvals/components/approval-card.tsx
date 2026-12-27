@@ -1,0 +1,166 @@
+'use client';
+
+import type { ApprovalItem, PolicyVersionSummary } from '@caselens/contracts';
+import type { ReactNode } from 'react';
+
+import { ACTION_LABELS } from '@/shared/lib/action-words';
+import { formatMinor } from '@/shared/lib/money';
+import { ROLE_WORDS } from '@/shared/lib/role-labels';
+import { formatUtcDateTime } from '@/shared/lib/utc-time';
+import { unbroken } from '@/shared/ui/unbroken';
+
+import { earlierRefundsText, needOf, policyOfRequest } from '../approval-need';
+import { describeResult } from '../decision-outcome';
+import { refundRequestOf } from '../refund-request';
+import { AuthoredPart } from './authored-part';
+import { CaseLink } from './decision-panel';
+
+const Time = ({ at }: Readonly<{ at: string }>) => (
+  <time dateTime={at}>{formatUtcDateTime(at)}</time>
+);
+
+const Fact = ({ label, children }: Readonly<{ label: string; children: ReactNode }>) => (
+  <div className="min-w-0">
+    <dt className="text-label text-muted">{label}</dt>
+    <dd className="text-passage-heading wrap-break-word">{children}</dd>
+  </div>
+);
+
+/** What approving would do, in the server's words and values. */
+function Effect({ item }: Readonly<{ item: ApprovalItem }>) {
+  const { action } = item;
+  const label = ACTION_LABELS[action.actionId];
+  const refund = refundRequestOf(action);
+  if (action.summary === null) {
+    return (
+      <>
+        <h2 className="text-view-heading">
+          {label}: the server could not describe it, so it cannot be approved
+        </h2>
+        <p className="mt-2 text-lead">
+          Case <CaseLink item={item} />
+        </p>
+      </>
+    );
+  }
+  if (refund === null) {
+    return (
+      <>
+        <h2 className="text-view-heading wrap-break-word">{unbroken(action.summary)}</h2>
+        <p className="mt-2 text-lead">
+          {label}, case <CaseLink item={item} />
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      <h2 className="text-amount wrap-anywhere">
+        <span className="sr-only">{action.summary}</span>
+        <span aria-hidden="true">
+          {formatMinor(refund.amountMinor, null)}{' '}
+          <span className="text-view-heading">{refund.currency}</span>
+        </span>
+      </h2>
+      <p className="mt-2 max-w-[62ch] text-lead">
+        Refund on order{' '}
+        <span className="font-mono wrap-break-word">{unbroken(refund.orderId)}</span>, case{' '}
+        <CaseLink item={item} />
+      </p>
+    </>
+  );
+}
+
+/** The policy of a waiting request; a decided one only keeps the role that was needed. */
+function Policy({
+  item,
+  policies,
+}: Readonly<{ item: ApprovalItem; policies: readonly PolicyVersionSummary[] | undefined }>) {
+  const { approval, actionId } = item.action;
+  if (approval !== null && approval.status !== 'pending') {
+    return (
+      <AuthoredPart author="policy" detail="Needed role">
+        <p>Needed approval by {ROLE_WORDS[approval.requiredRole]}.</p>
+      </AuthoredPart>
+    );
+  }
+  const policy = actionId === 'issueRefund' ? policyOfRequest(policies, item.action) : null;
+  const earlier = earlierRefundsText(item);
+  return (
+    <AuthoredPart
+      author="policy"
+      detail={policy === null ? 'Needed role' : `Refund limits, v${String(policy.version)}`}
+    >
+      <h3 className="text-passage-heading">Why it needs approval</h3>
+      <p>{needOf(item, policy)}</p>
+      {earlier === null ? null : <p className="mt-1.5 font-semibold">{earlier}</p>}
+    </AuthoredPart>
+  );
+}
+
+function Request({ item }: Readonly<{ item: ApprovalItem }>) {
+  const { action } = item;
+  const { approval, requestedBy } = action;
+  const decided = approval !== null && approval.status !== 'pending' ? approval : null;
+  const withdrawn = decided?.decidedBy?.userId === requestedBy.userId;
+  const reason = decided?.reason ?? action.decisionReason;
+  return (
+    <AuthoredPart author="person" detail="Sent by a person">
+      <dl className="grid grid-cols-2 gap-x-8.5 gap-y-3 @min-[600px]/request:flex @min-[600px]/request:flex-wrap">
+        <Fact label="Requested by">{requestedBy.name}</Fact>
+        <Fact label="Sent">
+          <Time at={action.createdAt} />
+        </Fact>
+        {decided === null ? (
+          <Fact label="Expires">
+            {approval === null ? 'Unknown' : <Time at={approval.expiresAt} />}
+          </Fact>
+        ) : (
+          <>
+            {decided.decidedBy === null ? null : (
+              <Fact label={withdrawn ? 'Withdrawn by' : 'Decided by'}>
+                {decided.decidedBy.name}
+              </Fact>
+            )}
+            {decided.decidedAt === null ? null : (
+              <Fact label={decided.status === 'expired' ? 'Expired' : 'Decided'}>
+                <Time at={decided.decidedAt} />
+              </Fact>
+            )}
+          </>
+        )}
+      </dl>
+      {decided === null ? null : (
+        <dl className="mt-3 flex flex-col gap-3">
+          {reason === null ? null : <Fact label="Reason">{unbroken(reason)}</Fact>}
+          <Fact label="Result">{describeResult(action)}</Fact>
+        </dl>
+      )}
+    </AuthoredPart>
+  );
+}
+
+export interface ApprovalCardProps {
+  readonly item: ApprovalItem;
+  readonly policies: readonly PolicyVersionSummary[] | undefined;
+  /** The decision panel of a waiting request. */
+  readonly children?: ReactNode;
+}
+
+/** One request as the server stored it. Text the agent wrote, such as a card title, is not here. */
+export function ApprovalCard({ item, policies, children }: ApprovalCardProps) {
+  return (
+    <li className="@container/request py-8.5 text-body">
+      <article className="grid gap-x-11 gap-y-5 @min-[860px]/request:grid-cols-[minmax(0,1fr)_276px]">
+        <div className="min-w-0">
+          <AuthoredPart author="record" detail="Effect written by the server">
+            <Effect item={item} />
+          </AuthoredPart>
+          <Policy item={item} policies={policies} />
+          <Request item={item} />
+        </div>
+        {children}
+      </article>
+    </li>
+  );
+}

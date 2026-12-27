@@ -5,14 +5,43 @@ import {
   type ApprovalItem,
   type Case,
   type ListApprovalsResponse,
+  type PolicyVersionSummary,
 } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Person } from '../decision-standing';
 import { POLL_INTERVAL_MS } from '../queries';
-import { ApprovalQueue } from './approval-queue';
+import { ApprovalQueue, type ApprovalQueueProps } from './approval-queue';
+
+const address = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  const state = { current: '/approvals' };
+  return {
+    state,
+    go: (next: string) => {
+      state.current = next;
+      for (const listener of [...listeners]) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+});
+
+vi.mock('next/navigation', async () => {
+  const { useSyncExternalStore } = await import('react');
+  return {
+    useRouter: () => ({ push: address.go }),
+    useSearchParams: () => {
+      const now = useSyncExternalStore(address.subscribe, () => address.state.current);
+      return new URL(now, 'https://caselens.test').searchParams;
+    },
+  };
+});
 
 type Answer = readonly [number, unknown];
 type Approval = NonNullable<ActionRecord['approval']>;
@@ -29,6 +58,7 @@ const inHours = (hours: number) => new Date(Date.now() + hours * HOUR_MS).toISOS
 
 const SMALL = 'Refund 57.00 USD on order ORD-91C0D4';
 const LARGE = 'Refund 410.50 EUR on order ORD-77AA10';
+const NONE_WAITING = "No request is waiting. Requests over an agent's limit appear here.";
 
 function request(
   summary: string | null,
@@ -112,18 +142,33 @@ const server: {
   decision: () => Answer | Promise<Answer>;
   session: () => Answer;
   case: () => Answer;
+  policies: () => Answer | Promise<Answer>;
 } = {
   queue: () => [200, page()],
   decision: () => [500, {}],
   session: () => [500, {}],
   case: () => [500, {}],
+  policies: () => [500, {}],
 };
 
-function show() {
+const MANAGER: Person = { userId: globalThis.crypto.randomUUID(), role: 'manager' };
+
+const policy = (patch: Partial<PolicyVersionSummary> = {}): PolicyVersionSummary => ({
+  id: newId('policyVersion'),
+  version: 3,
+  status: 'active',
+  limits: {
+    refundApprovalLimitMinor: { tier1: 5000, tier2: 50_000, manager: 500_000, admin: 0 },
+  },
+  createdAt: '2026-12-01T00:00:00.000Z',
+  ...patch,
+});
+
+function show(props: Partial<ApprovalQueueProps> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <ApprovalQueue />
+      <ApprovalQueue person={MANAGER} personProblem={null} {...props} />
     </QueryClientProvider>,
   );
   return userEvent.setup();
@@ -133,11 +178,12 @@ const reads = () => sent.filter((one) => one.path === '/api/v1/approvals');
 const decisions = () => sent.filter((one) => one.method === 'POST');
 const result = () => screen.getByRole('status', { name: 'Decision result' });
 const dialog = () => screen.getByRole('dialog');
-const heading = () => screen.getByRole('heading', { name: 'Waiting for a decision' });
+const queuePanel = () => screen.getByRole('tabpanel', { name: 'Waiting' });
 const approveButton = (summary = SMALL) =>
-  screen.findByRole('button', { name: `Approve: ${summary}` });
+  screen.findByRole('button', { name: `Approve refund: ${summary}` });
 const rejectButton = (summary = SMALL) =>
-  screen.findByRole('button', { name: `Reject: ${summary}` });
+  screen.findByRole('button', { name: `Reject…: ${summary}` });
+const part = (row: HTMLElement, name: RegExp) => within(row).getByRole('group', { name });
 
 async function announced(text: string) {
   await waitFor(() => {
@@ -147,12 +193,14 @@ async function announced(text: string) {
 
 async function approve(user: ReturnType<typeof userEvent.setup>, summary = SMALL) {
   await user.click(await approveButton(summary));
-  await user.click(within(dialog()).getByRole('button', { name: 'Approve request' }));
+  await user.click(within(dialog()).getByRole('button', { name: 'Approve refund' }));
 }
 
 describe('ApprovalQueue', () => {
   beforeEach(() => {
     sent.length = 0;
+    address.state.current = '/approvals';
+    server.policies = () => [500, {}];
     server.queue = () => [200, page()];
     server.decision = () => [500, {}];
     server.session = () => [500, {}];
@@ -173,9 +221,11 @@ describe('ApprovalQueue', () => {
             ? server.decision()
             : pathname === '/api/v1/approvals'
               ? server.queue()
-              : pathname.startsWith('/api/v1/sessions/')
-                ? server.session()
-                : server.case();
+              : pathname === '/api/v1/policies'
+                ? server.policies()
+                : pathname.startsWith('/api/v1/sessions/')
+                  ? server.session()
+                  : server.case();
         const [status, body] = await answer;
         return new Response(JSON.stringify(body), {
           status,
@@ -203,15 +253,15 @@ describe('ApprovalQueue', () => {
       expect(screen.getByRole('list', { name: 'Pending approvals' })).toContainElement(row);
       expect(row).toHaveTextContent(SMALL);
       const fact = (label: string) => within(row).getByText(label).nextElementSibling;
-      expect(fact('Action')).toHaveTextContent('Refund');
-      expect(fact('Order')).toHaveTextContent('ORD-91C0D4');
-      expect(fact('Amount')).toHaveTextContent('57.00 USD');
+      const effect = part(row, /^Record Effect written by the server$/);
+      expect(within(effect).getByRole('heading')).toHaveTextContent('57.00 USD');
+      expect(effect).toHaveTextContent('Refund on order ORD-91C0D4, case HG-1002');
       expect(fact('Requested by')).toHaveTextContent('Avery Tier1');
-      expect(fact('Requested')?.querySelector('time')).toHaveAttribute(
+      expect(fact('Sent')?.querySelector('time')).toHaveAttribute(
         'datetime',
         '2026-12-14T09:30:00.000Z',
       );
-      expect(fact('Requested')).toHaveTextContent('14 Dec 2026, 09:30 UTC');
+      expect(fact('Sent')).toHaveTextContent('14 Dec 2026, 09:30 UTC');
       expect(fact('Expires')?.textContent).toMatch(
         /^\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2} UTC$/,
       );
@@ -219,10 +269,9 @@ describe('ApprovalQueue', () => {
         'datetime',
         approvalOf(item).expiresAt,
       );
-      expect(within(row).getByRole('link', { name: 'HG-1002' })).toHaveAttribute(
-        'href',
-        `/cases/${item.caseId}`,
-      );
+      const links = within(row).getAllByRole('link', { name: 'HG-1002' });
+      expect(links).toHaveLength(2);
+      for (const link of links) expect(link).toHaveAttribute('href', `/cases/${item.caseId}`);
       expect(screen.getByRole('status', { name: 'Queue' })).toHaveTextContent(
         '1 request is waiting for a decision.',
       );
@@ -249,8 +298,8 @@ describe('ApprovalQueue', () => {
     });
 
     it.each([
-      ['expired by its time', small({ approval: { expiresAt: inHours(-1) } }), /^Expired\./],
-      ['marked expired', small({ approval: { status: 'expired' } }), /^Expired\./],
+      ['expired by its time', small({ approval: { expiresAt: inHours(-1) } }), /^Expired\. It can/],
+      ['marked expired', small({ approval: { status: 'expired' } }), /^Expired\. It can/],
       [
         'already decided',
         small({ action: { status: 'executed' }, approval: { status: 'approved' } }),
@@ -269,7 +318,7 @@ describe('ApprovalQueue', () => {
 
     it('says when the queue is empty and when only a part is listed', async () => {
       show();
-      expect(await screen.findByText('No request is waiting for a decision.')).toBeInTheDocument();
+      expect(await screen.findByText(NONE_WAITING)).toBeInTheDocument();
       expect(screen.queryByRole('list')).toBeNull();
 
       server.queue = () => [200, { items: [small()], nextCursor: 'more' }];
@@ -303,7 +352,7 @@ describe('ApprovalQueue', () => {
     it('reads the queue again every 10 seconds and shows what changed', async () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
       show();
-      expect(await screen.findByText('No request is waiting for a decision.')).toBeInTheDocument();
+      expect(await screen.findByText(NONE_WAITING)).toBeInTheDocument();
       server.queue = () => [200, page(small())];
 
       await act(async () => {
@@ -333,7 +382,7 @@ describe('ApprovalQueue', () => {
       expect(screen.getByText(SMALL)).toBeInTheDocument();
     });
 
-    it('hands focus to the heading when the focused row leaves the queue', async () => {
+    it('hands focus to the panel when the focused row leaves the queue', async () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
       server.queue = () => [200, page(small(), large())];
       show();
@@ -350,7 +399,7 @@ describe('ApprovalQueue', () => {
       await waitFor(() => {
         expect(button).not.toBeInTheDocument();
       });
-      expect(heading()).toHaveFocus();
+      expect(queuePanel()).toHaveFocus();
     });
   });
 
@@ -361,8 +410,8 @@ describe('ApprovalQueue', () => {
       const user = show();
 
       await user.click(await approveButton(LARGE));
-      expect(dialog()).toHaveAccessibleName('Approve this request');
-      expect(dialog()).toHaveAccessibleDescription(/Refund 410\.50 EUR on order ORD-77AA10/);
+      expect(dialog()).toHaveAccessibleName(`${LARGE}?`);
+      expect(dialog()).toHaveAccessibleDescription('The server runs it as soon as you approve.');
       expect(within(dialog()).getByRole('button', { name: 'Cancel' })).toHaveFocus();
       expect(decisions()).toEqual([]);
 
@@ -370,7 +419,7 @@ describe('ApprovalQueue', () => {
         server.queue = () => [200, page(first)];
         return recorded(second, 'executed');
       };
-      await user.click(within(dialog()).getByRole('button', { name: 'Approve request' }));
+      await user.click(within(dialog()).getByRole('button', { name: 'Approve refund' }));
 
       await announced(`Approved. The server ran the action. ${LARGE}`);
       expect(decisions()).toHaveLength(1);
@@ -390,16 +439,23 @@ describe('ApprovalQueue', () => {
       const user = show();
 
       await user.click(await rejectButton());
-      expect(dialog()).toHaveAccessibleName('Reject this request');
+      expect(dialog()).toHaveAccessibleName('Reject this refund?');
       const field = within(dialog()).getByLabelText('Reason');
       expect(field).toHaveFocus();
+      expect(field).toHaveAccessibleDescription('At most 500 characters.');
       await user.type(field, '   ');
-      await user.click(within(dialog()).getByRole('button', { name: 'Reject request' }));
-      expect(within(dialog()).getByText('Enter a reason before you reject.')).toBeInTheDocument();
+      await user.click(within(dialog()).getByRole('button', { name: 'Reject refund' }));
+      expect(within(dialog()).getByRole('alert')).toHaveTextContent(
+        'Enter a reason before you reject.',
+      );
+      expect(field).toHaveAccessibleDescription(
+        'Enter a reason before you reject. At most 500 characters.',
+      );
+      expect(field).toHaveFocus();
       expect(decisions()).toEqual([]);
 
       await user.type(field, 'No photo of the damage.  ');
-      await user.click(within(dialog()).getByRole('button', { name: 'Reject request' }));
+      await user.click(within(dialog()).getByRole('button', { name: 'Reject refund' }));
 
       await announced('Rejected. Nothing ran.');
       expect(decisions()[0]?.path).toBe(`/api/v1/approvals/${approvalOf(item).id}/decision`);
@@ -421,6 +477,7 @@ describe('ApprovalQueue', () => {
 
       await announced('Sending your decision…');
       for (const button of screen.getAllByRole('button')) expect(button).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Approving…' })).toHaveClass('w-full');
       expect(result()).not.toHaveTextContent('Approved');
       await act(async () => {
         gate.resolve(recorded(first, 'executed'));
@@ -451,14 +508,14 @@ describe('ApprovalQueue', () => {
 
       await user.keyboard('{Enter}');
       await user.tab();
-      expect(within(dialog()).getByRole('button', { name: 'Approve request' })).toHaveFocus();
+      expect(within(dialog()).getByRole('button', { name: 'Approve refund' })).toHaveFocus();
       await user.keyboard('{Enter}');
 
       await announced('Approved.');
       expect(result()).toHaveFocus();
     });
 
-    it('returns focus to the heading when the row left while its dialog was open', async () => {
+    it('returns focus to the panel when the row left while its dialog was open', async () => {
       server.queue = () => [200, page(small())];
       const user = show();
       await user.click(await approveButton());
@@ -473,8 +530,326 @@ describe('ApprovalQueue', () => {
       await user.keyboard('{Escape}');
 
       await waitFor(() => {
-        expect(heading()).toHaveFocus();
+        expect(queuePanel()).toHaveFocus();
       });
+    });
+
+    it('sends one decision for a double click', async () => {
+      const item = small();
+      server.queue = () => [200, page(item)];
+      const gate = Promise.withResolvers<Answer>();
+      server.decision = () => gate.promise;
+      const user = show();
+
+      await user.click(await approveButton());
+      await user.dblClick(within(dialog()).getByRole('button', { name: 'Approve refund' }));
+      await announced('Sending your decision…');
+      await act(async () => {
+        gate.resolve(recorded(item, 'executed'));
+        await gate.promise;
+      });
+
+      await announced('Approved. The server ran the action.');
+      expect(decisions()).toHaveLength(1);
+    });
+
+    it('keeps the reason to copy when the request is decided while it is typed', async () => {
+      server.queue = () => [200, page(small())];
+      const user = show();
+      await user.click(await rejectButton());
+      await user.type(within(dialog()).getByLabelText('Reason'), 'No photo');
+      server.queue = () => [200, page()];
+      act(() => {
+        globalThis.dispatchEvent(new Event('visibilitychange'));
+      });
+
+      expect(await within(dialog()).findByRole('alert')).toHaveTextContent(
+        'This request is no longer waiting for a decision. Your reason was not sent. You can copy it from here.',
+      );
+      const field = within(dialog()).getByLabelText('Reason');
+      expect(field).toHaveValue('No photo');
+      expect(field).toHaveAttribute('readonly');
+      expect(within(dialog()).queryByRole('button', { name: 'Reject refund' })).toBeNull();
+      await user.click(within(dialog()).getByRole('button', { name: 'Close' }));
+
+      await waitFor(() => {
+        expect(queuePanel()).toHaveFocus();
+      });
+      expect(decisions()).toEqual([]);
+    });
+
+    it.each([
+      ['sendReply', { body: 'Hello' }, 'Approve reply', 'Send this reply to the customer?'],
+      ['escalateCase', { reason: 'x' }, 'Approve escalation', 'Escalate this case?'],
+      ['addNote', { body: 'x' }, 'Approve note', 'Add this note to the case?'],
+    ] as const)(
+      'names another kind of action in its own words: %s',
+      async (actionId, args, verb, title) => {
+        const summary = `The server's words for ${actionId}`;
+        server.queue = () => [200, page(request(summary, args, { action: { actionId } }))];
+        const user = show();
+
+        expect(await screen.findByRole('heading', { name: summary })).toBeInTheDocument();
+        expect(screen.getByRole('listitem')).not.toHaveTextContent(/refund/i);
+        await user.click(screen.getByRole('button', { name: `${verb}: ${summary}` }));
+
+        expect(dialog()).toHaveAccessibleName(title);
+        expect(dialog()).toHaveAccessibleDescription(
+          `${summary}. The server runs it as soon as you approve.`,
+        );
+      },
+    );
+  });
+
+  describe('who may decide', () => {
+    it('offers the requester neither button, and says who decides and how to withdraw', async () => {
+      const item = small();
+      server.queue = () => [200, page(item)];
+      show({ person: { userId: item.action.requestedBy.userId, role: 'tier2' } });
+
+      expect(
+        await screen.findByRole('region', { name: 'You sent this request' }),
+      ).toHaveTextContent(
+        'Someone else has to decide it: a tier 2 agent or a manager.To withdraw it, open case HG-1002 and choose “Reject this request” under Requests.',
+      );
+      expect(screen.queryByRole('button')).toBeNull();
+    });
+
+    it('offers a tier 2 agent no Approve above their role, and Reject as the server does', async () => {
+      server.queue = () => [200, page(small({ approval: { requiredRole: 'manager' } }))];
+      show({ person: { ...MANAGER, role: 'tier2' } });
+
+      expect(await rejectButton()).toBeEnabled();
+      expect(screen.queryByRole('button', { name: /^Approve/ })).toBeNull();
+      expect(screen.getByText('Only a manager can approve it.')).toBeInTheDocument();
+    });
+
+    it('asks to read the case before the buttons, and says what each does', async () => {
+      server.queue = () => [200, page(small())];
+      show();
+
+      const button = await approveButton();
+      const panel = screen.getByRole('region', { name: 'Your decision' });
+      const first = within(panel).getByText(/first\. This page does not show the agent’s warnings/);
+      expect(first).toHaveTextContent('Read case HG-1002 first.');
+      expect(first.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(panel).toHaveTextContent(
+        'Approving runs the refund at once. Rejecting needs a reason, which Avery Tier1 sees.',
+      );
+    });
+
+    it('asks again who is signed in when that could not be read', async () => {
+      server.queue = () => [200, page(small())];
+      const onRetry = vi.fn();
+      const user = show({
+        person: undefined,
+        personProblem: { error: new Error('no'), onRetry },
+      });
+      await user.click(await screen.findByRole('button', { name: 'Try again' }));
+      expect(onRetry).toHaveBeenCalledOnce();
+      expect(screen.queryByText(SMALL)).toBeNull();
+    });
+  });
+
+  describe('why it needs approval', () => {
+    const need = async () =>
+      part(await screen.findByRole('listitem'), /^Policy/).querySelector('div')?.textContent;
+    const SHORT = 'Why it needs approvalNeeds approval by a tier 2 agent.';
+
+    it('gives the limits of the policy the request was made under', async () => {
+      server.policies = () => [200, { items: [policy()] }];
+      server.queue = () => [200, page(small())];
+      show();
+
+      expect(await need()).toBe(
+        'Why it needs approvalA tier 1 agent can refund up to 50.00 USD per order in total. This request needs a tier 2 agent, whose limit is 500.00 USD.',
+      );
+      expect(screen.getByText('Refund limits, v3')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['the limits can not be read', (): Answer => [500, {}]],
+      ['no version is active', (): Answer => [200, { items: [policy({ status: 'retired' })] }]],
+      [
+        'the active version is newer than the request',
+        (): Answer => [200, { items: [policy({ createdAt: '2026-12-15T00:00:00.000Z' })] }],
+      ],
+    ] as const)('names only the needed role when %s', async (_, answer) => {
+      server.policies = answer;
+      server.queue = () => [200, page(small())];
+      show();
+
+      expect(await need()).toBe(SHORT);
+      expect(screen.queryByText(/Refund limits/)).toBeNull();
+    });
+
+    it('says what the order already has, and the total with this request', async () => {
+      const item = { ...small(), earlierRefunds: { amountMinor: 600, currency: 'USD' as const } };
+      server.queue = () => [200, page(item)];
+      show();
+
+      expect(await need()).toBe(
+        `${SHORT}6.00 USD was already refunded or requested on this order. With this request it would be 63.00 USD.`,
+      );
+    });
+
+    it.each([
+      ['nothing', small()],
+      ['zero', { ...small(), earlierRefunds: { amountMinor: 0, currency: 'USD' as const } }],
+      [
+        'another currency',
+        { ...small(), earlierRefunds: { amountMinor: 5, currency: 'EUR' as const } },
+      ],
+    ])('says nothing of earlier refunds for %s', async (_, item) => {
+      server.queue = () => [200, page(item)];
+      show();
+      expect(await need()).toBe(SHORT);
+    });
+  });
+
+  describe('the tabs', () => {
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    const decided = (
+      status: Approval['status'],
+      action: Partial<ActionRecord>,
+      approval: Partial<Approval> = {},
+    ) =>
+      small({
+        action,
+        approval: {
+          status,
+          decidedBy: { userId: globalThis.crypto.randomUUID(), name: 'Casey Manager' },
+          decidedAt: '2026-12-14T10:00:00.000Z',
+          ...approval,
+        },
+      });
+
+    it('are used with the arrow keys and keep the choice in the address', async () => {
+      const user = show();
+      await screen.findByText(NONE_WAITING);
+      act(() => {
+        tab('Waiting').focus();
+      });
+
+      await user.keyboard('{ArrowRight}');
+
+      expect(tab('Approved')).toHaveFocus();
+      expect(tab('Approved')).toHaveAttribute('aria-selected', 'true');
+      expect(address.state.current).toBe('/approvals?status=approved');
+      expect(await screen.findByText(/No request was approved yet/)).toBeInTheDocument();
+      expect(reads().at(-1)?.search).toBe('?limit=100&status=approved');
+
+      act(() => {
+        address.go('/approvals');
+      });
+      expect(tab('Waiting')).toHaveAttribute('aria-selected', 'true');
+      expect(await screen.findByText(NONE_WAITING)).toBeInTheDocument();
+    });
+
+    it.each([
+      ['approved', 'Approved', 'No request was approved yet.'],
+      ['rejected', 'Rejected', 'No request was rejected yet.'],
+      ['expired', 'Expired', 'No request has expired.'],
+      ['nonsense', 'Waiting', 'No request is waiting.'],
+    ])('open from the address %s, and each says when it is empty', async (status, name, text) => {
+      address.state.current = `/approvals?status=${status}`;
+      show();
+      expect(await screen.findByText(new RegExp(`^${text}`))).toBeInTheDocument();
+      expect(tab(name)).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it.each([
+      ['approved', { status: 'executed' }, 'Approved. The server ran the action.'],
+      ['approved', { status: 'executing' }, 'In progress. The result is not known yet.'],
+      ['approved', { status: 'failed' }, 'Approved, but the action failed and changed nothing.'],
+      [
+        'approved',
+        { status: 'denied', denialReason: 'exceeds_refundable' },
+        'Not done: the server denied this action because the amount is more than can still be refunded on this order.',
+      ],
+      ['rejected', { status: 'rejected' }, 'Rejected. Nothing ran.'],
+    ] as const)('show who decided and what came of it: %s, %o', async (status, action, text) => {
+      address.state.current = `/approvals?status=${status}`;
+      server.policies = () => [200, { items: [policy()] }];
+      server.queue = () => [200, page(decided(status, action, { reason: 'Seen the photo.' }))];
+      show();
+
+      const row = await screen.findByRole('listitem');
+      const fact = (label: string) => within(row).getByText(label).nextElementSibling;
+      expect(fact('Decided by')).toHaveTextContent('Casey Manager');
+      expect(fact('Decided')).toHaveTextContent('14 Dec 2026, 10:00 UTC');
+      expect(fact('Reason')).toHaveTextContent('Seen the photo.');
+      expect(fact('Result')?.textContent).toBe(text);
+      expect(part(row, /^Policy/)).toHaveTextContent('Needed approval by a tier 2 agent.');
+      expect(within(row).queryByRole('button')).toBeNull();
+      expect(row).not.toHaveTextContent('Your decision');
+    });
+
+    it('say that the requester withdrew it, with the reason the case has', async () => {
+      address.state.current = '/approvals?status=rejected';
+      const requester = { userId: globalThis.crypto.randomUUID(), name: 'Avery Tier1' };
+      server.queue = () => [
+        200,
+        page(
+          decided(
+            'rejected',
+            { status: 'rejected', requestedBy: requester, decisionReason: 'Wrong order' },
+            { decidedBy: requester },
+          ),
+        ),
+      ];
+      show();
+
+      const row = await screen.findByRole('listitem');
+      const fact = (label: string) => within(row).getByText(label).nextElementSibling;
+      expect(fact('Withdrawn by')).toHaveTextContent('Avery Tier1');
+      expect(fact('Reason')).toHaveTextContent('Wrong order');
+    });
+
+    it('say that an expired request was decided by nobody', async () => {
+      address.state.current = '/approvals?status=expired';
+      server.queue = () => [
+        200,
+        page(decided('expired', { status: 'expired' }, { decidedBy: null })),
+      ];
+      show();
+
+      const row = await screen.findByRole('listitem');
+      expect(row).toHaveTextContent('Expired. Nobody decided it in time, and nothing ran.');
+      expect(row).not.toHaveTextContent('Decided by');
+    });
+  });
+
+  describe('the order and a failed load', () => {
+    const summaries = () =>
+      screen.getAllByRole('listitem').map((row) => within(row).getAllByRole('heading')[0]);
+    const late = small({ approval: { expiresAt: inHours(20) } });
+    const soon = { ...large(), action: { ...large().action } };
+    soon.action.approval = { ...approvalOf(late), id: newId('approval'), expiresAt: inHours(2) };
+
+    it('puts the soonest expiry first when the whole queue is here', async () => {
+      server.queue = () => [200, page(late, soon)];
+      show();
+      await approveButton();
+      expect(summaries()[0]).toHaveTextContent(LARGE);
+    });
+
+    it('keeps the server order of a first page, whose later requests it cannot place', async () => {
+      server.queue = () => [200, { items: [late, soon], nextCursor: 'more' }];
+      show();
+      await approveButton();
+      expect(summaries()[0]).toHaveTextContent(SMALL);
+    });
+
+    it('offers to load again when the first read failed', async () => {
+      server.queue = () => refused(500, 'internal_error');
+      const user = show();
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The requests could not be loaded.',
+      );
+      server.queue = () => [200, page(small())];
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await approveButton()).toBeEnabled();
     });
   });
 

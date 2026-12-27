@@ -387,12 +387,13 @@ test('journey 2: a refund above the limit is approved with the keyboard and runs
   }
   await expectNoSeriousViolations(approver);
 
-  await tabTo(approver, button(row, `Approve: ${FULL_REFUND}`));
+  await tabTo(approver, button(row, `Approve refund: ${FULL_REFUND}`));
   await approver.keyboard.press('Enter');
-  const confirmation = approver.getByRole('dialog', { name: 'Approve this request' });
-  await expect(confirmation).toContainText(FULL_REFUND);
+  const confirmation = approver.getByRole('dialog', { name: `${FULL_REFUND}?` });
+  await expect(confirmation).toContainText('The server runs it as soon as you approve.');
+  await expect(button(confirmation, 'Cancel')).toBeFocused();
   await expectNoSeriousViolations(approver);
-  await tabTo(approver, button(confirmation, 'Approve request'));
+  await tabTo(approver, button(confirmation, 'Approve refund'));
   await approver.keyboard.press('Enter');
   await expect(decision(approver)).toContainText('Approved. The server ran the action.');
   await expect(decision(approver)).toBeFocused();
@@ -459,11 +460,11 @@ test('journey 2: the requester cannot approve, the approver rejects with a reaso
   const approver = await context.newPage();
   await signIn(approver, USERS.manager.email);
   await approver.getByRole('link', { name: 'Approvals' }).click();
-  await button(approver, `Reject: ${FULL_REFUND}`).click();
+  await button(approver, `Reject…: ${FULL_REFUND}`).click();
   const reason = 'The photos show an older crack.';
-  const dialog = approver.getByRole('dialog', { name: 'Reject this request' });
+  const dialog = approver.getByRole('dialog', { name: 'Reject this refund?' });
   await dialog.getByLabel('Reason').fill(reason);
-  await button(dialog, 'Reject request').click();
+  await button(dialog, 'Reject refund').click();
   await expect(decision(approver)).toContainText('Rejected. Nothing ran.');
   await expect(pendingApprovals(approver)).toHaveCount(0);
 
@@ -1020,7 +1021,7 @@ test('members: an admin makes a tier 1 agent tier 2, which applies on their next
   );
 
   await agent.goto('/approvals');
-  await expect(agent.getByRole('heading', { name: 'Waiting for a decision' })).toBeVisible();
+  await expect(agent.getByRole('tab', { name: 'Waiting', selected: true })).toBeVisible();
   await expect(mainLinks(agent)).toHaveText(['Cases', 'Approvals', 'Policies', 'Usage']);
   expect((await agent.request.get('/api/v1/approvals')).status()).toBe(200);
   await context.close();
@@ -1108,24 +1109,14 @@ test('journey 2: a requester promoted to tier 2 cannot approve their own refund,
   await expect(own).toHaveCount(1);
   await expect(own).toContainText(FULL_REFUND);
   await expect(own).toContainText(USERS.tier1.name);
-  const answered = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'POST' &&
-      new URL(response.url()).pathname === `/api/v1/approvals/${approvalId}/decision`,
-  );
-  await button(own, `Approve: ${FULL_REFUND}`).click();
-  await button(
-    page.getByRole('dialog', { name: 'Approve this request' }),
-    'Approve request',
-  ).click();
-  const refusal = await answered;
+  await expect(own).toContainText('You sent this request');
+  await expect(own).toContainText('Someone else has to decide it: a tier 2 agent or a manager.');
+  await expect(own.getByRole('button')).toHaveCount(0);
+  const refusal = await decideDirectly(page, approvalId);
   expect(refusal.status()).toBe(403);
   expect(await refusal.json()).toMatchObject({
     error: { code: 'action_denied', message: 'The action was denied: self_approval' },
   });
-  await expect(decision(page)).toContainText(
-    'Not done: you made this request, so someone else has to decide it.',
-  );
   await expect(pendingApprovals(page).getByRole('listitem')).toHaveCount(1);
 
   const [waiting] = await recorded(page, sessionId);
@@ -1151,11 +1142,8 @@ test('journey 2: a requester promoted to tier 2 cannot approve their own refund,
   const manager = await managerContext.newPage();
   await signIn(manager, USERS.manager.email);
   await manager.getByRole('link', { name: 'Approvals' }).click();
-  await button(pendingApprovals(manager), `Approve: ${FULL_REFUND}`).click();
-  await button(
-    manager.getByRole('dialog', { name: 'Approve this request' }),
-    'Approve request',
-  ).click();
+  await button(pendingApprovals(manager), `Approve refund: ${FULL_REFUND}`).click();
+  await button(manager.getByRole('dialog', { name: `${FULL_REFUND}?` }), 'Approve refund').click();
   await expect(decision(manager)).toContainText('Approved. The server ran the action.');
   await expect(pendingApprovals(manager)).toHaveCount(0);
 

@@ -21,3 +21,4 @@ There is no sign-out control yet.
 - `shell-context.ts` — where a part is drawn (rail, drawer) for the account menu, and `usePageReference(reference, title)`: the case reference in the top bar, and a title from the reference only (`shared/lib/document-title.ts`).
 - `page-name.ts` — the top bar's name for a path. `use-viewport.ts` — the two widths as `phone`, `desktop` or `wide` for script (`null` on the server).
 - Links are filtered for convenience only; the server decides access.
+- `components/open-navigation-name.tsx` (M14) — the name of the phone's menu button: "Open navigation. Approvals, 1 waiting", with the count marker, for roles that have the Approvals link.

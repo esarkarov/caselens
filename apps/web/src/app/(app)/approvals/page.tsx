@@ -1,15 +1,19 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 
-import { ApprovalQueue } from '@/features/approvals';
 import { PAGE_FRAME } from '@/shared/ui/page-frame';
+
+import { ApprovalsForMe } from './approvals-for-me';
 
 export const metadata: Metadata = { title: 'Approvals' };
 
 export default function ApprovalsPage() {
   return (
-    <main id="content" tabIndex={-1} className={`${PAGE_FRAME} max-w-4xl`}>
+    <main id="content" tabIndex={-1} className={`${PAGE_FRAME} max-w-[1160px]`}>
       <h1 className="text-page-title">Approvals</h1>
-      <ApprovalQueue />
+      <Suspense fallback={<p className="text-body text-ink2">Loading requests…</p>}>
+        <ApprovalsForMe />
+      </Suspense>
     </main>
   );
 }

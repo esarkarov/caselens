@@ -174,3 +174,13 @@ Not enforced by a tool: the order of import groups, the `'use client'` placement
 - **The browser counts no days.** `WeekdayCount` and the late period of `Timeline` take the numbers and the list of days from the order's row, which both load through `loadDatasetPage` (`packages/renderer/src/components/order-record.ts`). The browser only checks that the list and the count agree and that the dates are valid; otherwise it draws nothing, or only the promise line.
 - **An empty passage takes no room** (`empty:hidden`), so a count that isn't drawn leaves no gap.
 - **Marker colours:** `weekday-count.tsx` of the renderer is the fifth file allowed to use them, for a day the agent questions.
+
+## Approvals (added 2026-12-27, UI milestone M14)
+
+- **The tab is in the address,** `/approvals?status=approved`, so Back and a reload work. `ApprovalQueue` reads it with `useSearchParams` and stands in a `Suspense`.
+- **No Radix Tabs.** It writes `style` attributes into the server's HTML, and the Content-Security-Policy blocks them. `queue-tab-list.tsx` implements the pattern instead (arrow keys, Home, End, one tab stop).
+- **Two features meet in `app`.** `navigation` already imports `approvals` for the waiting count, so `approvals` can't import `useMe`. `app/(app)/approvals/approvals-for-me.tsx` reads who is signed in and passes it on.
+- **A typed reason is not lost.** When a request settles while its reject dialog is open, `ReasonDialog` (`ended`) says what happened and keeps the text to copy. A reason that the server did not take stays on the case page until the next command.
+- **A reject on an action already requested** opens no dialog and sends nothing; the notice gives the card's reason. The button itself is still drawn by the renderer (backlog B105).
+- **Marker colours:** `record-pane.tsx` is the sixth file allowed to use them, for the note that the customer's words were cut.
+- **On a phone** the menu button shows the waiting count and says it in its name.

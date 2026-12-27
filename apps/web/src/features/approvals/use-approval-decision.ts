@@ -18,6 +18,12 @@ export interface DecisionNotice {
   readonly item: ApprovalItem;
 }
 
+/** The decision on its way; until its answer and the fresh queue are there, no other is sent. */
+export interface SentDecision {
+  readonly approvalId: string;
+  readonly decision: ApprovalDecisionRequest['decision'];
+}
+
 async function outcomeOf(
   item: ApprovalItem,
   approvalId: string,
@@ -44,7 +50,7 @@ async function outcomeOf(
 export function useApprovalDecision() {
   const client = useQueryClient();
   const [notice, setNotice] = useState<DecisionNotice | null>(null);
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState<SentDecision | null>(null);
   const [settled, setSettled] = useState<ReadonlySet<string>>(new Set());
   const busy = useRef(false);
 
@@ -52,7 +58,7 @@ export function useApprovalDecision() {
     async (item: ApprovalItem, approvalId: string, request: ApprovalDecisionRequest) => {
       if (busy.current) return;
       busy.current = true;
-      setSending(true);
+      setSending({ approvalId, decision: request.decision });
       const announce = (outcome: DecisionOutcome) => {
         setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, outcome, item }));
       };
@@ -60,9 +66,9 @@ export function useApprovalDecision() {
       const outcome = await outcomeOf(item, approvalId, request);
       if (settlesRequest(outcome)) setSettled((known) => new Set(known).add(approvalId));
       announce(outcome);
-      await client.invalidateQueries({ queryKey: approvalKeys.pending() });
+      await client.invalidateQueries({ queryKey: approvalKeys.all() });
       busy.current = false;
-      setSending(false);
+      setSending(null);
     },
     [client],
   );

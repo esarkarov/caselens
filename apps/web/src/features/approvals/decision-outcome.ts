@@ -131,6 +131,14 @@ export function recordedOutcome(record: ActionRecord): DecisionOutcome {
   }
 }
 
+/** What became of a request that is no longer waiting, for the page and not for one decision. */
+export function describeResult(record: ActionRecord): string {
+  if (record.status === 'expired') return 'Expired. Nobody decided it in time, and nothing ran.';
+  return describeDecision(
+    record.status === 'pending_approval' ? { kind: 'executing' } : recordedOutcome(record),
+  );
+}
+
 /** Maps a failed decision; a `409` needs a fresh read of the request to say what happened. */
 export function refusedOutcome(error: unknown): DecisionOutcome | 'conflict' {
   if (!(error instanceof ApiError)) return { kind: 'unreached' };
