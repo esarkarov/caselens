@@ -1,117 +1,71 @@
 'use client';
 
-import { ROLES, type PolicyVersionSummary } from '@caselens/contracts';
+import type { PolicyVersionSummary } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 
 import { ApiError } from '@/shared/api-client';
-import { ROLE_LABELS } from '@/shared/lib/role-labels';
 import { formatUtcDateTime } from '@/shared/lib/utc-time';
-import { FOCUS_RING } from '@/shared/ui/focus-ring';
+import { Button } from '@/shared/ui/button';
 import { RequestProblem } from '@/shared/ui/request-problem';
-import { ScrollRegion } from '@/shared/ui/scroll-region';
-import { TABLE, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 
-import { policiesQuery, policyVersionQuery } from '../queries';
+import { policiesQuery } from '../queries';
+import { PolicyVersionBody } from './policy-version';
 
-const LIMITS_CAPTION = 'Refund approval limit per role, in minor units';
+const STATUS_WORDS: Readonly<Record<PolicyVersionSummary['status'], string>> = {
+  active: 'in force',
+  draft: 'draft',
+  retired: 'retired',
+};
 
-const minorUnits = (value: number) => value.toLocaleString('en');
-
-const statusWords = (status: PolicyVersionSummary['status']) =>
-  status === 'active' ? 'Active' : status === 'draft' ? 'Draft' : 'Retired';
-
-function LimitsTable({ versions }: Readonly<{ versions: readonly PolicyVersionSummary[] }>) {
+function VersionHeading({ id, version }: Readonly<{ id: string; version: PolicyVersionSummary }>) {
   return (
-    <ScrollRegion label={LIMITS_CAPTION}>
-      <table className={TABLE}>
-        <caption className="pb-2 text-left font-semibold">{LIMITS_CAPTION}</caption>
-        <thead>
-          <tr className={TABLE_HEAD_ROW}>
-            <th scope="col" className="py-2 pr-4">
-              Version
-            </th>
-            <th scope="col" className="py-2 pr-4">
-              Status
-            </th>
-            <th scope="col" className="py-2 pr-4">
-              Created (UTC)
-            </th>
-            {ROLES.map((role) => (
-              <th key={role} scope="col" className="py-2 pr-4 text-right">
-                {ROLE_LABELS[role]}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {versions.map((version) => (
-            <tr key={version.id} className={TABLE_ROW}>
-              <th scope="row" className="py-2 pr-4 font-normal">
-                Version {version.version}
-              </th>
-              <td className="py-2 pr-4">{statusWords(version.status)}</td>
-              <td className="py-2 pr-4">
-                <time dateTime={version.createdAt}>{formatUtcDateTime(version.createdAt)}</time>
-              </td>
-              {ROLES.map((role) => (
-                <td key={role} className="py-2 pr-4 text-right">
-                  {minorUnits(version.limits.refundApprovalLimitMinor[role])}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </ScrollRegion>
+    <div className="flex flex-col gap-1">
+      <h2 id={id} className="text-view-heading">
+        Version {version.version}, {STATUS_WORDS[version.status]}
+      </h2>
+      <p className="text-label text-ink2">
+        {version.status === 'active' ? null : 'Not in force. '}
+        Created <time dateTime={version.createdAt}>{formatUtcDateTime(version.createdAt)}</time>
+      </p>
+    </div>
   );
 }
 
-function Clauses({ versionId }: Readonly<{ versionId: string }>) {
-  const detail = useQuery(policyVersionQuery(versionId));
-  if (detail.error) return <RequestProblem error={detail.error} />;
-  if (!detail.data) return <p className="text-body text-ink2">Loading clauses…</p>;
-  if (detail.data.clauses.length === 0) {
-    return <p className="text-body text-ink2">This version has no clauses.</p>;
-  }
+function VersionInForce({ version }: Readonly<{ version: PolicyVersionSummary }>) {
+  const heading = useId();
   return (
-    <ul className="flex flex-col gap-3">
-      {detail.data.clauses.map((clause) => (
-        <li key={clause.id} className="text-body">
-          <p className="font-medium">
-            {clause.clauseKey}: {clause.title}
-          </p>
-          <p className="whitespace-pre-wrap">{clause.text}</p>
-          {clause.appliesTo.length === 0 ? null : (
-            <p className="text-ink2">Applies to: {clause.appliesTo.join(', ')}</p>
-          )}
-        </li>
-      ))}
-    </ul>
+    <section aria-labelledby={heading} className="flex flex-col gap-5">
+      <VersionHeading id={heading} version={version} />
+      <PolicyVersionBody version={version} />
+    </section>
   );
 }
 
-function VersionClauses({ version }: Readonly<{ version: PolicyVersionSummary }>) {
+/** Closed until asked for, so its limits are never beside those in force by accident. */
+function OtherVersion({ version }: Readonly<{ version: PolicyVersionSummary }>) {
   const [open, setOpen] = useState(false);
+  const heading = useId();
   const panel = useId();
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="text-view-heading">
-        Version {version.version} ({statusWords(version.status).toLowerCase()})
-      </h2>
-      <button
-        type="button"
+    <section
+      aria-labelledby={heading}
+      className="flex flex-col items-start gap-3 border-t border-line pt-5"
+    >
+      <VersionHeading id={heading} version={version} />
+      <Button
+        variant="outline"
+        size="small"
         aria-expanded={open}
         aria-controls={panel}
         onClick={() => {
           setOpen((value) => !value);
         }}
-        className={`self-start text-body font-medium text-accent underline ${FOCUS_RING}`}
       >
-        {open ? 'Hide' : 'Show'} the clauses of version {version.version}
-      </button>
-      <div id={panel} hidden={!open}>
-        {open ? <Clauses versionId={version.id} /> : null}
+        {open ? 'Hide' : 'Show'} version {version.version}
+      </Button>
+      <div id={panel} hidden={!open} className="w-full">
+        {open ? <PolicyVersionBody version={version} /> : null}
       </div>
     </section>
   );
@@ -127,9 +81,16 @@ export function PolicyList() {
       </p>
     );
   }
-  if (policies.error) return <RequestProblem error={policies.error} />;
   if (!policies.data) {
-    return (
+    return policies.error ? (
+      <RequestProblem
+        error={policies.error}
+        retry={{
+          missing: 'The policies could not be loaded.',
+          onRetry: () => void policies.refetch(),
+        }}
+      />
+    ) : (
       <p role="status" className="text-body text-ink2">
         Loading policies…
       </p>
@@ -141,17 +102,22 @@ export function PolicyList() {
       <p className="text-body text-ink2">No policy version is recorded for your organization.</p>
     );
   }
+  const active = versions.find(({ status }) => status === 'active');
   return (
-    <div className="flex flex-col gap-6">
-      <p className="text-body text-ink2">
-        Read-only. Limits are whole amounts in minor units (for example cents) of the order&apos;s
-        currency; the server records no currency for a policy, so none is shown. The active version
-        holds the limits that apply when a request is decided.
+    <div className="flex flex-col gap-10">
+      <p className="max-w-prose text-body text-ink2">
+        The server checks the refund limits. Whether a clause applies is for a person to decide.
       </p>
-      <LimitsTable versions={versions} />
-      {versions.map((version) => (
-        <VersionClauses key={version.id} version={version} />
-      ))}
+      {active === undefined ? (
+        <p className="text-body">No policy version is in force.</p>
+      ) : (
+        <VersionInForce version={active} />
+      )}
+      {versions
+        .filter((version) => version !== active)
+        .map((version) => (
+          <OtherVersion key={version.id} version={version} />
+        ))}
     </div>
   );
 }

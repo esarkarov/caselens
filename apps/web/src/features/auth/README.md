@@ -24,3 +24,9 @@ The account menu (UI milestone M11, 2026-12-25; replaces the `sign-out-button.ts
 - `components/session-boundary.tsx` (M11): an ended session sets the title to "CaseLens" as it hides the page; the shell sits inside the boundary, so nothing naming the role or the organization stays.
 
 A `401` while a sign-out waits for its answer (B92, 2026-12-25): it confirms the sign-out, whichever request got it. `session-boundary.tsx` owns the message to the other tabs, so it is sent once, before the page leaves; a late sign-out answer adds nothing. Without a waiting sign-out, or after one that failed, a `401` means that the session ended and no other tab is told.
+
+Sign-in and the person's name (UI milestone M15, 2026-12-27; replaces the words of the `429` and the name of the account button above):
+
+- `sign-in-problem.ts` — why a sign-in failed, only as far as the answer proves it: a wrong email or password (Better Auth's code), an address that is not accepted (the exact refusal of the API's origin check), too many attempts with the wait, a `5xx`, no network, or "Sign-in failed. Try again.". It has to match the words of `requireAllowedOrigin` in `apps/api/src/platform/http`.
+- `components/sign-in-form.tsx` — the message stands above the fields. After a wrong password the email stays, the password is cleared and takes the focus, and both fields are marked alike; any other message takes the focus itself. While it signs in, the button says so and nothing is sent twice. "Show password" starts hidden, also when the browser brings the page back.
+- `components/account-menu.tsx` — the person's own name from `/me` with the role below it, and the role alone without a name. The button is named "Account: <name>, <role>"; a long name is cut on the screen only.

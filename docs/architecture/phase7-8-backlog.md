@@ -480,3 +480,18 @@ New:
 - **B114, Low (contract field, Gate A):** an approval does not name the policy version it was made under, so the page takes a version created after the request as another one. A version that was created before the request and activated after it would be missed; no part of the product activates a version today. **Cost to close:** send the version that the `approval.requested` audit row already has.
 - **B115, Low:** the approvals list goes from old to new, 100 at a time, and the page reads the first page. With more than 100 decided requests a history tab shows the oldest ones and says so. **Cost to close:** newest first for decided requests, and paging.
 - **B116, Medium (the owner, before P7-S9a):** a real-model run on HG-1001 is still open after M13c, GA-4, GA-5 and the update of the `ai` package. Only the fake runner and the scripted model have seen these changes. **Cost to close:** one run by the owner with a spending limit, and a look at its view.
+
+## Found in M15 (2026-12-27)
+
+The case queue, the policies page, sign-in and the person's own name ([ADR 0008 amendment](../adr/0008-generative-ui-runtime.md#amendment-2026-12-27-gate-a-the-persons-own-name-ui-milestone-m15)), and the warning about a reply that was written before a rejection.
+
+Closed:
+
+- **B85:** `/me` carries the signed-in person's own name, and the account button shows it above the role.
+
+New:
+
+- **B117, Low (contract field, Gate A):** the queue says "Assigned" and not to whom. **Cost to close:** an optional name beside `Case.assigneeUserId`, read by joining the assignee within the organization and cut like every other member name, and the owner's decision that `tier2` and `manager` may see it there. `tier1` sees only their own cases, so nothing new is shown to them.
+- **B118, Low (the owner's decision):** a policy stores no currency, and the server compares a limit in minor units with an order in any currency. So the policies page shows "50.00" and "In the currency of the order.", as decision C of the design system says, and not "50.00 USD" as in the M15 prompt. **Cost to close:** keep it, or give the policy a currency: a contract field, a migration and a rule in `decideAction`.
+- **B119, Low:** "Updated" in the queue is the time of the case row, and no part of the product changes that row after it was created; a run, a message or an approval leaves it as it is. **Cost to close:** write the row in those transactions, or send the time of the last event of the case's session.
+- **B120, Low (renderer):** the line "1 warning in this view" in a card and the link in the approve dialog count the agent's warnings only, so they can be one less than "Read first" at the top, which also counts the warning about an older reply. **Cost to close:** a way for the host to name further warnings, a Gate A change to the renderer.

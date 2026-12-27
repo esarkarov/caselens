@@ -186,3 +186,14 @@ Not enforced by a tool: the order of import groups, the `'use client'` placement
 - **Dates on a phone.** The facts of a request stand below each other until the card is 600 px wide, so a date and its "UTC" stay on one line.
 - **Marker colours:** `record-pane.tsx` is the sixth file allowed to use them, for the note that the customer's words were cut.
 - **On a phone** the menu button shows the waiting count and says it in its name.
+
+## Queue, policies, sign-in and an older reply (added 2026-12-27, UI milestone M15)
+
+- **A table or a list, never both.** `features/cases/use-wide-queue.ts` asks the window (760 px) which one to draw. The cases are read in the browser, so the first frame has neither and nothing changes shape. The link's text is the subject, and its accessible name starts with the reference.
+- **Counts say what they count.** The API gives no total, so the queue counts the loaded cases and says "Of the 100 cases loaded" when there are more.
+- **Limits name no currency.** A policy stores none (design system, decision C), so `/policies` shows "50.00" with "In the currency of the order.".
+- **A failed sign-in** is put into words by `features/auth/sign-in-problem.ts`, from the status and the code or the exact words of the API's answer. An answer it doesn't know is "Sign-in failed. Try again.".
+- **The words for a case's type and status** are in `shared/lib/case-words.ts`, for the queue, the case page and the policies.
+- **A reply that is older than a rejection.** `features/workspace/reply-doubt.ts` compares the order of the events in the session's log and never reads the reply's words. The replay gives `DoubtedRepliesContext` nothing, so it shows no warning.
+- **Marker colours:** `reply-warning.tsx` is the seventh file allowed to use them.
+- **`pnpm dev` binds the web to `127.0.0.1`,** so Next.js prints the address that sign-in accepts.

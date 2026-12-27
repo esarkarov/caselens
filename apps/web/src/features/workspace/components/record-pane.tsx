@@ -4,10 +4,10 @@ import type { ActionRecord, Case, SequencedEvent, Surface } from '@caselens/cont
 import { Fragment, type ReactNode } from 'react';
 
 import { useMe } from '@/features/navigation';
+import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '@/shared/lib/case-words';
 import { unbroken } from '@/shared/ui/unbroken';
 
 import { useSessionActions } from '../action-queries';
-import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '../case-words';
 import type { Author } from '../message-author';
 import { orderCurrency } from '../order-currency';
 import { lookupsOf } from '../run-events';

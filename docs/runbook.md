@@ -33,7 +33,7 @@ pnpm install                 # frozen in CI: pnpm install --frozen-lockfile
 pnpm db:up                   # waits until healthy
 pnpm db:migrate              # migrations + app-role bootstrap (idempotent)
 pnpm db:seed                 # synthetic data (idempotent)
-pnpm dev                     # web :3000 + api :4000 (Turborepo)
+pnpm dev                     # web http://127.0.0.1:3000 + api :4000 (Turborepo)
 # or separately:
 pnpm dev:api                 # http://127.0.0.1:4000/api/v1/healthz
 pnpm dev:web                 # http://127.0.0.1:3000 (proxies /api/* to the API)

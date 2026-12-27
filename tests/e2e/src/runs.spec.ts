@@ -295,13 +295,13 @@ test('sign-in names a 429 and its wait, alike for any email', async ({ page, req
       await page.getByLabel('Password').fill('not-the-password');
       await button(page, 'Sign in').click();
     };
-    const limited = 'Too many sign-in attempts. Nothing was checked. Try again in 1 minute.';
+    const limited = 'Too many attempts. Try again in 1 minute.';
     const problem = page.getByRole('main').getByRole('alert');
     await page.goto('/sign-in');
 
     for (const email of [USERS.tier2.email, 'nobody@harbor.example']) {
       await attempt(email);
-      await expect(problem).toHaveText('The email or password is incorrect.');
+      await expect(problem).toHaveText('Email or password is not correct.');
       const refused = page.waitForResponse((response) => response.url().endsWith('/sign-in/email'));
       await attempt(email);
       expect((await refused).status()).toBe(429);
@@ -584,7 +584,7 @@ test('a wrong password says so on the sign-in page, with no redirect and nothing
   await button(page, 'Sign in').click();
 
   await expect(page.getByRole('main').getByRole('alert')).toHaveText(
-    'The email or password is incorrect.',
+    'Email or password is not correct.',
   );
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByLabel('Email')).toHaveValue(USERS.tier1.email);
@@ -605,7 +605,9 @@ test('the next person to sign in on this browser sees nothing of the one who sig
   await page.getByLabel('Password').fill(SEED_PASSWORD);
   await button(page, 'Sign in').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Cases' })).toBeVisible();
-  await expect(accountButton(page)).toHaveAccessibleName('Account: Tier 1 agent');
+  await expect(accountButton(page)).toHaveAccessibleName(
+    `Account: ${USERS.tier1.name}, Tier 1 agent`,
+  );
   await expect(page.getByRole('link', { name: new RegExp(`^${CASES.drop}:`) })).toHaveCount(0);
   await expect(page.getByText(hidden)).toHaveCount(0);
 

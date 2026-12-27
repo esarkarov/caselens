@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,7 +8,18 @@ import { SignInForm } from './sign-in-form';
 const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
-const server: { status: number; retryAfter?: string } = { status: 200 };
+const PASSWORD = 'a-synthetic-password';
+const WRONG = { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' };
+const envelope = (code: string, message: string) => ({
+  error: { code, message, requestId: 'r' },
+});
+
+const server: {
+  status: number;
+  body: unknown;
+  retryAfter?: string;
+  answer?: () => Promise<Response>;
+} = { status: 200, body: {} };
 const sent: { method: string; path: string; body: string }[] = [];
 
 function show() {
@@ -22,16 +33,22 @@ function show() {
   return { client, user: userEvent.setup() };
 }
 
-async function signIn(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText('Email'), 'manager@harbor.example');
-  await user.type(screen.getByLabelText('Password'), 'a-synthetic-password');
-  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+const submitButton = () => screen.getByRole('button', { name: /^Sign(ing)? in/ });
+
+async function signIn(user: ReturnType<typeof userEvent.setup>, email = 'manager@harbor.example') {
+  await user.clear(screen.getByLabelText('Email'));
+  await user.type(screen.getByLabelText('Email'), email);
+  await user.clear(screen.getByLabelText('Password'));
+  await user.type(screen.getByLabelText('Password'), PASSWORD);
+  await user.click(submitButton());
 }
 
 describe('SignInForm', () => {
   beforeEach(() => {
     push.mockClear();
     sent.length = 0;
+    server.status = 200;
+    server.body = {};
     vi.stubGlobal(
       'fetch',
       vi.fn(async (request: Request) => {
@@ -40,10 +57,12 @@ describe('SignInForm', () => {
           path: new URL(request.url).pathname,
           body: await request.text(),
         });
-        return new Response(JSON.stringify({ code: 'INVALID_EMAIL_OR_PASSWORD' }), {
+        if (server.answer !== undefined) return server.answer();
+        const text = typeof server.body === 'string';
+        return new Response(text ? (server.body as string) : JSON.stringify(server.body), {
           status: server.status,
           headers: {
-            'content-type': 'application/json',
+            'content-type': text ? 'text/plain' : 'application/json',
             ...(server.retryAfter === undefined ? {} : { 'retry-after': server.retryAfter }),
           },
         });
@@ -54,6 +73,7 @@ describe('SignInForm', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     delete server.retryAfter;
+    delete server.answer;
   });
 
   it('names the wait of a 429 with the same words for any email, and signs nobody in', async () => {
@@ -63,13 +83,9 @@ describe('SignInForm', () => {
 
     await signIn(user);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(
-      'Too many sign-in attempts. Nothing was checked. Try again in 1 minute.',
-    );
+    expect(alert).toHaveTextContent(/^Too many attempts\. Try again in 1 minute\.$/);
     const shown = alert.textContent;
-    await user.clear(screen.getByLabelText('Email'));
-    await user.type(screen.getByLabelText('Email'), 'nobody-at-all@harbor.example');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await signIn(user, 'nobody-at-all@harbor.example');
 
     await waitFor(() => {
       expect(sent).toHaveLength(2);
@@ -79,7 +95,6 @@ describe('SignInForm', () => {
   });
 
   it('signs in through the API, drops cached data and opens the case list', async () => {
-    server.status = 200;
     const { client, user } = show();
 
     await signIn(user);
@@ -91,25 +106,183 @@ describe('SignInForm', () => {
       {
         method: 'POST',
         path: '/api/v1/auth/sign-in/email',
-        body: JSON.stringify({
-          email: 'manager@harbor.example',
-          password: 'a-synthetic-password',
-        }),
+        body: JSON.stringify({ email: 'manager@harbor.example', password: PASSWORD }),
       },
     ]);
     expect(client.getQueryData(['cases', 'list'])).toBeUndefined();
   });
 
+  const WRONG_WORDS = 'Email or password is not correct.';
+  const ADDRESS_WORDS = `Sign-in is not accepted from this address: ${globalThis.location.origin}. Open CaseLens at the address you were given.`;
+  const DOWN_WORDS = 'CaseLens cannot sign you in right now. Try again in a moment.';
+  const OTHER_WORDS = 'Sign-in failed. Try again.';
+
   it.each([
-    [401, 'The email or password is incorrect.'],
-    [500, 'Sign-in failed. Try again.'],
-  ])('explains a %i without leaving the page', async (status, message) => {
+    ['a wrong email or password', 401, WRONG, WRONG_WORDS],
+    [
+      'an address that is not accepted',
+      403,
+      envelope('forbidden', 'Origin not allowed'),
+      ADDRESS_WORDS,
+    ],
+    [
+      'too many attempts without a time',
+      429,
+      envelope('too_many_requests', 'Too many requests'),
+      'Too many attempts. Wait a moment and try again.',
+    ],
+    [
+      'a failure of the server',
+      500,
+      envelope('internal_error', 'Internal server error'),
+      DOWN_WORDS,
+    ],
+    ['a proxy that finds no server', 500, 'Internal Server Error', DOWN_WORDS],
+    ['a gateway without a server', 502, 'Bad gateway', DOWN_WORDS],
+    [
+      'a database that is down',
+      503,
+      envelope('service_unavailable', 'Database is not reachable'),
+      DOWN_WORDS,
+    ],
+    ['a 403 for another reason', 403, envelope('forbidden', 'Something else'), OTHER_WORDS],
+    ['a 403 of Better Auth', 403, { code: 'EMAIL_NOT_VERIFIED', message: 'no' }, OTHER_WORDS],
+    ['a 401 for another reason', 401, { code: 'FAILED_TO_CREATE_SESSION' }, OTHER_WORDS],
+    ['an email the server cannot read', 400, { code: 'INVALID_EMAIL', message: 'no' }, OTHER_WORDS],
+  ])('explains %s without leaving the page', async (_, status, body, words) => {
     server.status = status;
+    server.body = body;
     const { user } = show();
 
     await signIn(user);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect((await screen.findByRole('alert')).textContent).toBe(words);
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it('explains a missing connection', async () => {
+    server.answer = () => Promise.reject(new TypeError('Failed to fetch'));
+    const { user } = show();
+
+    await signIn(user);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'No connection to the server. Check your network and try again.',
+    );
+  });
+
+  describe('after a failure', () => {
+    it('keeps the email, clears a wrong password and puts the focus there', async () => {
+      server.status = 401;
+      server.body = WRONG;
+      const { user } = show();
+
+      await signIn(user);
+
+      const alert = await screen.findByRole('alert');
+      const password = screen.getByLabelText('Password');
+      expect(password).toHaveValue('');
+      expect(password).toHaveFocus();
+      expect(password).toHaveAccessibleDescription(WRONG_WORDS);
+      expect(screen.getByLabelText('Email')).toHaveValue('manager@harbor.example');
+      expect(
+        alert.compareDocumentPosition(screen.getByLabelText('Email')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('marks both fields alike, so it never says which one is wrong', async () => {
+      server.status = 401;
+      server.body = WRONG;
+      const { user } = show();
+
+      await signIn(user);
+      await screen.findByRole('alert');
+
+      expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('keeps both fields and focuses the message when they are not the reason', async () => {
+      server.status = 500;
+      const { user } = show();
+
+      await signIn(user);
+
+      expect(await screen.findByRole('alert')).toHaveFocus();
+      expect(screen.getByLabelText('Password')).toHaveValue(PASSWORD);
+      expect(screen.getByLabelText('Password')).not.toHaveAttribute('aria-invalid');
+      expect(screen.getByLabelText('Email')).toHaveValue('manager@harbor.example');
+    });
+  });
+
+  it('says that it is signing in, keeps the focus and sends one request for a double click', async () => {
+    const held = Promise.withResolvers<Response>();
+    server.answer = () => held.promise;
+    const { user } = show();
+    await user.type(screen.getByLabelText('Email'), 'manager@harbor.example');
+    await user.type(screen.getByLabelText('Password'), PASSWORD);
+
+    await user.dblClick(submitButton());
+
+    const button = await screen.findByRole('button', { name: 'Signing in…' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveFocus();
+    await user.type(screen.getByLabelText('Password'), '{Enter}');
+    expect(sent).toHaveLength(1);
+
+    held.resolve(new Response('{}', { status: 200 }));
+    await waitFor(() => {
+      expect(push).toHaveBeenCalledTimes(1);
+    });
+    await user.click(submitButton());
+    expect(sent).toHaveLength(1);
+  });
+
+  describe('the password button', () => {
+    it('says what it does, keeps the focus and the text, and sends nothing', async () => {
+      const { user } = show();
+      const password = screen.getByLabelText('Password');
+      expect(password).toHaveAttribute('type', 'password');
+      await user.type(password, PASSWORD);
+
+      await user.click(screen.getByRole('button', { name: 'Show password' }));
+      expect(password).toHaveAttribute('type', 'text');
+      expect(password).toHaveFocus();
+      expect(password).toHaveValue(PASSWORD);
+
+      await user.click(screen.getByRole('button', { name: 'Hide password' }));
+      expect(password).toHaveAttribute('type', 'password');
+      expect(sent).toEqual([]);
+    });
+
+    it('works by keyboard and keeps the focus on itself', async () => {
+      const { user } = show();
+      screen.getByRole('button', { name: 'Show password' }).focus();
+
+      await user.keyboard('{Enter}');
+
+      expect(screen.getByRole('button', { name: 'Hide password' })).toHaveFocus();
+      expect(sent).toEqual([]);
+    });
+
+    it('is hidden again when the browser brings the page back', async () => {
+      const { user } = show();
+      await user.click(screen.getByRole('button', { name: 'Show password' }));
+
+      fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }));
+
+      expect(await screen.findByRole('button', { name: 'Show password' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
+    });
+  });
+
+  it('tells password managers what the fields are, and offers nothing that does not work', () => {
+    show();
+
+    expect(screen.getByLabelText('Email')).toHaveAttribute('type', 'email');
+    expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'username');
+    expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password');
+    expect(screen.queryByRole('link')).toBeNull();
   });
 });

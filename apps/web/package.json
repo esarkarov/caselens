@@ -9,7 +9,7 @@
     "./src/instrumentation-client.ts"
   ],
   "scripts": {
-    "dev": "next dev --port 3000",
+    "dev": "next dev --port 3000 --hostname 127.0.0.1",
     "build": "next build",
     "start": "next start --port 3000",
     "typecheck": "next typegen && tsc --noEmit",

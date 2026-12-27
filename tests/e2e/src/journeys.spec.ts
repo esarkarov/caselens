@@ -1201,9 +1201,9 @@ interface PolicyVersion {
 }
 
 const queueLinks = (page: Page, name: string) =>
-  page.getByRole('list', { name, exact: true }).getByRole('link');
+  page.getByRole('table', { name, exact: true }).getByRole('link');
 
-const queueLabel = (item: QueueCase) => `${item.externalRef}: ${item.subject}`;
+const queueLabel = (item: QueueCase) => item.subject;
 
 test('filters and policies: a tier 2 agent narrows the queue to their cases, then reads the limits the server holds', async ({
   page,
@@ -1221,16 +1221,19 @@ test('filters and policies: a tier 2 agent narrows the queue to their cases, the
   expect(every.items.length).toBeGreaterThan(assigned.length);
 
   await expect(queueLinks(page, 'Cases')).toHaveText(every.items.map(queueLabel));
-  const toggle = button(page, 'Assigned to me');
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(
+    page.getByRole('table', { name: 'Cases', exact: true }).locator('tbody tr td:first-child'),
+  ).toHaveText(every.items.map((item) => item.externalRef));
+  const toggle = page.getByRole('switch', { name: 'Assigned to me' });
+  await expect(toggle).not.toBeChecked();
   await toggle.focus();
   await page.keyboard.press('Space');
 
   await expect(page).toHaveURL(/\/cases\?assigned=me$/);
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toBeChecked();
   await expect(queueLinks(page, 'Cases assigned to you')).toHaveText(assigned.map(queueLabel));
   await page.reload();
-  await expect(button(page, 'Assigned to me')).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toBeChecked();
   await expect(queueLinks(page, 'Cases assigned to you')).toHaveText(assigned.map(queueLabel));
   await expectNoSeriousViolations(page);
 
@@ -1243,31 +1246,31 @@ test('filters and policies: a tier 2 agent narrows the queue to their cases, the
     items: PolicyVersion[];
   };
   expect(held.items.length).toBeGreaterThan(0);
-  const table = page.getByRole('table', {
-    name: 'Refund approval limit per role, in minor units',
-  });
-  await expect(table.getByRole('rowheader')).toHaveText(
-    held.items.map((version) => `Version ${String(version.version)}`),
-  );
   for (const version of held.items) {
+    const number = String(version.version);
+    const inForce = version.status === 'active';
+    const section = page.getByRole('region', {
+      name: `Version ${number}, ${inForce ? 'in force' : version.status}`,
+      exact: true,
+    });
+    await expect(section).toContainText(timeText(version.createdAt));
+    if (!inForce) {
+      await expect(section).toContainText('Not in force.');
+      await button(section, `Show version ${number}`).click();
+    }
     const limits = version.limits.refundApprovalLimitMinor;
-    await expect(
-      table
-        .getByRole('row')
-        .filter({
-          has: page.getByRole('rowheader', {
-            name: `Version ${String(version.version)}`,
-            exact: true,
-          }),
-        })
-        .getByRole('cell'),
-    ).toHaveText([
-      `${version.status.charAt(0).toUpperCase()}${version.status.slice(1)}`,
-      timeText(version.createdAt),
-      ...[limits.tier1, limits.tier2, limits.manager, limits.admin].map((value) =>
-        value.toLocaleString('en'),
-      ),
+    const table = section.getByRole('table', { name: `Refund limits, version ${number}` });
+    await expect(table.getByRole('rowheader')).toHaveText([
+      'Tier 1 agent',
+      'Tier 2 agent',
+      'Manager',
+      'Administrator',
     ]);
+    await expect(table.getByRole('cell')).toHaveText(
+      [limits.tier1, limits.tier2, limits.manager, limits.admin].map((minor) =>
+        minor === 0 ? 'None' : (minor / 100).toFixed(2),
+      ),
+    );
   }
   await expectNoSeriousViolations(page);
 });
@@ -1307,7 +1310,7 @@ const pageScrollsSideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
 for (const width of [390, 320]) {
-  test(`reflow at ${String(width)} px: policies and members scroll inside their own regions`, async ({
+  test(`reflow at ${String(width)} px: the limits fit, and members scroll inside their own region`, async ({
     browser,
   }) => {
     const context = await browser.newContext({
@@ -1316,28 +1319,31 @@ for (const width of [390, 320]) {
     });
     const reader = await context.newPage();
 
-    for (const [email, path, region] of [
-      [USERS.tier2.email, '/policies', 'Refund approval limit per role, in minor units'],
-      [USERS.admin.email, '/settings', 'Members and their roles'],
-    ] as const) {
-      await signIn(reader, email);
-      await reader.goto(path);
-      const scroller = reader.getByRole('region', { name: region });
-      await expect(scroller.getByRole('table')).toBeVisible();
-      expect(await pageScrollsSideways(reader), `${path} scrolls sideways`).toBe(false);
+    await signIn(reader, USERS.tier2.email);
+    await reader.goto('/policies');
+    const limits = reader.getByRole('table', { name: /^Refund limits, version \d+$/ });
+    await expect(limits).toBeVisible();
+    expect(await pageScrollsSideways(reader), '/policies scrolls sideways').toBe(false);
+    const box = await limits.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? width), 'the limits fit').toBeLessThan(width);
+    await expectNoSeriousViolations(reader);
+    await context.clearCookies();
 
-      await tabTo(reader, scroller);
-      const wide = await scroller.evaluate((element) => element.scrollWidth > element.clientWidth);
-      if (path === '/policies' && width === 320) expect(wide, 'seven columns fit').toBe(true);
-      if (wide) {
-        await reader.keyboard.press('ArrowRight');
-        await expect
-          .poll(() => scroller.evaluate((element) => element.scrollLeft))
-          .toBeGreaterThan(0);
-      }
-      await expectNoSeriousViolations(reader);
-      await context.clearCookies();
+    await signIn(reader, USERS.admin.email);
+    await reader.goto('/settings');
+    const scroller = reader.getByRole('region', { name: 'Members and their roles' });
+    await expect(scroller.getByRole('table')).toBeVisible();
+    expect(await pageScrollsSideways(reader), '/settings scrolls sideways').toBe(false);
+
+    await tabTo(reader, scroller);
+    const wide = await scroller.evaluate((element) => element.scrollWidth > element.clientWidth);
+    if (wide) {
+      await reader.keyboard.press('ArrowRight');
+      await expect
+        .poll(() => scroller.evaluate((element) => element.scrollLeft))
+        .toBeGreaterThan(0);
     }
+    await expectNoSeriousViolations(reader);
     await context.close();
   });
 }

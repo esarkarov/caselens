@@ -22,7 +22,7 @@ May import `@caselens/renderer`, `@caselens/contracts`, and `@caselens/catalog` 
 
 `globals.css` adds `@source` for `packages/renderer/src` so that Tailwind generates the renderer's classes.
 
-Scripts: `pnpm dev` (port 3000), `pnpm build`, `pnpm start`, `pnpm test`, `pnpm typecheck` (`next typegen && tsc`), `pnpm lint`.
+Scripts: `pnpm dev` (`http://127.0.0.1:3000`, the address that the API accepts with `.env.example`; `localhost` can load a page but not sign in), `pnpm build`, `pnpm start`, `pnpm test`, `pnpm typecheck` (`next typegen && tsc`), `pnpm lint`.
 
 ## Design system and fonts (M10)
 

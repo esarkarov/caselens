@@ -1,6 +1,6 @@
 import { newId, type Role } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,17 +29,16 @@ const item = {
   updatedAt: '2026-12-01T00:00:00.000Z',
 };
 
+const jsonResponse = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+
 function show(status: number, body: unknown) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(() =>
-      Promise.resolve(
-        new Response(JSON.stringify(body), {
-          status,
-          headers: { 'content-type': 'application/json' },
-        }),
-      ),
-    ),
+    vi.fn(() => Promise.resolve(jsonResponse(status, body))),
   );
   render(
     <QueryClientProvider
@@ -63,13 +62,15 @@ describe('CaseList', () => {
     const link = await screen.findByRole('link', { name: 'HG-1001: Where is my order?' });
 
     expect(link).toHaveAttribute('href', `/cases/${id}`);
-    expect(screen.getByRole('list', { name: 'Cases' })).toHaveTextContent('late delivery · open');
+    expect(link).toHaveTextContent(/^Where is my order\?$/);
+    expect(screen.getByRole('table', { name: 'Cases' })).toHaveTextContent('Late delivery');
   });
 
   it('says when there is nothing to show', async () => {
     show(200, { items: [], nextCursor: null });
 
-    expect(await screen.findByText('There are no cases for you.')).toBeInTheDocument();
+    expect(await screen.findByText('No case yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
   });
 
   it('offers sign-in to a signed-out viewer', async () => {
@@ -85,6 +86,7 @@ describe('CaseList', () => {
     show(403, failure('forbidden'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Your role has no access to this.');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 });
 
@@ -104,36 +106,45 @@ describe('CaseList: assigned to me', () => {
     role: Role;
     meStatus: number;
     meHeld: Promise<undefined> | null;
+    casesStatus: number;
     cases: Row[];
+    nextCursor: string | null;
     requested: string[];
-  } = { role: 'tier2', meStatus: 200, meHeld: null, cases: [], requested: [] };
-
-  const json = (status: number, body: unknown) =>
-    new Response(JSON.stringify(body), {
-      status,
-      headers: { 'content-type': 'application/json' },
-    });
+  } = {
+    role: 'tier2',
+    meStatus: 200,
+    meHeld: null,
+    casesStatus: 200,
+    cases: [],
+    nextCursor: null,
+    requested: [],
+  };
 
   async function answer(request: Request) {
     const { pathname, search, searchParams } = new URL(request.url);
     server.requested.push(pathname + search);
     if (pathname === '/api/v1/me') {
       if (server.meHeld) await server.meHeld;
-      if (server.meStatus !== 200) return json(server.meStatus, failure('unauthenticated'));
-      return json(200, {
+      if (server.meStatus !== 200) {
+        return jsonResponse(server.meStatus, failure('unauthenticated'));
+      }
+      return jsonResponse(200, {
         principal: { userId, organizationId: org, role: server.role },
         organization: { id: org, name: 'Harbor Goods', slug: 'harbor' },
       });
     }
-    if (server.role === 'admin') return json(403, failure('forbidden'));
+    if (server.role === 'admin') return jsonResponse(403, failure('forbidden'));
+    if (server.casesStatus !== 200) {
+      return jsonResponse(server.casesStatus, failure('internal_error'));
+    }
     const assignee = searchParams.get('assignee');
     const items = server.cases.filter(
       (candidate) => assignee === null || candidate.assigneeUserId === assignee,
     );
-    return json(200, { items, nextCursor: null });
+    return jsonResponse(200, { items, nextCursor: server.nextCursor });
   }
 
-  function open(search: string) {
+  function open(search = '') {
     url.search = search;
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = () => (
@@ -150,6 +161,7 @@ describe('CaseList: assigned to me', () => {
   }
 
   const caseRequests = () => server.requested.filter((path) => path.startsWith('/api/v1/cases'));
+  const toggleOf = () => screen.findByRole('switch', { name: 'Assigned to me' });
 
   beforeEach(() => {
     url.search = '';
@@ -157,7 +169,9 @@ describe('CaseList: assigned to me', () => {
     server.role = 'tier2';
     server.meStatus = 200;
     server.meHeld = null;
+    server.casesStatus = 200;
     server.cases = [mine, theirs];
+    server.nextCursor = null;
     server.requested = [];
     vi.stubGlobal('fetch', vi.fn(answer));
   });
@@ -167,23 +181,23 @@ describe('CaseList: assigned to me', () => {
   });
 
   it.each(['tier2', 'manager'] as const)(
-    'shows a %s every case, with the toggle off, until they turn it on',
+    'shows a %s every case, with the switch off, until they turn it on',
     async (role) => {
       server.role = role;
-      open('');
+      open();
 
-      const toggle = await screen.findByRole('button', { name: 'Assigned to me' });
-      expect(toggle).toHaveAttribute('aria-pressed', 'false');
-      expect(screen.getByRole('status')).toHaveTextContent('Showing every case you can see.');
+      const toggle = await toggleOf();
+      expect(toggle).not.toBeChecked();
+      expect(toggle).toHaveTextContent('Off');
       expect(await screen.findByRole('link', { name: /HG-2002/ })).toBeInTheDocument();
-      expect(screen.getByRole('list', { name: 'Cases' })).toBeInTheDocument();
+      expect(screen.getByRole('table', { name: 'Cases' })).toBeInTheDocument();
       expect(caseRequests()).toEqual(['/api/v1/cases?limit=100']);
     },
   );
 
   it('turns the filter on with the keyboard by putting it in the URL', async () => {
-    open('');
-    const toggle = await screen.findByRole('button', { name: 'Assigned to me' });
+    open();
+    const toggle = await toggleOf();
 
     const user = userEvent.setup();
     await user.tab();
@@ -193,22 +207,41 @@ describe('CaseList: assigned to me', () => {
     expect(replace).toHaveBeenCalledExactlyOnceWith('/cases?assigned=me', { scroll: false });
   });
 
+  it.each([
+    { what: 'load', status: 200 },
+    { what: 'fail to load', status: 500 },
+  ])('keeps the focus on the switch while the narrowed cases $what', async ({ status }) => {
+    const page = open();
+    const toggle = await toggleOf();
+    await screen.findByRole('link', { name: /HG-2002/ });
+    act(() => {
+      toggle.focus();
+    });
+
+    server.casesStatus = status;
+    url.search = '?assigned=me';
+    page.navigated();
+    expect(screen.getByText('Loading cases…')).toBeInTheDocument();
+    expect(toggle).toHaveFocus();
+
+    await waitFor(() => {
+      expect(screen.queryByText('Loading cases…')).not.toBeInTheDocument();
+    });
+    expect(toggle).toHaveFocus();
+    expect(toggle).toBeChecked();
+  });
+
   it.each(['tier2', 'manager'] as const)(
     'asks the server for the cases assigned to the %s when the URL holds the filter',
     async (role) => {
       server.role = role;
       open('?assigned=me');
 
-      const list = await screen.findByRole('list', { name: 'Cases assigned to you' });
-      expect(list).toHaveTextContent('HG-2001');
-      expect(list).not.toHaveTextContent('HG-2002');
-      expect(screen.getByRole('button', { name: 'Assigned to me' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'Showing only the cases assigned to you.',
-      );
+      const table = await screen.findByRole('table', { name: 'Cases assigned to you' });
+      expect(table).toHaveTextContent('HG-2001');
+      expect(table).not.toHaveTextContent('HG-2002');
+      expect(await toggleOf()).toBeChecked();
+      expect(await toggleOf()).toHaveTextContent('On');
       expect(caseRequests()).toEqual([
         `/api/v1/cases?limit=100&assignee=${encodeURIComponent(userId)}`,
       ]);
@@ -223,7 +256,7 @@ describe('CaseList: assigned to me', () => {
         const { pathname } = new URL(request.url);
         if (pathname === '/api/v1/cases') {
           server.requested.push(pathname);
-          return json(200, { items: [theirs], nextCursor: null });
+          return jsonResponse(200, { items: [theirs], nextCursor: null });
         }
         return answer(request);
       }),
@@ -235,17 +268,14 @@ describe('CaseList: assigned to me', () => {
 
   it('turns the filter off and reads every case again after the URL changes', async () => {
     const view = open('?assigned=me');
-    await screen.findByRole('list', { name: 'Cases assigned to you' });
+    await screen.findByRole('table', { name: 'Cases assigned to you' });
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Assigned to me' }));
+    await userEvent.setup().click(await toggleOf());
     expect(replace).toHaveBeenCalledExactlyOnceWith('/cases', { scroll: false });
     view.navigated();
 
-    expect(await screen.findByRole('list', { name: 'Cases' })).toHaveTextContent('HG-2002');
-    expect(screen.getByRole('button', { name: 'Assigned to me' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    expect(await screen.findByRole('table', { name: 'Cases' })).toHaveTextContent('HG-2002');
+    expect(await toggleOf()).not.toBeChecked();
     expect(caseRequests()).toEqual([
       `/api/v1/cases?limit=100&assignee=${encodeURIComponent(userId)}`,
       '/api/v1/cases?limit=100',
@@ -259,25 +289,33 @@ describe('CaseList: assigned to me', () => {
     expect(await screen.findByText('No case is assigned to you.')).toBeInTheDocument();
   });
 
-  it('gives a tier 1 agent no toggle and says that they already see only their cases', async () => {
+  it('gives a tier 1 agent no switch and says that they already see only their cases', async () => {
     server.role = 'tier1';
     open('?assigned=me');
 
     expect(
       await screen.findByText('As a tier 1 agent you see only the cases assigned to you.'),
     ).toBeInTheDocument();
-    await screen.findByRole('list', { name: 'Cases' });
-    expect(screen.queryByRole('button', { name: 'Assigned to me' })).toBeNull();
+    await screen.findByRole('table', { name: 'Cases' });
+    expect(screen.queryByRole('switch')).toBeNull();
     expect(caseRequests()).toEqual(['/api/v1/cases?limit=100']);
   });
 
-  it('gives an admin no toggle and the refusal the server gives', async () => {
+  it('tells a tier 1 agent without cases that none is assigned to them', async () => {
+    server.role = 'tier1';
+    server.cases = [];
+    open();
+
+    expect(await screen.findByText('No case is assigned to you.')).toBeInTheDocument();
+  });
+
+  it('gives an admin no switch and the refusal the server gives', async () => {
     server.role = 'admin';
     open('?assigned=me');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Your role has no access to this.');
-    expect(screen.queryByRole('button', { name: 'Assigned to me' })).toBeNull();
-    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
   });
 
   it('waits for the signed-in person before asking for their cases', async () => {
@@ -291,7 +329,7 @@ describe('CaseList: assigned to me', () => {
     });
     held.resolve(undefined);
 
-    await screen.findByRole('list', { name: 'Cases assigned to you' });
+    await screen.findByRole('table', { name: 'Cases assigned to you' });
     expect(caseRequests()).toEqual([
       `/api/v1/cases?limit=100&assignee=${encodeURIComponent(userId)}`,
     ]);
@@ -306,5 +344,193 @@ describe('CaseList: assigned to me', () => {
       '/sign-in',
     );
     expect(caseRequests()).toEqual([]);
+  });
+
+  describe('the count', () => {
+    const inStatus = (status: string, count: number): Row[] =>
+      Array.from({ length: count }, () => ({ ...mine, id: newId('case'), status }));
+
+    it('counts the loaded cases by status, and leaves out a status without one', async () => {
+      server.cases = [...inStatus('closed', 1), ...inStatus('open', 3), ...inStatus('pending', 2)];
+      open();
+
+      await screen.findByRole('table');
+      expect(screen.getByRole('status')).toHaveTextContent(/^3 open, 2 pending, 1 closed$/);
+    });
+
+    it('says how many it counted when the server has more', async () => {
+      server.cases = [...inStatus('open', 60), ...inStatus('resolved', 40)];
+      server.nextCursor = 'more';
+      open();
+
+      await screen.findByRole('table');
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /^Of the 100 cases loaded: 60 open, 40 resolved$/,
+      );
+    });
+
+    it('claims nothing about more when a full page is all there is', async () => {
+      server.cases = inStatus('open', 100);
+      open();
+
+      await screen.findByRole('table');
+      expect(screen.getByRole('status')).toHaveTextContent(/^100 open$/);
+    });
+  });
+
+  describe('a row', () => {
+    const cellsOf = async (row: Partial<Row>) => {
+      server.cases = [{ ...mine, ...row }];
+      open();
+      const table = await screen.findByRole('table');
+      return within(table)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent);
+    };
+
+    it('has the reference first, then the subject, type, status, assignee and time', async () => {
+      const cells = await cellsOf({ updatedAt: '2026-12-23T22:56:04.000Z' });
+
+      expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+        'Case',
+        'Subject',
+        'Type',
+        'Status',
+        'Assignee',
+        'Updated',
+      ]);
+      expect(cells).toEqual([
+        'HG-2001',
+        'Where is my order?',
+        'Late delivery',
+        'Open',
+        'You',
+        '23 Dec 2026, 22:56 UTC',
+      ]);
+    });
+
+    it.each([
+      ['open', 'Open'],
+      ['pending', 'Pending'],
+      ['resolved', 'Resolved'],
+      ['closed', 'Closed'],
+    ])('says %s in a word beside a shape', async (status, word) => {
+      expect((await cellsOf({ status }))[3]).toBe(word);
+
+      const cell = screen.getByRole('cell', { name: word });
+      expect(cell.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    });
+
+    it('has a shape of its own for each status', async () => {
+      server.cases = ['open', 'pending', 'resolved', 'closed'].map((status) => ({
+        ...mine,
+        id: newId('case'),
+        status,
+      }));
+      open();
+      const table = await screen.findByRole('table');
+
+      const shapes = [...table.querySelectorAll('svg')].map((shape) => shape.innerHTML);
+      expect(new Set(shapes).size).toBe(4);
+    });
+
+    it.each([
+      ['You', userId],
+      ['Assigned', otherUserId],
+      ['Unassigned', null],
+    ])('says %s without naming another person', async (word, assigneeUserId) => {
+      expect((await cellsOf({ assigneeUserId }))[4]).toBe(word);
+    });
+
+    it('has one link, and shows a very long subject whole', async () => {
+      const subject = `${'Unbreakable'.repeat(60)} end`;
+      server.cases = [{ ...mine, subject }];
+      open();
+
+      const link = await screen.findByRole('link');
+      expect(link).toHaveTextContent(subject);
+      expect(link).toHaveClass('wrap-anywhere');
+      expect(link.className).not.toMatch(/truncate|line-clamp/);
+    });
+
+    it('keeps the order of the API', async () => {
+      server.cases = [theirs, mine];
+      open();
+
+      await screen.findByRole('table');
+      expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+        `/cases/${theirs.id}`,
+        `/cases/${mine.id}`,
+      ]);
+    });
+  });
+
+  it('is a list with the same content in the same order on a narrow page', async () => {
+    const listeners = new Set<() => void>();
+    const screenWidth = { current: 390 };
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return screenWidth.current >= 760;
+      },
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }));
+    server.cases = [mine];
+    open();
+
+    const list = await screen.findByRole('list', { name: 'Cases' });
+    expect(screen.queryByRole('table')).toBeNull();
+    const words = [
+      'HG-2001',
+      'Where is my order?',
+      'Late delivery',
+      'Open',
+      'You',
+      'Updated 1 Dec 2026, 00:00 UTC',
+    ];
+    const at = words.map((word) => list.textContent.indexOf(word));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(at).not.toContain(-1);
+    expect(within(list).getAllByRole('link')).toHaveLength(1);
+
+    act(() => {
+      screenWidth.current = 1440;
+      for (const listener of listeners) listener();
+    });
+    expect(screen.getByRole('table', { name: 'Cases' })).toBeInTheDocument();
+    expect(screen.queryByRole('list')).toBeNull();
+  });
+
+  it('loads again after a failure when asked', async () => {
+    server.casesStatus = 500;
+    open();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The cases could not be loaded.');
+    server.casesStatus = 200;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('table', { name: 'Cases' })).toHaveTextContent('HG-2001');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('reads the signed-in person again when that is what failed', async () => {
+    server.meStatus = 500;
+    open('?assigned=me');
+
+    await screen.findByRole('alert');
+    server.meStatus = 200;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('table', { name: 'Cases assigned to you' })).toBeInTheDocument();
+  });
+
+  it('draws no control for a filter, a search or paging', async () => {
+    server.nextCursor = 'more';
+    open();
+    await screen.findByRole('table');
+
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(screen.queryAllByRole('combobox')).toEqual([]);
+    expect(screen.queryAllByRole('searchbox')).toEqual([]);
   });
 });

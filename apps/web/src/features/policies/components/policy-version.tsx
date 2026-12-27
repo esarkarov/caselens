@@ -1,0 +1,116 @@
+'use client';
+
+import { CaseType, ROLES, type PolicyClause, type PolicyVersionSummary } from '@caselens/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { useId } from 'react';
+
+import { CASE_TYPE_WORDS } from '@/shared/lib/case-words';
+import { formatMinor } from '@/shared/lib/money';
+import { ROLE_LABELS } from '@/shared/lib/role-labels';
+import { cn } from '@/shared/ui/cn';
+import { RequestProblem } from '@/shared/ui/request-problem';
+import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
+
+import { policyVersionQuery } from '../queries';
+
+function RefundLimits({ version }: Readonly<{ version: PolicyVersionSummary }>) {
+  const limits = version.limits.refundApprovalLimitMinor;
+  return (
+    <section className="flex max-w-md flex-col gap-2">
+      <h3 className="text-passage-heading">Refund limits</h3>
+      <table
+        aria-label={`Refund limits, version ${String(version.version)}`}
+        className={cn(TABLE, 'border-t border-line')}
+      >
+        <thead>
+          <tr className={TABLE_HEAD_ROW}>
+            <th scope="col" className="py-2 pr-4">
+              Role
+            </th>
+            <th scope="col" className="py-2 text-right">
+              May approve up to
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {ROLES.map((role) => (
+            <tr key={role} className={TABLE_ROW}>
+              <th scope="row" className={cn(TABLE_CELL, 'font-normal')}>
+                {ROLE_LABELS[role]}
+              </th>
+              <td className="py-2 text-right font-semibold">
+                {limits[role] === 0 ? 'None' : formatMinor(limits[role], null)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-label text-ink2">
+        Per order in total, with earlier refunds counted. In the currency of the order.
+      </p>
+    </section>
+  );
+}
+
+/** A type this version of the web does not know is shown in plain words, not left out. */
+function typeWords(value: string): string {
+  const known = CaseType.safeParse(value);
+  return known.success ? CASE_TYPE_WORDS[known.data] : value.replaceAll('_', ' ');
+}
+
+const Clause = ({ clause }: Readonly<{ clause: PolicyClause }>) => (
+  <li className="flex flex-col gap-1 border-l-5 border-double border-ink2 pl-3.5">
+    <p className="font-mono text-side-pane wrap-anywhere text-ink2">{clause.clauseKey}</p>
+    <h4 className="text-passage-heading wrap-anywhere">{clause.title}</h4>
+    <p className="max-w-prose wrap-anywhere whitespace-pre-wrap">{clause.text}</p>
+    {clause.appliesTo.length === 0 ? null : (
+      <p className="text-label wrap-anywhere text-ink2">
+        Applies to: {clause.appliesTo.map(typeWords).join(', ')}
+      </p>
+    )}
+  </li>
+);
+
+function Clauses({ versionId }: Readonly<{ versionId: string }>) {
+  const detail = useQuery(policyVersionQuery(versionId));
+  const labelId = useId();
+  if (!detail.data) {
+    return detail.error ? (
+      <RequestProblem
+        error={detail.error}
+        retry={{
+          missing: 'The clauses could not be loaded.',
+          onRetry: () => void detail.refetch(),
+        }}
+      />
+    ) : (
+      <p className="text-body text-ink2">Loading clauses…</p>
+    );
+  }
+  if (detail.data.clauses.length === 0) {
+    return <p className="text-body text-ink2">This version has no clauses.</p>;
+  }
+  return (
+    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-2">
+      <p id={labelId} className="text-label font-semibold text-ink2">
+        Policy
+      </p>
+      <ul className="flex flex-col gap-7">
+        {detail.data.clauses.map((clause) => (
+          <Clause key={clause.id} clause={clause} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** One version's limits and clauses, exactly as the server holds them. */
+export const PolicyVersionBody = ({ version }: Readonly<{ version: PolicyVersionSummary }>) => (
+  <div className="flex flex-col gap-8">
+    <RefundLimits version={version} />
+    <section className="flex flex-col gap-3">
+      <h3 className="text-passage-heading">Clauses</h3>
+      <Clauses versionId={version.id} />
+    </section>
+  </div>
+);

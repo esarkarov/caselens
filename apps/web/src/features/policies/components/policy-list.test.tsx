@@ -1,8 +1,10 @@
 import { newId, type PolicyVersionSummary, type RoleLimits } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { formatMinor } from '@/shared/lib/money';
 
 import { policyKeys } from '../queries';
 import { PolicyList } from './policy-list';
@@ -18,23 +20,32 @@ const randomLimits = (): RoleLimits => ({
 
 const activeId = newId('policyVersion');
 const retiredId = newId('policyVersion');
-const clauseId = newId('policyClause');
+const lateDelivery = {
+  id: newId('policyClause'),
+  clauseKey: 'LD-1',
+  title: 'Late delivery refund',
+  text: 'Refund the shipping fee when a parcel is late.',
+  appliesTo: ['late_delivery', 'a_type_of_tomorrow'],
+};
 
 const server: {
   status: number;
+  clausesStatus: number;
   versions: PolicyVersionSummary[];
+  clauses: Record<string, (typeof lateDelivery)[]>;
   requested: string[];
-} = { status: 200, versions: [], requested: [] };
+} = { status: 200, clausesStatus: 200, versions: [], clauses: {}, requested: [] };
 
 const version = (
   id: string,
   number: number,
   status: PolicyVersionSummary['status'],
+  limits = randomLimits(),
 ): PolicyVersionSummary => ({
   id,
   version: number,
   status,
-  limits: { refundApprovalLimitMinor: randomLimits() },
+  limits: { refundApprovalLimitMinor: limits },
   createdAt: `2026-12-0${String(number)}T09:30:00.000Z`,
 });
 
@@ -57,23 +68,10 @@ function answer(request: Request) {
     return reply(server.status, failure(code));
   }
   if (pathname === '/api/v1/policies') return reply(200, { items: server.versions });
+  if (server.clausesStatus !== 200) return reply(server.clausesStatus, failure('internal_error'));
   const found = server.versions.find((item) => pathname === `/api/v1/policies/${item.id}`);
   if (!found) return reply(404, failure('not_found'));
-  return reply(200, {
-    ...found,
-    clauses:
-      found.id === activeId
-        ? [
-            {
-              id: clauseId,
-              clauseKey: 'LD-1',
-              title: 'Late delivery refund',
-              text: 'Refund the shipping fee when a parcel is late.',
-              appliesTo: ['late_delivery'],
-            },
-          ]
-        : [],
-  });
+  return reply(200, { ...found, clauses: server.clauses[found.id] ?? [] });
 }
 
 function show() {
@@ -86,28 +84,28 @@ function show() {
   return client;
 }
 
-const limitsTable = () =>
-  screen.findByRole('table', { name: 'Refund approval limit per role, in minor units' });
+const limitsTable = () => screen.findByRole('table', { name: 'Refund limits, version 2' });
 
-const cellsOf = (table: HTMLElement, versionNumber: number) =>
-  within(
-    within(table)
-      .getByRole('rowheader', { name: `Version ${String(versionNumber)}` })
-      .closest('tr') as HTMLElement,
-  )
-    .getAllByRole('cell')
-    .map((cell) => cell.textContent);
+const rowsOf = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => row.textContent);
 
-const shown = (limits: RoleLimits) =>
-  [limits.tier1, limits.tier2, limits.manager, limits.admin].map((value) =>
-    value.toLocaleString('en'),
-  );
+const shown = (limits: RoleLimits) => [
+  `Tier 1 agent${formatMinor(limits.tier1, null)}`,
+  `Tier 2 agent${formatMinor(limits.tier2, null)}`,
+  `Manager${formatMinor(limits.manager, null)}`,
+  `Administrator${formatMinor(limits.admin, null)}`,
+];
 
 describe('PolicyList', () => {
   beforeEach(() => {
     server.status = 200;
+    server.clausesStatus = 200;
     server.requested = [];
     server.versions = [version(activeId, 2, 'active'), version(retiredId, 1, 'retired')];
+    server.clauses = { [activeId]: [lateDelivery] };
     vi.stubGlobal('fetch', vi.fn(answer));
   });
 
@@ -120,18 +118,6 @@ describe('PolicyList', () => {
     expect(policyKeys.version(activeId)).toEqual(['workspace', 'policies', activeId]);
   });
 
-  it('scrolls the limits sideways inside a named region the keyboard can reach', async () => {
-    show();
-    const table = await limitsTable();
-
-    const region = screen.getByRole('region', {
-      name: 'Refund approval limit per role, in minor units',
-    });
-    expect(region).toContainElement(table);
-    expect(region).toHaveAttribute('tabindex', '0');
-    expect(region).toHaveClass('overflow-x-auto');
-  });
-
   it('says it is loading until the server answers', async () => {
     show();
 
@@ -139,86 +125,175 @@ describe('PolicyList', () => {
     expect(await limitsTable()).toBeInTheDocument();
   });
 
-  it('shows every version with the limits the server holds, per role, without a currency', async () => {
+  it('shows the version in force with its status and creation time in words', async () => {
+    show();
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Version 2, in force' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('2 Dec 2026, 09:30 UTC')).toBeInTheDocument();
+  });
+
+  it('shows the limits as money, and names no currency because a policy holds none', async () => {
+    server.versions = [
+      version(activeId, 2, 'active', { tier1: 5000, tier2: 1, manager: 500_000, admin: 0 }),
+    ];
     show();
     const table = await limitsTable();
 
+    expect(rowsOf(table)).toEqual([
+      'Tier 1 agent50.00',
+      'Tier 2 agent0.01',
+      'Manager5000.00',
+      'AdministratorNone',
+    ]);
     expect(
-      within(table)
-        .getAllByRole('columnheader')
-        .map((cell) => cell.textContent),
-    ).toEqual([
-      'Version',
-      'Status',
-      'Created (UTC)',
-      'Tier 1 agent',
-      'Tier 2 agent',
-      'Manager',
-      'Administrator',
-    ]);
-    const [active, retired] = server.versions as [PolicyVersionSummary, PolicyVersionSummary];
-    expect(cellsOf(table, 2)).toEqual([
-      'Active',
-      '2 Dec 2026, 09:30 UTC',
-      ...shown(active.limits.refundApprovalLimitMinor),
-    ]);
-    expect(cellsOf(table, 1)).toEqual([
-      'Retired',
-      '1 Dec 2026, 09:30 UTC',
-      ...shown(retired.limits.refundApprovalLimitMinor),
-    ]);
-    expect(table.textContent).not.toMatch(/[$€£¥]|USD|EUR|GBP/);
-    expect(screen.getByText(/the server records no currency for a policy/)).toBeInTheDocument();
-    expect(server.requested).toEqual(['/api/v1/policies']);
+      screen.getByText(
+        'Per order in total, with earlier refunds counted. In the currency of the order.',
+      ),
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/[$€£¥]|USD|EUR|GBP|minor unit/);
+  });
+
+  it.each(['USD', 'EUR', 'GBP'] as const)(
+    'shows an amount that is right for an order in %s',
+    async (currency) => {
+      const [active] = server.versions as [PolicyVersionSummary];
+      const { tier1 } = active.limits.refundApprovalLimitMinor;
+      show();
+
+      const [first] = rowsOf(await limitsTable());
+      expect(`${String(first)} ${currency}`).toBe(`Tier 1 agent${formatMinor(tier1, currency)}`);
+    },
+  );
+
+  it('shows no table when a role has no limit in the answer', async () => {
+    const broken = version(activeId, 2, 'active');
+    const withoutTier2 = { ...broken.limits.refundApprovalLimitMinor, tier2: undefined };
+    server.versions = [
+      { ...broken, limits: { refundApprovalLimitMinor: withoutTier2 as unknown as RoleLimits } },
+    ];
+    show();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The policies could not be loaded.');
+    expect(screen.queryByRole('table')).toBeNull();
   });
 
   it('shows a changed limit after the server changes it, so the server is the only source', async () => {
     const client = show();
     const table = await limitsTable();
-    const before = (server.versions[0] as PolicyVersionSummary).limits.refundApprovalLimitMinor;
-    expect(cellsOf(table, 2).slice(2)).toEqual(shown(before));
+    const [active, ...others] = server.versions as [PolicyVersionSummary, PolicyVersionSummary];
+    const before = active.limits.refundApprovalLimitMinor;
+    expect(rowsOf(table)).toEqual(shown(before));
 
     const after = { ...before, tier2: before.tier2 + 1 + randomLimit() };
-    server.versions = [
-      {
-        ...(server.versions[0] as PolicyVersionSummary),
-        limits: { refundApprovalLimitMinor: after },
-      },
-      ...server.versions.slice(1),
-    ];
+    server.versions = [{ ...active, limits: { refundApprovalLimitMinor: after } }, ...others];
     await client.invalidateQueries({ queryKey: policyKeys.list() });
 
-    await vi.waitFor(() => {
-      expect(cellsOf(table, 2).slice(2)).toEqual(shown(after));
+    await waitFor(() => {
+      expect(rowsOf(table)).toEqual(shown(after));
     });
   });
 
-  it('opens the clauses of a version with the keyboard and reads them from the server', async () => {
+  it('says what the server checks and what a person decides', async () => {
     show();
-    await limitsTable();
-    const toggle = screen.getByRole('button', { name: 'Show the clauses of version 2' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
-    toggle.focus();
-    await userEvent.setup().keyboard('{Enter}');
+    expect(
+      await screen.findByText(
+        'The server checks the refund limits. Whether a clause applies is for a person to decide.',
+      ),
+    ).toBeInTheDocument();
+  });
 
-    expect(await screen.findByText('LD-1: Late delivery refund')).toBeInTheDocument();
-    expect(screen.getByText('Refund the shipping fee when a parcel is late.')).toBeInTheDocument();
-    expect(screen.getByText('Applies to: late_delivery')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Hide the clauses of version 2' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+  it('reads the clauses in force from the server and shows each one whole, as policy', async () => {
+    show();
+
+    const clauses = await screen.findByRole('group', { name: 'Policy' });
+    const [clause] = within(clauses).getAllByRole('listitem');
+    expect(within(clauses).getAllByRole('listitem')).toHaveLength(1);
+    expect(clause).toHaveClass('border-double');
+    expect(within(clause as HTMLElement).getByText('LD-1')).toHaveClass('font-mono');
+    expect(
+      within(clause as HTMLElement).getByRole('heading', { name: 'Late delivery refund' }),
+    ).toBeInTheDocument();
+    expect(clause).toHaveTextContent('Refund the shipping fee when a parcel is late.');
+    expect(clause).toHaveTextContent('Applies to: Late delivery, a type of tomorrow');
     expect(server.requested).toEqual(['/api/v1/policies', `/api/v1/policies/${activeId}`]);
   });
 
-  it('says when a version has no clauses', async () => {
+  it('cuts nothing of a clause of 4,000 characters', async () => {
+    const text = `${'Unbreakable'.repeat(363)} <b>end</b>`.slice(-4000);
+    server.clauses = { [activeId]: [{ ...lateDelivery, text }] };
     show();
-    await limitsTable();
 
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Show the clauses of version 1' }));
+    const words = await screen.findByText(text);
+    expect(words.textContent).toHaveLength(4000);
+    expect(words).toHaveClass('wrap-anywhere', 'whitespace-pre-wrap');
+    expect(words.className).not.toMatch(/truncate|line-clamp|max-h|overflow/);
+  });
+
+  it('says when the clauses could not be loaded, keeps the limits, and loads them when asked', async () => {
+    server.clausesStatus = 500;
+    show();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The clauses could not be loaded.');
+    expect(await limitsTable()).toBeInTheDocument();
+    server.clausesStatus = 200;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('LD-1')).toBeInTheDocument();
+  });
+
+  describe('a version that is not in force', () => {
+    it.each([
+      ['retired', 'Version 1, retired'],
+      ['draft', 'Version 1, draft'],
+    ] as const)('is closed and named as %s', async (status, name) => {
+      server.versions = [version(activeId, 2, 'active'), version(retiredId, 1, status)];
+      show();
+      await limitsTable();
+
+      const section = screen.getByRole('region', { name });
+      expect(section).toHaveTextContent('Not in force.');
+      expect(within(section).queryByRole('table')).toBeNull();
+      expect(screen.getAllByText(/, in force/)).toHaveLength(1);
+    });
+
+    it('opens with the keyboard and keeps saying that it is not in force', async () => {
+      server.clauses = { [retiredId]: [{ ...lateDelivery, clauseKey: 'LD-0' }] };
+      show();
+      await limitsTable();
+      const toggle = screen.getByRole('button', { name: 'Show version 1' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+      toggle.focus();
+      await userEvent.setup().keyboard('{Enter}');
+
+      const section = screen.getByRole('region', { name: 'Version 1, retired' });
+      expect(await within(section).findByText('LD-0')).toBeInTheDocument();
+      expect(
+        within(section).getByRole('table', { name: 'Refund limits, version 1' }),
+      ).toBeInTheDocument();
+      expect(section).toHaveTextContent('Not in force.');
+      expect(screen.getByRole('button', { name: 'Hide version 1' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+    });
+
+    it('is never promoted when no version is in force', async () => {
+      server.versions = [version(retiredId, 1, 'retired')];
+      show();
+
+      expect(await screen.findByText('No policy version is in force.')).toBeInTheDocument();
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(screen.getByRole('region', { name: 'Version 1, retired' })).toBeInTheDocument();
+    });
+  });
+
+  it('says when a version has no clauses', async () => {
+    server.clauses = {};
+    show();
 
     expect(await screen.findByText('This version has no clauses.')).toBeInTheDocument();
   });
@@ -228,8 +303,7 @@ describe('PolicyList', () => {
     await limitsTable();
 
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
-      'Show the clauses of version 2',
-      'Show the clauses of version 1',
+      'Show version 1',
     ]);
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('spinbutton')).toBeNull();
@@ -248,7 +322,7 @@ describe('PolicyList', () => {
   it.each([
     [403, 'Policies are not available for your role.'],
     [401, 'You are signed out.'],
-    [500, 'Something went wrong. Reload the page to try again.'],
+    [500, 'The policies could not be loaded.'],
   ])('answers a %i without a table', async (status, words) => {
     server.status = status;
     show();

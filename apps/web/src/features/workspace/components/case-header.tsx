@@ -5,8 +5,8 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { CaseBreadcrumb } from '@/features/navigation';
+import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '@/shared/lib/case-words';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
-import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '../case-words';
 
 export interface CaseHeaderProps {
   readonly caseId: string;

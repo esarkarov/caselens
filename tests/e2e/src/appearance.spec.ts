@@ -583,7 +583,11 @@ test('with forced colours, focus, borders and the selected state stay visible', 
   await page.emulateMedia({ forcedColors: 'active' });
   await signIn(page, USERS.tier2.email);
 
-  const toggle = button(page, 'Assigned to me');
+  const toggle = page.getByRole('switch', { name: 'Assigned to me' });
+  const track = toggle.locator('span').first();
+  const thumbAt = async () => (await track.locator('span').boundingBox())?.x ?? 0;
+  await expect(toggle).toContainText('Off');
+  const offAt = await thumbAt();
   await toggle.focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
@@ -594,15 +598,16 @@ test('with forced colours, focus, borders and the selected state stay visible', 
   });
   expect(focus.style).not.toBe('none');
   expect(focus.width).toBeGreaterThan(0);
-  expect(await toggle.evaluate((element) => getComputedStyle(element).borderTopStyle)).not.toBe(
+  expect(await track.evaluate((element) => getComputedStyle(element).borderTopStyle)).not.toBe(
     'none',
   );
 
   await page.keyboard.press('Enter');
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  expect(
-    await toggle.evaluate((element) => getComputedStyle(element).textDecorationLine),
-  ).toContain('underline');
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toContainText('On');
+  await expect(page.getByRole('table', { name: 'Cases assigned to you' })).toBeVisible();
+  await expect(toggle).toBeFocused();
+  expect(await thumbAt()).toBeGreaterThan(offAt);
 
   expect(await themeChecked(page, 'System')).toBe(true);
   const current = page

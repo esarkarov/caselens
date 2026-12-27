@@ -1,82 +1,143 @@
 'use client';
 
+import { CircleAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useId, useState, type SubmitEvent } from 'react';
+import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
 
-import { ApiError, tooManyRequestsWait } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
+import { cn } from '@/shared/ui/cn';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
+import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 
 import { useSignIn } from '../queries';
+import { signInProblem } from '../sign-in-problem';
+
+/** Hidden on every visit, a page that the browser kept and brings back included. */
+function usePasswordShown() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const hide = () => {
+      setShown(false);
+    };
+    window.addEventListener('pageshow', hide);
+    return () => {
+      window.removeEventListener('pageshow', hide);
+    };
+  }, []);
+  return [shown, setShown] as const;
+}
 
 export function SignInForm() {
   const router = useRouter();
   const signIn = useSignIn();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [shown, setShown] = usePasswordShown();
   const emailId = useId();
   const passwordId = useId();
+  const problemId = useId();
+  const passwordField = useRef<HTMLInputElement>(null);
+  const alert = useRef<HTMLParagraphElement>(null);
+
+  const { error } = signIn;
+  const problem = error === null ? null : signInProblem(error, globalThis.location.origin);
+  const wrongFields = problem?.about === 'credentials';
+  // A success stays busy until the next page is there.
+  const busy = signIn.isPending || signIn.isSuccess;
+
+  useEffect(() => {
+    if (error === null) return;
+    (wrongFields ? passwordField : alert).current?.focus();
+  }, [error, wrongFields]);
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
+    if (busy) return;
     signIn.mutate(
       { email, password },
       {
         onSuccess: () => {
           router.push('/cases');
         },
+        onError: (reason) => {
+          if (signInProblem(reason, '').about === 'credentials') setPassword('');
+        },
       },
     );
   };
 
-  const rejected = signIn.error instanceof ApiError && signIn.error.status === 401;
-  // The same words for every email, so the limit says nothing about whether an account exists.
-  const wait = tooManyRequestsWait(signIn.error);
-  const problem =
-    wait !== null
-      ? `Too many sign-in attempts. Nothing was checked. Try again ${wait}.`
-      : rejected
-        ? 'The email or password is incorrect.'
-        : 'Sign-in failed. Try again.';
+  const fieldState = wrongFields ? { 'aria-invalid': true, 'aria-describedby': problemId } : {};
 
   return (
-    <form className="flex flex-col gap-3" onSubmit={submit}>
-      <label htmlFor={emailId} className={FIELD_LABEL}>
-        Email
-      </label>
-      <input
-        id={emailId}
-        className={FIELD}
-        type="email"
-        autoComplete="username"
-        required
-        value={email}
-        onChange={(event) => {
-          setEmail(event.target.value);
-        }}
-      />
-      <label htmlFor={passwordId} className={FIELD_LABEL}>
-        Password
-      </label>
-      <input
-        id={passwordId}
-        className={FIELD}
-        type="password"
-        autoComplete="current-password"
-        required
-        value={password}
-        onChange={(event) => {
-          setPassword(event.target.value);
-        }}
-      />
-      <Button type="submit" disabled={signIn.isPending}>
-        Sign in
-      </Button>
-      {signIn.error ? (
-        <p role="alert" className="text-body text-bad">
-          {problem}
+    <form className="flex flex-col gap-5" onSubmit={submit}>
+      {problem === null ? null : (
+        <p
+          ref={alert}
+          id={problemId}
+          role="alert"
+          tabIndex={-1}
+          className={cn(
+            'flex items-start gap-2 rounded-control border-[1.5px] border-bad bg-sheet p-3 text-body text-ink',
+            FOCUS_RING_ANY,
+          )}
+        >
+          <CircleAlert aria-hidden="true" className="mt-1 size-4 shrink-0 text-bad" />
+          <span className="min-w-0 wrap-anywhere">{problem.text}</span>
         </p>
-      ) : null}
+      )}
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={emailId} className={FIELD_LABEL}>
+          Email
+        </label>
+        <input
+          id={emailId}
+          className={cn(FIELD, 'min-h-11')}
+          type="email"
+          autoComplete="username"
+          required
+          value={email}
+          onChange={(event) => {
+            setEmail(event.target.value);
+          }}
+          {...fieldState}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={passwordId} className={FIELD_LABEL}>
+          Password
+        </label>
+        <input
+          ref={passwordField}
+          id={passwordId}
+          className={cn(FIELD, 'min-h-11')}
+          type={shown ? 'text' : 'password'}
+          autoComplete="current-password"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          value={password}
+          onChange={(event) => {
+            setPassword(event.target.value);
+          }}
+          {...fieldState}
+        />
+        <button
+          type="button"
+          onMouseDown={(event) => {
+            // The focus stays in the field the person is typing in.
+            event.preventDefault();
+          }}
+          onClick={() => {
+            setShown((value) => !value);
+          }}
+          className={`min-h-8 self-start rounded-control text-label font-semibold text-accent underline underline-offset-4 hover:text-accenth ${FOCUS_RING}`}
+        >
+          {shown ? 'Hide password' : 'Show password'}
+        </button>
+      </div>
+      <Button type="submit" aria-disabled={busy || undefined}>
+        {busy ? 'Signing in…' : 'Sign in'}
+      </Button>
     </form>
   );
 }

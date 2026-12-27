@@ -32,6 +32,8 @@ Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barr
 - `theme-choice.tsx` is removed: the theme is chosen in the account menu (`features/auth/components/account-menu.tsx`), and its tests moved to `account-menu.test.tsx`.
 - `page-frame.ts` — `PAGE_FRAME`, the frame of a signed-in page's `<main id="content" tabIndex={-1}>`: left-aligned beside the sidebar, 40 px in (18 px below 1024 px), no outline when the skip link focuses it. Each page adds its own `max-w-*`.
 
+- `logo.tsx` (M15) — `Logo`, the sign beside the product name in the sidebar and on the sign-in page. The caller gives the colour of the margin bar.
+
 ## Workspace panes (M12a)
 
 - `page-frame.ts` is not used by the case page any more: its header and panes have their own padding.

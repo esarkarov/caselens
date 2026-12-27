@@ -163,7 +163,8 @@ test('customer and model text holding a script and an event handler is shown as 
   );
   await signIn(page);
   const link = page.getByRole('link', { name: new RegExp(`^${JOURNEY_CASES.lateDelivery}:`) });
-  await expect(link).toHaveText(`${JOURNEY_CASES.lateDelivery}: ${PLANTED}`);
+  await expect(link).toHaveText(PLANTED);
+  await expect(link).toHaveAccessibleName(`${JOURNEY_CASES.lateDelivery}: ${PLANTED}`);
 
   await link.click();
   await page.getByLabel('Question for the agent').fill('Why is this case open?');

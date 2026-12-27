@@ -2,23 +2,10 @@
 
 import type { ReactNode } from 'react';
 
+import { Logo } from '@/shared/ui/logo';
+
 import { useMe } from '../queries';
 import { AppNavigation } from './app-navigation';
-
-/** The product's mark: a margin and lines of a file. No marker colour: it is not a call to look. */
-function BrandMark() {
-  return (
-    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" className="shrink-0">
-      <path d="M3 3h5v18H3z" className="fill-navmut" />
-      <path
-        d="M11 4h10M11 9.3h10M11 14.6h7M11 20h4"
-        className="stroke-current"
-        strokeWidth="2.4"
-        fill="none"
-      />
-    </svg>
-  );
-}
 
 /**
  * Brand, organization, the role's links, then the controls at the foot. Before `/me` answers it
@@ -29,7 +16,7 @@ export function SidebarContent({ foot }: Readonly<{ foot: ReactNode }>) {
   return (
     <div className="flex min-h-full flex-col gap-0.5 px-3 pt-4.5 pb-3 rail:px-2">
       <p className="flex items-center gap-2.5 px-1.5 pb-1 text-queue-subject font-bold text-navink rail:justify-center rail:px-0">
-        <BrandMark />
+        <Logo margin="fill-navmut" />
         <span className="rail:sr-only">CaseLens</span>
       </p>
       <p className="min-h-5 px-1.5 pb-5 text-label text-navmut rail:sr-only">
