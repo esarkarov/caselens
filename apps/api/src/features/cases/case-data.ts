@@ -4,6 +4,7 @@ import type { Database } from '@caselens/db';
 import type { FixtureBusinessData } from '@caselens/fixtures';
 
 import { notFound } from '../../platform/errors';
+import { orderDelay } from './order-delay';
 import { createCasesRepository } from './repository';
 
 export interface CaseDataSourceDeps {
@@ -108,19 +109,24 @@ export function createCaseDataSource(db: Database, deps: CaseDataSourceDeps) {
               ? undefined
               : data?.orders.find((o) => o.orderRef === row.orderRef);
           if (!order) return table(ORDER_COLUMNS, []);
-          return table(ORDER_COLUMNS, [
-            {
-              orderRef: order.orderRef,
-              status: order.status,
-              placedAt: order.placedAt,
-              promisedBy: order.promisedBy,
-              deliveredAt: order.deliveredAt,
-              carrier: order.carrier,
-              shippingFeeMinor: order.shippingFeeMinor,
-              currency: order.currency,
-              items: order.items.map((item) => ({ ...item })),
-            },
-          ]);
+          const delay = { ...orderDelay(order.promisedBy, order.deliveredAt) };
+          return table(
+            [...ORDER_COLUMNS, ...columns(...Object.keys(delay))],
+            [
+              {
+                orderRef: order.orderRef,
+                status: order.status,
+                placedAt: order.placedAt,
+                promisedBy: order.promisedBy,
+                deliveredAt: order.deliveredAt,
+                carrier: order.carrier,
+                shippingFeeMinor: order.shippingFeeMinor,
+                currency: order.currency,
+                items: order.items.map((item) => ({ ...item })),
+                ...delay,
+              },
+            ],
+          );
         },
 
         async getShipmentEvents() {
