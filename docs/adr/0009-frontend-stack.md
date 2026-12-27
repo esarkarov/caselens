@@ -234,3 +234,8 @@ This changes one case of "Who calls it" in the M0 status note above ("a `401` fr
 - **Forced colours.** On the sidebar and the top bar the two ink tokens are `CanvasText`, so the reported colour is the painted one.
 - **The token rule of the renderer** is repeated in `shared/ui/unbroken.tsx` for the reading line, the record pane and every dialog, because the renderer does not export it; a test holds the two together.
 - **Enforcement.** `features/workspace/components/decisions.test.tsx`, `features/workspace/passages.test.tsx`, `features/audit/components/case-log.test.tsx` and `tests/e2e/src/decisions.workspace.spec.ts`.
+
+## Status note (2026-12-27): the replay's banner, and no Recharts (UI milestone M16)
+
+- **Replay.** The banner "Read-only replay. You see the case view as it was. Nothing here can be sent." takes the place of the sentence in the M12c note, and describes the replayed group as that did.
+- **Recharts** is no longer planned: the usage page draws its own SVG ([ADR 0014](0014-phase-7-security-observability.md)).

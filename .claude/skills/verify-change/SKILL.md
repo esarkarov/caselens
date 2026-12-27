@@ -20,6 +20,8 @@ Take the highest level that any part of the change reaches.
 - Skip the baseline run when the tree is clean and CI is green on that commit.
 - Repeat an e2e spec only when a test was flaky.
 
+Never run `db:migrate`, `db:seed` or `db:reset` against the owner's development database. If a check needs migrations, use your own temporary database, or leave it to CI.
+
 Related specs only: `pnpm test:integration <file>`, and `pnpm --filter @caselens/e2e exec playwright test <file> --no-deps` (without `--no-deps`, the projects it depends on run too).
 
 ## Full CI order
@@ -29,7 +31,7 @@ Related specs only: `pnpm test:integration <file>`, and `pnpm --filter @caselens
 3. `pnpm typecheck`
 4. `pnpm test`
 5. `pnpm check:boundaries`
-6. `pnpm db:up`, then `pnpm db:migrate` (asks the owner)
+6. `pnpm db:up`, then `pnpm db:migrate` (your own temporary database, or CI)
 7. `pnpm test:integration`
 8. `pnpm build`
 9. `pnpm test:e2e` (once per machine first: `pnpm e2e:install-browsers`)

@@ -4,7 +4,7 @@ The policies screen at `/policies`, linked for every role, and the policy reads 
 
 - `queries.ts` — the list and version queries and their keys, whose values are those the workspace used before M-6 (`['workspace', 'policies']` and `['workspace', 'policies', versionId]`), so cached reads still match. `findPolicyClause` finds a clause a surface cites, the active version first; the workspace and the replay import it from here.
 - `components/policy-list.tsx` — the version in force, open; every other version below it, closed, named "retired" or "draft" and with "Not in force.". Loading, no version, `403`, `401` and other failures each have their own words and show no table. The approval lifetime is not shown: ADR 0013 gives it no screen.
-- `components/policy-version.tsx` — one version's refund limits as money (`shared/lib/money.ts`) and its clauses, whole, in the "Policy" margin. A policy records no currency, so none is shown (design system, decision C; backlog B118). A limit of 0 reads "None".
-- `index.ts` also exports `policiesQuery`, which the workspace's record pane and the approvals page read for the refund limits.
+- `components/policy-version.tsx` — one version's refund limits as money (`shared/lib/money.ts`) and its clauses, whole, in the "Policy" margin. A policy records no currency, so none is shown (design system, decision C). A limit of 0 reads "None".
+- `index.ts` also exports `policiesQuery`, which the workspace's record pane, the approvals page and the settings read for the refund limits.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

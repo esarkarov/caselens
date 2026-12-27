@@ -308,3 +308,7 @@ The owner decided B63 in the P7-S5 task. An interaction starts a run, so it also
 ## Amendment (2026-12-25): the development gallery is removed
 
 The owner does not use it, so `/dev/components` no longer exists under `next dev` either; the development policy is unchanged, and the gallery rows above are history.
+
+## Status note (2026-12-27): no Recharts on the usage page (UI milestone M16)
+
+**By the owner, through the M16 prompt.** Recharts is not adopted for `/usage`: it needs about 100 KB gzip for one chart, and its inline styles conflict with the page policy above, which stays unchanged. The cost per day is our own SVG, with no inline style (`apps/web/src/features/usage/components/cost-chart.tsx`; `tests/e2e/src/records.shell.spec.ts` sees no policy violation).

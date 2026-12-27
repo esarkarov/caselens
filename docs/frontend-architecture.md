@@ -178,7 +178,7 @@ Not enforced by a tool: the order of import groups, the `'use client'` placement
 ## Approvals (added 2026-12-27, UI milestone M14)
 
 - **The tab is in the address,** `/approvals?status=approved`, so Back and a reload work. `ApprovalQueue` reads it with `useSearchParams` and stands in a `Suspense`.
-- **No Radix Tabs.** It writes `style` attributes into the server's HTML, and the Content-Security-Policy blocks them. `queue-tab-list.tsx` implements the pattern instead (arrow keys, Home, End, one tab stop).
+- **No Radix Tabs.** It writes `style` attributes into the server's HTML, and the Content-Security-Policy blocks them. `shared/ui/tab-list.tsx` implements the pattern instead (arrow keys, Home, End, one tab stop).
 - **Two features meet in `app`.** `navigation` already imports `approvals` for the waiting count, so `approvals` can't import `useMe`. `app/(app)/approvals/approvals-for-me.tsx` reads who is signed in and passes it on.
 - **A typed reason is not lost.** When a request settles while its reject dialog is open, `ReasonDialog` (`ended`) says what happened and keeps the text to copy. A reason that the server did not take stays on the case page until the next command.
 - **A card that is not available has no buttons.** While `describeAction` returns `{ unavailable }`, the card shows the reason and neither Approve nor Reject, and the reason takes the focus of a button that goes. A failed read keeps the buttons, and the replay keeps them disabled. A waiting request is rejected in the Record pane.
@@ -189,7 +189,7 @@ Not enforced by a tool: the order of import groups, the `'use client'` placement
 
 ## Queue, policies, sign-in and an older reply (added 2026-12-27, UI milestone M15)
 
-- **A table or a list, never both.** `features/cases/use-wide-queue.ts` asks the window (760 px) which one to draw. The cases are read in the browser, so the first frame has neither and nothing changes shape. The link's text is the subject, and its accessible name starts with the reference.
+- **A table or a list, never both.** `shared/lib/use-min-width.ts` asks the window (760 px) which one to draw. The cases are read in the browser, so the first frame has neither and nothing changes shape. The link's text is the subject, and its accessible name starts with the reference.
 - **Counts say what they count.** The API gives no total, so the queue counts the loaded cases and says "Of the 100 cases loaded" when there are more.
 - **Limits name no currency.** A policy stores none (design system, decision C), so `/policies` shows "50.00" with "In the currency of the order.".
 - **A failed sign-in** is put into words by `features/auth/sign-in-problem.ts`, from the status and the code or the exact words of the API's answer. An answer it doesn't know is "Sign-in failed. Try again.".
@@ -197,3 +197,13 @@ Not enforced by a tool: the order of import groups, the `'use client'` placement
 - **A reply that is older than a rejection.** `features/workspace/reply-doubt.ts` compares the order of the events in the session's log and never reads the reply's words. The replay gives `DoubtedRepliesContext` nothing, so it shows no warning.
 - **Marker colours:** `reply-warning.tsx` is the seventh file allowed to use them.
 - **`pnpm dev` binds the web to `127.0.0.1`,** so Next.js prints the address that sign-in accepts.
+
+## Audit, replay, settings and usage (added 2026-12-27, UI milestone M16)
+
+- **State in the address without a server round trip.** The filters of `/audit` and the chosen step of the replay (`?step=`) are written with `window.history.pushState`, which Next.js follows in `useSearchParams`. A reload and Back find them again. Read `useSearchParams` below a `Suspense` in the page.
+- **The replay groups by run.** A step belongs to the last `run.started` before it, so what a person did after a run stands under that run. The question comes from the messages of the session snapshot, under a query key of its own: the workspace starts from its cached snapshot, which this read must not make look fresh.
+- **Decision jumps** stop at what a person requested, approved or rejected, not at what the server answered.
+- **Two tabs below 1024 px,** Steps and View. Choosing a step opens the view and moves the focus to the step's line.
+- **What a role may do** is written once in the web (`features/settings/role-permissions.ts`) and compared with the server by `tests/repo/src/role-permissions.test.ts`, which runs the API's own rules with their imports replaced. The server decides; the table only says so.
+- **Costs** are added as integers and turned into two decimals last (`features/usage/usage-cost.ts`). No currency is shown, because none is recorded (backlog B121).
+- **The cost chart is our own SVG.** Positions are attributes and colours are classes, so the page policy needs no exception. It is an image with a description, and the table below it holds the same numbers.

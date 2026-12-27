@@ -493,5 +493,20 @@ New:
 
 - **B117, Low (contract field, Gate A):** the queue says "Assigned" and not to whom. **Cost to close:** an optional name beside `Case.assigneeUserId`, read by joining the assignee within the organization and cut like every other member name, and the owner's decision that `tier2` and `manager` may see it there. `tier1` sees only their own cases, so nothing new is shown to them.
 - **B118, Low (the owner's decision):** a policy stores no currency, and the server compares a limit in minor units with an order in any currency. So the policies page shows "50.00" and "In the currency of the order.", as decision C of the design system says, and not "50.00 USD" as in the M15 prompt. **Cost to close:** keep it, or give the policy a currency: a contract field, a migration and a rule in `decideAction`.
-- **B119, Low:** "Updated" in the queue is the time of the case row, and no part of the product changes that row after it was created; a run, a message or an approval leaves it as it is. **Cost to close:** write the row in those transactions, or send the time of the last event of the case's session.
+- **B119, Low:** "Updated" in the queue is the time of the case row, and no part of the product changes that row after it was created; a run, a message or an approval leaves it as it is. **Cost to close:** write the row in those transactions, or send the time of the last event of the case's session. Since M16 the queue doesn't show it; the column comes back when a change to the case updates it.
 - **B120, Low (renderer):** the line "1 warning in this view" in a card and the link in the approve dialog count the agent's warnings only, so they can be one less than "Read first" at the top, which also counts the warning about an older reply. **Cost to close:** a way for the host to name further warnings, a Gate A change to the renderer.
+
+## Found in M16 (2026-12-27)
+
+The audit log, the case log with its replay, the settings and usage ([frontend architecture](../frontend-architecture.md#audit-replay-settings-and-usage-added-2026-12-27-ui-milestone-m16)).
+
+Closed:
+
+- **B99:** clause ids, order numbers and case numbers stay on one line in the log, the replay, the queue, the policies, the breadcrumb and the case header, and a time in a table of the case view keeps its "UTC".
+- **B118:** the owner's decision is to keep "50.00" with "In the currency of the order.".
+
+New:
+
+- **B121, Low (the owner's decision):** nothing records the currency of the model prices: they are micro-units of whatever currency they are written in ([ADR 0013](../adr/0013-actions-and-approvals.md), [ADR 0014](../adr/0014-phase-7-security-observability.md)). So `/usage` shows "0.13" and says "in the currency of those prices", and not "0.13 USD" as in the M16 prompt. **Cost to close:** the owner states in ADR 0014 and the runbook that the prices are in US dollars, and the page writes "USD"; or a setting beside the prices and an optional field on `UsageResponse` (Gate A).
+- **B122, Low (contract field, Gate A):** the usage answer has no cost when one run lacks it, and does not say how many do, so the page can only say "at least one". The query already counts the runs with a cost. **Cost to close:** an optional count of runs without a cost on each row and on the totals.
+- **B123, Low (contract field, Gate A):** an audit entry has the id of its case and not its number, so the page offers "Log and replay" and "Only this case" without naming the case. **Cost to close:** an optional case reference on `AuditEntry`, left out for `admin`, who sees no case content.
