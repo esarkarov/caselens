@@ -8,6 +8,7 @@ import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { unbroken } from '@/shared/ui/unbroken';
 
 import { rejectionShown, saysProposalRejected } from '../rejected-proposal';
+import { ReplyWarning } from './reply-warning';
 
 export interface StoredRejections {
   readonly records: readonly ActionRecord[];
@@ -33,9 +34,10 @@ const LABEL =
   'text-label font-semibold text-ink2 @min-[600px]/surface:in-data-margin:row-span-2 @min-[600px]/surface:in-data-margin:-ml-31 @min-[600px]/surface:in-data-margin:w-26 @min-[600px]/surface:in-data-margin:pr-3 @min-[600px]/surface:in-data-margin:text-right';
 
 function RejectedProposal({
+  elementId,
   record,
   tellsNextRun,
-}: Readonly<{ record: ActionRecord; tellsNextRun: boolean }>) {
+}: Readonly<{ elementId: string; record: ActionRecord; tellsNextRun: boolean }>) {
   const labelId = useId();
   return (
     <div role="group" aria-labelledby={labelId} className={PASSAGE}>
@@ -63,6 +65,7 @@ function RejectedProposal({
             {unbroken(record.decisionReason ?? '')}
           </p>
         </div>
+        <ReplyWarning elementId={elementId} />
         {tellsNextRun ? (
           <p className="text-body text-ink2">
             The agent is told about this when you start the next run.
@@ -89,7 +92,9 @@ function TextOrRejection(node: NodeProps<unknown>) {
   if (!saysProposalRejected(text)) return <plainText.Component {...node} />;
   const record = rejectionShown(node.id, text, records);
   if (record !== null) {
-    return <RejectedProposal record={record} tellsNextRun={awaitsNextRun(record)} />;
+    return (
+      <RejectedProposal elementId={node.id} record={record} tellsNextRun={awaitsNextRun(record)} />
+    );
   }
   return (
     <p className="text-body text-ink2" aria-busy={loading}>
@@ -100,10 +105,30 @@ function TextOrRejection(node: NodeProps<unknown>) {
   );
 }
 
-/** The renderer's components, with a rejected proposal shown as a person's decision. */
+const APPROVAL_CARD = 'ApprovalCard@1';
+const approvalCard = catalogRegistry.get(APPROVAL_CARD);
+
+/** The renderer's card; its request may have been rejected or expired under an older reply. */
+function CardWithReplyWarning(node: NodeProps<unknown>) {
+  if (approvalCard === undefined) return null;
+  return (
+    <div className="flex flex-col gap-3">
+      <approvalCard.Component {...node} />
+      <ReplyWarning elementId={node.id} />
+    </div>
+  );
+}
+
+/**
+ * The renderer's components, with a rejected proposal shown as a person's decision and a warning
+ * where a reply may still promise what was decided against.
+ */
 export const caseViewRegistry: Registry = createRegistry([
   ...catalogRegistry,
   ...(plainText === undefined
     ? []
     : [[TEXT, { def: plainText.def, Component: TextOrRejection }] as const]),
+  ...(approvalCard === undefined
+    ? []
+    : [[APPROVAL_CARD, { def: approvalCard.def, Component: CardWithReplyWarning }] as const]),
 ]);

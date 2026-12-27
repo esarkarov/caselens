@@ -11,6 +11,7 @@ import { authorsBySeq } from '../message-author';
 import { showPassage, warningIds } from '../passages';
 import { awaitsNextRun } from '../rejected-proposal';
 import { isActiveRun } from '../session-stream';
+import { useDoubtedReplies } from '../use-doubted-replies';
 import { useRendererHost } from '../use-renderer-host';
 import { useRunCommands } from '../use-run-commands';
 import { useSessionStream } from '../use-session-stream';
@@ -23,6 +24,7 @@ import { ReadingLine } from './reading-line';
 import { RecordPane } from './record-pane';
 import { RejectDialog } from './reject-dialog';
 import { StoredRejectionsContext, type StoredRejections } from './rejected-proposal';
+import { DoubtedRepliesContext } from './reply-warning';
 import { RunStatus, SessionStatus } from './session-status';
 import { FIRST_PANES, WorkspacePanes, type PaneChoice } from './workspace-panes';
 
@@ -104,6 +106,8 @@ export function Investigation({
     };
   }, [read, isFetching, surface, latestRun]);
 
+  const doubted = useDoubtedReplies(sessionId, surface, read, answeredOffers);
+
   const unchecked = describeFailed || (actions.data === undefined && actions.error !== null);
 
   return (
@@ -126,6 +130,7 @@ export function Investigation({
           surface={surface}
           actions={actions.data}
           answered={answeredOffers}
+          doubted={doubted}
           onShow={goToPassage}
         />
       </CaseHeader>
@@ -141,15 +146,17 @@ export function Investigation({
           onChoose={setChoice}
           caseView={
             <StoredRejectionsContext value={rejections}>
-              <CaseView
-                run={session.run}
-                author={author}
-                published={surface !== null}
-                origin={surfaceOrigin}
-                store={store}
-                host={host}
-                commands={runCommands}
-              />
+              <DoubtedRepliesContext value={doubted}>
+                <CaseView
+                  run={session.run}
+                  author={author}
+                  published={surface !== null}
+                  origin={surfaceOrigin}
+                  store={store}
+                  host={host}
+                  commands={runCommands}
+                />
+              </DoubtedRepliesContext>
             </StoredRejectionsContext>
           }
           record={

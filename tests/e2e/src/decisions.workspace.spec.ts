@@ -662,6 +662,8 @@ test('a rejected proposal is a decision of a person, in both open tabs, the repl
     `Proposal rejected: ${REFUND}. Your reason is stored. Nothing ran, and no run was started.`,
   );
   const NEXT_RUN = 'The agent is told about this when you start the next run.';
+  const REPLY_WARNING =
+    'Check the reply in this view before you send it. It was written before this decision and may still promise this action.';
   const rejectedIn = (scope: Page) => scope.getByRole('group', { name: 'Decided by a person' });
   for (const [scope, where] of [
     [page, 'the tab that rejected it'],
@@ -673,8 +675,11 @@ test('a rejected proposal is a decision of a person, in both open tabs, the repl
     await expect(decided, where).toContainText(`Rejected by ${USERS.tier1.name}`);
     await expect(decided, where).toContainText('<b>Not our fault</b>');
     await expect(decided, where).toContainText(NEXT_RUN);
+    await expect(decided.getByText(REPLY_WARNING), where).toBeVisible();
     await expect(card(scope, 'Refund the shipping fee'), where).toHaveCount(0);
-    await expect(readingLine(scope), where).toHaveText(`Decide: ${REPLY}`);
+    await expect(readingLine(scope), where).toHaveText(
+      `Read first: 1 warning. Then decide: ${REPLY}`,
+    );
     await expectNoSeriousViolations(scope, where);
     expect(await pageScrollsSideways(scope), where).toBe(false);
   }
@@ -697,9 +702,11 @@ test('a rejected proposal is a decision of a person, in both open tabs, the repl
   await steps.last().click();
   await expect(rejectedIn(other)).toContainText('The photos show an older crack.');
   await expect(rejectedIn(other)).not.toContainText(NEXT_RUN);
+  await expect(other.getByText(REPLY_WARNING)).toHaveCount(0);
 
   await ask(page);
   await expect(card(page, 'Refund the shipping fee')).toBeVisible();
+  await expect(page.getByText(REPLY_WARNING)).toHaveCount(0);
   await approveCard(page, 'Refund the shipping fee');
   await expect(result(page)).toHaveText(`Done: ${REFUND}.`);
   await showPane(page, 'Record');

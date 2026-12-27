@@ -33,14 +33,17 @@ export interface ReadingLineProps {
   readonly actions: SessionActionsResponse | undefined;
   /** The offers the server has already answered in this view. */
   readonly answered: ReadonlySet<string>;
+  /** The passages that warn about a reply older than their decision. */
+  readonly doubted: ReadonlySet<string>;
   readonly onShow: (elementId: string) => void;
 }
 
 /** Where to look first and what to decide then; absent when nothing is left to decide. */
-export function ReadingLine({ surface, actions, answered, onShow }: ReadingLineProps) {
+export function ReadingLine({ surface, actions, answered, doubted, onShow }: ReadingLineProps) {
   const decisions = openDecisions(surface, actions, answered);
   if (decisions.length === 0) return null;
-  const [firstWarning, ...others] = warningIds(surface);
+  const warnings = new Set([...warningIds(surface), ...doubted]);
+  const [firstWarning, ...others] = readingOrder(surface).filter((id) => warnings.has(id));
   const count = others.length + 1;
   return (
     <p data-testid="reading-line" className="text-body leading-7 wrap-break-word text-ink">

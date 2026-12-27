@@ -82,3 +82,9 @@ Rejected proposals (B113, 2026-12-27; replaces "sends `{ actionId, reason }` thr
 - `rejected-proposal.ts` finds the stored action behind a replaced card and decides whether the next run is still to be told. It has to match the text that `apps/api/src/features/actions/decline.ts` writes.
 - `components/rejected-proposal.tsx` shows it in the margin of a person, in the case view and the replay. A text of that form without a stored action is not shown.
 - `action-queries.ts` also reads every 15 seconds while a proposal can still be decided, for a rejection by another person.
+
+A reply written before a rejection (2026-12-27):
+
+- `reply-doubt.ts` finds a reply that can still be sent beside a proposal that was rejected, or beside a request from this view that an approver rejected, that expired or that the requester withdrew. It never reads the reply's words.
+- `use-doubted-replies.ts` asks the session's log which came first, the reply or the decision, and reads it only when both exist. When the log cannot be read, a proposal that the view shows as rejected keeps its warning and a request gets none.
+- `components/reply-warning.tsx` is the marked sentence under the decision. It counts in "Read first" and blocks nothing. Only `components/investigation.tsx` gives it something to say, so the replay stays without it.
