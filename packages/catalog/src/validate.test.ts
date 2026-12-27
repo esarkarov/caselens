@@ -164,7 +164,7 @@ describe('limits', () => {
 });
 
 describe('describeForModel', () => {
-  it('lists the 16 components with strict generated JSON Schema and event routes', () => {
+  it('lists the 17 components with strict generated JSON Schema and event routes', () => {
     const described = catalog.describeForModel();
     expect(described.map((entry) => entry.type)).toEqual([
       'Stack',
@@ -183,6 +183,7 @@ describe('describeForModel', () => {
       'FilterBar',
       'ApprovalCard',
       'DraftEditor',
+      'WeekdayCount',
     ]);
     expect(described.some((entry) => entry.type === 'Unsupported')).toBe(false);
     for (const entry of described) expect(entry.propsSchema.additionalProperties).toBe(false);

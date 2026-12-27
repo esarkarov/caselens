@@ -1,6 +1,6 @@
 # @caselens/catalog
 
-The closed, versioned catalog of the 16 surface components the agent may compose (catalog `2026.12`). Each component is defined once with `defineComponent`. That one definition produces the props validator, the model-facing JSON Schema and the event-route table.
+The closed, versioned catalog of the 17 surface components the agent may compose (catalog `2026.12`). Each component is defined once with `defineComponent`. That one definition produces the props validator, the model-facing JSON Schema and the event-route table.
 
 - **May import:** `@caselens/contracts` and `zod`. Never React, database or agent code (`catalog-no-react`).
 - **Public entry:** `src/index.ts` only.
@@ -19,6 +19,8 @@ The closed, versioned catalog of the 16 surface components the agent may compose
 `Unsupported` is not a catalog component. It is the fallback `@caselens/renderer` shows for unknown `type@v`, invalid props or render errors, so the model never sees it.
 
 `Metric` measures only `{ kind: 'count' }`, the dataset's server-side row count. A browser component sees one page and can't aggregate the whole set. `ApprovalCard` and `DraftEditor` props are unchanged, but the renderer shows a server-written effect summary (`describeAction`) next to the model's rationale ([ADR 0008](../../docs/adr/0008-generative-ui-runtime.md)).
+
+`WeekdayCount` and the optional `orderDatasetId` of `Timeline` (GA-4, GA-5) refer to the stored order. The catalog checks only their form: that the reference is this case's order, and that a questioned date is a counted weekday, needs the stored row, so `apps/api` checks it (`features/surfaces/order-references.ts`).
 
 ## Freezing
 

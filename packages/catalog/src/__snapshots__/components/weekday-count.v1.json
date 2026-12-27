@@ -1,0 +1,46 @@
+{
+  "type": "WeekdayCount",
+  "version": 1,
+  "group": "data",
+  "description": "The weekdays from the promised date of the order to its delivery, counted by the server. orderDatasetId is the datasetId of getOrder. You never write a date of the order or a number. questionedDates: dates in weekdaysAfterPromise that may be non-working days, each with a short reason.",
+  "children": "none",
+  "events": {},
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "orderDatasetId": {
+        "type": "string",
+        "pattern": "^ds_[0-9a-f]{32}$"
+      },
+      "questionedDates": {
+        "maxItems": 3,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "date": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          },
+          "required": [
+            "date",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "orderDatasetId"
+    ],
+    "additionalProperties": false
+  }
+}

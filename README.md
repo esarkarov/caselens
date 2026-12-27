@@ -51,7 +51,7 @@ packages/
   contracts/      Zod schemas (ids, roles, errors, paging, cases, policy, datasets, settings)
   db/             Drizzle schema, SQL migrations, client factory, migrator, app-role bootstrap
   fixtures/       synthetic organizations, users, cases and policies
-  catalog/        the 16 component definitions, validateSurface, applyPatch, fallback surface, JSON Schema snapshots
+  catalog/        the 17 component definitions, validateSurface, applyPatch, fallback surface, JSON Schema snapshots
   renderer/       surface store, type@version registry, SurfaceRenderer, the 16 React components
   agent/          AgentRunner, ports, toolbox, fake and AI SDK runners, prompts (the only AI SDK importer)
   evals/          shell exporting PACKAGE_NAME

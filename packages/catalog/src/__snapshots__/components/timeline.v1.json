@@ -45,6 +45,10 @@
         "type": "integer",
         "minimum": 5,
         "maximum": 50
+      },
+      "orderDatasetId": {
+        "type": "string",
+        "pattern": "^ds_[0-9a-f]{32}$"
       }
     },
     "required": [

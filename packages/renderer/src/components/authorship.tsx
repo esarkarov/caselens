@@ -4,14 +4,17 @@ import { cx } from './styles';
 
 /**
  * Who wrote a passage, shown only where the component type proves it (ADR 0008, R-3): `record`
- * for rows the server resolved from a dataset, `policy` for clause text the server loaded, and
- * the agent's own words otherwise.
+ * for rows the server resolved from a dataset, `policy` for clause text the server loaded,
+ * `caselens` for what the server worked out from the record, and the agent's own words otherwise.
  */
-export type Author = 'record' | 'policy' | 'reading' | 'proposed' | 'drafted';
+export type Author =
+  'record' | 'policy' | 'caselens' | 'question' | 'reading' | 'proposed' | 'drafted';
 
 const LABEL: Readonly<Record<Author, string>> = {
   record: 'Record',
   policy: 'Policy',
+  caselens: 'CaseLens',
+  question: "The agent's question",
   reading: "Agent's reading, not policy",
   proposed: 'Proposed by the agent',
   drafted: 'Drafted by the agent',
@@ -24,6 +27,8 @@ const THICK = 'border-l-[5px] pl-3 @min-[600px]/surface:in-data-margin:pl-[15px]
 const LINE: Readonly<Record<Author, string>> = {
   record: `${THIN} border-solid`,
   policy: `${THICK} border-double`,
+  caselens: `${THIN} border-dashed`,
+  question: `${THIN} border-dotted`,
   reading: `${THIN} border-dotted`,
   proposed: `${THIN} border-dotted`,
   drafted: `${THIN} border-dotted`,

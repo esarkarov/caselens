@@ -50,6 +50,25 @@ describe.each(['Pacific/Kiritimati', 'America/Los_Angeles'])('dates in %s', (zon
     expect(formatCell('datetime', value)).toBe(value);
   });
 
+  it('names the UTC day, its weekday and a period in words', async () => {
+    const formats = await formatsIn(zone);
+
+    expect(formats.utcDay('2026-11-26')).toBe('2026-11-26');
+    expect(formats.utcDay('2026-11-26T23:59:59Z')).toBe('2026-11-26');
+    expect(formats.utcDay('2026-11-27T01:00:00+04:00')).toBe('2026-11-26');
+    expect(formats.utcDay('2026-02-30')).toBeNull();
+    expect(formats.utcDay(20_261_126)).toBeNull();
+    expect(formats.formatWeekday('2026-11-26')).toBe('Thu');
+    expect(formats.formatDayMonth('2026-11-26')).toBe('26 Nov');
+    expect(formats.formatLongDate('2026-11-26')).toBe('26 November 2026');
+    expect(formats.formatLongRange('2026-11-23', '2026-12-10')).toBe(
+      '23 November to 10 December 2026',
+    );
+    expect(formats.formatLongRange('2026-12-31', '2027-01-04')).toBe(
+      '31 December 2026 to 4 January 2027',
+    );
+  });
+
   it('shows a dash for a missing date', async () => {
     const { formatCell } = await formatsIn(zone);
 

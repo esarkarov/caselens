@@ -9,6 +9,18 @@ const DATE_PARTS: Intl.DateTimeFormatOptions = {
 
 const numberFormat = new Intl.NumberFormat('en-US');
 const dateFormat = new Intl.DateTimeFormat('en-GB', DATE_PARTS);
+const dayMonthFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+});
+const weekdayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
+const longDateFormat = new Intl.DateTimeFormat('en-GB', { ...DATE_PARTS, month: 'long' });
+const longDayMonthFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'UTC',
+});
 const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
   ...DATE_PARTS,
   hour: '2-digit',
@@ -45,6 +57,26 @@ export function momentOf(value: string): number | null {
 export function formatDate(value: string): string | null {
   const moment = momentOf(value);
   return moment === null ? null : dateFormat.format(moment);
+}
+
+/** The UTC day of a moment as an ISO date, or `null` when the value names no moment. */
+export function utcDay(value: JsonValue | undefined): string | null {
+  const moment = typeof value === 'string' ? momentOf(value) : null;
+  return moment === null ? null : new Date(moment).toISOString().slice(0, 10);
+}
+
+/** For an ISO date: "20 Nov", "Fri" or "20 November 2026". */
+export const formatDayMonth = (day: string): string => dayMonthFormat.format(new Date(day));
+export const formatWeekday = (day: string): string => weekdayFormat.format(new Date(day));
+export const formatLongDate = (day: string): string => longDateFormat.format(new Date(day));
+
+/** "23 November to 10 December 2026"; both years when they differ. */
+export function formatLongRange(from: string, to: string): string {
+  const start =
+    from.slice(0, 4) === to.slice(0, 4)
+      ? longDayMonthFormat.format(new Date(from))
+      : formatLongDate(from);
+  return `${start} to ${formatLongDate(to)}`;
 }
 
 /** "13 Nov 2026, 08:10 UTC", or `null` when the value names no moment. */

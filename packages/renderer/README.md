@@ -25,13 +25,13 @@ Deterministic browser rendering of validated surfaces. The model never emits Rea
   - `describeAction(action)` returns the server-written effect summary, `{ unavailable }` with the words why the server would not take the action, or `null` when nobody knows;
   - `allowedLinkHosts`;
   - `onUnsupported(report)`.
-- `catalogRegistry` (all 16 v1 components), `register` and `createRegistry` (keyed `type@version`).
+- `catalogRegistry` (all 17 v1 components), `register` and `createRegistry` (keyed `type@version`).
 - `createSessionSequencer({ store })` applies a session's events to the store and a small run state, in order and exactly once, from an `EventSourceLike` the host creates and closes ([ADR 0012](../../docs/adr/0012-browser-session-stream.md)). It reports gaps, invalid events and patches that don't fit as a `SequencerProblem`; `reset(snapshot)` starts again from the server's state.
 - `safeHref` and `formatMoney`.
 
 ## Components
 
-Stack, Grid, Card, Tabs (Radix), Heading, Text, Badge, KeyValueList, PolicyCitation, DataTable, Timeline, Metric, Form, FilterBar, ApprovalCard and DraftEditor.
+Stack, Grid, Card, Tabs (Radix), Heading, Text, Badge, KeyValueList, PolicyCitation, DataTable, Timeline, Metric, Form, FilterBar, ApprovalCard, DraftEditor and WeekdayCount.
 
 - Data components load pages through the host and show their own loading, error and empty states. Sorting is local, and paging emits a `data` event.
 - Metric shows the dataset's server-side row count.
@@ -53,13 +53,15 @@ Tones: `danger` → `bad`, `success` → `ok`, `info` and `neutral` → ink on p
 
 ## Author labels (M10, ADR 0008 R-3)
 
-`components/authorship.tsx` (internal): a visible label above the passage that names its `group`, never a heading. Record (DataTable, Timeline), Policy (a resolved PolicyCitation's clause; the key shows in the heading below and completes the group's name), "Agent's reading, not policy" (its note), "Proposed by the agent" (ApprovalCard), "Drafted by the agent" (DraftEditor with `sendReply`, withdrawn while a person's edit is in the box). No other component is labelled.
+`components/authorship.tsx` (internal): a visible label above the passage that names its `group`, never a heading. Record (DataTable, Timeline), Policy (a resolved PolicyCitation's clause; the key shows in the heading below and completes the group's name), "Agent's reading, not policy" (its note), "Proposed by the agent" (ApprovalCard), "Drafted by the agent" (DraftEditor with `sendReply`, withdrawn while a person's edit is in the box), "CaseLens" and "The agent's question" (WeekdayCount: the server's count, and the reasons of questioned dates). No other component is labelled.
 
 ## The case view (M12b, ADR 0008)
 
 - **Margin.** Where the renderer's root is at least 600 px wide (`@container/surface`), the author label of a top-level passage stands in a 104 px margin and all text starts at one edge. Inside a card, a grid or a tab, and in a narrower view, the label stays above. CSS only.
 - **Anchors** (`passages.ts`, internal). An element without children is wrapped in `id="passage-<element id>"`, focusable from script. A `caselens:show-passage` event on it opens the tab it is in, brings it into view and focuses it. The host may set `--passage-offset`, the height of what sticks to the top (default `1rem`). The web repeats the prefix and the event name; its `passages.test.tsx` holds the two together.
 - **Timeline** (`components/time-scale.tsx`). A numbered strip at true distances, then one row per entry. No strip with fewer than 3 or more than 24 entries, a missing or invalid time, equal times or entries out of order. More than 8 entries: the first 3 and last 3 with a button for the rest.
+- **Promise and late period** (GA-5, `components/time-scale.tsx`). With `orderDatasetId`, a line stands at the end of the promised UTC day. The late period shows only when the order's row holds the server's count and every "Delivered" scan is on the day the order names. Labels stand in rows of their own above and below the points.
+- **WeekdayCount** (GA-4, `components/weekday-count.tsx`). One box for each weekday the server listed, a sentence above 10 or at 0, and nothing when the row is old, invalid or doesn't agree with itself. No code here counts days; `components/order-record.ts` reads the row for both.
 - **Cards.** The server's effect, the agent's title and reason, the link to the first warning, the buttons. A button that cannot be used keeps the focus (`aria-disabled`); its reason stands below the whole row of buttons and is tied to it. When `describeAction` returns `{ unavailable }`, those words take the place of the effect and Approve or Send is disabled with no second reason (M13c). Below 440 px a reply draft is closed behind "Read and edit the draft" until it is opened; it stays open in a read-only host.
 - **A read-only host (M12c)** disables everything around the view (`fieldset disabled`). There an unknown effect is not shown as an error and no control gives a reason; the host says the one reason.
 - **State of a card (M12c).** Typed text lives in the component, so the host must not mount the view again to show an answer. A new identity of `describeAction` tells the cards that there is an answer: they forget what they said about their own request (`components/use-sent.ts`) and load the effect again. A changed reply draft has the attribute `data-unsent-reply`, which the web reads.

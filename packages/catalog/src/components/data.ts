@@ -38,9 +38,30 @@ export const Timeline = defineComponent({
     detailField: FieldKey.optional(),
     order: z.enum(['asc', 'desc']).default('asc'),
     pageSize: z.number().int().min(5).max(50).default(20),
+    orderDatasetId: DatasetId.optional(),
   }),
   children: 'none',
   events: { page: 'data' },
+});
+
+export const WeekdayCount = defineComponent({
+  type: 'WeekdayCount',
+  version: 1,
+  group: 'data',
+  description:
+    'The weekdays from the promised date of the order to its delivery, counted by the server. orderDatasetId is the datasetId of getOrder. You never write a date of the order or a number. questionedDates: dates in weekdaysAfterPromise that may be non-working days, each with a short reason.',
+  props: z.strictObject({
+    orderDatasetId: DatasetId,
+    questionedDates: z
+      .array(z.strictObject({ date: z.iso.date(), reason: text(160) }))
+      .max(3)
+      .refine((dates) => new Set(dates.map(({ date }) => date)).size === dates.length, {
+        error: 'Question each date only once',
+      })
+      .optional(),
+  }),
+  children: 'none',
+  events: {},
 });
 
 export const Metric = defineComponent({

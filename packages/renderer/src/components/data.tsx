@@ -6,8 +6,16 @@ import { useHost } from '../context';
 import { formatCell, formatDateTime, formatNumber, type CellKind } from '../format';
 import type { NodeProps, PropsOf } from '../registry';
 import { Authored } from './authorship';
+import { useOrder } from './order-record';
 import { BOX, BUTTON, FOCUS_RING, TONE_BADGE, cx } from './styles';
-import { TimeScale, inOrder, momentOf, momentsForScale } from './time-scale';
+import {
+  TimeScale,
+  describePromise,
+  inOrder,
+  momentOf,
+  momentsForScale,
+  promiseOf,
+} from './time-scale';
 import { unbroken } from './unbroken';
 import { useAsync } from './use-async';
 import { useReadOnlyHost } from './use-read-only-host';
@@ -283,6 +291,7 @@ function EntryTime({ value }: { readonly value: JsonValue | undefined }) {
 
 export function Timeline({ props, emit }: NodeProps<PropsOf<typeof defs.Timeline>>) {
   const { loadDatasetPage } = useHost();
+  const order = useOrder(props.orderDatasetId);
   const headingId = useId();
   const key = `${props.datasetId}:${String(props.pageSize)}`;
   const [state, setState] = useState<TimelineState | null>(null);
@@ -318,6 +327,14 @@ export function Timeline({ props, emit }: NodeProps<PropsOf<typeof defs.Timeline
   const items = inTimeOrder(current?.items ?? [], props.timeField, props.order);
   const whole = status === 'idle' && current?.nextCursor === null;
   const scale = whole ? momentsForScale(items.map((row) => field(row, props.timeField))) : null;
+  const promise =
+    scale !== null && order.status === 'success'
+      ? promiseOf(
+          order.value,
+          items.map(({ row }) => row),
+          scale,
+        )
+      : null;
   // Entries that a person has asked for page by page are never folded away again.
   const foldable = whole && !readOnly && items.length > MOST_ROWS && items.length <= props.pageSize;
   const folded = foldable && !expanded;
@@ -336,7 +353,10 @@ export function Timeline({ props, emit }: NodeProps<PropsOf<typeof defs.Timeline
         <h3 id={headingId} className="text-passage-heading text-ink">
           {unbroken(props.caption)}
         </h3>
-        {scale !== null && <TimeScale moments={scale} />}
+        {scale !== null && <TimeScale moments={scale} promise={promise} />}
+        {scale !== null && promise !== null && (
+          <p className="sr-only">{describePromise(promise, scale)}</p>
+        )}
         {items.length > 0 && (
           <ol className="flex flex-col gap-1.5">
             {items.map((row, at) => {

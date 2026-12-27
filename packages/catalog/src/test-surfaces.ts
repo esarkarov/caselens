@@ -80,6 +80,10 @@ export const SAMPLE_PROPS: Readonly<Record<string, Record<string, unknown>>> = {
     title: 'Reply to customer',
     action: { actionId: 'sendReply', args: { body: 'Hello, we have refunded the shipping fee.' } },
   },
+  WeekdayCount: {
+    orderDatasetId: DATASET_ID,
+    questionedDates: [{ date: '2026-11-26', reason: 'US Thanksgiving.' }],
+  },
 };
 
 export function singleComponentSurface(type: string, props: unknown): Record<string, unknown> {

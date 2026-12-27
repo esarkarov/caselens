@@ -5,6 +5,7 @@ import * as content from './components/content';
 import * as data from './components/data';
 import * as input from './components/input';
 import * as layout from './components/layout';
+import { WeekdayCount } from './components/weekday-count';
 import { createRegistry, register } from './registry';
 
 export const catalogRegistry = createRegistry([
@@ -24,4 +25,5 @@ export const catalogRegistry = createRegistry([
   register(defs.FilterBar, input.FilterBar),
   register(defs.ApprovalCard, action.ApprovalCard),
   register(defs.DraftEditor, action.DraftEditor),
+  register(defs.WeekdayCount, WeekdayCount),
 ]);

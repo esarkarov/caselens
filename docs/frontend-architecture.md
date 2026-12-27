@@ -168,3 +168,9 @@ Not enforced by a tool: the order of import groups, the `'use client'` placement
 - **"The newest"** is said only of shipment events and customer history. For any other lookup the pane says "The agent saw 2 of the 3 rows", because a row in the middle can be the missing one.
 - **A cut customer's message** has its own sentence; any other cut text is "Long text was cut".
 - **A cut case subject** has its own sentence too (B100), and one sentence names both when both were cut.
+
+## The weekday count and the late period (added 2026-12-27, GA-4 and GA-5)
+
+- **The browser counts no days.** `WeekdayCount` and the late period of `Timeline` take the numbers and the list of days from the order's row, which both load through `loadDatasetPage` (`packages/renderer/src/components/order-record.ts`). The browser only checks that the list and the count agree and that the dates are valid; otherwise it draws nothing, or only the promise line.
+- **An empty passage takes no room** (`empty:hidden`), so a count that isn't drawn leaves no gap.
+- **Marker colours:** `weekday-count.tsx` of the renderer is the fifth file allowed to use them, for a day the agent questions.

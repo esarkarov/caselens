@@ -145,22 +145,25 @@ describe('Timeline time scale', () => {
   });
 
   it('puts each entry at its true distance in time', () => {
-    expect(timeScale([0, 25, 100])).toEqual([
-      { x: 0, lane: 0 },
-      { x: 25, lane: 0 },
-      { x: 100, lane: 0 },
-    ]);
+    expect(timeScale([0, 25, 100])).toEqual({
+      points: [
+        { x: 0, lane: 0 },
+        { x: 25, lane: 0 },
+        { x: 100, lane: 0 },
+      ],
+      line: null,
+    });
   });
 
   it('gives the same place to the same moment in either direction', () => {
-    expect(timeScale([100, 25, 0]).map(({ x }) => x)).toEqual([100, 25, 0]);
+    expect(timeScale([100, 25, 0]).points.map(({ x }) => x)).toEqual([100, 25, 0]);
   });
 
   it('moves points apart just enough, and keeps them on the scale and in order', () => {
-    const near = timeScale([0, 1, 50, 99.5, 100]).map(({ x }) => x);
+    const near = timeScale([0, 1, 50, 99.5, 100]).points.map(({ x }) => x);
     expect(near).toEqual([0, 8.5, 50, 91.5, 100]);
 
-    const crowded = timeScale(Array.from({ length: 24 }, (_time, at) => at / 100));
+    const crowded = timeScale(Array.from({ length: 24 }, (_time, at) => at / 100)).points;
     for (const lane of [0, 1]) {
       const xs = crowded.filter((point) => point.lane === lane).map(({ x }) => x);
       expect(xs).toHaveLength(12);

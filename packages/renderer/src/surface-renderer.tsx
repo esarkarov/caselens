@@ -121,7 +121,7 @@ const Node = memo(function Node({ id, depth, top }: NodeLocation) {
       id={passageAnchor(id)}
       tabIndex={-1}
       data-margin={top ? '' : undefined}
-      className={cx('min-w-0 scroll-mt-[var(--passage-offset,1rem)]', FOCUS_RING)}
+      className={cx('min-w-0 scroll-mt-[var(--passage-offset,1rem)] empty:hidden', FOCUS_RING)}
     >
       {node}
     </div>
