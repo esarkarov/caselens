@@ -67,3 +67,9 @@ Words and dates (UI milestone M13):
 What the agent read (UI milestone M13b):
 
 - `run-events.ts` says which rows the agent saw and whether text was cut, from the event itself. An event without `previewRows` is from an older run and keeps "The agent saw the first 5".
+
+Reject and cut text (UI milestone M14):
+
+- `use-workspace-commands.ts`: Reject on a card whose action was already requested opens no dialog and sends nothing. The notice gives the reason of `offer-refusal.ts` and, for a waiting request, leads to "Reject this request" under Requests.
+- `rejection-end.ts` says what became of a request while its reason was being typed; the dialog then keeps the text to copy. A reason that the server did not take stays under the notice (`session-status.tsx`) until the next command.
+- `run-events.ts` gives each note of a lookup apart, and `record-pane.tsx` marks the one about the customer's own words.

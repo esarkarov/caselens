@@ -30,6 +30,7 @@ import {
 } from './command-outcome';
 import { NOT_ACCEPTED, refusalOf } from './offer-refusal';
 import { sendInteraction, snapshotQuery } from './queries';
+import { rejectionEnd, type PendingRejection } from './rejection-end';
 
 type Pending = {
   /** The server's text for the action this is about, to name it in the result. */
@@ -54,15 +55,6 @@ export interface PendingApproval {
   readonly reason: string | null;
 }
 
-/** A reject waiting for its reason, from the card's event or from the actions panel. */
-export interface PendingRejection {
-  readonly interaction: Interaction;
-  readonly source: 'card' | 'panel';
-  /** The action the person chose to reject; a card that offers another one by now is not it. */
-  readonly offer: ActionRef;
-  readonly summary: string | null;
-}
-
 export interface CommandNotice {
   /** Grows with every notice, so the same outcome twice is still announced. */
   readonly id: number;
@@ -79,6 +71,18 @@ const allRefusals = ({ offers, actions }: SessionActionsResponse): string =>
 /** After these answers a run that the server accepted is on its way. */
 const startsRun = (outcome: Outcome): boolean =>
   outcome.kind === 'agent_started' || outcome.kind === 'reject_recorded';
+
+/** The reason a person typed for a reject, or null for any other request. */
+const reasonOf = (request: Pending): string | null => {
+  if (request.route !== 'agent' || request.interaction.event !== 'reject') return null;
+  const { payload } = request.interaction;
+  return payload !== null &&
+    typeof payload === 'object' &&
+    'reason' in payload &&
+    typeof payload.reason === 'string'
+    ? payload.reason
+    : null;
+};
 
 const rationaleOf = (surface: Surface, elementId: string): string | null => {
   const rationale = surface.elements[elementId]?.props['rationale'];
@@ -113,6 +117,7 @@ export function useWorkspaceCommands(
   const [retryable, setRetryable] = useState(false);
   const [sending, setSending] = useState(false);
   const [rejection, setRejection] = useState<PendingRejection | null>(null);
+  const [unsentReason, setUnsentReason] = useState<string | null>(null);
   const [approval, setApproval] = useState<PendingApproval | null>(null);
   const [described, setDescribed] = useState({ attempt: 0, failed: false });
   const pending = useRef<Pending | null>(null);
@@ -174,9 +179,11 @@ export function useWorkspaceCommands(
       busy.current = true;
       setSending(true);
       pending.current = request;
+      setUnsentReason(null);
       const outcome = await answerOf(request);
       if (isTerminal(outcome)) pending.current = null;
       const rejected = request.route === 'agent' && outcome.kind === 'reject_recorded';
+      if (!rejected && isTerminal(outcome)) setUnsentReason(reasonOf(request));
       if ((settlesOffer(outcome) || rejected) && request.offerKey !== null) {
         answered.current = new Set([...answered.current, request.offerKey]);
         setAnsweredOffers(answered.current);
@@ -213,6 +220,26 @@ export function useWorkspaceCommands(
         (candidate) => candidate.elementId === elementId && sameOffer(candidate, offer),
       );
       return listed?.blocked ?? null;
+    },
+    [client, sessionId, store],
+  );
+
+  /** Why the card's action takes no reject here: it was requested before, whatever became of it. */
+  const knownRequest = useCallback(
+    (elementId: string, offer: ActionRef): Outcome | null => {
+      const known = client.getQueryData(sessionActionsQuery(sessionId).queryKey);
+      if (known === undefined || known.surfaceRev !== store.get()?.rev) return null;
+      const listed = known.offers.find(
+        (candidate) => candidate.elementId === elementId && sameOffer(candidate, offer),
+      );
+      if (listed?.blocked !== 'already_requested') return null;
+      return {
+        kind: 'reject_settled',
+        why: refusalOf(listed, known.actions) ?? NOT_ACCEPTED,
+        waiting: known.actions.some(
+          (record) => record.status === 'pending_approval' && sameOffer(record, offer),
+        ),
+      };
     },
     [client, sessionId, store],
   );
@@ -264,9 +291,15 @@ export function useWorkspaceCommands(
           announce({ kind: 'gone' });
           return;
         }
+        const settled = knownRequest(interaction.elementId, offer);
+        if (settled !== null) {
+          announce(settled);
+          return;
+        }
         setRejection({
           interaction,
           source: 'card',
+          requestId: null,
           offer,
           summary: knownSummary(interaction.elementId, offer),
         });
@@ -315,7 +348,7 @@ export function useWorkspaceCommands(
         reason: rationaleOf(surface, elementId),
       });
     },
-    [announce, knownBlock, knownSummary, refuseChanged, send, sendAction, store],
+    [announce, knownBlock, knownRequest, knownSummary, refuseChanged, send, sendAction, store],
   );
 
   const confirmApprove = useCallback(() => {
@@ -369,6 +402,7 @@ export function useWorkspaceCommands(
           clientEventId: globalThis.crypto.randomUUID(),
         },
         source: 'panel',
+        requestId: record.id,
         offer: { actionId: record.actionId, args: record.args },
         summary: record.summary,
       });
@@ -383,10 +417,12 @@ export function useWorkspaceCommands(
       const surface = store.get();
       const offer = offerAt(surface, rejection.interaction.elementId);
       if (surface === null || offer === null) {
+        setUnsentReason(reason);
         announce({ kind: 'gone' });
         return;
       }
       if (!sameOffer(offer, rejection.offer)) {
+        setUnsentReason(reason);
         refuseChanged();
         return;
       }
@@ -409,12 +445,20 @@ export function useWorkspaceCommands(
     [announce, refuseChanged, rejection, send, store],
   );
 
+  // A request can settle while its reason is being typed.
+  const { data: rejectEnded = null } = useQuery({
+    ...sessionActionsQuery(sessionId),
+    enabled: false,
+    select: (known) => (rejection === null ? null : rejectionEnd(rejection, known)),
+  });
+
   const cancelReject = useCallback(() => {
     if (rejection === null) return;
     setRejection(null);
-    // The card already shows its own "sent" text; a new look and the notice say otherwise.
-    if (rejection.source === 'card') announce({ kind: 'reject_cancelled' });
-  }, [announce, rejection]);
+    // The card already shows its own "sent" text; a new look and the notice say otherwise. A
+    // settled request has no button left in the panel, so the notice takes the focus there too.
+    if (rejection.source === 'card' || rejectEnded !== null) announce({ kind: 'reject_cancelled' });
+  }, [announce, rejectEnded, rejection]);
 
   const retry = useCallback(() => {
     const request = pending.current;
@@ -473,8 +517,8 @@ export function useWorkspaceCommands(
   }, [client, sessionId]);
 
   const rejecting = useMemo(
-    () => ({ rejection, requestReject, confirmReject, cancelReject }),
-    [rejection, requestReject, confirmReject, cancelReject],
+    () => ({ rejection, ended: rejectEnded, requestReject, confirmReject, cancelReject }),
+    [rejection, rejectEnded, requestReject, confirmReject, cancelReject],
   );
   const approving = useMemo(
     () => ({ approval, confirmApprove, cancelApprove }),
@@ -488,6 +532,8 @@ export function useWorkspaceCommands(
     sending,
     retry,
     rejecting,
+    /** The reason of a reject that did not go through, for the person to copy. */
+    unsentReason,
     approving,
     answeredOffers,
     /** A card could not learn what its action would do, because the read failed. */

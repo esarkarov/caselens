@@ -3,7 +3,7 @@ import { createSessionSequencer, createSurfaceStore } from '@caselens/renderer';
 import { describe, expect, it } from 'vitest';
 
 import { FakeEventSource, events, runId, snapshot } from './fake-event-source';
-import { lookupName, lookupsOf, trackRunEvents, viewChangeOf } from './run-events';
+import { lookupName, lookupsOf, trackRunEvents, viewChangeOf, type Lookup } from './run-events';
 
 type Tool = Extract<ServerEvent, { type: 'tool.started' }>['payload']['tool'];
 
@@ -50,6 +50,12 @@ describe('lookupName', () => {
   });
 });
 
+/** The notes as the pane reads them out, or null without any. */
+const noteOf = (lookup: Lookup | undefined): string | null =>
+  lookup === undefined || lookup.notes.length === 0
+    ? null
+    : lookup.notes.map(({ text }) => text).join('. ');
+
 describe('lookupsOf', () => {
   it('lists what was read with its rows, and a failed or refused lookup as not read', () => {
     const list = lookupsOf(
@@ -66,7 +72,7 @@ describe('lookupsOf', () => {
       false,
     );
 
-    expect(list.map(({ name, result, note }) => [name, result, note])).toEqual([
+    expect(list.map((lookup) => [lookup.name, lookup.result, noteOf(lookup)])).toEqual([
       ['Case details', '1 row', null],
       ['Shipment events', '7 rows', 'The agent saw the first 5'],
       ['Order', 'Not read', null],
@@ -156,7 +162,21 @@ describe('lookupsOf', () => {
   ])('says what the agent saw: %s', (_case, tool, rows, seen, note) => {
     const [read] = lookupsOf(numbered([end('1', tool, true, rows, seen)]), false);
 
-    expect(read?.note).toBe(note);
+    expect(noteOf(read)).toBe(note);
+  });
+
+  it('marks only the words of the customer that were cut', () => {
+    const cutColumns = ['customerName', 'customerMessage'];
+    const [read] = lookupsOf(
+      numbered([end('1', 'getCase', true, 1, { previewRows: 0, cutColumns })]),
+      false,
+    );
+
+    expect(read?.notes).toEqual([
+      { text: 'The agent saw none of it', mustLook: false },
+      { text: MESSAGE_CUT, mustLook: true },
+      { text: 'Other long text was cut too', mustLook: false },
+    ]);
   });
 
   it('does not count publishing a view as a lookup', () => {

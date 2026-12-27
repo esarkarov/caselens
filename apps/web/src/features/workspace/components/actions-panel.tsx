@@ -5,11 +5,11 @@ import type {
   ActionRecord,
   ActionStatus,
   ApprovalStatus,
-  Role,
   Surface,
 } from '@caselens/contracts';
 
 import { ACTION_LABELS, DENIAL_WORDS } from '@/shared/lib/action-words';
+import { ROLE_WORDS } from '@/shared/lib/role-labels';
 import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { Button } from '@/shared/ui/button';
 import { unbroken } from '@/shared/ui/unbroken';
@@ -35,13 +35,6 @@ const APPROVAL_WORDS: Readonly<Record<ApprovalStatus, string>> = {
   approved: 'approved',
   rejected: 'rejected',
   expired: 'expired',
-};
-
-const ROLE_WORDS: Readonly<Record<Role, string>> = {
-  tier1: 'a tier 1 agent',
-  tier2: 'a tier 2 agent',
-  manager: 'a manager',
-  admin: 'an administrator',
 };
 
 /** As the person reads the view; what is not on the screen comes last, as the server listed it. */

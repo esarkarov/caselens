@@ -8,11 +8,13 @@ import { REPO_ROOT } from './fixture-repo';
 /**
  * Design system section 1, rule 2: the marker means a person must look. Its colours are used by the
  * renderer's warning tones, the waiting count beside Approvals (M11), the links that lead to a
- * warning or a decision (M12b) and a weekday that the agent questions (GA-4), and by nothing else.
+ * warning or a decision (M12b), a weekday that the agent questions (GA-4) and the note that the
+ * agent did not read all of the customer's words (M14), and by nothing else.
  */
 const MAY_USE_MARKER = [
   'apps/web/src/features/navigation/components/count-marker.tsx',
   'apps/web/src/features/workspace/components/passage-link.tsx',
+  'apps/web/src/features/workspace/components/record-pane.tsx',
   'packages/renderer/src/components/content.tsx',
   'packages/renderer/src/components/styles.ts',
   'packages/renderer/src/components/weekday-count.tsx',

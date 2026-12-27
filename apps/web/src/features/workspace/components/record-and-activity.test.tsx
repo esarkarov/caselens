@@ -294,6 +294,32 @@ describe('the record pane', () => {
     ]);
   });
 
+  it('marks the note that the customer’s words were cut, and no other note', () => {
+    const [startedRead, finishedRead] = lookup('1', 'getCase', true, 1);
+    if (startedRead === undefined || finishedRead?.type !== 'tool.finished') {
+      throw new Error('No lookup');
+    }
+    const cut: ServerEvent = {
+      ...finishedRead,
+      payload: {
+        ...finishedRead.payload,
+        previewRows: 1,
+        cutColumns: ['customerMessage', 'customerName'],
+      },
+    };
+    show(snapshot(9, 'awaiting_user', { activity: numbered([startedRead, cut]) }));
+
+    const read = within(pane('Record')).getByRole('list', { name: 'What the agent read' });
+    expect(read).toHaveTextContent(
+      "Case details1 rowThe customer's message was cut. The agent did not read all of it. Other long text was cut too",
+    );
+    const marked = read.querySelectorAll('.bg-mark');
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toHaveTextContent(
+      /^The customer's message was cut\. The agent did not read all of it$/,
+    );
+  });
+
   it('says that the model was not called when the data proves it', () => {
     show(
       snapshot(4, 'awaiting_user', {

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ActionRecord, Case, SequencedEvent, Surface } from '@caselens/contracts';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 
 import { useMe } from '@/features/navigation';
 import { unbroken } from '@/shared/ui/unbroken';
@@ -74,8 +74,21 @@ function ReadInRun({ runEvents, run, author }: ReadInRunProps) {
         <li key={lookup.seq} className="flex flex-wrap justify-between gap-x-3">
           <span>{lookup.name}</span>
           <span className="font-semibold">{lookup.result}</span>
-          {lookup.note === null ? null : (
-            <span className="w-full text-detail text-ink2">{lookup.note}</span>
+          {lookup.notes.length === 0 ? null : (
+            <span className="w-full text-detail text-ink2">
+              {lookup.notes.map(({ text, mustLook }, index) => (
+                <Fragment key={text}>
+                  {index === 0 ? null : '. '}
+                  {mustLook ? (
+                    <span className="bg-mark box-decoration-clone px-1 py-0.5 font-semibold text-markink">
+                      {text}
+                    </span>
+                  ) : (
+                    text
+                  )}
+                </Fragment>
+              ))}
+            </span>
           )}
         </li>
       ))}

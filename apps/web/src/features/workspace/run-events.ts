@@ -20,7 +20,13 @@ export interface Lookup {
   readonly seq: number;
   readonly name: string;
   readonly result: string;
-  readonly note: string | null;
+  readonly notes: readonly LookupNote[];
+}
+
+export interface LookupNote {
+  readonly text: string;
+  /** Words of the customer that the agent did not read: a person must look. */
+  readonly mustLook: boolean;
 }
 
 type Finished = Extract<ServerEvent, { type: 'tool.finished' }>['payload'];
@@ -63,20 +69,23 @@ const customerTextCut = (message: boolean, subject: boolean): string | null => {
   return subject ? 'The case subject was cut. The agent did not read all of it' : null;
 };
 
-const textCut = ({ tool, cutColumns = [] }: Finished): string | null => {
-  if (cutColumns.length === 0) return null;
+const plain = (text: string): LookupNote => ({ text, mustLook: false });
+
+const textCut = ({ tool, cutColumns = [] }: Finished): readonly LookupNote[] => {
+  if (cutColumns.length === 0) return [];
   const message = tool === 'getCase' && cutColumns.includes('customerMessage');
   const subject = tool === 'getCase' && cutColumns.includes('subject');
   const named = customerTextCut(message, subject);
-  if (named === null) return 'Long text was cut';
+  if (named === null) return [plain('Long text was cut')];
   const others = cutColumns.length - Number(message) - Number(subject);
-  return others === 0 ? named : `${named}. Other long text was cut too`;
+  const customer = { text: named, mustLook: true };
+  return others === 0 ? [customer] : [customer, plain('Other long text was cut too')];
 };
 
-const noteOf = (finished: Finished): string | null => {
-  if (!finished.ok) return null;
-  const notes = [rowsSeen(finished), textCut(finished)].filter((note) => note !== null);
-  return notes.length === 0 ? null : notes.join('. ');
+const notesOf = (finished: Finished): readonly LookupNote[] => {
+  if (!finished.ok) return [];
+  const rows = rowsSeen(finished);
+  return [...(rows === null ? [] : [plain(rows)]), ...textCut(finished)];
 };
 
 /** Every lookup of a run in order, the failed and refused ones included. */
@@ -103,7 +112,7 @@ export function lookupsOf(entries: readonly SequencedEvent[], active: boolean): 
       : active && index >= attemptStart
         ? 'Reading now'
         : 'Not read',
-    note: finished ? noteOf(finished) : null,
+    notes: finished ? notesOf(finished) : [],
   }));
 }
 

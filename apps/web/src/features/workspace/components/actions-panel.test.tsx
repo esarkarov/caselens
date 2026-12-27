@@ -162,6 +162,22 @@ function record(status: ActionStatus, patch: Partial<ActionRecord> = {}): Action
   };
 }
 
+const requested = (status: ActionStatus) => (): SessionActionsResponse => ({
+  ...offers(1, 'already_requested'),
+  actions: [
+    record(status),
+    record(status, {
+      elementId: 'reply',
+      actionId: 'sendReply',
+      args: { body: REPLY_BODY },
+      summary: REPLY_SUMMARY,
+    }),
+  ],
+});
+const refusedFor =
+  (blocked: NonNullable<SessionActionsResponse['offers'][number]['blocked']>) => () =>
+    offers(1, blocked);
+
 const refused = (status: number, code: string, message = 'Refused'): Answer => [
   status,
   { error: { code, message, requestId: 'r' } },
@@ -525,22 +541,6 @@ describe('workspace actions', () => {
 
     expect(posted('/actions')).toEqual([]);
   });
-
-  const requested = (status: ActionStatus) => (): SessionActionsResponse => ({
-    ...offers(1, 'already_requested'),
-    actions: [
-      record(status),
-      record(status, {
-        elementId: 'reply',
-        actionId: 'sendReply',
-        args: { body: REPLY_BODY },
-        summary: REPLY_SUMMARY,
-      }),
-    ],
-  });
-  const refusedFor =
-    (blocked: NonNullable<SessionActionsResponse['offers'][number]['blocked']>) => () =>
-      offers(1, blocked);
 
   it.each<[string, () => SessionActionsResponse, (summary: string) => string]>([
     [
@@ -1161,6 +1161,8 @@ describe('draft editor and missing facts', () => {
       await user.keyboard('{Enter}');
       await user.keyboard('Customer called back');
       await user.tab();
+      expect(within(dialog()).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+      await user.tab();
       expect(within(dialog()).getByRole('button', { name: 'Reject request' })).toHaveFocus();
       await user.keyboard('{Enter}');
 
@@ -1172,6 +1174,114 @@ describe('draft editor and missing facts', () => {
         actionId: REFUND.actionId,
         reason: 'Customer called back',
       });
+    });
+
+    const DONE = `Already done on 11 Dec 2026, 09:00 UTC: ${REFUND_SUMMARY}. It cannot be requested again.`;
+
+    it.each<[string, () => SessionActionsResponse, string]>([
+      ['done', requested('executed'), `Not sent. ${DONE}`],
+      [
+        'waiting',
+        requested('pending_approval'),
+        `Not sent. Already requested: ${REFUND_SUMMARY}. It is waiting for approval. To reject it, use “Reject this request” under Requests.`,
+      ],
+      [
+        'running',
+        requested('executing'),
+        `Not sent. Already approved: ${REFUND_SUMMARY}. It is being carried out.`,
+      ],
+      [
+        'requested with a status not known',
+        refusedFor('already_requested'),
+        `Not sent. Already requested: ${REFUND_SUMMARY}.`,
+      ],
+    ])('asks for no reason and sends nothing from a card that is %s', async (_, answer, text) => {
+      server.actions = answer();
+      const user = show();
+      await waitFor(() => {
+        expect(refundCard()).toHaveTextContent('Already');
+      });
+
+      await user.click(within(refundCard()).getByRole('button', { name: 'Reject' }));
+
+      await waitFor(() => {
+        expect(result()).toHaveTextContent(text);
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(posted('/interactions')).toEqual([]);
+    });
+
+    it.each([...DenialReason.options, 'case_closed' as const])(
+      'still asks for a reason from a card that is not available because of %s',
+      async (reason) => {
+        server.actions = offers(1, reason);
+        const user = show();
+        await waitFor(() => {
+          expect(refundCard()).toHaveTextContent('Not available:');
+        });
+        await user.click(within(refundCard()).getByRole('button', { name: 'Reject' }));
+        expect(within(dialog()).getByLabelText('Reason')).toHaveFocus();
+      },
+    );
+
+    it.each([
+      ['panel', 'This request was approved, and the server ran it.'],
+      ['card', DONE],
+    ] as const)(
+      'keeps the typed reason when the request settles while the dialog from the %s is open',
+      async (source, words) => {
+        server.actions = pending();
+        const [waiting] = server.actions.actions;
+        if (!waiting) throw new Error('No request');
+        const client = mount();
+        const user = userEvent.setup();
+        await user.click(
+          source === 'card'
+            ? await screen.findByRole('button', { name: 'Reject' })
+            : await within(panel()).findByRole('button', { name: 'Reject this request' }),
+        );
+        const field = within(dialog()).getByLabelText('Reason');
+        await user.type(field, 'Wrong order');
+
+        server.actions = {
+          ...offers(1, 'already_requested'),
+          actions: [{ ...waiting, status: 'executed', executedAt: '2026-12-11T09:00:01.000Z' }],
+        };
+        await act(() => client.invalidateQueries());
+
+        expect(await within(dialog()).findByRole('alert')).toHaveTextContent(
+          `${words} Your reason was not sent. You can copy it from here.`,
+        );
+        expect(field).toHaveValue('Wrong order');
+        expect(field).toHaveAttribute('readonly');
+        expect(within(dialog()).queryByRole('button', { name: 'Reject request' })).toBeNull();
+        await user.click(within(dialog()).getByRole('button', { name: 'Close' }));
+
+        await waitFor(() => {
+          expect(result()).toHaveFocus();
+        });
+        expect(posted('/interactions')).toEqual([]);
+      },
+    );
+
+    it('leaves a reason the server did not take on the page, until the next command', async () => {
+      const user = show();
+      server.snapshot = snapshot(2, null, { surface: surface(1) });
+      server.onInteraction = () => refused(409, 'conflict');
+      await rejectFromCard(user);
+      await giveReason(user, 'Wrong order');
+      await announced('Not sent: nothing is pending for this card, or the case is closed.');
+
+      const kept = () =>
+        screen.queryByLabelText('The reason you typed was not saved. You can copy it.');
+      expect(kept()).toHaveValue('Wrong order');
+      expect(kept()).toHaveAttribute('readonly');
+
+      server.onInteraction = started;
+      await rejectFromCard(user);
+      await giveReason(user, 'Wrong order again');
+      await announced(REJECTED);
+      expect(kept()).toBeNull();
     });
 
     it('offers no panel reject for a request that is not waiting', async () => {

@@ -59,6 +59,8 @@ export type Outcome =
   | { readonly kind: 'reject_recorded' }
   | { readonly kind: 'reject_busy' }
   | { readonly kind: 'reject_forbidden' }
+  /** The card's action was requested before: `why` is what the card itself says of it. */
+  | { readonly kind: 'reject_settled'; readonly why: string; readonly waiting: boolean }
   | { readonly kind: 'reject_cancelled' };
 
 export const BLOCK_WORDS: Readonly<Record<OfferBlock, string>> = {
@@ -139,6 +141,10 @@ export function describeOutcome(outcome: Outcome, summary: string | null): strin
       return 'Not saved: the agent is still working, so the rejection was not recorded. Try again when the run ends.';
     case 'reject_forbidden':
       return 'Not done: only the person who requested it can reject this request here.';
+    case 'reject_settled':
+      return outcome.waiting
+        ? `Not sent. ${outcome.why} To reject it, use “Reject this request” under Requests.`
+        : `Not sent. ${outcome.why}`;
     case 'reject_cancelled':
       return 'Rejection cancelled. Nothing was sent.';
   }

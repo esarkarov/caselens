@@ -6,6 +6,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/shared/ui/button';
+import { FIELD } from '@/shared/ui/field';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { Notice } from '@/shared/ui/notice';
 import { RequestProblem } from '@/shared/ui/request-problem';
@@ -60,6 +61,8 @@ const connectionWords = (connection: Connection): ReactNode => {
 export interface SessionStatusProps {
   readonly connection: Connection;
   readonly notice: CommandNotice | null;
+  /** What the person typed for a reject that did not go through. */
+  readonly unsentReason: string | null;
   readonly retryable: boolean;
   readonly sending: boolean;
   readonly onRetry: () => void;
@@ -82,6 +85,7 @@ export function RunStatus({
 export function SessionStatus({
   connection,
   notice,
+  unsentReason,
   retryable,
   sending,
   onRetry,
@@ -107,6 +111,12 @@ export function SessionStatus({
           }
         }
       />
+      {unsentReason === null ? null : (
+        <label className="flex max-w-xl flex-col gap-1 text-label font-semibold">
+          The reason you typed was not saved. You can copy it.
+          <textarea readOnly rows={2} value={unsentReason} className={`font-normal ${FIELD}`} />
+        </label>
+      )}
       {retryable ? (
         <Button
           variant="outline"

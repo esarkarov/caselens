@@ -55,6 +55,7 @@ export function Investigation({
     sending,
     retry,
     rejecting,
+    unsentReason,
     approving,
     answeredOffers,
     describeFailed,
@@ -100,6 +101,7 @@ export function Investigation({
         <SessionStatus
           connection={status.connection}
           notice={notice}
+          unsentReason={unsentReason}
           retryable={retryable}
           sending={sending}
           onRetry={retry}
@@ -160,6 +162,7 @@ export function Investigation({
       </div>
       <RejectDialog
         rejection={rejecting.rejection}
+        ended={rejecting.ended}
         onConfirm={rejecting.confirmReject}
         onCancel={rejecting.cancelReject}
       />
