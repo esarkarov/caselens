@@ -1,52 +1,26 @@
 'use client';
 
-import type { ActionRecord, LogEntry } from '@caselens/contracts';
+import type { ActionRecord } from '@caselens/contracts';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 
 import { useCase } from '@/features/cases';
 import { CaseBreadcrumb, usePageReference } from '@/features/navigation';
-import { AUTHOR_LABELS, sessionActionsQuery, sessionQuery } from '@/features/workspace';
+import { sessionActionsQuery, sessionQuery } from '@/features/workspace';
 import { ApiError } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { PAGE_FRAME } from '@/shared/ui/page-frame';
 import { RequestProblem } from '@/shared/ui/request-problem';
+import { unbroken } from '@/shared/ui/unbroken';
 
-import { buildTimeline, type Actor, type TimelineStep } from '../case-timeline';
-import { caseAuditQuery, logQuery } from '../queries';
-import { AuditTable } from './audit-table';
-import { ReplayedView } from './replayed-view';
-import { Timestamp } from './timestamp';
+import { buildTimeline } from '../case-timeline';
+import { caseAuditQuery, logQuery, messagesQuery } from '../queries';
+import { AuditEntries } from './audit-entries';
+import { Replay } from './replay';
 
 const NO_RECORDS: readonly ActionRecord[] = [];
-
-function actorWords(actor: Actor): string {
-  switch (actor.kind) {
-    case 'user':
-      return actor.name === null ? 'A person' : `${actor.name} (person)`;
-    case 'agent':
-    case 'caselens':
-    case 'unknown':
-      return AUTHOR_LABELS[actor.kind];
-    case 'system':
-      return 'System';
-  }
-}
-
-function quoteCaption(actor: Actor): string {
-  switch (actor.kind) {
-    case 'caselens':
-      return 'Written by CaseLens:';
-    case 'agent':
-      return 'Written by the agent, not checked by the server:';
-    case 'unknown':
-    case 'user':
-    case 'system':
-      return 'The log does not say who wrote this:';
-  }
-}
 
 function Problem({ error }: Readonly<{ error: unknown }>) {
   const status = error instanceof ApiError ? error.status : 0;
@@ -68,144 +42,11 @@ function Problem({ error }: Readonly<{ error: unknown }>) {
   return <RequestProblem error={error} />;
 }
 
-interface StepListProps {
-  readonly steps: readonly TimelineStep[];
-  readonly selected: number;
-  readonly onSelect: (id: string) => void;
-}
-
-function StepList({ steps, selected, onSelect }: StepListProps) {
-  return (
-    <ol aria-label="Steps" className="flex flex-col divide-y divide-line text-body">
-      {steps.map((step, index) => (
-        <li key={step.id} className="flex flex-col gap-1 py-2">
-          <span className="text-ink2">
-            <Timestamp at={step.at} /> · {actorWords(step.actor)}
-          </span>
-          <button
-            type="button"
-            aria-current={index === selected ? 'step' : undefined}
-            className={`text-left underline-offset-4 hover:underline aria-[current=step]:border-l-4 aria-[current=step]:border-accent aria-[current=step]:pl-2 aria-[current=step]:font-semibold ${FOCUS_RING}`}
-            onClick={() => {
-              onSelect(step.id);
-            }}
-          >
-            {step.what}
-          </button>
-          {step.quote === null ? null : (
-            <figure>
-              <figcaption className="text-ink2">{quoteCaption(step.actor)}</figcaption>
-              <blockquote className="border-l-2 border-line pl-3 break-words whitespace-pre-line">
-                {step.quote}
-              </blockquote>
-            </figure>
-          )}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-interface ReplayProps {
-  readonly sessionId: string;
-  readonly entries: readonly LogEntry[];
-  readonly steps: readonly TimelineStep[];
-  readonly actions: Parameters<typeof ReplayedView>[0]['actions'];
-  readonly records: readonly ActionRecord[];
-}
-
-function Replay({ sessionId, entries, steps, actions, records }: ReplayProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = Math.max(
-    0,
-    steps.findIndex((step) => step.id === selectedId),
-  );
-  const step = steps[selected];
-  if (!step) return null;
-  const decisions = steps.slice(0, selected + 1).filter((past) => past.decision);
-  const move = (to: number) => {
-    const target = steps[to];
-    if (target) setSelectedId(target.id);
-  };
-
-  return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[24rem_minmax(0,1fr)]">
-      <section aria-labelledby="log-heading" className="flex flex-col gap-3">
-        <h2 id="log-heading" className="text-view-heading">
-          What happened
-        </h2>
-        <p className="text-body text-ink2">
-          Recorded by the server, in order. Select a step to see the case as it was then.
-        </p>
-        <StepList steps={steps} selected={selected} onSelect={setSelectedId} />
-      </section>
-      <section aria-labelledby="replay-heading" className="flex min-w-0 flex-col gap-4">
-        <h2 id="replay-heading" className="text-view-heading">
-          Replay
-        </h2>
-        {/* `aria-disabled` keeps the focus on a button that has reached the end. */}
-        <div role="group" aria-label="Replay controls" className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            aria-disabled={selected === 0}
-            size="small"
-            onClick={() => {
-              move(selected - 1);
-            }}
-          >
-            Previous step
-          </Button>
-          <Button
-            variant="outline"
-            aria-disabled={selected === steps.length - 1}
-            size="small"
-            onClick={() => {
-              move(selected + 1);
-            }}
-          >
-            Next step
-          </Button>
-        </div>
-        <p role="status" aria-label="Current step" className="text-body">
-          Step {selected + 1} of {steps.length}: {actorWords(step.actor)}. {step.what}.
-        </p>
-        <section aria-labelledby="seen-heading" className="flex flex-col gap-3">
-          <h3 id="seen-heading" className="text-passage-heading">
-            What the case view showed
-          </h3>
-          <ReplayedView
-            sessionId={sessionId}
-            entries={entries}
-            seq={step.seq}
-            actions={actions}
-            records={records}
-          />
-        </section>
-        <section aria-labelledby="decided-heading" className="flex flex-col gap-2 text-body">
-          <h3 id="decided-heading" className="text-passage-heading">
-            What the server had decided by then
-          </h3>
-          {decisions.length === 0 ? (
-            <p className="text-ink2">No action had been requested.</p>
-          ) : (
-            <ul aria-label="Decisions so far" className="flex flex-col gap-1">
-              {decisions.map((decision) => (
-                <li key={decision.id}>
-                  {actorWords(decision.actor)}: {decision.what}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </section>
-    </div>
-  );
-}
-
 function SessionLog({ sessionId }: Readonly<{ sessionId: string }>) {
   const log = useInfiniteQuery(logQuery(sessionId));
   const audit = useQuery(caseAuditQuery(sessionId));
   const recorded = useQuery(sessionActionsQuery(sessionId));
+  const messages = useQuery(messagesQuery(sessionId));
   const more = useRef<HTMLParagraphElement>(null);
 
   const entries = useMemo(() => log.data?.pages.flatMap((page) => page.entries) ?? [], [log.data]);
@@ -228,7 +69,7 @@ function SessionLog({ sessionId }: Readonly<{ sessionId: string }>) {
   const failed = (log.data ? null : log.error) ?? (audit.data ? null : audit.error);
   if (failed) return <Problem error={failed} />;
   const unread = recorded.data ? null : recorded.error;
-  if (!log.data || !audit.data || (!recorded.data && !unread)) {
+  if (!log.data || !audit.data || (!recorded.data && !unread) || messages.isPending) {
     return <p className="text-body text-ink2">Loading the log…</p>;
   }
 
@@ -258,9 +99,11 @@ function SessionLog({ sessionId }: Readonly<{ sessionId: string }>) {
           <Replay
             sessionId={sessionId}
             entries={entries}
+            complete={complete}
             steps={steps}
             actions={known}
             records={recorded.data?.actions ?? NO_RECORDS}
+            messages={messages.data ?? null}
           />
           <p
             ref={more}
@@ -299,7 +142,7 @@ function SessionLog({ sessionId }: Readonly<{ sessionId: string }>) {
         {audit.data.items.length === 0 ? (
           <p className="text-body text-ink2">No audit entry was written for this case.</p>
         ) : (
-          <AuditTable caption="Audit entries of this case" entries={audit.data.items} />
+          <AuditEntries caption="Audit entries of this case" entries={audit.data.items} />
         )}
       </section>
     </>
@@ -327,11 +170,11 @@ export function CaseLog({ caseId }: Readonly<{ caseId: string }>) {
         ) : null}
       </div>
       <h1 className="text-page-title">
-        {found.data ? `Log and replay: ${found.data.externalRef}` : 'Log and replay'}
+        {found.data ? unbroken(`Log and replay: ${found.data.externalRef}`) : 'Log and replay'}
       </h1>
       {found.data ? (
         <p className="text-body text-ink2">
-          {found.data.subject} · Status: {found.data.status}
+          {unbroken(found.data.subject)} · Status: {found.data.status}
         </p>
       ) : null}
       {error ? (

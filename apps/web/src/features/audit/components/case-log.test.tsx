@@ -1,6 +1,6 @@
-import type { Case, LogEntry } from '@caselens/contracts';
+import { newId, type Case, type LogEntry } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,6 +15,8 @@ import {
 } from '../fake-case';
 import { CaseLog } from './case-log';
 
+vi.mock('next/navigation', async () => (await import('../fake-address')).fakeNavigation());
+
 type Answer = readonly [status: number, body: unknown];
 
 const refused = (status: number, code: string): Answer => [
@@ -24,7 +26,7 @@ const refused = (status: number, code: string): Answer => [
 
 let fake: FakeCase;
 let server: Record<
-  'case' | 'session' | 'log' | 'audit' | 'actions',
+  'case' | 'session' | 'log' | 'audit' | 'actions' | 'snapshot',
   (search: URLSearchParams) => Answer
 >;
 const requested: string[] = [];
@@ -47,6 +49,62 @@ const caseOf = ({ caseId }: FakeCase): Case => ({
   updatedAt: '2026-12-01T00:00:00.000Z',
 });
 
+const QUESTION = 'Can the customer of ORD-91C0D4 get a refund?';
+
+const runOf = ({ entries }: FakeCase) => {
+  const started = entries.find(({ event }) => event.type === 'run.started');
+  if (started?.event.type !== 'run.started') throw new Error('The fake case has no run');
+  return started.event.payload.runId;
+};
+
+const snapshotOf = (one: FakeCase): Answer => [
+  200,
+  {
+    seq: one.entries.length,
+    session: {
+      id: one.sessionId,
+      caseId: one.caseId,
+      status: 'active',
+      lastSeq: one.entries.length,
+    },
+    surface: null,
+    messages: [
+      {
+        id: newId('message'),
+        runId: runOf(one),
+        role: 'user',
+        content: QUESTION,
+        createdAt: '2026-12-14T09:00:00.000Z',
+      },
+    ],
+    run: null,
+    activity: [],
+  },
+];
+
+/** The same case with a second run after the first one and its decisions. */
+function twoRuns(): FakeCase {
+  const one = approvedRefund();
+  const runId = newId('run');
+  const later: LogEntry[] = [
+    { type: 'run.started', payload: { runId } } as const,
+    { type: 'run.finished', payload: { runId, status: 'completed' } } as const,
+  ].map((event, index) => ({
+    seq: one.entries.length + index + 1,
+    createdAt: `2026-12-14T10:00:0${String(index)}.000Z`,
+    event,
+  }));
+  return { ...one, entries: [...one.entries, ...later] };
+}
+
+const narrow = () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+};
+
 function show() {
   render(
     <QueryClientProvider
@@ -65,7 +123,9 @@ describe('CaseLog', () => {
   beforeEach(() => {
     fake = approvedRefund();
     requested.length = 0;
+    window.history.replaceState(null, '', '/');
     server = {
+      snapshot: () => snapshotOf(fake),
       case: () => [200, caseOf(fake)],
       session: () => [
         200,
@@ -95,6 +155,7 @@ describe('CaseLog', () => {
           [`${session}/log`]: server.log,
           [`${session}/audit`]: server.audit,
           [`${session}/actions`]: server.actions,
+          [`${session}/snapshot`]: server.snapshot,
         }[path];
         if (!read) return Promise.reject(new TypeError(`Unexpected request: ${path}`));
         const [status, body] = read(searchParams);
@@ -262,7 +323,7 @@ describe('CaseLog', () => {
     });
     expect(within(region).getByRole('button', { name: 'Approve' })).toBeDisabled();
 
-    const reason = 'This is a replay. Nothing can be sent from here.';
+    const reason = 'Read-only replay. You see the case view as it was. Nothing here can be sent.';
     expect(screen.getAllByText(reason)).toHaveLength(1);
     expect(region).toHaveAccessibleDescription(reason);
     expect(region).not.toHaveTextContent(/unavailable|gave no effect|stays disabled/);
@@ -283,6 +344,119 @@ describe('CaseLog', () => {
     expect(requested.filter((one) => one.startsWith('POST'))).toEqual([
       `POST /cases/${fake.caseId}/session`,
     ]);
+  });
+
+  it('leaves no control of a replayed view that works', async () => {
+    const user = show();
+    await user.click(await screen.findByRole('button', { name: /^Published the case view/ }));
+    const view = within(screen.getByRole('group', { name: 'Case view at this step' }));
+    await view.findByRole('button', { name: `Approve ${SUMMARY}` });
+
+    const controls = ['button', 'textbox', 'combobox', 'checkbox', 'link'].flatMap((role) =>
+      view.queryAllByRole(role),
+    );
+    expect(controls.length).toBeGreaterThan(1);
+    for (const control of controls) expect(control).toBeDisabled();
+  });
+
+  it('puts the steps under their run, with its question and result, the newest open', async () => {
+    fake = twoRuns();
+    const user = show();
+    const newest = await screen.findByRole('region', { name: 'Run 2' });
+    const first = screen.getByRole('region', { name: 'Run 1' });
+
+    expect(first).toHaveTextContent(QUESTION);
+    expect(first).toHaveTextContent('Ready for a person to review');
+    expect(within(first).getByRole('button', { name: 'Run 1' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(within(first).queryByRole('list')).toBeNull();
+    expect(newest).toHaveTextContent('Its question was not found.');
+    expect(newest).toHaveTextContent('Completed');
+    expect(within(newest).getByRole('list', { name: 'Steps, Run 2' })).toBeInTheDocument();
+    expect(currentStep()).toHaveTextContent('Step 12 of 13');
+
+    await user.click(within(first).getByRole('button', { name: 'Run 1' }));
+    expect(
+      within(within(first).getByRole('list', { name: 'Steps, Run 1' })).getAllByRole('listitem'),
+    ).toHaveLength(11);
+  });
+
+  it('still replays when the questions cannot be read, and says so', async () => {
+    server.snapshot = () => refused(500, 'internal_error');
+    show();
+
+    expect(await stepList()).toBeInTheDocument();
+    expect(screen.getByText('Its question could not be loaded.')).toBeInTheDocument();
+  });
+
+  it('jumps between what people decided, and says why it cannot at both ends', async () => {
+    fake = twoRuns();
+    const user = show();
+    const previous = await screen.findByRole('button', { name: 'Previous decision' });
+    const next = screen.getByRole('button', { name: 'Next decision' });
+
+    expect(next).toHaveAttribute('aria-disabled', 'true');
+    expect(next).toHaveAccessibleDescription('No person decided anything later.');
+    await user.click(next);
+    expect(currentStep()).toHaveTextContent('Step 12 of 13');
+
+    await user.click(previous);
+    expect(currentStep()).toHaveTextContent(`Blair Tier2 (person). Approved: ${SUMMARY}`);
+    expect(screen.getByRole('button', { name: 'Run 1' })).toHaveAttribute('aria-expanded', 'true');
+    await user.click(previous);
+    expect(currentStep()).toHaveTextContent('Requested, and the server asked for approval');
+    expect(previous).toHaveFocus();
+    expect(previous).toHaveAccessibleDescription('No person decided anything earlier.');
+
+    await user.click(next);
+    expect(currentStep()).toHaveTextContent('Approved');
+  });
+
+  it('keeps the chosen step in the address, so a reload and Back find it again', async () => {
+    const user = show();
+    await user.click(await screen.findByRole('button', { name: 'Finished the run' }));
+    expect(window.location.search).toBe('?step=event-7');
+    await user.click(screen.getByRole('button', { name: 'Next step' }));
+    expect(currentStep()).toHaveTextContent('Step 8 of 11');
+
+    window.history.back();
+    await waitFor(() => {
+      expect(currentStep()).toHaveTextContent('Step 7 of 11');
+    });
+
+    cleanup();
+    show();
+    await stepList();
+    expect(currentStep()).toHaveTextContent('Step 7 of 11');
+  });
+
+  it('says so when the step in the address is not in the log', async () => {
+    window.history.replaceState(null, '', '?step=event-99');
+    show();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The step in the address is not in this log, so another step is shown.',
+    );
+    expect(currentStep()).toHaveTextContent('Step 1 of 11');
+  });
+
+  it('shows the steps and the view as two tabs on a phone, and opens the view', async () => {
+    narrow();
+    const user = show();
+    const steps = await screen.findByRole('tab', { name: 'Steps' });
+    expect(steps).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tabpanel', { name: 'View' })).toBeNull();
+    expect(screen.getByText(/^Read-only replay\./)).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Finished the run' }));
+
+    expect(screen.getByRole('tabpanel', { name: 'View' })).toBeInTheDocument();
+    expect(screen.queryByRole('tabpanel', { name: 'Steps' })).toBeNull();
+    expect(currentStep()).toHaveTextContent('Step 7 of 11');
+    expect(currentStep()).toHaveFocus();
+    expect(screen.getByText(/^Read-only replay\./)).toBeVisible();
   });
 
   it('says that a view cannot be rebuilt when a change is missing', async () => {

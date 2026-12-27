@@ -18,16 +18,18 @@ import { Modal, ModalCancel } from '@/shared/ui/modal';
 import { Notice } from '@/shared/ui/notice';
 import { ReasonDialog } from '@/shared/ui/reason-dialog';
 import { RequestProblem } from '@/shared/ui/request-problem';
+import { TabList } from '@/shared/ui/tab-list';
 
 import { describeDecision, toneOfDecision } from '../decision-outcome';
 import { standingOf, type Person } from '../decision-standing';
 import { decisionWords } from '../decision-words';
 import { isRefused, useApprovals } from '../queries';
-import { tabAddress, tabOf } from '../queue-tabs';
+import { QUEUE_TABS, tabAddress, tabOf } from '../queue-tabs';
 import { useApprovalDecision, type DecisionNotice } from '../use-approval-decision';
 import { ApprovalCard } from './approval-card';
 import { DecisionPanel } from './decision-panel';
-import { QueueTabList } from './queue-tab-list';
+
+const TABS = QUEUE_TABS.map(({ status, label }) => ({ key: status, label }));
 
 interface Asked {
   readonly decision: ApprovalDecisionRequest['decision'];
@@ -229,9 +231,11 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
   return (
     <>
       <div className="flex flex-col gap-5">
-        <QueueTabList
+        <TabList
+          label="Requests by status"
+          tabs={TABS}
           selected={status}
-          panelId={`${tabsId}-panel`}
+          panelId={() => `${tabsId}-panel`}
           tabId={tabId}
           onSelect={(next) => {
             router.push(tabAddress(next), { scroll: false });

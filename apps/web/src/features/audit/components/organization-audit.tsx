@@ -3,37 +3,58 @@
 import type { AuditEntry } from '@caselens/contracts';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useRef } from 'react';
 
 import { useMe } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
+import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
+import { auditAddress, filterOf } from '../audit-address';
+import { typeWords } from '../audit-words';
 import { organizationAuditQuery, type AuditFilter } from '../queries';
+import { AuditEntries, actorName } from './audit-entries';
 import { AuditFilters, type FormFilter } from './audit-filters';
-import { AuditTable, actorName } from './audit-table';
 
-const LINK_BUTTON = `text-left text-accent underline ${FOCUS_RING}`;
+const LINK_BUTTON = `text-left text-accent underline underline-offset-4 ${FOCUS_RING}`;
 
-/** A filter set from a row, with the words that say what it narrows the list to. */
-interface Narrowed {
-  readonly filter: Pick<AuditFilter, 'actor' | 'sessionId'>;
-  readonly words: string;
-}
+const RECORDS = [
+  ['Audit log', 'who did what, and when. This page.'],
+  ['Case log', 'what the server did in one case.'],
+  ['Replay', 'what the case view showed at each step of that log.'],
+] as const;
 
 const countText = (count: number, more: boolean): string => {
-  if (count === 0) return 'No audit entry matches.';
   const shown = count === 1 ? '1 entry is shown' : `${String(count)} entries are shown`;
   return `${shown}, newest first.${more ? ' Older ones follow.' : ' There are no older ones.'}`;
 };
 
+/** The active filters in words. An id in the address is named only once an entry names it. */
+function filterWords(filter: AuditFilter, entries: readonly AuditEntry[]): readonly string[] {
+  const person = entries.find(({ actor }) => actor?.userId === filter.actor)?.actor?.name;
+  return [
+    ...(filter.type === undefined ? [] : [`What: ${typeWords(filter.type)}.`]),
+    ...(filter.from === undefined ? [] : [`From ${formatUtcDateTime(filter.from)}.`]),
+    ...(filter.to === undefined ? [] : [`Before ${formatUtcDateTime(filter.to)}.`]),
+    ...(filter.actor === undefined ? [] : [`Only entries of ${person ?? 'one person'}.`]),
+    ...(filter.sessionId === undefined ? [] : ['Only entries of one case.']),
+  ];
+}
+
+/** The part the form holds, without the person or the case chosen from a row. */
+const formFilterOf = ({ type, from, to }: AuditFilter): FormFilter => ({
+  ...(type === undefined ? {} : { type }),
+  ...(from === undefined ? {} : { from }),
+  ...(to === undefined ? {} : { to }),
+});
+
 export function OrganizationAudit() {
-  const [form, setForm] = useState<FormFilter>({});
-  const [narrowed, setNarrowed] = useState<Narrowed | null>(null);
+  const filter = filterOf(useSearchParams());
   const me = useMe();
-  const audit = useInfiniteQuery(organizationAuditQuery({ ...form, ...narrowed?.filter }));
+  const audit = useInfiniteQuery(organizationAuditQuery(filter));
   const status = useRef<HTMLParagraphElement>(null);
 
   if (audit.error instanceof ApiError && audit.error.status === 403) {
@@ -48,8 +69,14 @@ export function OrganizationAudit() {
   }
 
   const metadataOnly = me.data?.principal.role === 'admin';
-  const narrow = (next: Narrowed) => {
-    setNarrowed(next);
+  const form = formFilterOf(filter);
+  // The browser's own history: Next.js follows it, and nothing is asked of its server.
+  const show = (next: AuditFilter) => {
+    const address = auditAddress(next);
+    if (address !== auditAddress(filter)) window.history.pushState(null, '', address);
+  };
+  const showAndTell = (next: AuditFilter) => {
+    show(next);
     status.current?.focus();
   };
   const loadMore = async () => {
@@ -57,25 +84,30 @@ export function OrganizationAudit() {
     if (!result.isError && !result.hasNextPage) status.current?.focus();
   };
   const entries = audit.data?.pages.flatMap((page) => page.items) ?? [];
+  const active = filterWords(filter, entries);
+  const narrowed = filter.actor !== undefined || filter.sessionId !== undefined;
 
   const actorCell = (entry: AuditEntry) => {
     const { actor } = entry;
     if (actor === null) return actorName(entry);
     return (
-      <button
-        type="button"
-        className={LINK_BUTTON}
-        aria-label={`${actor.name}: show only this person`}
-        onClick={() => {
-          narrow({ filter: { actor: actor.userId }, words: `Only entries of ${actor.name}.` });
-        }}
-      >
-        {actor.name}
-      </button>
+      <span className="flex flex-col items-start">
+        <span>{actor.name}</span>
+        <button
+          type="button"
+          className={`${LINK_BUTTON} text-label`}
+          aria-label={`Only this person: ${actor.name}`}
+          onClick={() => {
+            showAndTell({ ...form, actor: actor.userId });
+          }}
+        >
+          Only this person
+        </button>
+      </span>
     );
   };
   const caseCell = ({ caseId, sessionId }: AuditEntry) => {
-    if (caseId === null || sessionId === null) return 'None';
+    if (caseId === null || sessionId === null) return 'No case';
     return (
       <span className="flex flex-col items-start gap-1 whitespace-nowrap">
         {metadataOnly ? null : (
@@ -85,9 +117,9 @@ export function OrganizationAudit() {
         )}
         <button
           type="button"
-          className={LINK_BUTTON}
+          className={`${LINK_BUTTON} text-label`}
           onClick={() => {
-            narrow({ filter: { sessionId }, words: 'Only entries of one case.' });
+            showAndTell({ ...form, sessionId });
           }}
         >
           Only this case
@@ -96,34 +128,59 @@ export function OrganizationAudit() {
     );
   };
 
+  const statusText = () => {
+    if (!audit.data) return audit.error ? 'No entries are shown.' : 'Loading the audit log…';
+    if (entries.length > 0) return countText(entries.length, audit.hasNextPage);
+    return active.length === 0 ? 'Nothing is recorded yet.' : 'No entry matches these filters.';
+  };
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
+      <ul aria-label="The three records" className="flex flex-col gap-1 text-body text-ink2">
+        {RECORDS.map(([name, words]) => (
+          <li key={name}>
+            <strong className="font-semibold text-ink">{name}:</strong> {words}
+          </li>
+        ))}
+      </ul>
       {metadataOnly ? (
         <p className="text-body text-ink2">
           Administrators see who did what and when, without details or case content.
         </p>
       ) : null}
       <AuditFilters
-        onApply={setForm}
+        key={auditAddress(form)}
+        initial={form}
+        onApply={(next) => {
+          showAndTell({
+            ...next,
+            ...(filter.actor === undefined ? {} : { actor: filter.actor }),
+            ...(filter.sessionId === undefined ? {} : { sessionId: filter.sessionId }),
+          });
+        }}
         onClear={() => {
-          setForm({});
-          setNarrowed(null);
+          showAndTell({});
         }}
       />
-      {narrowed === null ? null : (
-        <p className="flex flex-wrap items-center gap-3 text-body">
-          {narrowed.words}
-          <button
-            type="button"
-            className={LINK_BUTTON}
-            onClick={() => {
-              setNarrowed(null);
-              status.current?.focus();
-            }}
-          >
-            Show all again
-          </button>
-        </p>
+      {active.length === 0 ? null : (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body">
+          <ul aria-label="Active filters" className="flex flex-wrap gap-x-3 gap-y-1 font-semibold">
+            {active.map((words) => (
+              <li key={words}>{words}</li>
+            ))}
+          </ul>
+          {narrowed ? (
+            <button
+              type="button"
+              className={LINK_BUTTON}
+              onClick={() => {
+                showAndTell(form);
+              }}
+            >
+              Show all again
+            </button>
+          ) : null}
+        </div>
       )}
       <p
         ref={status}
@@ -132,15 +189,30 @@ export function OrganizationAudit() {
         aria-label="Audit log"
         className={`text-body text-ink2 ${FOCUS_RING_ANY}`}
       >
-        {audit.data
-          ? countText(entries.length, audit.hasNextPage)
-          : audit.error
-            ? 'No entries are shown.'
-            : 'Loading the audit log…'}
+        {statusText()}
       </p>
-      {audit.error && !audit.data ? <RequestProblem error={audit.error} /> : null}
+      {audit.data && entries.length === 0 && active.length > 0 ? (
+        <Button
+          variant="outline"
+          className="self-start"
+          onClick={() => {
+            showAndTell({});
+          }}
+        >
+          Clear filters
+        </Button>
+      ) : null}
+      {audit.error && !audit.data ? (
+        <RequestProblem
+          error={audit.error}
+          retry={{
+            missing: 'The audit log could not be loaded.',
+            onRetry: () => void audit.refetch(),
+          }}
+        />
+      ) : null}
       {entries.length === 0 ? null : (
-        <AuditTable
+        <AuditEntries
           caption="Audit entries of the organization"
           entries={entries}
           actorCell={actorCell}

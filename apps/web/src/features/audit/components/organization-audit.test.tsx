@@ -1,11 +1,13 @@
 import { newId, type AuditEntry, type Role } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { approvedRefund, type FakeCase } from '../fake-case';
 import { OrganizationAudit } from './organization-audit';
+
+vi.mock('next/navigation', async () => (await import('../fake-address')).fakeNavigation());
 
 type Answer = readonly [status: number, body: unknown];
 
@@ -45,6 +47,7 @@ describe('OrganizationAudit', () => {
   beforeEach(() => {
     fake = approvedRefund();
     searches.length = 0;
+    window.history.replaceState(null, '', '/');
     server.role = 'manager';
     server.audit = () => page(fake.audit);
     vi.stubGlobal(
@@ -212,15 +215,108 @@ describe('OrganizationAudit', () => {
     expect(screen.queryByText(/No audit entry matches/)).toBeNull();
   });
 
-  it('says when it is loading and when nothing matches', async () => {
+  it('says when it is loading and when nothing is recorded', async () => {
     server.audit = () => page([]);
     show();
 
     expect(status()).toHaveTextContent('Loading the audit log…');
     await waitFor(() => {
-      expect(status()).toHaveTextContent('No audit entry matches.');
+      expect(status()).toHaveTextContent('Nothing is recorded yet.');
     });
     expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(1);
+  });
+
+  it('says when nothing matches the filters, and offers to clear them there', async () => {
+    window.history.replaceState(null, '', '?type=action.executed');
+    server.audit = (search) => page(search.get('type') === null ? fake.audit : []);
+    const user = show();
+
+    await waitFor(() => {
+      expect(status()).toHaveTextContent('No entry matches these filters.');
+    });
+    expect(screen.getByRole('list', { name: 'Active filters' })).toHaveTextContent(
+      'What: Action executed.',
+    );
+    const [, second] = screen.getAllByRole('button', { name: 'Clear filters' });
+    await user.click(second ?? document.body);
+
+    expect(await table()).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Active filters' })).toBeNull();
+    expect(window.location.search).toBe('');
+  });
+
+  it('tells the three records apart', () => {
+    show();
+
+    const records = within(screen.getByRole('list', { name: 'The three records' }));
+    expect(records.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Audit log: who did what, and when. This page.',
+      'Case log: what the server did in one case.',
+      'Replay: what the case view showed at each step of that log.',
+    ]);
+  });
+
+  it('keeps the filters in the address, so a reload and Back find them again', async () => {
+    const user = show();
+    await table();
+    await user.selectOptions(screen.getByLabelText('What'), 'Action executed');
+    await user.click(screen.getByRole('button', { name: 'Apply filters' }));
+    expect(window.location.search).toBe('?type=action.executed');
+
+    cleanup();
+    searches.length = 0;
+    show();
+    await table();
+    expect(screen.getByLabelText('What')).toHaveValue('action.executed');
+    expect(searches).toEqual([{ limit: '25', type: 'action.executed' }]);
+
+    window.history.back();
+    await waitFor(() => {
+      expect(screen.getByLabelText('What')).toHaveValue('');
+    });
+    expect(screen.queryByRole('list', { name: 'Active filters' })).toBeNull();
+  });
+
+  it('keeps the ids of an entry closed until somebody opens them', async () => {
+    const user = show();
+    const row = within(await table()).getByRole('row', { name: /Approval granted/ });
+    const ids = row.querySelector('details');
+    expect(ids).not.toHaveAttribute('open');
+
+    await user.click(within(row).getByText('Technical details'));
+    expect(ids).toHaveAttribute('open');
+    const entry = fake.audit.find(({ type }) => type === 'approval.approved');
+    expect(ids).toHaveTextContent(`Subject: approval ${entry?.subjectId ?? ''}`);
+    expect(ids).toHaveTextContent(`Request: ${entry?.requestId ?? ''}`);
+  });
+
+  it('shows the same entries as a list on a narrow screen', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    show();
+
+    const list = await screen.findByRole('list', { name: 'Audit entries of the organization' });
+    expect(screen.queryByRole('table')).toBeNull();
+    const [newest] = within(list).getAllByRole('listitem');
+    expect(newest).toHaveTextContent(
+      /14 Dec 2026, 09:00:21 UTC.*Avery Tier1.*Action executed.*Log and replay.*Action: Refund/,
+    );
+  });
+
+  it('asks again after a load error', async () => {
+    server.audit = () => refused(500, 'internal_error');
+    const user = show();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The audit log could not be loaded.',
+    );
+
+    server.audit = () => page(fake.audit);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await table()).toBeInTheDocument();
   });
 
   it('filters by kind and time, and clears the filters', async () => {
@@ -256,9 +352,7 @@ describe('OrganizationAudit', () => {
     const user = show();
     const row = within(await table()).getByRole('row', { name: /Approval granted/ });
 
-    await user.click(
-      within(row).getByRole('button', { name: 'Blair Tier2: show only this person' }),
-    );
+    await user.click(within(row).getByRole('button', { name: 'Only this person: Blair Tier2' }));
     expect(screen.getByText('Only entries of Blair Tier2.')).toBeInTheDocument();
     expect(status()).toHaveFocus();
     await waitFor(() => {

@@ -1,4 +1,9 @@
-import { ListAuditResponse, LogResponse, type AuditEntry } from '@caselens/contracts';
+import {
+  ListAuditResponse,
+  LogResponse,
+  SessionSnapshot,
+  type AuditEntry,
+} from '@caselens/contracts';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 
 import { apiGet } from '@/shared/api-client';
@@ -20,6 +25,7 @@ export interface AuditFilter {
 export const auditKeys = {
   log: (sessionId: string) => ['audit', 'log', sessionId] as const,
   session: (sessionId: string) => ['audit', 'session', sessionId] as const,
+  messages: (sessionId: string) => ['audit', 'messages', sessionId] as const,
   organization: (filter: AuditFilter) => ['audit', 'organization', filter] as const,
 };
 
@@ -34,6 +40,22 @@ export const logQuery = (sessionId: string) =>
       ),
     initialPageParam: 0,
     getNextPageParam: (page) => page.nextAfter,
+    staleTime: 0,
+  });
+
+/**
+ * The last messages of a case, for the question of each run. Its own key: the workspace starts
+ * from its cached snapshot, which this read must not make look fresh.
+ */
+export const messagesQuery = (sessionId: string) =>
+  queryOptions({
+    queryKey: auditKeys.messages(sessionId),
+    queryFn: async ({ signal }) =>
+      (
+        await apiGet(`/sessions/${encodeURIComponent(sessionId)}/snapshot`, SessionSnapshot, {
+          signal,
+        })
+      ).messages,
     staleTime: 0,
   });
 

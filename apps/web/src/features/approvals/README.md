@@ -10,7 +10,7 @@ The page where `tier2` and `manager` decide requests above the requester's limit
 - `approval-need.ts` (M14) — why a request needs approval. The needed role is the stored one. The limits come from the active policy, and are left out when they can't be read or when that policy is newer than the request. The earlier refunds come from the server.
 - `decision-standing.ts` (M14) — which controls this person gets: both, Reject only (below the needed role), none on their own request, or none because it was decided or expired. For convenience only.
 - `decision-words.ts` (M14) — the verbs, titles and sentences for each kind of action.
-- `components/` — `approval-queue.tsx` (tabs, states, the two dialogs), `queue-tab-list.tsx`, `approval-card.tsx` (one request in three parts, each with its author), `authored-part.tsx` and `decision-panel.tsx`. A card shows server-stored fields and the server-written summary, never text the model wrote.
+- `components/` — `approval-queue.tsx` (tabs, states, the two dialogs), `approval-card.tsx` (one request in three parts, each with its author), `authored-part.tsx` and `decision-panel.tsx`. A card shows server-stored fields and the server-written summary, never text the model wrote.
 - `ApprovalQueue` gets the signed-in person as a prop, because `navigation` imports this feature.
 - The soonest expiry comes first in Waiting when the whole list is loaded. With more than one page the server's order, oldest first, stays.
 - A decision answered `429` (P7-S2) is the `rate_limited` outcome: nothing was decided, and the wait comes from `Retry-After`.

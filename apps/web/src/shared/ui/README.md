@@ -52,3 +52,4 @@ Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barr
 ## Approvals (M14)
 
 - `reason-dialog.tsx` — Cancel comes first and the limit is shown. `ended` says why nothing can be sent any more: the text stays, read-only, and only "Close" is left.
+- `tab-list.tsx` (shared since M16) — the tabs of the approvals page and, on a phone, of the replay: arrow keys, Home, End, one tab stop. No Radix Tabs, because of the page policy.

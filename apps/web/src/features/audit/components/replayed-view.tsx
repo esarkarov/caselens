@@ -3,7 +3,7 @@
 import type { ActionOffer, ActionRecord, ActionRef, LogEntry } from '@caselens/contracts';
 import { SurfaceRenderer, type RendererHost } from '@caselens/renderer';
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useMemo } from 'react';
+import { useMemo } from 'react';
 
 import { findPolicyClause } from '@/features/policies';
 import {
@@ -28,16 +28,24 @@ export interface ReplayedViewProps {
   readonly actions: readonly Summarized[];
   /** The stored actions alone, which prove that a person rejected a proposal. */
   readonly records: readonly ActionRecord[];
+  /** The id of the sentence that says why nothing in the view works. */
+  readonly reasonId: string;
 }
 
 /** The case view as the person saw it after event `seq`. Nothing in it can be used. */
-export function ReplayedView({ sessionId, entries, seq, actions, records }: ReplayedViewProps) {
+export function ReplayedView({
+  sessionId,
+  entries,
+  seq,
+  actions,
+  records,
+  reasonId,
+}: ReplayedViewProps) {
   const rejections = useMemo(
     () => ({ records, loading: false, awaitsNextRun: () => false }),
     [records],
   );
   const client = useQueryClient();
-  const reasonId = useId();
   const surface = useMemo(() => surfaceAt(entries, seq), [entries, seq]);
   const host = useMemo<RendererHost>(
     () => ({
@@ -75,14 +83,11 @@ export function ReplayedView({ sessionId, entries, seq, actions, records }: Repl
       <p className="text-body text-ink2" data-testid="case-view-caption">
         {caption === null ? 'It is read-only here.' : `${caption} It is read-only here.`}
       </p>
-      <p id={reasonId} className="text-body text-ink2">
-        This is a replay. Nothing can be sent from here.
-      </p>
       <fieldset
         disabled
         aria-label="Case view at this step"
         aria-describedby={reasonId}
-        className="min-w-0 border-[1.5px] border-dashed border-field p-4"
+        className="min-w-0 border-[1.5px] border-dashed border-field p-4 [&_:is(button,input,select,textarea)]:cursor-not-allowed [&_:is(button,input,select,textarea)]:text-muted"
       >
         <StoredRejectionsContext value={rejections}>
           <SurfaceRenderer

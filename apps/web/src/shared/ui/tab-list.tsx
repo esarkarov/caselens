@@ -1,11 +1,8 @@
 'use client';
 
-import type { ApprovalStatus } from '@caselens/contracts';
 import { useRef, type KeyboardEvent } from 'react';
 
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
-
-import { QUEUE_TABS } from '../queue-tabs';
 
 const TAB = [
   'h-11 shrink-0 border-b-3 border-transparent font-semibold whitespace-nowrap text-muted',
@@ -15,8 +12,7 @@ const TAB = [
 ].join(' ');
 
 /** Where a key leads from the tab at `at`, or null for a key that is not the tab list's. */
-function tabAfter(key: string, at: number): number | null {
-  const last = QUEUE_TABS.length - 1;
+function tabAfter(key: string, at: number, last: number): number | null {
   switch (key) {
     case 'ArrowRight':
       return at === last ? 0 : at + 1;
@@ -31,57 +27,66 @@ function tabAfter(key: string, at: number): number | null {
   }
 }
 
-export interface QueueTabListProps {
-  readonly selected: ApprovalStatus;
-  readonly panelId: string;
-  readonly tabId: (status: ApprovalStatus) => string;
-  readonly onSelect: (status: ApprovalStatus) => void;
+export interface TabListProps<Key extends string> {
+  readonly label: string;
+  readonly tabs: readonly { readonly key: Key; readonly label: string }[];
+  readonly selected: Key;
+  readonly tabId: (key: Key) => string;
+  readonly panelId: (key: Key) => string;
+  readonly onSelect: (key: Key) => void;
 }
 
 /**
  * The tabs pattern, written here because Radix Tabs puts `style` attributes into the server's
  * HTML, which the Content-Security-Policy blocks.
  */
-export function QueueTabList({ selected, panelId, tabId, onSelect }: QueueTabListProps) {
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+export function TabList<Key extends string>({
+  label,
+  tabs,
+  selected,
+  tabId,
+  panelId,
+  onSelect,
+}: TabListProps<Key>) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
 
   const onKeyDown = (event: KeyboardEvent, at: number) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const next = tabAfter(event.key, at);
-    const tab = next === null ? undefined : QUEUE_TABS[next];
+    const next = tabAfter(event.key, at, tabs.length - 1);
+    const tab = next === null ? undefined : tabs[next];
     if (next === null || tab === undefined) return;
     event.preventDefault();
-    tabs.current[next]?.focus();
-    onSelect(tab.status);
+    buttons.current[next]?.focus();
+    onSelect(tab.key);
   };
 
   return (
     <div
       role="tablist"
-      aria-label="Requests by status"
+      aria-label={label}
       className="flex gap-x-5.5 overflow-x-auto border-b border-line text-body"
     >
-      {QUEUE_TABS.map(({ status, label }, at) => (
+      {tabs.map((tab, at) => (
         <button
-          key={status}
+          key={tab.key}
           ref={(element) => {
-            tabs.current[at] = element;
+            buttons.current[at] = element;
           }}
           type="button"
           role="tab"
-          id={tabId(status)}
-          aria-selected={status === selected}
-          aria-controls={panelId}
-          tabIndex={status === selected ? 0 : -1}
+          id={tabId(tab.key)}
+          aria-selected={tab.key === selected}
+          aria-controls={panelId(tab.key)}
+          tabIndex={tab.key === selected ? 0 : -1}
           className={TAB}
           onClick={() => {
-            if (status !== selected) onSelect(status);
+            if (tab.key !== selected) onSelect(tab.key);
           }}
           onKeyDown={(event) => {
             onKeyDown(event, at);
           }}
         >
-          {label}
+          {tab.label}
         </button>
       ))}
     </div>

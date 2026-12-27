@@ -11,6 +11,8 @@ import type { AuditFilter } from '../queries';
 export type FormFilter = Pick<AuditFilter, 'type' | 'from' | 'to'>;
 
 export interface AuditFiltersProps {
+  /** What the address holds; give the form a new key when it changes. */
+  readonly initial: FormFilter;
   readonly onApply: (filter: FormFilter) => void;
   readonly onClear: () => void;
 }
@@ -21,8 +23,19 @@ const EMPTY = { type: '', from: '', to: '' };
 const toInstant = (utc: string): string | undefined =>
   utc === '' ? undefined : new Date(`${utc}Z`).toISOString();
 
-export function AuditFilters({ onApply, onClear }: AuditFiltersProps) {
-  const [fields, setFields] = useState(EMPTY);
+const toField = (instant: string | undefined): string =>
+  instant === undefined ? '' : new Date(instant).toISOString().slice(0, 16);
+
+export function AuditFilters({ initial, onApply, onClear }: AuditFiltersProps) {
+  const [fields, setFields] = useState({
+    type: initial.type ?? '',
+    from: toField(initial.from),
+    to: toField(initial.to),
+  });
+  const types =
+    initial.type === undefined || AUDIT_TYPES.includes(initial.type)
+      ? AUDIT_TYPES
+      : [...AUDIT_TYPES, initial.type];
   const id = useId();
   const change = (name: keyof typeof EMPTY, value: string) => {
     setFields((current) => ({ ...current, [name]: value }));
@@ -48,14 +61,14 @@ export function AuditFilters({ onApply, onClear }: AuditFiltersProps) {
           </label>
           <select
             id={`${id}-type`}
-            className={FIELD}
+            className={`${FIELD} max-w-full`}
             value={fields.type}
             onChange={(event) => {
               change('type', event.target.value);
             }}
           >
             <option value="">Everything</option>
-            {AUDIT_TYPES.map((type) => (
+            {types.map((type) => (
               <option key={type} value={type}>
                 {typeWords(type)}
               </option>

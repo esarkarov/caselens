@@ -115,6 +115,21 @@ describe('buildTimeline', () => {
     ]);
   });
 
+  it('tells what a person decided from what the server answered', () => {
+    const { entries, audit, actions } = approvedRefund();
+    const byPerson = (steps: readonly TimelineStep[]) =>
+      steps.filter((step) => step.byPerson).map(({ what }) => what);
+
+    expect(byPerson(buildTimeline({ entries, complete: true, audit, actions }))).toEqual([
+      `Requested, and the server asked for approval: ${SUMMARY}`,
+      `Approved: ${SUMMARY}`,
+    ]);
+    const declined = rejectedProposal();
+    expect(byPerson(buildTimeline({ ...declined, complete: true }))).toEqual([
+      `Rejected the proposal: ${SUMMARY}`,
+    ]);
+  });
+
   it('names the kind of an action the server has no summary for', () => {
     const { entries, audit } = approvedRefund();
     const steps = buildTimeline({ entries, complete: true, audit, actions: [] });

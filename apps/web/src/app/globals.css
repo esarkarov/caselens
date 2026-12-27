@@ -158,6 +158,16 @@
   }
 }
 
+/* The replay's banner stays at the top too, below the phone's bar. */
+html:has([data-replay-banner]) {
+  scroll-padding-top: 5rem;
+}
+@media (width < 64rem) {
+  html:has([data-top-bar]):has([data-replay-banner]) {
+    scroll-padding-top: 9rem;
+  }
+}
+
 /* The `next/font` variables are set on <html>, so these resolve where they are used. */
 @theme inline {
   --font-sans: var(--font-schibsted);

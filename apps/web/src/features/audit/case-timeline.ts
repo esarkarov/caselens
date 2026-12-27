@@ -40,6 +40,8 @@ export interface TimelineStep {
   readonly quote: string | null;
   /** An answer of the server to a request or an approval. */
   readonly decision: boolean;
+  /** A person requested, approved or rejected something. What the server answered is not one. */
+  readonly byPerson: boolean;
 }
 
 export interface TimelineInput {
@@ -83,6 +85,7 @@ interface Told {
   readonly what: string;
   readonly quote?: string;
   readonly decision?: boolean;
+  readonly byPerson?: boolean;
 }
 
 /** The one text a patch puts in place of a rejected proposal's card, or null for another patch. */
@@ -267,6 +270,7 @@ function describeEvent(
         actor: status === 'expired' ? SYSTEM : row ? actorOf(row) : { kind: 'user', name: null },
         what: `${words[status]}: ${request}`,
         decision: true,
+        byPerson: status === 'approved' || status === 'rejected',
       };
     }
   }
@@ -282,12 +286,18 @@ function describeRow(
   const because = reason === null ? '' : `, because ${reason}`;
   switch (row.type) {
     case 'action.requested':
-      return { actor, what: `Requested: ${summaryOf(row.subjectId, action)}`, decision: true };
+      return {
+        actor,
+        what: `Requested: ${summaryOf(row.subjectId, action)}`,
+        decision: true,
+        byPerson: true,
+      };
     case 'approval.requested':
       return {
         actor,
         what: `Requested, and the server asked for approval: ${summaryOf(row.subjectId, action)}`,
         decision: true,
+        byPerson: true,
       };
     case 'action.denied':
       return {
@@ -332,6 +342,7 @@ export function buildTimeline({
       what: told.what,
       quote: told.quote ?? null,
       decision: told.decision ?? false,
+      byPerson: told.byPerson ?? false,
     });
   };
 
@@ -367,6 +378,7 @@ export function buildTimeline({
         actor: row ? actorOf(row) : { kind: 'user', name: record?.requestedBy.name ?? null },
         what: `Rejected the proposal: ${summary}`,
         decision: true,
+        byPerson: true,
       });
       return;
     }

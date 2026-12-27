@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 
 import { CaseLog } from '@/features/audit';
 
@@ -8,5 +9,9 @@ export default async function CaseLogPage({
   params,
 }: Readonly<{ params: Promise<{ caseId: string }> }>) {
   const { caseId } = await params;
-  return <CaseLog caseId={caseId} />;
+  return (
+    <Suspense>
+      <CaseLog caseId={caseId} />
+    </Suspense>
+  );
 }
