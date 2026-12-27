@@ -200,3 +200,11 @@ By the owner, through the GA-4 and GA-5 prompt. Policy LD-1 depends on "business
 - **Fake runner.** An order with the numbers gets the reference on the `Timeline` and a `WeekdayCount` without a questioned date. Its sentences are the same; the number in them is now the server's.
 - **Size for HG-1001.** The system prompt grew from 27,844 to 29,627 characters, 1,132 of them the description of the components. The order lookup grew from 910 to 1,219. The whole input of a first run, without repeated calls, grew from 33,186 to 35,278 characters.
 - **Tests.** `order-delay.test.ts`, also with the process in another time zone; `prompts.test.ts` pins the rules; `order-references.int.test.ts` follows one count from the lookup to the log. The promised day counted, the delivered day left out, Saturday counted, local time in place of UTC and a reversed period that gives a number each turn a named test red. Not checked: whether a real model follows the rules.
+
+## Amendment (2026-12-27): what the agent says when there is no count (rule 15)
+
+By the owner, after GA-4 and GA-5. The numbers are also absent for an order that was on time or is not delivered, and there "the delay is not known" was wrong.
+
+- **Rule 15** said "If they are absent, say that the delay is not known." It now says "If they are absent, do not give a number of days late. Say what the order's dates show: delivered on time or early, not delivered yet, or a date is missing." The rest of the rule is unchanged.
+- **Size.** The system prompt grew from 29,627 to 29,731 characters.
+- **Tests.** `prompts.test.ts` pins the sentences. Not checked: whether a real model follows the rule.
