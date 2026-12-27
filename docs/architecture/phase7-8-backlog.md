@@ -457,3 +457,7 @@ The weekday count and the late period ([ADR 0008 amendment](../adr/0008-generati
 
 - **B110, Medium (before a customer outside a Saturday and Sunday weekend):** the server counts Monday to Friday. Some countries have another weekend, such as Friday and Saturday, and there the count is wrong for the policy although it is right as a count of weekdays. An organization may later need its own calendar, with its weekend and its holidays. **Cost to close:** a decision on where the calendar comes from and who maintains it, a setting per organization (a migration), and the words of `WeekdayCount`, which say "weekdays" today.
 - **B111, Low (exported renderer text):** a tab that was opened before a release says "This part of the view can't be shown (unknown component)." and doesn't say that a reload helps. It holds for every later addition to the catalogue too. **Cost to close:** one more sentence in `Unsupported` of the renderer, such as "Reload the page to try again.", which the owner has to approve; it helps only tabs that were opened after it went out.
+
+Closed after GA-4 and GA-5 (2026-12-27):
+
+- **B111:** the owner approved the sentence. It shows only when the page doesn't know the component, its version or one of its properties ([ADR 0008 status note](../adr/0008-generative-ui-runtime.md#status-note-2026-12-27-even-weekday-boxes-and-a-note-that-asks-for-a-reload)).
