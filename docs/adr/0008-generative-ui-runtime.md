@@ -268,3 +268,11 @@ The owner approved two additions to the catalogue through the GA-4 and GA-5 prom
 - **Stored views** draw as before: they have no reference, and nothing is added or counted again.
 - **A tab opened before the release** shows "This part of the view can't be shown" in place of the weekday count and of the whole list of scans; the rest of the view works, and no request repeats. The text does not ask for a reload, and code that is already loaded can't be changed (backlog B111).
 - **Enforcement.** `order-reference.test.ts` in the catalogue; `promise.test.tsx`, `weekday-count.test.tsx` and `order-views.test.tsx` in the renderer; `order-references.test.ts` and `order-references.int.test.ts` in the API; `tests/e2e/src/decisions.workspace.spec.ts`.
+
+## Status note (2026-12-27): even weekday boxes, and a note that asks for a reload
+
+**By the owner, after GA-4 and GA-5.** No export, prop, contract, catalog schema or snapshot changes; Gate A is not involved.
+
+- **Boxes of one width.** The weekday boxes stand in a grid, and six fit on one row at 1440 px. The month is seen only in the first box and where it changes ("Mon 23 Nov", "Tue 24"). A screen reader gets the full date in every box ("Tue 24 November 2026"), and the seen date is hidden from it.
+- **"Reload the page to try again."** follows the note of a part that can't be shown when this version of the page doesn't know the component, its version or one of its properties. Content that is invalid for another reason, a display error and too deep nesting keep their text, because a reload would not help. This replaces "The text does not ask for a reload" above for tabs opened from now on (backlog B111).
+- **Enforcement.** `weekday-count.test.tsx`, `surface-renderer.test.tsx` and `order-views.test.tsx` in the renderer; `tests/e2e/src/decisions.workspace.spec.ts` "six weekdays fit on one row and ten keep one width".

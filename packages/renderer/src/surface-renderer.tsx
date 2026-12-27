@@ -100,8 +100,13 @@ const Node = memo(function Node({ id, depth, top }: NodeLocation) {
   const identity = { elementId: id, type: element.type, v: element.v };
   if (depth > LIMITS.maxDepth) return <Unsupported {...identity} reason="depth" />;
   if (!visible) return null;
-  if (entry === undefined) return <Unsupported {...identity} reason="unknown_component" />;
-  if (parsed?.success !== true) return <Unsupported {...identity} reason="invalid_props" />;
+  if (entry === undefined) {
+    return <Unsupported {...identity} reason="unknown_component" outdated />;
+  }
+  if (parsed?.success !== true) {
+    const outdated = parsed?.error.issues.some(({ code }) => code === 'unrecognized_keys');
+    return <Unsupported {...identity} reason="invalid_props" outdated={outdated === true} />;
+  }
 
   const View = entry.Component;
   const column = depth === 0 && element.type === 'Stack' && element.props['direction'] !== 'row';

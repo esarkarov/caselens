@@ -79,8 +79,8 @@ describe('a view that refers to the order', () => {
     const { container } = renderSurface(view, { host: old, registry: before });
     expect(await screen.findByText(CLAIM)).toBeInTheDocument();
     expect(screen.getAllByRole('note').map(({ textContent }) => textContent)).toEqual([
-      'This part of the view can’t be shown (invalid content).',
-      'This part of the view can’t be shown (unknown component).',
+      'This part of the view can’t be shown (invalid content). Reload the page to try again.',
+      'This part of the view can’t be shown (unknown component). Reload the page to try again.',
     ]);
     expect(container).not.toHaveTextContent(/calendar day|Weekdays after/);
     expect(old.datasetCalls).toEqual([]);

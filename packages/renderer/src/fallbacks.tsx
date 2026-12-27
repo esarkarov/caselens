@@ -14,9 +14,11 @@ interface UnsupportedProps {
   readonly type: string;
   readonly v: number;
   readonly reason: UnsupportedReason;
+  /** The view uses a component or a property that this version of the page does not know. */
+  readonly outdated?: boolean;
 }
 
-export function Unsupported({ elementId, type, v, reason }: UnsupportedProps) {
+export function Unsupported({ elementId, type, v, reason, outdated = false }: UnsupportedProps) {
   const { onUnsupported } = useHost();
   useEffect(() => {
     onUnsupported({ elementId, type, v, reason });
@@ -29,6 +31,7 @@ export function Unsupported({ elementId, type, v, reason }: UnsupportedProps) {
       className="rounded-control border-[1.5px] border-dashed border-field bg-pane px-3 py-2 text-body text-ink2"
     >
       This part of the view can’t be shown ({REASON_TEXT[reason]}).
+      {outdated && ' Reload the page to try again.'}
     </div>
   );
 }

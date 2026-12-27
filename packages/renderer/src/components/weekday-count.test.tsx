@@ -60,18 +60,36 @@ function show(row: JsonObject | null, questionedDates?: readonly object[], fails
 
 const boxes = async () =>
   within(await screen.findByRole('list', { name: HEADING })).getAllByRole('listitem');
-const textsOf = (items: readonly HTMLElement[]) => items.map(({ textContent }) => textContent);
+/** What is read aloud, and what is seen: the seen date is hidden from screen readers. */
+const textsOf = (items: readonly HTMLElement[]) =>
+  items.map((item) =>
+    [...item.children]
+      .filter((part) => part.getAttribute('aria-hidden') !== 'true')
+      .map(({ textContent }) => textContent.trim())
+      .join(' '),
+  );
+const seenDates = (items: readonly HTMLElement[]) =>
+  items.map((item) => item.querySelector('[aria-hidden="true"]')?.textContent);
 
 describe('WeekdayCount', () => {
   it('shows a numbered box for each weekday of HG-1001, by CaseLens', async () => {
     const { container } = show(SIX);
-    expect(textsOf(await boxes())).toEqual([
-      '1 Mon 23 Nov',
-      '2 Tue 24 Nov',
-      '3 Wed 25 Nov',
-      '4 Thu 26 Nov',
-      '5 Fri 27 Nov',
-      '6 Mon 30 Nov',
+    const items = await boxes();
+    expect(textsOf(items)).toEqual([
+      '1 Mon 23 November 2026',
+      '2 Tue 24 November 2026',
+      '3 Wed 25 November 2026',
+      '4 Thu 26 November 2026',
+      '5 Fri 27 November 2026',
+      '6 Mon 30 November 2026',
+    ]);
+    expect(seenDates(items)).toEqual([
+      'Mon 23 Nov',
+      'Tue 24',
+      'Wed 25',
+      'Thu 26',
+      'Fri 27',
+      'Mon 30',
     ]);
     const group = screen.getByRole('group', { name: 'CaseLens' });
     expect(group).toHaveClass('border-l-3', 'border-dashed', 'border-ink2');
@@ -87,10 +105,11 @@ describe('WeekdayCount', () => {
     ]);
     const items = await boxes();
     expect(items).toHaveLength(6);
-    expect(items[3]).toHaveTextContent('4 Thu 26 Nov Questioned');
+    expect(textsOf(items)[3]).toBe('4 Thu 26 November 2026 Questioned');
+    expect(seenDates(items)[3]).toBe('Thu 26');
     expect(items[3]).toHaveClass('bg-mark', 'text-markink', 'border-dashed');
     expect(textsOf(items).filter((text) => text.includes('Questioned'))).toHaveLength(1);
-    expect(items[5]).toHaveTextContent('6 Mon 30 Nov');
+    expect(textsOf(items)[5]).toBe('6 Mon 30 November 2026');
     const question = screen.getByRole('group', { name: "The agent's question" });
     expect(question).toHaveTextContent(
       '26 November 2026: US Thanksgiving. The policy does not say whether it counts.',
@@ -127,7 +146,9 @@ describe('WeekdayCount', () => {
         ...december(1, 2, 3, 4),
       ]),
     );
-    expect(await boxes()).toHaveLength(10);
+    const ten = await boxes();
+    expect(ten).toHaveLength(10);
+    expect(seenDates(ten).slice(4, 8)).toEqual(['Fri 27', 'Mon 30', 'Tue 1 Dec', 'Wed 2']);
   });
 
   it('shows only a sentence for 11 weekdays, with the question below', async () => {
@@ -161,7 +182,13 @@ describe('WeekdayCount', () => {
 
   it('shows boxes over the new year', async () => {
     show(order('2026-12-30', '2027-01-04', 5, ['2026-12-31', '2027-01-01', '2027-01-04']));
-    expect(textsOf(await boxes())).toEqual(['1 Thu 31 Dec', '2 Fri 1 Jan', '3 Mon 4 Jan']);
+    const items = await boxes();
+    expect(textsOf(items)).toEqual([
+      '1 Thu 31 December 2026',
+      '2 Fri 1 January 2027',
+      '3 Mon 4 January 2027',
+    ]);
+    expect(seenDates(items)).toEqual(['Thu 31 Dec', 'Fri 1 Jan', 'Mon 4']);
   });
 
   it('gives the number alone for a delay too long to list', async () => {

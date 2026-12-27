@@ -53,6 +53,34 @@ describe('fallbacks', () => {
     expect(container.querySelector('script, [style], [onclick]')).toBeNull();
   });
 
+  it('asks for a reload only where this page does not know a component or a property', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const Broken = () => {
+      throw new Error('render failure');
+    };
+    const registry = createRegistry([...catalogRegistry, register(defs.Badge, Broken)]);
+    renderSurface(
+      surfaceOf({
+        root: { type: 'Stack', children: ['type', 'version', 'property', 'empty', 'broken'] },
+        type: { type: 'Future', props: {} },
+        version: { type: 'Text', v: 2, props: { text: 'x' } },
+        property: { type: 'Text', props: { text: 'x', future: true } },
+        empty: { type: 'Text', props: { text: '' } },
+        broken: { type: 'Badge', props: { label: 'x' } },
+      }),
+      { registry },
+    );
+    const note = (reason: string) => `This part of the view can’t be shown (${reason}).`;
+    const reload = ' Reload the page to try again.';
+    expect(screen.getAllByRole('note').map(({ textContent }) => textContent)).toEqual([
+      note('unknown component') + reload,
+      note('unknown component') + reload,
+      note('invalid content') + reload,
+      note('invalid content'),
+      note('display error'),
+    ]);
+  });
+
   it('contains a throwing component in its own boundary and recovers after a patch', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const Throwing = ({ props }: NodeProps<{ text: string }>) => {

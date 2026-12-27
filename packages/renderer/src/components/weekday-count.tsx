@@ -46,22 +46,29 @@ function DayBoxes({
   headingId,
 }: Readonly<{ days: readonly string[]; questioned: ReadonlySet<string>; headingId: string }>) {
   return (
-    <ol aria-labelledby={headingId} className="flex flex-wrap gap-1.5">
+    <ol
+      aria-labelledby={headingId}
+      className="grid grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] gap-1"
+    >
       {days.map((day, at) => {
         const marked = questioned.has(day);
+        const newMonth = day.slice(0, 7) !== days[at - 1]?.slice(0, 7);
         return (
           <li
             key={day}
             className={cx(
-              'flex min-w-17 flex-col items-center px-2 py-1 text-center',
+              'relative flex flex-col items-center px-0.5 py-1 text-center',
               marked
                 ? 'border-2 border-dashed border-markline bg-mark text-markink'
                 : 'border border-field bg-sheet text-ink',
             )}
           >
             <span className="text-body font-semibold">{at + 1}</span>{' '}
-            <span className="text-detail whitespace-nowrap">
-              {formatWeekday(day)} {formatDayMonth(day)}
+            <span className="sr-only">
+              {formatWeekday(day)} {formatLongDate(day)}
+            </span>
+            <span aria-hidden="true" className="text-detail whitespace-nowrap">
+              {formatWeekday(day)} {newMonth ? formatDayMonth(day) : Number(day.slice(8))}
             </span>
             {marked && <span className="text-detail font-semibold"> Questioned</span>}
           </li>

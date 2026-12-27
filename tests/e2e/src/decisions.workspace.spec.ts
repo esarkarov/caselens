@@ -3,7 +3,7 @@ import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test
 
 import { approveCard, confirmation } from './approve-card';
 import { expect, test } from './policy-watch';
-import { QUESTION, questionWeekday } from './questioned-weekday';
+import { QUESTION, questionWeekday, stubTenWeekdays } from './questioned-weekday';
 import {
   HARNESS_URL,
   JOURNEY_CASES,
@@ -648,12 +648,12 @@ const weekdays = (page: Page) =>
 
 async function expectLatePeriod(page: Page, where: string): Promise<void> {
   await expect(weekdays(page), where).toHaveText([
-    '1 Mon 23 Nov',
-    '2 Tue 24 Nov',
-    '3 Wed 25 Nov',
-    '4 Thu 26 Nov',
-    '5 Fri 27 Nov',
-    '6 Mon 30 Nov',
+    '1 Mon 23 November 2026Mon 23 Nov',
+    '2 Tue 24 November 2026Tue 24',
+    '3 Wed 25 November 2026Wed 25',
+    '4 Thu 26 November 2026Thu 26',
+    '5 Fri 27 November 2026Fri 27',
+    '6 Mon 30 November 2026Mon 30',
   ]);
   await expect(page.locator('[data-promise]'), where).toHaveText('Promised 20 Nov');
   await expect(page.locator('[data-late-period]'), where).toHaveText('10 calendar days late');
@@ -724,6 +724,74 @@ const coveredLabels = (page: Page) =>
     ]);
   });
 
+/** All boxes are equally wide, no text leaves its box, and the rows hold `rows` boxes each. */
+async function expectEvenBoxes(page: Page, where: string, rows?: readonly number[]): Promise<void> {
+  const boxes = await weekdays(page).evaluateAll((items) =>
+    items.map((item) => {
+      const box = item.getBoundingClientRect();
+      const texts = [...item.querySelectorAll('span:not(.sr-only)')].map((node) =>
+        node.getBoundingClientRect(),
+      );
+      return {
+        width: box.width,
+        top: Math.round(box.top),
+        spills: texts.some(({ left, right }) => left < box.left || right > box.right),
+      };
+    }),
+  );
+  const widths = boxes.map(({ width }) => width);
+  expect(Math.max(...widths) - Math.min(...widths), `${where}, one width`).toBeLessThan(0.5);
+  expect(
+    boxes.filter(({ spills }) => spills),
+    `${where}, text in its box`,
+  ).toEqual([]);
+  if (rows === undefined) return;
+  const tops = [...new Set(boxes.map(({ top }) => top))];
+  expect(
+    tops.map((row) => boxes.filter(({ top }) => top === row).length),
+    `${where}, boxes in a row`,
+  ).toEqual(rows);
+}
+
+test('six weekdays fit on one row and ten keep one width, over a month and a year', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const page = await openPage(browser, 1440);
+  await openCase(page, USERS.manager.email, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+  await expect(weekdays(page)).toHaveCount(6);
+  await expectEvenBoxes(page, '1440 px', [6]);
+  await page.setViewportSize({ width: 1425, height: 844 });
+  await expectEvenBoxes(page, '1440 px less a scroll bar', [6]);
+
+  await stubTenWeekdays(page);
+  await questionWeekday(page, '2027-01-01');
+  await page.reload();
+  await expect(weekdays(page)).toHaveCount(10);
+  await expect(weekdays(page).locator('[aria-hidden="true"]')).toHaveText([
+    'Tue 22 Dec',
+    'Wed 23',
+    'Thu 24',
+    'Fri 25',
+    'Mon 28',
+    'Tue 29',
+    'Wed 30',
+    'Thu 31',
+    'Fri 1 Jan',
+    'Mon 4',
+  ]);
+  await expect(weekdays(page).nth(8)).toHaveText('9 Fri 1 January 2027Fri 1 Jan Questioned');
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(panes(page)).toHaveAttribute('data-layout', width === 1440 ? 'three' : 'one');
+    await expectEvenBoxes(page, `ten, ${String(width)} px`);
+    expect(await pageScrollsSideways(page), String(width)).toBe(false);
+    await expectNoSeriousViolations(page, `ten weekdays, ${String(width)} px`);
+  }
+  await page.context().close();
+});
+
 for (const theme of ['light', 'dark'] as const) {
   test(`a questioned weekday and the late period fit every width and pass axe in the ${theme} theme`, async ({
     browser,
@@ -736,7 +804,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.reload();
     await expect(weekdays(page)).toHaveCount(6);
     await expect(weekdays(page).filter({ hasText: 'Questioned' })).toHaveText(
-      '4 Thu 26 Nov Questioned',
+      '4 Thu 26 November 2026Thu 26 Questioned',
     );
     await expect(page.getByRole('group', { name: "The agent's question" })).toHaveText(
       `The agent's question26 November 2026: ${QUESTION}`,
@@ -749,6 +817,7 @@ for (const theme of ['light', 'dark'] as const) {
       await showPane(page, 'Case');
       await expect(page.locator('[data-late-period]')).toBeVisible();
       expect(await coveredLabels(page), where).toEqual([]);
+      await expectEvenBoxes(page, where, width === 1440 ? [6] : undefined);
       expect(await pageScrollsSideways(page), where).toBe(false);
       await expectNoSeriousViolations(page, where);
     }
