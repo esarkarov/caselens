@@ -64,7 +64,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
   const auditReader = createAuditReader(db, { sessions });
   const members = createMembersService(db, { members: options.members, audit });
   const usage = createUsageService(db);
-  const surfaces = createSurfacesService(db, { events, sessions });
+  const surfaces = createSurfacesService(db, { datasets, events, sessions });
   const caseData = createCaseDataSource(db, {
     data: options.businessData ?? BUSINESS_DATA,
     resolveOrganizationSlug: (organizationId) => organizations.getSlug(organizationId),

@@ -134,6 +134,7 @@ describe('surfaces service', () => {
     it('leaves no row and no event when the event write fails', async () => {
       const context = await fresh();
       const failing = createSurfacesService(bed.harness.database.db, {
+        datasets: services.datasets,
         events: {
           appendServerEvent: () => Promise.reject(new Error('event store down')),
           currentSurfaceOrigin: (...args) => services.events.currentSurfaceOrigin(...args),
@@ -256,6 +257,7 @@ describe('surfaces service', () => {
       const before = await stored(context.sessionId);
       const eventCount = (await bed.eventsOf(context.sessionId)).length;
       const failing = createSurfacesService(bed.harness.database.db, {
+        datasets: services.datasets,
         events: {
           appendServerEvent: () => Promise.reject(new Error('event store down')),
           currentSurfaceOrigin: (...args) => services.events.currentSurfaceOrigin(...args),

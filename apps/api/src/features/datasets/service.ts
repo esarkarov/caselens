@@ -58,6 +58,17 @@ export function createDatasetsService(db: Database, { sessions }: DatasetsDeps) 
       return { id, rowCount: dataset.rows.length, preview, ...described };
     },
 
+    /** The order that `getOrder` stored in this session, as a view refers to it; else null. */
+    async findOrderRow(
+      organizationId: string,
+      sessionId: string,
+      datasetId: string,
+      executor?: Executor,
+    ): Promise<JsonObject | null> {
+      const lookup = { datasetId, toolName: ReadToolName.enum.getOrder };
+      return (await repository.findFirstRow(organizationId, sessionId, lookup, executor)) ?? null;
+    },
+
     async listForRun(
       organizationId: string,
       sessionId: string,

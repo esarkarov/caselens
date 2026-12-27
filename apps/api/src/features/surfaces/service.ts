@@ -9,8 +9,10 @@ import {
 import type { Database, Executor, Transaction } from '@caselens/db';
 
 import { notFound } from '../../platform/errors';
+import type { DatasetsService } from '../datasets';
 import type { EventsService } from '../events';
 import type { SessionsService } from '../sessions';
+import { checkOrderReferences } from './order-references';
 import { createSurfacesRepository } from './repository';
 
 export const MAX_SURFACE_BYTES = 262_144;
@@ -67,9 +69,11 @@ function sizeIssue(input: unknown): SurfaceToolResult | undefined {
 export function createSurfacesService(
   db: Database,
   {
+    datasets,
     events,
     sessions,
   }: {
+    datasets: Pick<DatasetsService, 'findOrderRow'>;
     events: Pick<EventsService, 'appendServerEvent' | 'currentSurfaceOrigin'>;
     sessions: Pick<SessionsService, 'inLockedTransaction'>;
   },
@@ -82,6 +86,12 @@ export function createSurfacesService(
     work: (tx: Transaction) => Promise<T>,
   ) =>
     tx ? work(tx) : sessions.inLockedTransaction(context.organizationId, context.sessionId, work);
+
+  /** Every reference to an order, looked up in the session that the view belongs to. */
+  const orderIssues = (context: SurfaceWriteContext, surface: Surface, tx: Transaction) =>
+    checkOrderReferences(surface, (datasetId) =>
+      datasets.findOrderRow(context.organizationId, context.sessionId, datasetId, tx),
+    );
 
   return {
     /** `origin` comes from the caller in the server, never from the input. */
@@ -96,7 +106,9 @@ export function createSurfacesService(
       const validated = catalog.validateSurface(input);
       if (!validated.ok) return { ok: false, issues: clipIssues(validated.issues) };
 
-      return underSessionLock(context, tx, async (executor) => {
+      return underSessionLock(context, tx, async (executor): Promise<SurfaceToolResult> => {
+        const issues = await orderIssues(context, validated.value, executor);
+        if (issues.length > 0) return { ok: false, issues: clipIssues(issues) };
         const row = await repository.upsertNext(executor, context.organizationId, {
           sessionId: context.sessionId,
           catalogVersion: validated.value.catalogVersion,
@@ -110,7 +122,7 @@ export function createSurfacesService(
           type: 'surface.snapshot',
           payload: { rev: row.rev, surface: row.document, origin },
         });
-        return { ok: true, rev: row.rev } as const;
+        return { ok: true, rev: row.rev };
       });
     },
 
@@ -155,6 +167,8 @@ export function createSurfacesService(
 
         const checked = catalog.validateSurface(applied);
         if (!checked.ok) return { ok: false, issues: clipIssues(checked.issues) };
+        const issues = await orderIssues(context, checked.value, executor);
+        if (issues.length > 0) return { ok: false, issues: clipIssues(issues) };
 
         await repository.replace(executor, context.organizationId, context.sessionId, {
           rev: checked.value.rev,

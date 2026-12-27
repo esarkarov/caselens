@@ -63,6 +63,37 @@ export function createDatasetsRepository(db: Database) {
       return row;
     },
 
+    /** The first row of what one lookup stored in this session. */
+    async findFirstRow(
+      organizationId: string,
+      sessionId: string,
+      { datasetId, toolName }: { datasetId: string; toolName: string },
+      executor: Executor = db,
+    ): Promise<JsonObject | undefined> {
+      const [found] = await executor
+        .select({ row: datasetRows.row })
+        .from(datasetRows)
+        .innerJoin(
+          datasets,
+          and(
+            eq(datasets.organizationId, datasetRows.organizationId),
+            eq(datasets.id, datasetRows.datasetId),
+          ),
+        )
+        .where(
+          and(
+            eq(datasetRows.organizationId, organizationId),
+            eq(datasets.organizationId, organizationId),
+            eq(datasets.sessionId, sessionId),
+            eq(datasets.id, datasetId),
+            eq(datasets.toolName, toolName),
+          ),
+        )
+        .orderBy(asc(datasetRows.idx))
+        .limit(1);
+      return found?.row;
+    },
+
     listByRun(organizationId: string, sessionId: string, runId: string): Promise<DatasetRecord[]> {
       return db
         .select()
