@@ -38,6 +38,12 @@ export function toUsageQuery({ from, through }: DayRange): RangeCheck {
     : { ok: false, problem: 'Choose at most 92 days.' };
 }
 
+/** Every day of a range, oldest first. */
+export function daysIn({ from, through }: DayRange): readonly string[] {
+  const count = (Date.parse(through) - Date.parse(from)) / DAY_MS + 1;
+  return Array.from({ length: count }, (_, index) => addDays(from, index));
+}
+
 /** The days the person chose, from a query the API accepted. */
 export const dayRangeOf = ({ from, to }: UsageQuery): DayRange => ({
   from,

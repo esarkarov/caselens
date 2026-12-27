@@ -8,7 +8,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { addDays } from '../usage-range';
-import { UsageReport, costWords } from './usage-report';
+import { UsageReport } from './usage-report';
 
 type Answer = readonly [status: number, body: unknown];
 
@@ -135,15 +135,8 @@ describe('UsageReport', () => {
 
     const rows = within(await table()).getAllByRole('row');
     expect(rows.map(cellsOf)).toEqual([
-      [
-        'Day (UTC)',
-        'Person',
-        'Runs',
-        'Input tokens',
-        'Output tokens',
-        'Estimated cost (price units)',
-      ],
-      ['15 Dec 2026', 'Avery Tier1', '2', '1,250', '300', '0.004500'],
+      ['Day (UTC)', 'Person', 'Runs', 'Input tokens', 'Output tokens', 'Estimated cost'],
+      ['15 Dec 2026', 'Avery Tier1', '2', '1,250', '300', 'less than 0.01'],
       ['16 Dec 2026', 'Blair Tier2', '1', '10', '5', 'Cost not available for some runs'],
       ['Total', '3', '1,260', '305', 'Cost not available for some runs'],
     ]);
@@ -154,9 +147,70 @@ describe('UsageReport', () => {
       '2 rows for the runs started from 11 Dec 2026 to 17 Dec 2026, both included, oldest day first. Every row of these days is shown.',
     );
     expect(
-      screen.getByText(/at least one run of that row, or of the total, has no recorded cost/),
+      screen.getByText(/At least one run has no recorded cost\. The server does not say how many/),
     ).toBeInTheDocument();
     expect(screen.getByText(/Days are UTC days/)).toBeInTheDocument();
+  });
+
+  it('sums up the period from the totals of the server', async () => {
+    server.usage = () =>
+      answerOf([AVERY], {
+        runs: 1_002,
+        inputTokens: 9_007_199_254_740_991,
+        outputTokens: 0,
+        costMicros: 128_052,
+      });
+    show();
+
+    const summary = await screen.findByRole('region', { name: 'Summary' });
+    expect(summary).toHaveTextContent(
+      'For the runs started from 11 Dec 2026 to 17 Dec 2026, both included.',
+    );
+    expect(Array.from(summary.querySelectorAll('dd'), (value) => value.textContent)).toEqual([
+      '1,002',
+      '9,007,199,254,740,991',
+      '0',
+      '0.13',
+    ]);
+    expect(screen.getByText(/The bill of the model provider decides\./)).toBeInTheDocument();
+  });
+
+  it('adds a day total where a day has several people, from the integers', async () => {
+    const small = Array.from({ length: 40 }, (_, index) =>
+      usageRow({ name: `Agent ${String(index)}`, costMicros: 4_000 }),
+    );
+    server.usage = () =>
+      answerOf([...small, usageRow({ day: '2026-12-16', costMicros: 50_000 })], {
+        runs: 82,
+        inputTokens: 51_250,
+        outputTokens: 12_300,
+        costMicros: 210_000,
+      });
+    show();
+
+    const totals = within(await table()).getAllByRole('row', { name: /Day total/ });
+    expect(totals.map(cellsOf)).toEqual([
+      ['15 Dec 2026', 'Day total', '80', '50,000', '12,000', '0.16'],
+    ]);
+    expect(
+      screen.getByRole('img', { name: /Highest: 0\.16 on 15 Dec 2026\./ }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the same rows as a list on a narrow screen', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    show();
+
+    const list = await screen.findByRole('list', { name: 'Usage per person and UTC day' });
+    expect(screen.queryByRole('table')).toBeNull();
+    const [first] = within(list).getAllByRole('listitem');
+    expect(first).toHaveTextContent(
+      'Avery Tier115 Dec 2026Runs2Input tokens1,250Output tokens300Estimated costless than 0.01',
+    );
   });
 
   it.each([['tier1'], ['tier2']] as const)(
@@ -342,14 +396,4 @@ describe('UsageReport', () => {
       expect(errors).not.toHaveBeenCalled();
     },
   );
-});
-
-describe('costWords', () => {
-  it('places the decimal point in the integer, without rounding', () => {
-    expect(costWords(7)).toBe('0.000007');
-    expect(costWords(4_500)).toBe('0.004500');
-    expect(costWords(1_000_000)).toBe('1.000000');
-    expect(costWords(4_503_599_627_370_504)).toBe('4,503,599,627.370504');
-    expect(costWords(null)).toBe('Cost not available for some runs');
-  });
 });

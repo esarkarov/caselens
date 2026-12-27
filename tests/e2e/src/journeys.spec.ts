@@ -821,8 +821,11 @@ interface UsageAnswer {
 /** The same words the screen uses, written here again so the test does not trust the screen. */
 const costText = (micros: number | null): string => {
   if (micros === null) return 'Cost not available for some runs';
-  const digits = String(micros).padStart(7, '0');
-  return `${Number(digits.slice(0, -6)).toLocaleString('en')}.${digits.slice(-6)}`;
+  if (micros > 0 && micros < 10_000) return 'less than 0.01';
+  return (Math.round(micros / 10_000) / 100).toLocaleString('en', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 };
 const countText = (value: number) => value.toLocaleString('en');
 
@@ -884,9 +887,14 @@ async function usageOnScreen(page: Page): Promise<UsageAnswer> {
   const usage = (await response.json()) as UsageAnswer;
 
   const rows = page.getByRole('table', { name: 'Usage per person and UTC day' }).getByRole('row');
-  await expect(rows).toHaveCount(usage.rows.length + 2);
+  const people = rows.filter({ hasNotText: 'Day total' });
+  await expect(people).toHaveCount(usage.rows.length + 2);
+  const shared = [...new Set(usage.rows.map(({ day }) => day))].filter(
+    (day) => usage.rows.filter((row) => row.day === day).length > 1,
+  );
+  await expect(rows.filter({ hasText: 'Day total' })).toHaveCount(shared.length);
   for (const [index, row] of usage.rows.entries()) {
-    await expect(rows.nth(index + 1).locator('th, td')).toHaveText([
+    await expect(people.nth(index + 1).locator('th, td')).toHaveText([
       dayText(row.day),
       row.name,
       countText(row.runs),
@@ -1009,7 +1017,7 @@ test('members: an admin makes a tier 1 agent tier 2, which applies on their next
   await signIn(page, USERS.admin.email);
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   const own = memberRow(page, USERS.admin.name);
-  await expect(own).toContainText('You. Your own role cannot be changed.');
+  await expect(own).toContainText('You. Nobody changes their own role.');
   await expect(own.getByRole('combobox')).toHaveCount(0);
   await expect(own.getByRole('button')).toHaveCount(0);
   await expectNoSeriousViolations(page);
@@ -1310,7 +1318,7 @@ const pageScrollsSideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
 for (const width of [390, 320]) {
-  test(`reflow at ${String(width)} px: the limits fit, and members scroll inside their own region`, async ({
+  test(`reflow at ${String(width)} px: the limits fit, and members are cards that fit`, async ({
     browser,
   }) => {
     const context = await browser.newContext({
@@ -1331,18 +1339,16 @@ for (const width of [390, 320]) {
 
     await signIn(reader, USERS.admin.email);
     await reader.goto('/settings');
-    const scroller = reader.getByRole('region', { name: 'Members and their roles' });
-    await expect(scroller.getByRole('table')).toBeVisible();
+    const cards = reader
+      .getByRole('list', { name: 'Members and their roles' })
+      .getByRole('listitem');
+    await expect(cards).toHaveCount(4);
     expect(await pageScrollsSideways(reader), '/settings scrolls sideways').toBe(false);
-
-    await tabTo(reader, scroller);
-    const wide = await scroller.evaluate((element) => element.scrollWidth > element.clientWidth);
-    if (wide) {
-      await reader.keyboard.press('ArrowRight');
-      await expect
-        .poll(() => scroller.evaluate((element) => element.scrollLeft))
-        .toBeGreaterThan(0);
+    for (const card of await cards.all()) {
+      const place = await card.boundingBox();
+      expect((place?.x ?? 0) + (place?.width ?? width), 'the card fits').toBeLessThan(width);
     }
+    await tabTo(reader, reader.getByLabel(`New role for ${USERS.tier1.name}`));
     await expectNoSeriousViolations(reader);
     await context.close();
   });

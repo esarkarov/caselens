@@ -9,5 +9,7 @@ The `/settings` screen, for `admin` only. It holds the organization's members an
 - A role change answered `429` (P7-S2, any role is limited) is the `rate_limited` outcome: not changed, with the wait from `Retry-After`.
 - A role change whose CSRF token was refused (P7-S3) is the `not_verified` outcome: not changed, and the person is asked to reload the page.
 - M0: the members table scrolls sideways inside its labelled region (`shared/ui/scroll-region.tsx`), not the page, down to 320 px.
+- M16: below 640 px the members are cards. A change that is not possible has its reason beside the button (no other role chosen, a change still open, the only administrator), and the own row says so in words.
+- `role-permissions.ts` (M16): what each role may do, in codes. `tests/repo/src/role-permissions.test.ts` runs the API's rules and fails when a row differs; change both together. `components/role-permissions-table.tsx` shows it with the refund limits of the active policy, without a currency.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

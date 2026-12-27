@@ -16,7 +16,7 @@
         "$TURBO_ROOT$/docs/**",
         "$TURBO_ROOT$/apps/*/CLAUDE.md",
         "$TURBO_ROOT$/apps/*/README.md",
-        "$TURBO_ROOT$/apps/api/src/features/*/README.md",
+        "$TURBO_ROOT$/apps/api/src/features/**",
         "$TURBO_ROOT$/.gitignore",
         "$TURBO_ROOT$/.prettierignore",
         "$TURBO_ROOT$/packages/config/prettier/**",

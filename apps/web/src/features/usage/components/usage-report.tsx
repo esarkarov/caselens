@@ -2,30 +2,21 @@
 
 import type { Role, UsageQuery, UsageResponse } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useId, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useMe } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
+import { useMinWidth } from '@/shared/lib/use-min-width';
 import { formatUtcDate } from '@/shared/lib/utc-time';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
-import { ScrollRegion } from '@/shared/ui/scroll-region';
-import { TABLE, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 
 import { usageQuery } from '../queries';
+import { usageByDay } from '../usage-cost';
 import { dayRangeOf, defaultRange, toUsageQuery, utcDay, type DayRange } from '../usage-range';
+import { CostChart } from './cost-chart';
 import { UsageRangeForm } from './usage-range-form';
-
-const NO_COST = 'Cost not available for some runs';
-
-const count = (value: number) => value.toLocaleString('en');
-
-/** Exact: the digits of the integer are placed, never divided as a float. */
-export function costWords(micros: number | null): string {
-  if (micros === null) return NO_COST;
-  const digits = String(micros).padStart(7, '0');
-  return `${count(Number(digits.slice(0, -6)))}.${digits.slice(-6)}`;
-}
+import { SUMS, UsageList, UsageTable, count } from './usage-rows';
 
 const scopeWords = (role: Role | undefined): string => {
   switch (role) {
@@ -61,61 +52,42 @@ function refusal(error: ApiError): string | null {
   return null;
 }
 
-function UsageTable({ usage }: Readonly<{ usage: UsageResponse }>) {
-  const { rows, totals } = usage;
+function Summary({ usage, days }: Readonly<{ usage: UsageResponse; days: DayRange }>) {
+  const headingId = useId();
   return (
-    <ScrollRegion label="Usage per person and UTC day">
-      <table className={TABLE}>
-        <caption className="sr-only">Usage per person and UTC day</caption>
-        <thead>
-          <tr className={TABLE_HEAD_ROW}>
-            <th scope="col" className="py-2 pr-4">
-              Day (UTC)
-            </th>
-            <th scope="col" className="py-2 pr-4">
-              Person
-            </th>
-            <th scope="col" className="py-2 pr-4 text-right">
-              Runs
-            </th>
-            <th scope="col" className="py-2 pr-4 text-right">
-              Input tokens
-            </th>
-            <th scope="col" className="py-2 pr-4 text-right">
-              Output tokens
-            </th>
-            <th scope="col" className="py-2 text-right">
-              Estimated cost (price units)
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={`${row.day} ${row.userId}`} className={TABLE_ROW}>
-              <th scope="row" className="py-2 pr-4 font-normal">
-                <time dateTime={row.day}>{formatUtcDate(row.day)}</time>
-              </th>
-              <td className="py-2 pr-4">{row.name}</td>
-              <td className="py-2 pr-4 text-right">{count(row.runs)}</td>
-              <td className="py-2 pr-4 text-right">{count(row.inputTokens)}</td>
-              <td className="py-2 pr-4 text-right">{count(row.outputTokens)}</td>
-              <td className="py-2 text-right">{costWords(row.costMicros)}</td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr className="font-semibold">
-            <th scope="row" colSpan={2} className="py-2 pr-4">
-              Total
-            </th>
-            <td className="py-2 pr-4 text-right">{count(totals.runs)}</td>
-            <td className="py-2 pr-4 text-right">{count(totals.inputTokens)}</td>
-            <td className="py-2 pr-4 text-right">{count(totals.outputTokens)}</td>
-            <td className="py-2 text-right">{costWords(totals.costMicros)}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </ScrollRegion>
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+      <h2 id={headingId} className="text-view-heading">
+        Summary
+      </h2>
+      <p className="text-body text-ink2">For the runs started {rangeWords(days)}.</p>
+      <dl className="grid grid-cols-2 gap-x-8 gap-y-4 min-[760px]:grid-cols-4">
+        {SUMS.map(({ label, words }) => (
+          <div key={label} className="flex flex-col border-t-[1.5px] border-field pt-2">
+            <dt className="text-label text-ink2">{label}</dt>
+            <dd className="text-view-heading wrap-anywhere">{words(usage.totals)}</dd>
+          </div>
+        ))}
+      </dl>
+      {usage.totals.costMicros === null ? (
+        <p className="text-body text-ink2">
+          At least one run has no recorded cost. The server does not say how many, so the sum of the
+          others is not shown as the cost.
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function Rows({ usage }: Readonly<{ usage: UsageResponse }>) {
+  const headingId = useId();
+  const wide = useMinWidth('760px');
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+      <h2 id={headingId} className="text-view-heading">
+        By day and person
+      </h2>
+      {wide ? <UsageTable usage={usage} /> : <UsageList usage={usage} />}
+    </section>
   );
 }
 
@@ -169,13 +141,16 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-body">{scopeWords(role)}</p>
-      <p className="text-body text-ink2">
-        Days are UTC days, and a run counts on the day it started. Costs are estimates in the price
-        unit the server is configured with; no currency is recorded.
-        {role === 'admin' ? ' Administrators see counts and costs only, never case content.' : ''}
-      </p>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <p className="text-body">{scopeWords(role)}</p>
+        <p className="text-body text-ink2">
+          The cost is an estimate from the model prices the server is configured with, in the
+          currency of those prices. The bill of the model provider decides. Days are UTC days, and a
+          run counts on the day it started.
+          {role === 'admin' ? ' Administrators see counts and costs only, never case content.' : ''}
+        </p>
+      </div>
       <UsageRangeForm initial={days} onApply={apply} />
       <p
         ref={status}
@@ -197,13 +172,9 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
       ) : null}
       {shown === undefined || shown.rows.length === 0 ? null : (
         <>
-          <UsageTable usage={shown} />
-          {shown.totals.costMicros === null ? (
-            <p className="text-body text-ink2">
-              “{NO_COST}” means that at least one run of that row, or of the total, has no recorded
-              cost, so a partial sum is not shown as the cost.
-            </p>
-          ) : null}
+          <Summary usage={shown} days={days} />
+          <CostChart days={usageByDay(shown.rows)} range={days} />
+          <Rows usage={shown} />
         </>
       )}
     </div>

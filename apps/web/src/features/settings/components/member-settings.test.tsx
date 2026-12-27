@@ -100,6 +100,8 @@ describe('MemberSettings', () => {
               organization: { id: org, name: 'Harbor Goods', slug: 'harbor' },
             },
           ];
+        } else if (pathname === '/api/v1/policies') {
+          answer = [200, { items: [] }];
         } else if (pathname === '/api/v1/members' && input.method === 'GET') {
           answer = await server.members();
         } else if (pathname.startsWith('/api/v1/members/') && input.method === 'PATCH') {
@@ -130,18 +132,23 @@ describe('MemberSettings', () => {
       rows.map((row) => Array.from(row.querySelectorAll('th, td'), (cell) => cell.textContent)),
     ).toEqual([
       ['Name', 'Email', 'Role', 'Change role'],
-      ['Dana Admin', 'dana@example.com', 'Administrator', 'You. Your own role cannot be changed.'],
+      [
+        'Dana Admin',
+        'dana@example.com',
+        'Administrator',
+        'You. Nobody changes their own role. You are also the only administrator, and the organization must keep one.',
+      ],
       [
         'Avery Tier1',
         'avery@example.com',
         'Tier 1 agent',
-        'New role for Avery Tier1Tier 1 agentTier 2 agentManagerAdministratorChange role',
+        'New role for Avery Tier1Tier 1 agentTier 2 agentManagerAdministratorChange roleChoose another role first.',
       ],
       [
         'Casey Manager',
         'casey@example.com',
         'Manager',
-        'New role for Casey ManagerTier 1 agentTier 2 agentManagerAdministratorChange role',
+        'New role for Casey ManagerTier 1 agentTier 2 agentManagerAdministratorChange roleChoose another role first.',
       ],
     ]);
   });
@@ -156,22 +163,72 @@ describe('MemberSettings', () => {
     expect(region).toHaveClass('overflow-x-auto');
   });
 
+  it('says what each role can do on the same page', async () => {
+    show();
+
+    expect(await screen.findByRole('table', { name: 'What each role can do' })).toBeInTheDocument();
+  });
+
   it('offers no role change on the signed-in administrator’s own row', async () => {
     show();
 
     const own = await rowOf('Dana Admin');
     expect(within(own).queryByRole('combobox')).not.toBeInTheDocument();
     expect(within(own).queryByRole('button')).not.toBeInTheDocument();
-    expect(own).toHaveTextContent('Your own role cannot be changed.');
+    expect(own).toHaveTextContent('Nobody changes their own role.');
+  });
+
+  it('says that an administrator is the only one, and only while that is so', async () => {
+    const second = memberOf('Erin Admin', 'admin');
+    server.members = () => [200, { members: [ADMIN, second, AVERY] }];
+    show();
+
+    const own = await rowOf('Dana Admin');
+    expect(own).toHaveTextContent('You. Nobody changes their own role.');
+    expect(own).not.toHaveTextContent('only administrator');
+  });
+
+  it('refuses in words to take the role from the only administrator', async () => {
+    server.members = () => [200, { members: [memberOf('Erin Admin', 'admin'), AVERY] }];
+    const user = show();
+
+    await user.selectOptions(await screen.findByLabelText('New role for Erin Admin'), 'Manager');
+    const button = screen.getByRole('button', { name: 'Change role: Erin Admin' });
+    expect(button).toHaveAccessibleDescription(
+      'The only administrator. The organization must keep one.',
+    );
+    await user.click(button);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows the members as cards on a narrow screen, with the same change', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const user = show();
+
+    const cards = await screen.findByRole('list', { name: 'Members and their roles' });
+    expect(screen.queryByRole('table')).toBeNull();
+    const [, avery] = within(cards).getAllByRole('listitem');
+    expect(avery).toHaveTextContent(/^Avery Tier1avery@example\.comTier 1 agent/);
+    await ask(user, 'Avery Tier1', 'Manager');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
   it('keeps the change button off until another role is chosen', async () => {
     const user = show();
 
     const button = await screen.findByRole('button', { name: 'Change role: Avery Tier1' });
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAccessibleDescription('Choose another role first.');
+    await user.click(button);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
     await user.selectOptions(screen.getByLabelText('New role for Avery Tier1'), 'Tier 2 agent');
-    expect(button).toBeEnabled();
+    expect(button).not.toHaveAttribute('aria-disabled');
+    expect(button).toHaveAccessibleDescription('');
   });
 
   it('asks once, naming the member and the old and new role, and sends only after the confirmation', async () => {
@@ -216,7 +273,10 @@ describe('MemberSettings', () => {
 
     await announced('Sending the role change…');
     await user.selectOptions(screen.getByLabelText('New role for Casey Manager'), 'Tier 1 agent');
-    expect(screen.getByRole('button', { name: 'Change role: Casey Manager' })).toBeDisabled();
+    const other = screen.getByRole('button', { name: 'Change role: Casey Manager' });
+    expect(other).toHaveAccessibleDescription('Wait for the answer to the last change.');
+    await user.click(other);
+    expect(screen.queryByRole('dialog')).toBeNull();
     const before = reads().length;
     server.members = () => [200, { members: [ADMIN, { ...AVERY, role: 'tier2' }, CASEY] }];
     answer([200, { member: { ...AVERY, role: 'tier2' } }]);

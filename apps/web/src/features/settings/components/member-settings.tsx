@@ -1,11 +1,12 @@
 'use client';
 
 import { ROLES, type Member, type Role } from '@caselens/contracts';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 
 import { useMe } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
 import { ROLE_LABELS } from '@/shared/lib/role-labels';
+import { useMinWidth } from '@/shared/lib/use-min-width';
 import { Button } from '@/shared/ui/button';
 import { FIELD } from '@/shared/ui/field';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
@@ -13,11 +14,12 @@ import { Modal, ModalCancel } from '@/shared/ui/modal';
 import { Notice } from '@/shared/ui/notice';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { ScrollRegion } from '@/shared/ui/scroll-region';
-import { TABLE, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
+import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 
 import { useMembers } from '../queries';
 import { describeRoleChange, toneOfRoleChange } from '../role-change-outcome';
 import { useRoleChange } from '../use-role-change';
+import { RolePermissionsTable } from './role-permissions-table';
 
 const MEMBERS_CAPTION = 'Members and their roles';
 
@@ -29,13 +31,23 @@ interface Asked {
 const confirmation = ({ member, role }: Asked) =>
   `Change ${member.name} from ${ROLE_LABELS[member.role]} to ${ROLE_LABELS[role]}? The new role applies from their next request.`;
 
-function RoleChoice({
-  member,
-  sending,
-  onAsk,
-}: Readonly<{ member: Member; sending: boolean; onAsk: (role: Role) => void }>) {
+interface RoleChoiceProps {
+  readonly member: Member;
+  readonly sending: boolean;
+  /** Another administrator who is the last one, as after the viewer's own role was changed. */
+  readonly onlyAdmin: boolean;
+  readonly onAsk: (role: Role) => void;
+}
+
+function RoleChoice({ member, sending, onlyAdmin, onAsk }: RoleChoiceProps) {
   const [role, setRole] = useState<Role>(member.role);
   const selectId = useId();
+  const refusal = () => {
+    if (sending) return 'Wait for the answer to the last change.';
+    if (role === member.role) return 'Choose another role first.';
+    return onlyAdmin ? 'The only administrator. The organization must keep one.' : null;
+  };
+  const disabledReason = refusal();
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label htmlFor={selectId} className="sr-only">
@@ -60,7 +72,7 @@ function RoleChoice({
         variant="outline"
         size="small"
         aria-label={`Change role: ${member.name}`}
-        disabled={sending || role === member.role}
+        {...(disabledReason === null ? {} : { disabledReason })}
         onClick={() => {
           onAsk(role);
         }}
@@ -71,8 +83,59 @@ function RoleChoice({
   );
 }
 
-/** The organization's members and their roles; only an administrator gets the list. */
+interface MemberListProps {
+  readonly members: readonly Member[];
+  readonly changeOf: (member: Member) => ReactNode;
+}
+
+const MemberTable = ({ members, changeOf }: MemberListProps) => (
+  <ScrollRegion label={MEMBERS_CAPTION}>
+    <table className={TABLE}>
+      <caption className="sr-only">{MEMBERS_CAPTION}</caption>
+      <thead>
+        <tr className={TABLE_HEAD_ROW}>
+          {['Name', 'Email', 'Role', 'Change role'].map((column) => (
+            <th key={column} scope="col" className={TABLE_CELL}>
+              {column}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {members.map((member) => (
+          <tr key={member.id} className={TABLE_ROW}>
+            <th scope="row" className={`${TABLE_CELL} font-semibold`}>
+              {member.name}
+            </th>
+            <td className={TABLE_CELL}>{member.email}</td>
+            <td className={TABLE_CELL}>{ROLE_LABELS[member.role]}</td>
+            <td className={TABLE_CELL}>{changeOf(member)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </ScrollRegion>
+);
+
+const MemberCards = ({ members, changeOf }: MemberListProps) => (
+  <ul aria-label={MEMBERS_CAPTION} className="flex flex-col gap-3 text-body">
+    {members.map((member) => (
+      <li
+        key={member.id}
+        className="flex flex-col gap-1 rounded-control border border-line p-3 wrap-anywhere"
+      >
+        <span className="font-semibold">{member.name}</span>
+        <span className="text-ink2">{member.email}</span>
+        <span>{ROLE_LABELS[member.role]}</span>
+        <div className="pt-1">{changeOf(member)}</div>
+      </li>
+    ))}
+  </ul>
+);
+
+/** The members, their roles and what each role can do; only an administrator gets the list. */
 export function MemberSettings() {
+  const Members = useMinWidth('640px') ? MemberTable : MemberCards;
   const me = useMe();
   const members = useMembers();
   const { notice, sending, change } = useRoleChange();
@@ -93,109 +156,92 @@ export function MemberSettings() {
 
   const ownUserId = me.data.principal.userId;
   const rows = members.data.members;
+  const oneAdmin = rows.filter(({ role }) => role === 'admin').length === 1;
+  const changeOf = (member: Member) => {
+    const onlyAdmin = oneAdmin && member.role === 'admin';
+    if (member.userId === ownUserId) {
+      return (
+        <span className="text-ink2">
+          You. Nobody changes their own role.
+          {onlyAdmin
+            ? ' You are also the only administrator, and the organization must keep one.'
+            : ''}
+        </span>
+      );
+    }
+    return (
+      <RoleChoice
+        key={member.role}
+        member={member}
+        sending={sending}
+        onlyAdmin={onlyAdmin}
+        onAsk={(role) => {
+          setAsked({ member, role });
+        }}
+      />
+    );
+  };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4">
-      <h2
-        id={headingId}
-        ref={heading}
-        tabIndex={-1}
-        className={`text-view-heading ${FOCUS_RING_ANY}`}
-      >
-        Members
-      </h2>
-      <p className="text-body text-ink2">
-        Choose a new role for a member and confirm it. Nobody changes their own role, the
-        organization always keeps an administrator, and a new role applies from the member’s next
-        request. Members are not invited or removed here.
-      </p>
-      <Notice
-        label="Role change result"
-        notice={
-          notice && {
-            id: notice.id,
-            tone: toneOfRoleChange(notice.outcome),
-            text: describeRoleChange(notice.outcome),
-          }
-        }
-      />
-      {members.error ? (
-        <p role="alert" className="text-body">
-          The list could not be refreshed, so it may be out of date.
+    <div className="flex flex-col gap-10">
+      <section aria-labelledby={headingId} className="flex flex-col gap-4">
+        <h2
+          id={headingId}
+          ref={heading}
+          tabIndex={-1}
+          className={`text-view-heading ${FOCUS_RING_ANY}`}
+        >
+          Members
+        </h2>
+        <p className="text-body text-ink2">
+          Choose a new role for a member and confirm it. Nobody changes their own role, the
+          organization always keeps an administrator, and a new role applies from the member’s next
+          request. Members are not invited or removed here.
         </p>
-      ) : null}
-      <ScrollRegion label={MEMBERS_CAPTION}>
-        <table className={TABLE}>
-          <caption className="sr-only">{MEMBERS_CAPTION}</caption>
-          <thead>
-            <tr className={TABLE_HEAD_ROW}>
-              <th scope="col" className="py-2 pr-4">
-                Name
-              </th>
-              <th scope="col" className="py-2 pr-4">
-                Email
-              </th>
-              <th scope="col" className="py-2 pr-4">
-                Role
-              </th>
-              <th scope="col" className="py-2">
-                Change role
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((member) => (
-              <tr key={member.id} className={TABLE_ROW}>
-                <th scope="row" className="py-2 pr-4 font-normal">
-                  {member.name}
-                </th>
-                <td className="py-2 pr-4">{member.email}</td>
-                <td className="py-2 pr-4">{ROLE_LABELS[member.role]}</td>
-                <td className="py-2">
-                  {member.userId === ownUserId ? (
-                    <span className="text-ink2">You. Your own role cannot be changed.</span>
-                  ) : (
-                    <RoleChoice
-                      key={member.role}
-                      member={member}
-                      sending={sending}
-                      onAsk={(role) => {
-                        setAsked({ member, role });
-                      }}
-                    />
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </ScrollRegion>
-      <Modal
-        open={asked !== null}
-        title="Change this member’s role"
-        description={asked === null ? '' : confirmation(asked)}
-        onDismiss={() => {
-          setAsked(null);
-        }}
-        focusAfterDismiss={(opener) => {
-          (opener?.isConnected ? opener : heading.current)?.focus();
-        }}
-      >
-        <div className="flex flex-wrap gap-2">
-          {/* First, so that it takes focus: a held Enter key must not confirm. */}
-          <ModalCancel />
-          <Button
-            disabled={sending}
-            onClick={() => {
-              if (asked === null) return;
-              setAsked(null);
-              void change(asked.member.id, asked.role);
-            }}
-          >
-            Change role
-          </Button>
-        </div>
-      </Modal>
-    </section>
+        <Notice
+          label="Role change result"
+          notice={
+            notice && {
+              id: notice.id,
+              tone: toneOfRoleChange(notice.outcome),
+              text: describeRoleChange(notice.outcome),
+            }
+          }
+        />
+        {members.error ? (
+          <p role="alert" className="text-body">
+            The list could not be refreshed, so it may be out of date.
+          </p>
+        ) : null}
+        <Members members={rows} changeOf={changeOf} />
+        <Modal
+          open={asked !== null}
+          title="Change this member’s role"
+          description={asked === null ? '' : confirmation(asked)}
+          onDismiss={() => {
+            setAsked(null);
+          }}
+          focusAfterDismiss={(opener) => {
+            (opener?.isConnected ? opener : heading.current)?.focus();
+          }}
+        >
+          <div className="flex flex-wrap gap-2">
+            {/* First, so that it takes focus: a held Enter key must not confirm. */}
+            <ModalCancel />
+            <Button
+              disabled={sending}
+              onClick={() => {
+                if (asked === null) return;
+                setAsked(null);
+                void change(asked.member.id, asked.role);
+              }}
+            >
+              Change role
+            </Button>
+          </div>
+        </Modal>
+      </section>
+      <RolePermissionsTable />
+    </div>
   );
 }
