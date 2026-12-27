@@ -418,6 +418,36 @@ describe('the confirmation before Approve', () => {
     },
   );
 
+  it('leads to the card on Cancel when its buttons went while the dialog was open', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    server.snapshot = snapshot(1, null, { surface: view(['refund']) });
+    server.actions = { surfaceRev: 1, offers: [refundOffer], actions: [] };
+    render(
+      <QueryClientProvider client={client}>
+        <Investigation sessionId={sessionId} snapshot={server.snapshot} caseRecord={caseRecord} />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    const button = await approveButton();
+    await user.click(button);
+
+    server.actions = {
+      surfaceRev: 1,
+      offers: [{ ...refundOffer, blocked: 'already_requested' }],
+      actions: [record('executed')],
+    };
+    await act(() => client.invalidateQueries());
+    await waitFor(() => {
+      expect(button).not.toBeInTheDocument();
+    });
+    await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => {
+      expect(passage('refund')).toHaveFocus();
+    });
+    expect(server.posted).toEqual([]);
+  });
+
   it('sends one request on Approve and names the action in the result', async () => {
     const user = show(['refund']);
     await user.click(await approveButton());

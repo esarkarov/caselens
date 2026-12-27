@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DENIAL_WORDS } from '@/shared/lib/action-words';
 
-import { POLL_INTERVAL_MS } from '../action-queries';
+import { POLL_INTERVAL_MS, sessionActionsQuery } from '../action-queries';
 import { FakeEventSource, caseRecord, sessionId, snapshot } from '../fake-event-source';
 import { ActionsPanel } from './actions-panel';
 import { Investigation } from './investigation';
@@ -279,6 +279,12 @@ async function draftUnavailable(reason = ANSWERED) {
 
 const refundCard = () => screen.getByRole('region', { name: 'Refund the order' });
 
+/** A card whose action the server would not take shows its reason and neither Approve nor Reject. */
+const expectNoButtons = () =>
+  waitFor(() => {
+    expect(within(refundCard()).queryAllByRole('button')).toEqual([]);
+  });
+
 const dialog = () => screen.getByRole('dialog', { name: 'Reject this request' });
 
 async function giveReason(user: ReturnType<typeof userEvent.setup>, reason: string) {
@@ -496,9 +502,7 @@ describe('workspace actions', () => {
     await approve(user);
     await announced('could not be found');
 
-    await waitFor(() => {
-      expectRefused(screen.getByRole('button', { name: 'Approve' }));
-    });
+    await expectNoButtons();
     expect(refundCard()).toHaveTextContent(ANSWERED);
   });
 
@@ -517,9 +521,7 @@ describe('workspace actions', () => {
       route: 'agent',
       payload: { actionId: REFUND.actionId, reason: 'Wrong order' },
     });
-    await waitFor(() => {
-      expectRefused(screen.getByRole('button', { name: 'Approve' }));
-    });
+    await expectNoButtons();
     expect(posted('/actions')).toEqual([]);
   });
 
@@ -535,7 +537,7 @@ describe('workspace actions', () => {
     await waitFor(() => {
       expect(refundCard()).toHaveTextContent(refundTaken);
     });
-    expectRefused(screen.getByRole('button', { name: 'Approve' }));
+    await expectNoButtons();
     await draftUnavailable(replyTaken);
     await user.click(sendButton());
 
@@ -576,22 +578,22 @@ describe('workspace actions', () => {
     const listed = await within(panel()).findByRole('list', { name: 'Proposed actions' });
     const [refundItem, replyItem] = within(listed).getAllByRole('listitem');
 
-    for (const [region, item, summary, name] of [
-      [refundCard(), refundItem, REFUND_SUMMARY, 'Approve'],
-      [screen.getByRole('region', { name: 'Reply' }), replyItem, REPLY_SUMMARY, sendButton()],
+    for (const [region, item, summary] of [
+      [refundCard(), refundItem, REFUND_SUMMARY],
+      [screen.getByRole('region', { name: 'Reply' }), replyItem, REPLY_SUMMARY],
     ] as const) {
-      const control = typeof name === 'string' ? screen.getByRole('button', { name }) : name;
       await waitFor(() => {
-        expect(control).toHaveAccessibleDescription(words(summary));
+        expect(region.querySelector('p')).toHaveTextContent(words(summary));
       });
-      expect(region.querySelector('p')).toHaveTextContent(words(summary));
       expect(region.querySelector('.text-bad')).toBeNull();
       expect(region).not.toHaveTextContent('Effect, written by the server');
       expect(item).toHaveTextContent(words(summary));
       expect(item).not.toHaveTextContent('Can be sent');
-      expectRefused(control);
-      await user.click(control);
     }
+    await expectNoButtons();
+    expect(sendButton()).toHaveAccessibleDescription(words(REPLY_SUMMARY));
+    expectRefused(sendButton());
+    await user.click(sendButton());
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(posted('/actions')).toEqual([]);
     expect(screen.queryByTestId('reading-line')).toBeNull();
@@ -611,10 +613,12 @@ describe('workspace actions', () => {
       expect(refundCard()).toHaveTextContent('Already done on 11 Dec 2026, 09:00 UTC');
     });
     expect(panel()).toHaveTextContent('Already done on 11 Dec 2026, 09:00 UTC');
+    await expectNoButtons();
 
     server.actions = offers(1);
     await act(() => client.invalidateQueries());
     await usable(`Approve ${REFUND_SUMMARY}`);
+    await usable('Reject');
     expect(await within(panel()).findAllByText('Can be sent')).toHaveLength(2);
   });
 
@@ -1195,34 +1199,55 @@ describe('draft editor and missing facts', () => {
         refusedFor('already_requested'),
         `Not sent. Already requested: ${REFUND_SUMMARY}.`,
       ],
-    ])('asks for no reason and sends nothing from a card that is %s', async (_, answer, text) => {
-      server.actions = answer();
-      const user = show();
-      await waitFor(() => {
-        expect(refundCard()).toHaveTextContent('Already');
-      });
+    ])(
+      'asks for no reason and sends nothing for a Reject just before the card is found %s',
+      async (_, answer, text) => {
+        const client = mount();
+        await usable(`Approve ${REFUND_SUMMARY}`);
+        const reject = within(refundCard()).getByRole('button', { name: 'Reject' });
+        server.actions = answer();
 
-      await user.click(within(refundCard()).getByRole('button', { name: 'Reject' }));
-
-      await waitFor(() => {
-        expect(result()).toHaveTextContent(text);
-      });
-      expect(screen.queryByRole('dialog')).toBeNull();
-      expect(posted('/interactions')).toEqual([]);
-    });
-
-    it.each([...DenialReason.options, 'case_closed' as const])(
-      'still asks for a reason from a card that is not available because of %s',
-      async (reason) => {
-        server.actions = offers(1, reason);
-        const user = show();
-        await waitFor(() => {
-          expect(refundCard()).toHaveTextContent('Not available:');
+        act(() => {
+          client.setQueryData(sessionActionsQuery(sessionId).queryKey, answer());
+          reject.click();
         });
-        await user.click(within(refundCard()).getByRole('button', { name: 'Reject' }));
-        expect(within(dialog()).getByLabelText('Reason')).toHaveFocus();
+
+        await waitFor(() => {
+          expect(result()).toHaveTextContent(text);
+        });
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(posted('/interactions')).toEqual([]);
+        await expectNoButtons();
       },
     );
+
+    it('moves the focus to the reason when the card loses its buttons', async () => {
+      const client = mount();
+      await usable(`Approve ${REFUND_SUMMARY}`);
+      within(refundCard()).getByRole('button', { name: 'Reject' }).focus();
+
+      server.actions = refusedFor('case_closed')();
+      await act(() => client.invalidateQueries());
+
+      await expectNoButtons();
+      expect(document.activeElement?.textContent).toBe('Not available: the case is closed.');
+    });
+
+    it('leaves a waiting request to be rejected in the Record pane only', async () => {
+      server.actions = requested('pending_approval')();
+      const user = show();
+      server.onInteraction = started;
+      await expectNoButtons();
+
+      const [reject] = await within(panel()).findAllByRole('button', {
+        name: 'Reject this request',
+      });
+      await user.click(reject ?? document.body);
+      await giveReason(user, 'Duplicate of an earlier refund');
+
+      await announced(REJECTED);
+      expect(posted('/interactions')).toHaveLength(1);
+    });
 
     it.each([
       ['panel', 'This request was approved, and the server ran it.'],

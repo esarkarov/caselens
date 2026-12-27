@@ -1,12 +1,22 @@
 import type * as defs from '@caselens/catalog';
 import type { ActionRef } from '@caselens/contracts';
-import { useCallback, useId, useState, useSyncExternalStore, type MouseEvent } from 'react';
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 
 import { useHost, useStore, type RendererHost } from '../context';
 import { passageAnchor, showPassage, warningIds } from '../passages';
 import type { NodeProps, PropsOf } from '../registry';
 import { Authored } from './authorship';
-import { BOX, BUTTON, INPUT, MARKED_LINK, cx } from './styles';
+import { BOX, BUTTON, FOCUS_RING, INPUT, MARKED_LINK, cx } from './styles';
 import { unbroken } from './unbroken';
 import { useAsync, type AsyncState } from './use-async';
 import { useReadOnlyHost } from './use-read-only-host';
@@ -97,6 +107,27 @@ function CardButtons({ buttons }: Readonly<{ buttons: readonly CardButton[] }>) 
   );
 }
 
+/** What a person decides with. If it goes while it has the focus, `focusAfter` takes the focus. */
+function DecisionPart({
+  focusAfter,
+  children,
+}: Readonly<{ focusAfter: RefObject<HTMLElement | null>; children: ReactNode }>) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const part = ref.current;
+    const next = focusAfter.current;
+    // React runs this before it takes the part off the page, so the focus is still in it.
+    return () => {
+      if (part?.contains(document.activeElement)) next?.focus();
+    };
+  }, [focusAfter]);
+  return (
+    <div ref={ref} className="flex flex-col gap-3">
+      {children}
+    </div>
+  );
+}
+
 type Answer = Awaited<ReturnType<RendererHost['describeAction']>>;
 
 /**
@@ -137,8 +168,11 @@ function Effect({
   size,
   unavailable,
   readOnly,
+  focusRef,
 }: Readonly<{
   id: string;
+  /** Lets the text take the focus of buttons that went. */
+  focusRef?: RefObject<HTMLDivElement | null>;
   effect: AsyncState<Answer>;
   size: 'text-case-title' | 'text-view-heading';
   unavailable: string;
@@ -148,7 +182,11 @@ function Effect({
   const refusal = refusalOf(effect);
   if (readOnly && text === null && effect.status !== 'loading') return null;
   return (
-    <div className="flex flex-col gap-1">
+    <div
+      ref={focusRef}
+      tabIndex={focusRef === undefined ? undefined : -1}
+      className={cx('flex flex-col gap-1', FOCUS_RING)}
+    >
       <p
         id={id}
         aria-busy={effect.status === 'loading'}
@@ -182,6 +220,7 @@ export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
   const refused = refusalOf(effect) !== null;
   // The host says once why nothing can be used, so no control gives a reason of its own.
   const [readOnly, cardRef] = useReadOnlyHost();
+  const effectRef = useRef<HTMLDivElement>(null);
 
   return (
     <Authored author="proposed" className="gap-1">
@@ -192,6 +231,7 @@ export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
           size="text-case-title"
           unavailable="Effect summary unavailable. Approval stays disabled until the server can describe this action."
           readOnly={readOnly}
+          focusRef={effectRef}
         />
         <h3 id={`${baseId}-title`} className="text-passage-heading text-ink">
           {unbroken(props.title)}
@@ -200,41 +240,46 @@ export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
           <p className="text-label font-semibold text-ink">Agent&apos;s reason</p>
           <p className="break-words whitespace-pre-line text-ink2">{unbroken(props.rationale)}</p>
         </div>
-        <WarningLink />
-        <CardButtons
-          buttons={[
-            {
-              label: 'Approve',
-              look: 'primary',
-              id: `${baseId}-approve`,
-              labelledBy: effectText === null ? undefined : `${baseId}-approve ${baseId}-effect`,
-              describedBy: readOnly && effectText === null ? undefined : `${baseId}-effect`,
-              refused,
-              reason: readOnly
-                ? null
-                : decided
-                  ? WAITING
-                  : effect.status === 'loading'
-                    ? 'The server is describing the effect.'
-                    : effectText === null && !refused
-                      ? 'The server gave no effect to approve.'
-                      : null,
-              onClick: () => {
-                setClicked(() => load);
-                emit('approve', { actionId: action.actionId, args: action.args });
-              },
-            },
-            {
-              label: 'Reject',
-              look: 'outline',
-              reason: decided ? WAITING : null,
-              onClick: () => {
-                setClicked(() => load);
-                emit('reject', { actionId: action.actionId });
-              },
-            },
-          ]}
-        />
+        {refused && !readOnly ? null : (
+          <DecisionPart focusAfter={effectRef}>
+            <WarningLink />
+            <CardButtons
+              buttons={[
+                {
+                  label: 'Approve',
+                  look: 'primary',
+                  id: `${baseId}-approve`,
+                  labelledBy:
+                    effectText === null ? undefined : `${baseId}-approve ${baseId}-effect`,
+                  describedBy: readOnly && effectText === null ? undefined : `${baseId}-effect`,
+                  refused,
+                  reason: readOnly
+                    ? null
+                    : decided
+                      ? WAITING
+                      : effect.status === 'loading'
+                        ? 'The server is describing the effect.'
+                        : effectText === null
+                          ? 'The server gave no effect to approve.'
+                          : null,
+                  onClick: () => {
+                    setClicked(() => load);
+                    emit('approve', { actionId: action.actionId, args: action.args });
+                  },
+                },
+                {
+                  label: 'Reject',
+                  look: 'outline',
+                  reason: decided ? WAITING : null,
+                  onClick: () => {
+                    setClicked(() => load);
+                    emit('reject', { actionId: action.actionId });
+                  },
+                },
+              ]}
+            />
+          </DecisionPart>
+        )}
         <p role="status" className="text-body text-ink2 empty:-mt-3">
           {decided && 'Nothing is done until the result is shown.'}
         </p>

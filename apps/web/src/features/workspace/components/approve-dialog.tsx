@@ -6,6 +6,7 @@ import { Button } from '@/shared/ui/button';
 import { Modal, ModalCancel } from '@/shared/ui/modal';
 import { unbroken } from '@/shared/ui/unbroken';
 
+import { showPassage } from '../passages';
 import type { PendingApproval } from '../use-workspace-commands';
 import { PassageLink } from './passage-link';
 
@@ -38,7 +39,9 @@ export function ApproveDialog({
       initialFocus={cancel}
       onDismiss={onCancel}
       focusAfterDismiss={(opener) => {
-        opener?.focus();
+        // The card draws no buttons any more once the server would not take its action.
+        if (opener?.isConnected === true) opener.focus();
+        else if (approval !== null) showPassage(approval.elementId);
       }}
     >
       {approval?.reason == null ? null : (

@@ -181,6 +181,7 @@ Not enforced by a tool: the order of import groups, the `'use client'` placement
 - **No Radix Tabs.** It writes `style` attributes into the server's HTML, and the Content-Security-Policy blocks them. `queue-tab-list.tsx` implements the pattern instead (arrow keys, Home, End, one tab stop).
 - **Two features meet in `app`.** `navigation` already imports `approvals` for the waiting count, so `approvals` can't import `useMe`. `app/(app)/approvals/approvals-for-me.tsx` reads who is signed in and passes it on.
 - **A typed reason is not lost.** When a request settles while its reject dialog is open, `ReasonDialog` (`ended`) says what happened and keeps the text to copy. A reason that the server did not take stays on the case page until the next command.
-- **A reject on an action already requested** opens no dialog and sends nothing; the notice gives the card's reason. The button itself is still drawn by the renderer (backlog B105).
+- **A card that is not available has no buttons.** While `describeAction` returns `{ unavailable }`, the card shows the reason and neither Approve nor Reject, and the reason takes the focus of a button that goes. A failed read keeps the buttons, and the replay keeps them disabled. A waiting request is rejected in the Record pane.
+- **Dates on a phone.** The facts of a request stand below each other until the card is 600 px wide, so a date and its "UTC" stay on one line.
 - **Marker colours:** `record-pane.tsx` is the sixth file allowed to use them, for the note that the customer's words were cut.
 - **On a phone** the menu button shows the waiting count and says it in its name.

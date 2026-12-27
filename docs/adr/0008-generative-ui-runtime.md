@@ -287,3 +287,14 @@ The owner approved one optional field through the M14 prompt, and confirms it by
 - **The words** say "already refunded or requested", because the sum is not only of refunds that are done.
 - **Enforcement.** `approvals.test.ts` in `contracts`; `approvals.int.test.ts` "the earlier refunds on the order of a request (M14)". Without the organization filter the suite turns red.
 - **Not approved, not built:** a card that shows neither Approve nor Reject for an action that was already requested. The renderer learns of it only through `describeAction`, whose result would need one more member (backlog B105).
+
+## Amendment (2026-12-27): a card that is not available has no buttons
+
+The owner did not approve the extra member and decided instead: "When describeAction returns { unavailable }, the action card shows the reason and neither Approve nor Reject, for every reason", a request waiting for approval included. This replaces, for `ApprovalCard` only, "Approve or Send stays disabled" in the [M13c amendment](#amendment-2026-12-26-gate-a-a-card-says-why-an-action-is-not-available-ui-milestone-m13c), and it settles the last point of the amendment above. No export, contract, catalog snapshot or migration changes.
+
+- **Nothing is lost.** Without a waiting request the server answers a reject with `409` and stores nothing. With one, its requester rejects it with "Reject this request" in the Record pane, which sends the same request as the card did.
+- **The link to the first warning goes with the buttons,** because it says "before you decide". The warning itself stays in the view.
+- **Focus.** If a button goes while it has the focus, the reason takes it. If the buttons went while the approve dialog was open, Cancel leads to the card. A reject dialog that is open stays open with its text.
+- **Unchanged:** while the effect is loading, unknown (`null`) or could not be read, the buttons are drawn as before. A `DraftEditor` keeps its text and "Request revision", and only Send is disabled. The replay shows every button, disabled. The buttons come back when the server would take the action again.
+- **Not settled:** Reject on a card that is available can't be stored either, because nobody requested its action (backlog B113).
+- **Enforcement.** `components/action.test.tsx`; in the web `components/actions-panel.test.tsx` and `components/decisions.test.tsx`; `tests/e2e/src/decisions.workspace.spec.ts`, "a refund that was done is named on the card when it is proposed again".

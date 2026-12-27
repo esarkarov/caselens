@@ -135,46 +135,70 @@ describe('action components', () => {
 
   const REASON = 'Already done on 25 Dec 2026, 14:03 UTC: Refund 6.00 USD on order ORD-8F3A21.';
 
-  it.each([
-    ['ApprovalCard', approval, 'Approve', []],
-    [
-      'DraftEditor',
-      replyOf('Hello.'),
-      'Send for approval',
-      ['Change the draft first to request a revision.'],
-    ],
-  ] as const)(
-    '%s shows why the server would not take the action, as information',
-    async (_what, surface, name, otherReasons) => {
-      const user = userEvent.setup();
-      const host = createHost({ describeAction: () => Promise.resolve({ unavailable: REASON }) });
-      const { container } = renderSurface(surface, { host });
+  const findReason = (words: string) =>
+    screen.findByText((_text, element) => element?.textContent === words, { selector: 'p' });
 
-      const reason = await screen.findByText((_text, element) => element?.textContent === REASON, {
-        selector: 'p',
-      });
-      expect(reason).toHaveClass('text-ink');
-      expect(container.querySelector('.text-bad')).toBeNull();
-      expect(container).not.toHaveTextContent(
-        /Effect, written by the server|gave no effect|summary unavailable/,
-      );
-      expect(button(name)).toHaveAttribute('aria-disabled', 'true');
-      expect(button(name)).toHaveAccessibleDescription(REASON);
-      const helpers = [...container.querySelectorAll('p.text-muted')];
-      expect(helpers.map(({ textContent }) => textContent)).toEqual(otherReasons);
-      await user.click(button(name));
-      expect(host.dispatched).toEqual([]);
-      await expectNoSeriousA11yViolations(container);
-    },
-  );
+  async function expectInformation(container: HTMLElement) {
+    expect(await findReason(REASON)).toHaveClass('text-ink');
+    expect(container.querySelector('.text-bad')).toBeNull();
+    expect(container).not.toHaveTextContent(
+      /Effect, written by the server|gave no effect|summary unavailable/,
+    );
+  }
 
-  it('ApprovalCard keeps Reject usable, and its reason while the host looks again', async () => {
+  it('DraftEditor shows why the server would not take the action, as information', async () => {
+    const user = userEvent.setup();
+    const host = createHost({ describeAction: () => Promise.resolve({ unavailable: REASON }) });
+    const { container } = renderSurface(replyOf('Hello.'), { host });
+
+    await expectInformation(container);
+    const send = button('Send for approval');
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    expect(send).toHaveAccessibleDescription(REASON);
+    const helpers = [...container.querySelectorAll('p.text-muted')];
+    expect(helpers.map(({ textContent }) => textContent)).toEqual([
+      'Change the draft first to request a revision.',
+    ]);
+    await user.click(send);
+    expect(host.dispatched).toEqual([]);
+
+    await user.type(screen.getByLabelText('Draft text'), ' More.');
+    expectUsable(button('Request revision'));
+    await expectNoSeriousA11yViolations(container);
+  });
+
+  it('ApprovalCard shows only the reason, and no button, when the server would not take the action', async () => {
+    const host = createHost({ describeAction: () => Promise.resolve({ unavailable: REASON }) });
+    const { container } = renderSurface(
+      surfaceOf({
+        root: { type: 'Stack', props: {}, children: ['card', 'warning'] },
+        card: {
+          type: 'ApprovalCard',
+          props: {
+            title: 'Refund shipping fee',
+            rationale: 'Policy LD-1 applies.',
+            action: { actionId: 'issueRefund', args: { orderId: 'ord_8f3a21', amountMinor: 4200 } },
+          },
+        },
+        warning: { type: 'Text', props: { text: 'Check the holiday.', tone: 'warning' } },
+      }),
+      { host },
+    );
+
+    await expectInformation(container);
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(screen.getByRole('region', { name: 'Refund shipping fee' })).toHaveTextContent(
+      [REASON, 'Refund shipping fee', "Agent's reason", 'Policy LD-1 applies.'].join(''),
+    );
+    await expectNoSeriousA11yViolations(container);
+  });
+
+  it('ApprovalCard gets its buttons back only once the server would take the action again', async () => {
     const user = userEvent.setup();
     const store = createSurfaceStore(approval);
     const host = createHost({ describeAction: () => Promise.resolve({ unavailable: 'Taken.' }) });
     const { rerender } = render(<SurfaceRenderer store={store} host={host} />);
     await screen.findByText('Taken.');
-    expectUsable(button('Reject'));
 
     rerender(
       <SurfaceRenderer
@@ -183,11 +207,53 @@ describe('action components', () => {
       />,
     );
     expect(screen.getByText('Taken.')).toBeInTheDocument();
-    expect(button('Approve')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryAllByRole('button')).toEqual([]);
     expect(await screen.findByText(EFFECT)).toBeInTheDocument();
     expect(screen.queryByText('Taken.')).not.toBeInTheDocument();
+    expectUsable(button('Reject'));
     await user.click(button(/^Approve/));
     expect(host.dispatched).toHaveLength(1);
+  });
+
+  it.each(['Approve', 'Reject'])(
+    'ApprovalCard moves the focus from %s to the reason when its buttons go',
+    async (name) => {
+      const store = createSurfaceStore(approval);
+      const host = createHost();
+      const { rerender } = render(<SurfaceRenderer store={store} host={host} />);
+      await screen.findByText(EFFECT);
+      button(new RegExp(`^${name}`)).focus();
+
+      rerender(
+        <SurfaceRenderer
+          store={store}
+          host={{ ...host, describeAction: () => Promise.resolve({ unavailable: REASON }) }}
+        />,
+      );
+
+      await findReason(REASON);
+      expect(document.activeElement?.textContent).toBe(REASON);
+    },
+  );
+
+  it('ApprovalCard leaves the focus where it is when it was not on a button that goes', async () => {
+    const store = createSurfaceStore(approval);
+    const host = createHost();
+    const page = (describeAction: typeof host.describeAction) => (
+      <>
+        <input aria-label="Elsewhere" />
+        <SurfaceRenderer store={store} host={{ ...host, describeAction }} />
+      </>
+    );
+    const { rerender } = render(page(host.describeAction));
+    await screen.findByText(EFFECT);
+    screen.getByLabelText('Elsewhere').focus();
+
+    rerender(page(() => Promise.resolve({ unavailable: REASON })));
+
+    await findReason(REASON);
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(screen.getByLabelText('Elsewhere')).toHaveFocus();
   });
 
   it('puts every reason below the row of buttons, once, and ties it to its button', async () => {

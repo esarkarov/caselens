@@ -616,23 +616,14 @@ for (const width of [1440, 390]) {
     const said = new RegExp(
       `^Already done on \\d{1,2} [A-Z][a-z]{2} \\d{4}, \\d{2}:\\d{2} UTC: ${REFUND}\\. It cannot be requested again\\.$`,
     );
-    const approve = button(refund, 'Approve');
-    await expect(approve).toHaveAccessibleDescription(said);
-    await expect(approve).toHaveAttribute('aria-disabled', 'true');
+    const reason = refund.getByText(said);
+    await expect(reason).toBeVisible();
+    await expect(refund.getByRole('button')).toHaveCount(0);
     await expect(refund).not.toContainText('Effect, written by the server');
     await expect(readingLine(page)).toHaveText(`Decide: ${REPLY}`);
-
-    const [approveBox, rejectBox] = [
-      await approve.boundingBox(),
-      await button(refund, 'Reject').boundingBox(),
-    ];
-    if (approveBox === null || rejectBox === null) throw new Error('A button has no box');
-    expect(rejectBox.y).toBe(approveBox.y);
-    expect(rejectBox.x - (approveBox.x + approveBox.width)).toBeLessThanOrEqual(8);
     await expectNoSeriousViolations(page, `already done, ${String(width)} px`);
 
-    const effectId = (await approve.getAttribute('aria-describedby')) ?? '';
-    const words = await page.locator(`[id="${effectId}"]`).innerText();
+    const words = await reason.innerText();
     await showPane(page, 'Record');
     await expect(page.getByRole('list', { name: 'Proposed actions' })).toContainText(words);
     const requests = page.getByRole('list', { name: 'Requests' }).getByRole('listitem');

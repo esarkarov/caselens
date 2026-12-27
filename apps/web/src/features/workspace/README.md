@@ -70,6 +70,8 @@ What the agent read (UI milestone M13b):
 
 Reject and cut text (UI milestone M14):
 
-- `use-workspace-commands.ts`: Reject on a card whose action was already requested opens no dialog and sends nothing. The notice gives the reason of `offer-refusal.ts` and, for a waiting request, leads to "Reject this request" under Requests.
+- A card shows neither Approve nor Reject while `describeAction` returns `{ unavailable }`, for every reason. A waiting request is rejected with "Reject this request" under Requests in the Record pane.
+- `use-workspace-commands.ts`: a Reject clicked just before the card learns that its action was already requested opens no dialog and sends nothing. The notice gives the reason of `offer-refusal.ts` and, for a waiting request, leads to the Record pane.
+- `components/approve-dialog.tsx`: when the card lost its buttons while the dialog was open, Cancel leads to the card.
 - `rejection-end.ts` says what became of a request while its reason was being typed; the dialog then keeps the text to copy. A reason that the server did not take stays under the notice (`session-status.tsx`) until the next command.
 - `run-events.ts` gives each note of a lookup apart, and `record-pane.tsx` marks the one about the customer's own words.

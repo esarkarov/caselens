@@ -106,7 +106,7 @@ function Request({ item }: Readonly<{ item: ApprovalItem }>) {
   const reason = decided?.reason ?? action.decisionReason;
   return (
     <AuthoredPart author="person" detail="Sent by a person">
-      <dl className="grid grid-cols-2 gap-x-8.5 gap-y-3 @min-[600px]/request:flex @min-[600px]/request:flex-wrap">
+      <dl className="flex flex-col gap-x-8.5 gap-y-3 @min-[600px]/request:flex-row @min-[600px]/request:flex-wrap">
         <Fact label="Requested by">{requestedBy.name}</Fact>
         <Fact label="Sent">
           <Time at={action.createdAt} />

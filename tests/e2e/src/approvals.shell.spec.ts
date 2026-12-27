@@ -170,6 +170,7 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 for (const { name, options } of [
+  { name: '390 px', options: { viewport: { width: 390, height: 844 } } },
   { name: '320 px', options: { viewport: { width: 320, height: 800 } } },
   {
     name: '1280 px at 200 % zoom',
@@ -188,6 +189,13 @@ for (const { name, options } of [
       );
     await expect(waiting(page)).toBeVisible();
     expect(await sideways(), 'waiting').toBe(0);
+    const times = waiting(page).locator('time');
+    await expect(times).toHaveCount(2);
+    for (const time of await times.all()) {
+      await expect(time).toHaveText(/ UTC$/);
+      const lines = await time.evaluate((element) => element.getClientRects().length);
+      expect(lines, 'a date with its UTC is on one line').toBe(1);
+    }
     await expect(
       button(page, 'Open navigation. Approvals, 1 waiting'),
       'the menu button says that something waits',
