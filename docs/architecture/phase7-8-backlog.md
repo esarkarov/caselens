@@ -450,3 +450,10 @@ UI milestone M13c, earlier actions and clear reasons ([ADR 0010 amendment](../ad
 ## Found in the dependency update (2026-12-27)
 
 - **B109, Low (route size after the dependency update, P7-S11):** with the F.2 method, every signed-in route grew by about 6.1 KB (gzip) in the update of the production packages: `/cases` from 321.2 to 327.3 KB, `/cases/x` from 359.4 to 365.5 KB. `/` grew by 1.8 KB and `/sign-in` by 2.3 KB. Radix 1.8.1 to 1.9.1 is about 3.7 KB of the 6.1, measured with a build in which only Radix was put back (`/cases` 323.6 KB). Next, TanStack Query and axios together are the other 2.4 KB. The owner accepted the growth on 2026-12-27. **Cost to close:** in P7-S11, measure from these new sizes and look at what the Radix part loads on each route.
+
+## Found in GA-4 and GA-5 (2026-12-27)
+
+The weekday count and the late period ([ADR 0008 amendment](../adr/0008-generative-ui-runtime.md#amendment-2026-12-27-gate-a-ga-4-and-ga-5-the-weekday-count-and-the-late-period), [ADR 0010 amendment](../adr/0010-agent-integration.md#amendment-2026-12-27-the-server-counts-the-days-of-a-delay-ga-4-ga-5)). Nothing here is built.
+
+- **B110, Medium (before a customer outside a Saturday and Sunday weekend):** the server counts Monday to Friday. Some countries have another weekend, such as Friday and Saturday, and there the count is wrong for the policy although it is right as a count of weekdays. An organization may later need its own calendar, with its weekend and its holidays. **Cost to close:** a decision on where the calendar comes from and who maintains it, a setting per organization (a migration), and the words of `WeekdayCount`, which say "weekdays" today.
+- **B111, Low (exported renderer text):** a tab that was opened before a release says "This part of the view can't be shown (unknown component)." and doesn't say that a reload helps. It holds for every later addition to the catalogue too. **Cost to close:** one more sentence in `Unsupported` of the renderer, such as "Reload the page to try again.", which the owner has to approve; it helps only tabs that were opened after it went out.
