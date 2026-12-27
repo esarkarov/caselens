@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { ActionRecord, ApprovalStatus } from './actions';
 import { ApprovalId, CaseId } from './ids';
+import { Money } from './money';
 import { PageQuery, pageOf } from './pagination';
 
 const DecisionReason = z.string().trim().min(1).max(500);
@@ -15,6 +16,11 @@ export const ApprovalItem = z.object({
   caseId: CaseId,
   caseRef: z.string(),
   action: ActionRecord,
+  /**
+   * Refund approvals only: the other refunds on the same order that the limit check counts, which
+   * are those done, being carried out or waiting for approval. This request is not in it.
+   */
+  earlierRefunds: Money.optional(),
 });
 export type ApprovalItem = z.infer<typeof ApprovalItem>;
 

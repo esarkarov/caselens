@@ -36,6 +36,8 @@ export interface StoredAction {
 export interface QueuedApproval extends StoredAction {
   readonly caseId: string;
   readonly caseRef: string;
+  /** The running total of the order without this action; it means something for a refund only. */
+  readonly earlierRefundMinor: number;
 }
 
 /** An identical action in one of these statuses blocks a new one (`actions_one_live_offer_uq`). */
@@ -61,6 +63,31 @@ const approvalOfAction = and(
   eq(approvals.organizationId, actions.organizationId),
   eq(approvals.actionRecordId, actions.id),
 );
+
+const counted = alias(actions, 'counted');
+
+/**
+ * The refunds of an order that count toward its running total. The order and the action left out are
+ * values, or columns of the query around this one, so the queue shows what the limit check adds.
+ */
+const committedRefunds = (
+  executor: Executor,
+  organizationId: string,
+  orderRef: string | typeof actions.targetRef,
+  excludedActionId?: string | typeof actions.id,
+) =>
+  executor
+    .select({ total: sql<string>`coalesce(sum(${counted.amountMinor}), 0)` })
+    .from(counted)
+    .where(
+      and(
+        eq(counted.organizationId, organizationId),
+        eq(counted.actionId, 'issueRefund'),
+        eq(counted.targetRef, orderRef),
+        inArray(counted.status, [...LIVE_STATUSES]),
+        excludedActionId === undefined ? undefined : sql`${counted.id} <> ${excludedActionId}`,
+      ),
+    );
 
 export function createActionsRepository() {
   const selectStored = (executor: Executor) =>
@@ -253,7 +280,12 @@ export function createActionsRepository() {
         );
       }
       const rows = await executor
-        .select({ ...storedColumns, caseId: cases.id, caseRef: cases.externalRef })
+        .select({
+          ...storedColumns,
+          caseId: cases.id,
+          caseRef: cases.externalRef,
+          earlierRefundMinor: sql<string>`(${committedRefunds(executor, organizationId, actions.targetRef, actions.id)})`,
+        })
         .from(approvals)
         .innerJoin(actions, approvalOfAction)
         .innerJoin(user, eq(user.id, actions.requestedBy))
@@ -272,7 +304,7 @@ export function createActionsRepository() {
         .where(and(...conditions))
         .orderBy(asc(approvals.createdAt), asc(approvals.id))
         .limit(filter.limit);
-      return rows;
+      return rows.map((row) => ({ ...row, earlierRefundMinor: Number(row.earlierRefundMinor) }));
     },
 
     async listLive(
@@ -305,18 +337,7 @@ export function createActionsRepository() {
       orderRef: string,
       excludedActionId?: string,
     ): Promise<number> {
-      const [row] = await executor
-        .select({ total: sql<string>`coalesce(sum(${actions.amountMinor}), 0)` })
-        .from(actions)
-        .where(
-          and(
-            eq(actions.organizationId, organizationId),
-            eq(actions.actionId, 'issueRefund'),
-            eq(actions.targetRef, orderRef),
-            inArray(actions.status, [...LIVE_STATUSES]),
-            excludedActionId === undefined ? undefined : sql`${actions.id} <> ${excludedActionId}`,
-          ),
-        );
+      const [row] = await committedRefunds(executor, organizationId, orderRef, excludedActionId);
       return Number(row?.total ?? 0);
     },
 

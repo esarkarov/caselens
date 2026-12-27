@@ -70,6 +70,23 @@ describe('ApprovalItem', () => {
     expect(ListApprovalsResponse.safeParse({ items: [item], nextCursor: null }).success).toBe(true);
   });
 
+  it('may say what was refunded before on the order: an amount, 0 included, or nothing', () => {
+    expect(ApprovalItem.parse(item)).not.toHaveProperty('earlierRefunds');
+    for (const amountMinor of [0, 600]) {
+      const earlierRefunds = { amountMinor, currency: 'USD' };
+      expect(ApprovalItem.parse({ ...item, earlierRefunds })).toMatchObject({ earlierRefunds });
+    }
+  });
+
+  it.each([
+    ['a negative amount', { amountMinor: -1, currency: 'USD' }],
+    ['no currency', { amountMinor: 600 }],
+    ['another field', { amountMinor: 600, currency: 'USD', orderId: 'ORD-1' }],
+    ['null', null],
+  ])('refuses earlier refunds with %s', (_label, earlierRefunds) => {
+    expect(ApprovalItem.safeParse({ ...item, earlierRefunds }).success).toBe(false);
+  });
+
   it('drops server-only fields', () => {
     const parsed = ApprovalItem.parse({
       ...item,

@@ -631,6 +631,121 @@ describe('approvals: queue, decisions and expiry', () => {
     });
   });
 
+  describe('the earlier refunds on the order of a request (M14)', () => {
+    const plantRefund = async (
+      orderRef: string,
+      amountMinor: number,
+      status: 'executed' | 'executing' | 'failed' | 'rejected',
+      tenant: Tenant = bed.tenant,
+    ) => {
+      const { sessionId } = await bed.newCase('HG-1002', tenant);
+      await db()
+        .insert(actions)
+        .values({
+          id: newId('actionRecord'),
+          organizationId: tenant.organizationId,
+          sessionId,
+          surfaceElementId: 'refund',
+          actionId: 'issueRefund',
+          args: { orderId: orderRef, amountMinor, currency: 'USD' },
+          argsHash: globalThis.crypto.randomUUID(),
+          requestHash: globalThis.crypto.randomUUID(),
+          summary: `Refund on order ${orderRef}`,
+          targetRef: orderRef,
+          amountMinor,
+          currency: 'USD',
+          requestedBy: tenant.users.tier2.id,
+          status,
+          idempotencyKey: globalThis.crypto.randomUUID(),
+        });
+    };
+
+    const itemOf = async (approvalId: string, status = 'pending') => {
+      const response = await queue('manager', `?status=${status}&limit=100`);
+      expect(response.statusCode, response.body).toBe(200);
+      const item = ListApprovalsResponse.parse(response.json()).items.find(
+        ({ action }) => action.approval?.id === approvalId,
+      );
+      if (!item) throw new Error('The request is not listed');
+      return item;
+    };
+
+    const usd = (amountMinor: number) => ({ amountMinor, currency: 'USD' });
+
+    it('is a real 0 with none, and never counts the request itself', async () => {
+      const { approvalId } = await pendingRefund();
+
+      expect((await itemOf(approvalId)).earlierRefunds).toEqual(usd(0));
+    });
+
+    it('adds one and two refunds, and leaves out failed, rejected and foreign ones', async () => {
+      const { approvalId, orderRef } = await pendingRefund();
+      await plantRefund(orderRef, 600, 'executed');
+      expect((await itemOf(approvalId)).earlierRefunds).toEqual(usd(600));
+
+      await plantRefund(orderRef, 250, 'executed');
+      await plantRefund(orderRef, 10, 'failed');
+      await plantRefund(orderRef, 20, 'rejected');
+      await plantRefund(takeOrder('plain'), 40, 'executed');
+      await plantRefund(orderRef, 80, 'executed', other);
+
+      expect((await itemOf(approvalId)).earlierRefunds).toEqual(usd(850));
+    });
+
+    it('is what the limit check adds, refunds that wait or are being carried out included', async () => {
+      const { approvalId, sessionId, orderRef } = await pendingRefund({
+        orderRef: takeOrder('big'),
+        amountMinor: 6_000,
+      });
+      await plantRefund(orderRef, 600, 'executed');
+      await plantRefund(orderRef, 50, 'executing');
+      const waiting = await pendingRefund({ orderRef, amountMinor: 7_000 });
+
+      const shown = (await itemOf(approvalId)).earlierRefunds;
+      expect(shown).toEqual(usd(7_650));
+      expect((await itemOf(waiting.approvalId)).earlierRefunds).toEqual(usd(6_650));
+
+      const response = await decide('manager', approvalId, { decision: 'approve' });
+      expect(response.statusCode, response.body).toBe(200);
+      const approved = (await auditOf(sessionId)).find((row) => row.type === 'approval.approved');
+      expect(approved?.details).toMatchObject({ committedRefundMinor: shown?.amountMinor });
+    });
+
+    it('is absent for an action that is not a refund', async () => {
+      const { sessionId } = await bed.newCase('HG-1002');
+      const actionRecordId = newId('actionRecord');
+      const approvalId = newId('approval');
+      await db()
+        .insert(actions)
+        .values({
+          id: actionRecordId,
+          organizationId: bed.tenant.organizationId,
+          sessionId,
+          surfaceElementId: 'note',
+          actionId: 'addNote',
+          args: { body: 'Called the customer.' },
+          argsHash: globalThis.crypto.randomUUID(),
+          requestHash: globalThis.crypto.randomUUID(),
+          summary: 'Add this note to the case',
+          requestedBy: bed.tenant.users.tier1.id,
+          status: 'pending_approval',
+          idempotencyKey: globalThis.crypto.randomUUID(),
+        });
+      await db()
+        .insert(approvals)
+        .values({
+          id: approvalId,
+          organizationId: bed.tenant.organizationId,
+          actionRecordId,
+          requiredRole: 'tier2',
+          status: 'pending',
+          expiresAt: sql`statement_timestamp() + interval '1 hour'`,
+        });
+
+      expect(await itemOf(approvalId)).not.toHaveProperty('earlierRefunds');
+    });
+  });
+
   describe('the expiry sweep (ADR 0007 amendment)', () => {
     it('expires only its own organization when scoped, as the system', async () => {
       const own = await pendingRefund();

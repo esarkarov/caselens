@@ -1,6 +1,7 @@
 import type {
   ActionId,
   ApprovalDecisionRequest,
+  ApprovalItem,
   Case,
   DenialReason,
   JsonObject,
@@ -27,7 +28,7 @@ import type { ApprovalKey, ApprovalsRepository } from './approval-repository';
 import { NO_LIMITS, canDecideApproval, decideAction, isApproverRole } from './decide-action';
 import { toDecisionNote, toRecord, type ActionResult, type DecisionNote } from './records';
 import type { StoredOffer, ValidatedAction } from './registry';
-import type { ActionsRepository, StoredAction } from './repository';
+import type { ActionsRepository, QueuedApproval, StoredAction } from './repository';
 
 const EXPIRY_BATCH = 100;
 const EXPIRY_REQUEST_ID = 'approval-expiry';
@@ -78,6 +79,15 @@ const storedOfferOf = (row: StoredAction['row']): StoredOffer => ({
   actionId: row.actionId,
   args: row.args,
 });
+
+function earlierRefundsOf({
+  row,
+  earlierRefundMinor,
+}: QueuedApproval): Pick<ApprovalItem, 'earlierRefunds'> {
+  return row.actionId === 'issueRefund' && row.currency !== null
+    ? { earlierRefunds: { amountMinor: earlierRefundMinor, currency: row.currency } }
+    : {};
+}
 
 const keyOf = (stored: StoredAction, approvalId: string): ApprovalKey => ({
   approvalId,
@@ -266,6 +276,7 @@ export function createApprovalCommands(db: Database, deps: ApprovalDeps, shared:
           caseId: row.caseId,
           caseRef: row.caseRef,
           action: toRecord(row),
+          ...earlierRefundsOf(row),
         })),
         nextCursor,
       };

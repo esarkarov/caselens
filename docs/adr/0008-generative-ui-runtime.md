@@ -276,3 +276,14 @@ The owner approved two additions to the catalogue through the GA-4 and GA-5 prom
 - **Boxes of one width.** The weekday boxes stand in a grid, and six fit on one row at 1440 px. The month is seen only in the first box and where it changes ("Mon 23 Nov", "Tue 24"). A screen reader gets the full date in every box ("Tue 24 November 2026"), and the seen date is hidden from it.
 - **"Reload the page to try again."** follows the note of a part that can't be shown when this version of the page doesn't know the component, its version or one of its properties. Content that is invalid for another reason, a display error and too deep nesting keep their text, because a reload would not help. This replaces "The text does not ask for a reload" above for tabs opened from now on (backlog B111).
 - **Enforcement.** `weekday-count.test.tsx`, `surface-renderer.test.tsx` and `order-views.test.tsx` in the renderer; `tests/e2e/src/decisions.workspace.spec.ts` "six weekdays fit on one row and ten keep one width".
+
+## Amendment (2026-12-27): Gate A, the earlier refunds on an approval (UI milestone M14)
+
+The owner approved one optional field through the M14 prompt, and confirms it by committing this record with it.
+
+- **The change** in `packages/contracts/src/approvals.ts`: `ApprovalItem` gains the optional `earlierRefunds`, a `Money`. No export name changes, so the snapshot of names doesn't show it; no catalog schema, renderer export or migration changes.
+- **What it holds.** For a refund: the other refunds on the same order that count toward the approver's limit, in the request's currency. Those are the refunds done, being carried out and waiting for approval; this request is not in it, and a real 0 is sent as 0. For any other action it is absent.
+- **One rule, one query.** `committedRefunds` in `apps/api/src/features/actions/repository.ts` serves the limit check and the list, so the page can't show another sum than the server decides with. It filters by organization.
+- **The words** say "already refunded or requested", because the sum is not only of refunds that are done.
+- **Enforcement.** `approvals.test.ts` in `contracts`; `approvals.int.test.ts` "the earlier refunds on the order of a request (M14)". Without the organization filter the suite turns red.
+- **Not approved, not built:** a card that shows neither Approve nor Reject for an action that was already requested. The renderer learns of it only through `describeAction`, whose result would need one more member (backlog B105).

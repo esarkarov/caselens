@@ -196,3 +196,8 @@ The organization lock of the [amendment of 2026-12-22](#amendment-2026-12-22-csr
 
 - **Release rule.** The web that knows `WeekdayCount` and `Timeline.orderDatasetId` ([ADR 0008](0008-generative-ui-runtime.md#amendment-2026-12-27-gate-a-ga-4-and-ga-5-the-weekday-count-and-the-late-period)) goes out before or with the API whose agent writes them. The other order costs no case: an older web shows a note in place of these two parts and keeps the rest.
 - **Rolling the API back is possible here,** unlike for `origin` and `previewRows`, because the payload of an event holds a view by its envelope and not by the catalogue. Measured with the API of before this change on a case with a new view: the snapshot, the log and the rows of the order answer `200`, and the next run publishes a view of its own. Until then that API refuses a patch of the stored view, with the issues `unknown_component` and `unrecognized_keys`, and changes nothing. There is no deployed environment yet.
+
+## Status note (2026-12-27): the earlier refunds on an approval (M14)
+
+- **Release rule.** The web that reads `ApprovalItem.earlierRefunds` ([ADR 0008](0008-generative-ui-runtime.md#amendment-2026-12-27-gate-a-the-earlier-refunds-on-an-approval-ui-milestone-m14)) goes out before or with the API that sends it. Against an older API the page leaves the sentence out and never says that there was no earlier refund.
+- **The other order and a rollback break nothing,** because an approval item is not a strict object: an older web drops the field. It is a response and not a stored event, so nothing stays behind. This follows from the schema and was not measured with an older build. There is no deployed environment yet.
