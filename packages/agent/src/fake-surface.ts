@@ -10,7 +10,6 @@ export type FakeDatasets = ReadonlyMap<ReadToolName, ReadToolResult>;
 
 const FAKE_SURFACE_ID = 'case-view';
 const CATALOG_VERSION = '2026.12';
-const DAY_MS = 86_400_000;
 const CURRENCIES: readonly string[] = ['USD', 'EUR', 'GBP'];
 
 const clip = (value: string, max: number): string =>
@@ -54,8 +53,8 @@ export function describeFindings(summary: CaseSummary, datasets: FakeDatasets): 
     return `There is not enough evidence to decide: no order could be identified for this case.${citation}`;
   }
   if (promised !== undefined && delivered !== undefined) {
-    const late = Math.round((Date.parse(delivered) - Date.parse(promised)) / DAY_MS);
-    if (late > 0) {
+    const late = order.calendarDaysLate;
+    if (typeof late === 'number') {
       return `Order ${summary.orderRef} was promised for ${dateInWords(promised)} and delivered on ${dateInWords(delivered)}, ${String(late)} calendar days late, across ${String(scans)} carrier scans.${citation}`;
     }
   }
@@ -70,6 +69,7 @@ export interface CaseView {
 /** The fake's case view as root children and elements, before the root and envelope. */
 export function buildCaseView(summary: CaseSummary, datasets: FakeDatasets): CaseView {
   const order = firstRow(datasets, 'getOrder');
+  const orderDatasetId = order === undefined ? undefined : datasets.get('getOrder')?.datasetId;
   const shipments = datasets.get('getShipmentEvents');
   const history = datasets.get('getCustomerHistory');
   const clauseId = str(firstRow(datasets, 'searchPolicy')?.clauseId);
@@ -118,8 +118,13 @@ export function buildCaseView(summary: CaseSummary, datasets: FakeDatasets): Cas
         timeField: 'at',
         titleField: 'status',
         detailField: 'location',
+        ...(orderDatasetId === undefined ? {} : { orderDatasetId }),
       },
     };
+  }
+  if (orderDatasetId !== undefined && typeof order?.weekdaysLate === 'number') {
+    children.push('weekdays');
+    elements.weekdays = { id: 'weekdays', type: 'WeekdayCount', props: { orderDatasetId } };
   }
   if (clauseId !== undefined) {
     children.push('policy');

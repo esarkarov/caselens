@@ -57,6 +57,21 @@ describe('fake runner: happy path', () => {
     expect(hooks.steps.length).toBe(7);
   });
 
+  it('refers to the order for the promise and the weekdays, and writes no count of its own', async () => {
+    const { session, recorded } = start('happy');
+    await runAll(session);
+
+    const elements = (recorded.published[0] as { elements: Record<string, { props: object }> })
+      .elements;
+    const { orderDatasetId } = elements.shipments?.props as { orderDatasetId?: string };
+    expect(orderDatasetId).toMatch(/^ds_/);
+    expect(elements.weekdays).toEqual({
+      id: 'weekdays',
+      type: 'WeekdayCount',
+      props: { orderDatasetId },
+    });
+  });
+
   it('is deterministic apart from generated ids', async () => {
     const first = start('happy');
     const second = start('happy');

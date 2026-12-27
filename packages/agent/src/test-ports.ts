@@ -28,6 +28,8 @@ const ROWS: Readonly<Record<string, readonly JsonObject[]>> = {
       orderRef: 'ORD-8F3A21',
       promisedBy: '2026-11-20',
       deliveredAt: '2026-11-30',
+      calendarDaysLate: 10,
+      weekdaysLate: 6,
       carrier: 'Northline Freight',
       shippingFeeMinor: 600,
       currency: 'USD',

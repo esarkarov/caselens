@@ -3,6 +3,7 @@ import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test
 
 import { approveCard, confirmation } from './approve-card';
 import { expect, test } from './policy-watch';
+import { QUESTION, questionWeekday } from './questioned-weekday';
 import {
   HARNESS_URL,
   JOURNEY_CASES,
@@ -638,6 +639,124 @@ for (const width of [1440, 390]) {
     await expect(requests).toHaveCount(1);
     await expect(requests).toContainText(REFUND);
     await expect(requests).toContainText('Status: Done');
+    await page.context().close();
+  });
+}
+
+const weekdays = (page: Page) =>
+  page.getByRole('list', { name: 'Weekdays after the promise' }).getByRole('listitem');
+
+async function expectLatePeriod(page: Page, where: string): Promise<void> {
+  await expect(weekdays(page), where).toHaveText([
+    '1 Mon 23 Nov',
+    '2 Tue 24 Nov',
+    '3 Wed 25 Nov',
+    '4 Thu 26 Nov',
+    '5 Fri 27 Nov',
+    '6 Mon 30 Nov',
+  ]);
+  await expect(page.locator('[data-promise]'), where).toHaveText('Promised 20 Nov');
+  await expect(page.locator('[data-late-period]'), where).toHaveText('10 calendar days late');
+}
+
+test('HG-1001 shows six weekdays, the promise and the late period, after a reload and in the replay', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const page = await openPage(browser, 1440);
+  await openCase(page, USERS.manager.email, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+  await expectLatePeriod(page, 'after the run');
+  await expect(
+    page.getByText(
+      'Promised 20 November 2026, between entries 4 and 5. From there to entry 7, the delivery: 10 calendar days late.',
+    ),
+  ).toBeAttached();
+
+  await page.reload();
+  await expectLatePeriod(page, 'after a reload');
+
+  await page.getByRole('link', { name: 'Log and replay' }).click();
+  await page
+    .getByRole('list', { name: 'Steps' })
+    .getByRole('button', { name: /^Published the case view/ })
+    .last()
+    .click();
+  await expectLatePeriod(page, 'replay');
+  await page.context().close();
+});
+
+/** Labels of the time scale that lie over each other, over a scan, over the line or outside. */
+const coveredLabels = (page: Page) =>
+  page.locator('[data-view] svg:has([data-promise])').evaluate((svg) => {
+    const parts = [
+      ...[...svg.querySelectorAll('[data-promise] text, [data-late-period] text')].map((node) => ({
+        name: node.textContent,
+        label: true,
+        box: node.getBoundingClientRect(),
+      })),
+      ...[...svg.querySelectorAll('circle')].map((node, at) => ({
+        name: `scan ${String(at + 1)}`,
+        label: false,
+        box: node.getBoundingClientRect(),
+      })),
+      ...[...svg.querySelectorAll('[data-promise] line')].map((node) => ({
+        name: 'line',
+        label: false,
+        box: node.getBoundingClientRect(),
+      })),
+    ];
+    const holder = svg.getBoundingClientRect();
+    return parts.flatMap((a, at) => [
+      ...(a.label && (a.box.left < holder.left - 10 || a.box.right > holder.right + 10)
+        ? [`${a.name} is outside`]
+        : []),
+      ...parts
+        .slice(at + 1)
+        .filter(
+          ({ box }) =>
+            a.box.left < box.right &&
+            box.left < a.box.right &&
+            a.box.top < box.bottom &&
+            box.top < a.box.bottom,
+        )
+        .map((b) => `${a.name} and ${b.name}`),
+    ]);
+  });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`a questioned weekday and the late period fit every width and pass axe in the ${theme} theme`, async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const page = await openPage(browser, 1440, { theme });
+    await openCase(page, USERS.manager.email, JOURNEY_CASES.lateDelivery);
+    await ask(page);
+    await questionWeekday(page);
+    await page.reload();
+    await expect(weekdays(page)).toHaveCount(6);
+    await expect(weekdays(page).filter({ hasText: 'Questioned' })).toHaveText(
+      '4 Thu 26 Nov Questioned',
+    );
+    await expect(page.getByRole('group', { name: "The agent's question" })).toHaveText(
+      `The agent's question26 November 2026: ${QUESTION}`,
+    );
+
+    for (const width of [1440, 780, 390, 320]) {
+      const where = `${theme}, ${String(width)} px`;
+      await page.setViewportSize({ width, height: 844 });
+      await expect(panes(page)).toHaveAttribute('data-layout', width === 1440 ? 'three' : /./);
+      await showPane(page, 'Case');
+      await expect(page.locator('[data-late-period]')).toBeVisible();
+      expect(await coveredLabels(page), where).toEqual([]);
+      expect(await pageScrollsSideways(page), where).toBe(false);
+      await expectNoSeriousViolations(page, where);
+    }
+
+    await tabTo(page, readingLine(page).getByRole('link', { name: REFUND }));
+    await page.keyboard.press('Enter');
+    await expectReached(page, passageOf(page, 'Refund the shipping fee'), 'past the weekdays');
+    await tabTo(page, button(card(page, 'Refund the shipping fee'), 'Approve'));
     await page.context().close();
   });
 }
