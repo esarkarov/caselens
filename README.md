@@ -52,7 +52,7 @@ packages/
   db/             Drizzle schema, SQL migrations, client factory, migrator, app-role bootstrap
   fixtures/       synthetic organizations, users, cases and policies
   catalog/        the 17 component definitions, validateSurface, applyPatch, fallback surface, JSON Schema snapshots
-  renderer/       surface store, type@version registry, SurfaceRenderer, the 16 React components
+  renderer/       surface store, type@version registry, SurfaceRenderer, the 17 React components
   agent/          AgentRunner, ports, toolbox, fake and AI SDK runners, prompts (the only AI SDK importer)
   evals/          shell exporting PACKAGE_NAME
   config/         shared tsconfig / ESLint / Prettier / Vitest presets

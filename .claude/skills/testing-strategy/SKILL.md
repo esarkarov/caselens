@@ -45,7 +45,7 @@ Planning tests for a change, reproducing a bug, or a slow, flaky or implementati
 - Mocking the thing under test.
 - Sleeping instead of waiting for a condition.
 - Loosening, skipping or deleting a test to get a pass.
-- Calling a cached Turbo result a run; use `--force` when it matters.
+- Reporting a cached Turbo result as a fresh run; say that it was cached.
 
 ## Deliverables
 

@@ -81,7 +81,7 @@ Use the skill that matches the work ([catalog](docs/claude-code/skill-catalog.md
 
 ## Verification
 
-CI order: `pnpm format:check`, `lint`, `typecheck`, `test`, `check:boundaries`, `db:migrate`, `test:integration`, `build`; then `test:e2e`. Use the `verify-change` skill before you say a change works.
+CI order: `pnpm format:check`, `lint`, `typecheck`, `test`, `check:boundaries`, `db:migrate`, `test:integration`, `build`; then `test:e2e`. Only a risky change runs all of it locally, once; smaller ones run less. GitHub CI is the clean-copy check: no local clean copy unless the owner asks. Use the `verify-change` skill before you say a change works: it sets the checks per level.
 
 ## Dependencies
 
