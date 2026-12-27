@@ -160,10 +160,14 @@ beforeEach(() => {
       let body: unknown = path.endsWith('/actions') ? server.actions : server.snapshot;
       if (request.method === 'POST') {
         server.posted.push({ path, body: JSON.parse(await request.text()) as unknown });
-        body = path.endsWith('/actions') ? { action: server.answer } : started();
+        body = path.endsWith('/actions')
+          ? { action: server.answer }
+          : path.endsWith('/actions/decline')
+            ? { action: record('rejected') }
+            : started();
       }
       return new Response(JSON.stringify(body), {
-        status: request.method === 'POST' && !path.endsWith('/actions') ? 202 : 200,
+        status: request.method === 'POST' && !path.includes('/actions') ? 202 : 200,
         headers: { 'content-type': 'application/json' },
       });
     }),
@@ -227,12 +231,12 @@ describe('the reading line', () => {
     await readingLine(`Decide: ${REFUND_SUMMARY}, ${REPLY_SUMMARY}`);
     await user.click(screen.getByRole('button', { name: 'Reject' }));
     await user.type(await screen.findByLabelText('Reason'), 'Wrong order');
-    await user.click(screen.getByRole('button', { name: 'Reject request' }));
+    await user.click(screen.getByRole('button', { name: 'Reject proposal' }));
     await waitFor(() => {
       expect(line()).toHaveTextContent(new RegExp(`^Decide: ${REPLY_SUMMARY}$`));
     });
     expect(result()).toHaveTextContent(
-      `Rejected: ${REFUND_SUMMARY}. Nothing ran, and the agent was told your reason.`,
+      `Proposal rejected: ${REFUND_SUMMARY}. Your reason is stored. Nothing ran, and no run was started.`,
     );
   });
 

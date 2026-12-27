@@ -8,21 +8,46 @@ export interface RejectDialogProps {
   readonly rejection: PendingRejection | null;
   /** What became of the request while the reason was being typed. */
   readonly ended: string | null;
+  /** Why the server did not store the last try; the reason stays and can be sent again. */
+  readonly problem: string | null;
+  readonly sending: boolean;
   readonly onConfirm: (reason: string) => void;
   readonly onCancel: () => void;
 }
 
-const ASK = 'Say why you reject it. Nothing runs, and the agent is told your reason.';
+/** A card rejects a proposal nobody requested; the panel rejects a request that is waiting. */
+const WORDS = {
+  card: {
+    title: 'Reject this proposal',
+    ask: 'Say why you reject it. Nothing runs and no run is started. Your reason is stored in the case, and the next run is told.',
+    confirm: 'Reject proposal',
+  },
+  panel: {
+    title: 'Reject this request',
+    ask: 'Say why you reject it. Nothing runs, and the agent is told your reason.',
+    confirm: 'Reject request',
+  },
+} as const;
 
-/** Asks the requester why before a reject is sent; nothing is sent without a reason. */
-export function RejectDialog({ rejection, ended, onConfirm, onCancel }: RejectDialogProps) {
+/** Asks why before a reject is sent; nothing is sent without a reason. */
+export function RejectDialog({
+  rejection,
+  ended,
+  problem,
+  sending,
+  onConfirm,
+  onCancel,
+}: RejectDialogProps) {
+  const words = WORDS[rejection?.source ?? 'card'];
   return (
     <ReasonDialog
       open={rejection !== null}
       ended={ended}
-      title="Reject this request"
-      description={rejection?.summary == null ? ASK : `${rejection.summary}. ${ASK}`}
-      confirmLabel="Reject request"
+      problem={problem}
+      sending={sending}
+      title={words.title}
+      description={rejection?.summary == null ? words.ask : `${rejection.summary}. ${words.ask}`}
+      confirmLabel={words.confirm}
       onConfirm={onConfirm}
       onDismiss={onCancel}
       focusAfterDismiss={(opener) => {

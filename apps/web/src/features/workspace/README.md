@@ -75,3 +75,10 @@ Reject and cut text (UI milestone M14):
 - `components/approve-dialog.tsx`: when the card lost its buttons while the dialog was open, Cancel leads to the card.
 - `rejection-end.ts` says what became of a request while its reason was being typed; the dialog then keeps the text to copy. A reason that the server did not take stays under the notice (`session-status.tsx`) until the next command.
 - `run-events.ts` gives each note of a lookup apart, and `record-pane.tsx` marks the one about the customer's own words.
+
+Rejected proposals (B113, 2026-12-27; replaces "sends `{ actionId, reason }` through the interactions route" above for a card):
+
+- Reject on a card goes to `POST /sessions/:id/actions/decline`; "Reject this request" in the Record pane keeps the interactions route. The card's dialog stays open until the server has stored the rejection, and `decline-problem.ts` says why it did not. The same reason is sent again as the same request.
+- `rejected-proposal.ts` finds the stored action behind a replaced card and decides whether the next run is still to be told. It has to match the text that `apps/api/src/features/actions/decline.ts` writes.
+- `components/rejected-proposal.tsx` shows it in the margin of a person, in the case view and the replay. A text of that form without a stored action is not shown.
+- `action-queries.ts` also reads every 15 seconds while a proposal can still be decided, for a rejection by another person.

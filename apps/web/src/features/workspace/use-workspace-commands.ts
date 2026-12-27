@@ -12,7 +12,7 @@ import type { SurfaceStore } from '@caselens/renderer';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-import { actionKeys, requestAction, sessionActionsQuery } from './action-queries';
+import { actionKeys, declineProposal, requestAction, sessionActionsQuery } from './action-queries';
 import { canonicalJson } from './canonical-json';
 import {
   actionConflict,
@@ -28,8 +28,10 @@ import {
   type OfferBlock,
   type Outcome,
 } from './command-outcome';
+import { cardChanged, declineProblem, isStored, type DeclineProblem } from './decline-problem';
 import { NOT_ACCEPTED, refusalOf } from './offer-refusal';
 import { sendInteraction, snapshotQuery } from './queries';
+import { rejectionOf } from './rejected-proposal';
 import { rejectionEnd, type PendingRejection } from './rejection-end';
 
 type Pending = {
@@ -61,6 +63,16 @@ export interface CommandNotice {
   readonly outcome: Outcome;
   readonly summary: string | null;
 }
+
+/** The rejection of a proposal whose dialog stays open until the server has stored it. */
+interface Decline {
+  readonly sending: boolean;
+  /** What was sent last, so that the same reason goes out again as the same request. */
+  readonly sent: { readonly interaction: Interaction; readonly reason: string } | null;
+  readonly problem: DeclineProblem | null;
+}
+
+const NOT_DECLINED: Decline = { sending: false, sent: null, problem: null };
 
 const NONE_ANSWERED: ReadonlySet<string> = new Set();
 
@@ -117,6 +129,7 @@ export function useWorkspaceCommands(
   const [retryable, setRetryable] = useState(false);
   const [sending, setSending] = useState(false);
   const [rejection, setRejection] = useState<PendingRejection | null>(null);
+  const [decline, setDecline] = useState(NOT_DECLINED);
   const [unsentReason, setUnsentReason] = useState<string | null>(null);
   const [approval, setApproval] = useState<PendingApproval | null>(null);
   const [described, setDescribed] = useState({ attempt: 0, failed: false });
@@ -296,6 +309,7 @@ export function useWorkspaceCommands(
           announce(settled);
           return;
         }
+        setDecline(NOT_DECLINED);
         setRejection({
           interaction,
           source: 'card',
@@ -410,9 +424,71 @@ export function useWorkspaceCommands(
     [announce, refuseChanged, store],
   );
 
+  /** Stores the rejection of a proposal nobody requested; the dialog keeps the reason until then. */
+  const sendDecline = useCallback(
+    async ({ offer, summary }: PendingRejection, interaction: Interaction, reason: string) => {
+      busy.current = true;
+      const sent = { interaction, reason };
+      setDecline({ sending: true, sent, problem: null });
+      let problem: DeclineProblem | null = null;
+      try {
+        await declineProposal(sessionId, interaction);
+      } catch (error) {
+        const fresh = await freshActions().catch(() => null);
+        if (fresh === null || !isStored(interaction, offer, reason, fresh)) {
+          problem = declineProblem(error, interaction, offer, fresh);
+        }
+      }
+      busy.current = false;
+      setDecline(problem === null ? NOT_DECLINED : { sending: false, sent, problem });
+      void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
+      commanded();
+      if (problem !== null) return;
+      const surface = store.get();
+      if (surface !== null) {
+        answered.current = new Set([...answered.current, offerKeyOf(surface, offer)]);
+        setAnsweredOffers(answered.current);
+      }
+      setRejection(null);
+      setUnsentReason(null);
+      announce({ kind: 'proposal_rejected' }, summary);
+    },
+    [announce, client, commanded, freshActions, sessionId, store],
+  );
+
+  const confirmDecline = useCallback(
+    (chosen: PendingRejection, reason: string) => {
+      const { sent } = decline;
+      if (sent !== null && sent.reason === reason) {
+        void sendDecline(chosen, sent.interaction, reason);
+        return;
+      }
+      const surface = store.get();
+      const offer = offerAt(surface, chosen.interaction.elementId);
+      if (surface === null || offer === null || !sameOffer(offer, chosen.offer)) {
+        setDecline({ ...decline, problem: cardChanged() });
+        return;
+      }
+      const interaction: Interaction = {
+        ...chosen.interaction,
+        surfaceId: surface.surfaceId,
+        // The card still offers what the person chose, whatever else in the view has changed.
+        rev: surface.rev,
+        payload: { actionId: offer.actionId, reason },
+        clientEventId: globalThis.crypto.randomUUID(),
+      };
+      void sendDecline(chosen, interaction, reason);
+    },
+    [decline, sendDecline, store],
+  );
+
   const confirmReject = useCallback(
     (reason: string) => {
       if (rejection === null || busy.current) return;
+      if (rejection.source === 'card') {
+        confirmDecline(rejection, reason);
+        return;
+      }
       setRejection(null);
       const surface = store.get();
       const offer = offerAt(surface, rejection.interaction.elementId);
@@ -442,23 +518,37 @@ export function useWorkspaceCommands(
         summary: rejection.summary,
       });
     },
-    [announce, refuseChanged, rejection, send, store],
+    [announce, confirmDecline, refuseChanged, rejection, send, store],
   );
 
-  // A request can settle while its reason is being typed.
-  const { data: rejectEnded = null } = useQuery({
+  // A request can settle, and another person can decide the proposal, while a reason is typed.
+  const { data: settledMeanwhile = null } = useQuery({
     ...sessionActionsQuery(sessionId),
     enabled: false,
-    select: (known) => (rejection === null ? null : rejectionEnd(rejection, known)),
+    select: (known) => {
+      if (rejection === null || decline.sending) return null;
+      const { sent } = decline;
+      const stored = rejectionOf(rejection.interaction.elementId, rejection.offer, known);
+      // The person's own rejection, whose answer got lost: the same request gets it again.
+      if (sent !== null && stored?.decisionReason === sent.reason) return null;
+      return rejectionEnd(rejection, known);
+    },
   });
+  const { problem } = decline;
+  const rejectEnded = settledMeanwhile ?? (problem?.final === true ? problem.words : null);
 
   const cancelReject = useCallback(() => {
-    if (rejection === null) return;
+    if (rejection === null || decline.sending) return;
     setRejection(null);
+    setDecline(NOT_DECLINED);
+    if (decline.sent !== null) {
+      announce({ kind: problem?.unknown === true ? 'result_not_known' : 'reject_not_stored' });
+      return;
+    }
     // The card already shows its own "sent" text; a new look and the notice say otherwise. A
     // settled request has no button left in the panel, so the notice takes the focus there too.
     if (rejection.source === 'card' || rejectEnded !== null) announce({ kind: 'reject_cancelled' });
-  }, [announce, rejectEnded, rejection]);
+  }, [announce, decline, problem, rejectEnded, rejection]);
 
   const retry = useCallback(() => {
     const request = pending.current;
@@ -517,8 +607,17 @@ export function useWorkspaceCommands(
   }, [client, sessionId]);
 
   const rejecting = useMemo(
-    () => ({ rejection, ended: rejectEnded, requestReject, confirmReject, cancelReject }),
-    [rejection, rejectEnded, requestReject, confirmReject, cancelReject],
+    () => ({
+      rejection,
+      ended: rejectEnded,
+      /** Why the last try was not stored, while the same dialog can still send another. */
+      problem: rejectEnded === null ? (problem?.words ?? null) : null,
+      sending: decline.sending,
+      requestReject,
+      confirmReject,
+      cancelReject,
+    }),
+    [rejection, rejectEnded, problem, decline, requestReject, confirmReject, cancelReject],
   );
   const approving = useMemo(
     () => ({ approval, confirmApprove, cancelApprove }),

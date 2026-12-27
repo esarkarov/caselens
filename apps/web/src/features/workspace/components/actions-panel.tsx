@@ -18,6 +18,7 @@ import { useSessionActions } from '../action-queries';
 import { offerKeyOf } from '../command-outcome';
 import { refusalOf } from '../offer-refusal';
 import { readingOrder } from '../passages';
+import { isRejectedProposal } from '../rejected-proposal';
 import { PartHeading } from './part-heading';
 
 const STATUS_WORDS: Readonly<Record<ActionStatus, string>> = {
@@ -121,6 +122,22 @@ function RecordItem({
   );
 }
 
+/** A proposal a person rejected; no word here may say that it was requested. */
+const RejectedItem = ({ record }: Readonly<{ record: ActionRecord }>) => (
+  <li className="flex flex-col gap-0.5 py-2" data-status={record.status}>
+    <span className="font-semibold break-words">{unbroken(summaryOf(record))}</span>
+    <span className="break-words">
+      Proposal rejected by <strong>{record.requestedBy.name}</strong>,{' '}
+      <time dateTime={record.createdAt}>{formatUtcDateTime(record.createdAt)}</time>
+    </span>
+    {record.decisionReason === null ? null : (
+      <span className="break-words whitespace-pre-line text-ink2">
+        Reason: {unbroken(record.decisionReason)}
+      </span>
+    )}
+  </li>
+);
+
 export interface ActionsPanelProps {
   readonly sessionId: string;
   /** The view on the screen, which gives the proposals their order and nothing else. */
@@ -139,6 +156,9 @@ export function ActionsPanel({ sessionId, surface, answered, onReject }: Actions
   const { data, error } = useSessionActions(sessionId);
   const isAnswered = (offer: ActionOffer) =>
     surface !== null && answered.has(offerKeyOf(surface, offer));
+  const records = data?.actions ?? [];
+  const rejected = records.filter(isRejectedProposal);
+  const requests = records.filter((record) => !isRejectedProposal(record));
   const unread = error ? 'This could not be loaded.' : 'Loading…';
   return (
     <>
@@ -167,14 +187,24 @@ export function ActionsPanel({ sessionId, surface, answered, onReject }: Actions
       <PartHeading>Requests</PartHeading>
       {data === undefined ? (
         <p className="text-ink2">{unread}</p>
-      ) : data.actions.length === 0 ? (
+      ) : requests.length === 0 ? (
         <p className="text-ink2">Nothing was requested yet.</p>
       ) : (
         <ul aria-label="Requests" className="flex flex-col divide-y divide-line">
-          {data.actions.map((record) => (
+          {requests.map((record) => (
             <RecordItem key={record.id} record={record} onReject={onReject} />
           ))}
         </ul>
+      )}
+      {rejected.length === 0 ? null : (
+        <>
+          <PartHeading>Rejected proposals</PartHeading>
+          <ul aria-label="Rejected proposals" className="flex flex-col divide-y divide-line">
+            {rejected.map((record) => (
+              <RejectedItem key={record.id} record={record} />
+            ))}
+          </ul>
+        </>
       )}
     </>
   );

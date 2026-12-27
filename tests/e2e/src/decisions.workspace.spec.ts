@@ -634,6 +634,82 @@ for (const width of [1440, 390]) {
   });
 }
 
+test('a rejected proposal is a decision of a person, in both open tabs, the replay and after a next run', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const why = 'The photos show an older crack.\n<b>Not our fault</b>';
+  const page = await openPage(browser, 1440);
+  await openCase(page, USERS.tier1.email, JOURNEY_CASES.lateDelivery);
+  await ask(page);
+  const draft = page.getByLabel('Draft text');
+  await draft.fill('My own words.');
+
+  const other = await openPage(browser, 390);
+  await openCase(other, USERS.manager.email, JOURNEY_CASES.lateDelivery);
+  await expect(button(card(other, 'Refund the shipping fee'), 'Reject')).toBeVisible();
+
+  const started: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') started.push(new URL(request.url()).pathname);
+  });
+  await button(card(page, 'Refund the shipping fee'), 'Reject').click();
+  const dialog = page.getByRole('dialog', { name: 'Reject this proposal' });
+  await dialog.getByLabel('Reason').fill(why);
+  await button(dialog, 'Reject proposal').dblclick();
+
+  await expect(result(page)).toHaveText(
+    `Proposal rejected: ${REFUND}. Your reason is stored. Nothing ran, and no run was started.`,
+  );
+  const NEXT_RUN = 'The agent is told about this when you start the next run.';
+  const rejectedIn = (scope: Page) => scope.getByRole('group', { name: 'Decided by a person' });
+  for (const [scope, where] of [
+    [page, 'the tab that rejected it'],
+    [other, 'the tab of another person'],
+  ] as const) {
+    const decided = rejectedIn(scope);
+    await expect(decided, where).toBeVisible({ timeout: 25_000 });
+    await expect(decided, where).toContainText(REFUND);
+    await expect(decided, where).toContainText(`Rejected by ${USERS.tier1.name}`);
+    await expect(decided, where).toContainText('<b>Not our fault</b>');
+    await expect(decided, where).toContainText(NEXT_RUN);
+    await expect(card(scope, 'Refund the shipping fee'), where).toHaveCount(0);
+    await expect(readingLine(scope), where).toHaveText(`Decide: ${REPLY}`);
+    await expectNoSeriousViolations(scope, where);
+    expect(await pageScrollsSideways(scope), where).toBe(false);
+  }
+  await expect(draft).toHaveValue('My own words.');
+  await expect(runStatus(page)).toHaveText('Ready for you to review');
+  expect(started.filter((path) => path.endsWith('/actions/decline'))).toHaveLength(1);
+  expect(started.filter((path) => /\/(messages|interactions)$/.test(path))).toEqual([]);
+
+  await page.reload();
+  await expect(rejectedIn(page)).toContainText(NEXT_RUN);
+
+  await other.setViewportSize({ width: 1440, height: 844 });
+  const caseUrl = other.url();
+  await other.goto(`${caseUrl}/log`);
+  const steps = other.getByRole('list', { name: 'Steps' }).getByRole('button');
+  await expect(steps.last()).toContainText(`Rejected the proposal: ${REFUND}`);
+  await steps.nth(-2).click();
+  await expect(card(other, 'Refund the shipping fee')).toBeVisible();
+  await expect(rejectedIn(other)).toHaveCount(0);
+  await steps.last().click();
+  await expect(rejectedIn(other)).toContainText('The photos show an older crack.');
+  await expect(rejectedIn(other)).not.toContainText(NEXT_RUN);
+
+  await ask(page);
+  await expect(card(page, 'Refund the shipping fee')).toBeVisible();
+  await approveCard(page, 'Refund the shipping fee');
+  await expect(result(page)).toHaveText(`Done: ${REFUND}.`);
+  await showPane(page, 'Record');
+  await expect(page.getByRole('list', { name: 'Rejected proposals' })).toContainText(
+    `Proposal rejected by ${USERS.tier1.name}`,
+  );
+  await other.context().close();
+  await page.context().close();
+});
+
 const weekdays = (page: Page) =>
   page.getByRole('list', { name: 'Weekdays after the promise' }).getByRole('listitem');
 

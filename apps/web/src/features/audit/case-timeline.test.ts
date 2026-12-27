@@ -8,7 +8,15 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { buildTimeline, type TimelineStep } from './case-timeline';
-import { CARD_ELEMENT, CARD_TITLE, SUMMARY, approvedRefund, at, person } from './fake-case';
+import {
+  CARD_ELEMENT,
+  CARD_TITLE,
+  SUMMARY,
+  approvedRefund,
+  at,
+  person,
+  rejectedProposal,
+} from './fake-case';
 
 const whoOf = ({ actor }: TimelineStep) =>
   actor.kind === 'user' ? (actor.name ?? 'a person') : actor.kind;
@@ -51,6 +59,35 @@ describe('buildTimeline', () => {
       ['Avery Tier1', `The server executed the request: ${SUMMARY}`],
       ['system', 'Marked the card as settled, revision 2'],
     ]);
+  });
+
+  it('tells a rejected proposal once, after the proposal and as a decision of the person', () => {
+    const { entries, audit, actions } = rejectedProposal();
+    const steps = buildTimeline({ entries, complete: true, audit, actions });
+
+    expect(told(steps).slice(-3)).toEqual([
+      ['agent', 'Published the case view, revision 1'],
+      ['agent', 'Finished the run'],
+      ['Avery Tier1', `Rejected the proposal: ${SUMMARY}`],
+    ]);
+    expect(steps.filter(({ decision }) => decision)).toHaveLength(1);
+  });
+
+  it('tells a rejected proposal from the stored action when the audit log may not be read', () => {
+    const { entries, actions } = rejectedProposal();
+
+    expect(told(buildTimeline({ entries, complete: true, audit: [], actions })).at(-1)).toEqual([
+      'Avery Tier1',
+      `Rejected the proposal: ${SUMMARY}`,
+    ]);
+  });
+
+  it('credits nobody with a rejection that an agent only wrote', () => {
+    const { entries } = rejectedProposal();
+    const steps = buildTimeline({ entries, complete: true, audit: [], actions: [] });
+
+    expect(steps.at(-1)?.what).toBe('Changed the case view, revision 2');
+    expect(steps.some(({ decision }) => decision)).toBe(false);
   });
 
   it('quotes the agent’s note and puts nothing else the agent wrote into a step', () => {

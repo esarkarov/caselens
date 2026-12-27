@@ -19,6 +19,7 @@ const TYPE_WORDS: ReadonlyMap<string, string> = new Map([
   ['action.denied', 'Action denied'],
   ['action.not_offered', 'Action refused: not offered'],
   ['action.rejected', 'Request rejected by its requester'],
+  ['action.declined', 'Proposal rejected'],
   ['approval.requested', 'Approval requested'],
   ['approval.approved', 'Approval granted'],
   ['approval.rejected', 'Approval rejected'],

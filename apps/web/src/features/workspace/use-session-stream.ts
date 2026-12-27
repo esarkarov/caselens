@@ -54,7 +54,12 @@ export function useSessionStream(sessionId: string, snapshot: SessionSnapshot) {
         },
         classify,
         onEvent: (event) => {
-          if (event.type === 'action.result' || event.type === 'approval.updated') {
+          // A patch can be a rejected proposal, which has no event of its own.
+          if (
+            event.type === 'action.result' ||
+            event.type === 'approval.updated' ||
+            event.type === 'surface.patch'
+          ) {
             void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
           }
         },

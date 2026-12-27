@@ -1,6 +1,6 @@
 'use client';
 
-import type { LogEntry } from '@caselens/contracts';
+import type { ActionRecord, LogEntry } from '@caselens/contracts';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
@@ -19,6 +19,8 @@ import { caseAuditQuery, logQuery } from '../queries';
 import { AuditTable } from './audit-table';
 import { ReplayedView } from './replayed-view';
 import { Timestamp } from './timestamp';
+
+const NO_RECORDS: readonly ActionRecord[] = [];
 
 function actorWords(actor: Actor): string {
   switch (actor.kind) {
@@ -109,9 +111,10 @@ interface ReplayProps {
   readonly entries: readonly LogEntry[];
   readonly steps: readonly TimelineStep[];
   readonly actions: Parameters<typeof ReplayedView>[0]['actions'];
+  readonly records: readonly ActionRecord[];
 }
 
-function Replay({ sessionId, entries, steps, actions }: ReplayProps) {
+function Replay({ sessionId, entries, steps, actions, records }: ReplayProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = Math.max(
     0,
@@ -170,7 +173,13 @@ function Replay({ sessionId, entries, steps, actions }: ReplayProps) {
           <h3 id="seen-heading" className="text-passage-heading">
             What the case view showed
           </h3>
-          <ReplayedView sessionId={sessionId} entries={entries} seq={step.seq} actions={actions} />
+          <ReplayedView
+            sessionId={sessionId}
+            entries={entries}
+            seq={step.seq}
+            actions={actions}
+            records={records}
+          />
         </section>
         <section aria-labelledby="decided-heading" className="flex flex-col gap-2 text-body">
           <h3 id="decided-heading" className="text-passage-heading">
@@ -246,7 +255,13 @@ function SessionLog({ sessionId }: Readonly<{ sessionId: string }>) {
         <p className="text-body text-ink2">Nothing has happened in this case yet.</p>
       ) : (
         <>
-          <Replay sessionId={sessionId} entries={entries} steps={steps} actions={known} />
+          <Replay
+            sessionId={sessionId}
+            entries={entries}
+            steps={steps}
+            actions={known}
+            records={recorded.data?.actions ?? NO_RECORDS}
+          />
           <p
             ref={more}
             tabIndex={-1}

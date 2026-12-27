@@ -15,13 +15,19 @@ export interface ReasonDialogProps extends Omit<ModalProps, 'children'> {
   readonly onConfirm: (reason: string) => void;
   /** Why nothing can be confirmed any more. The text stays, to be copied. */
   readonly ended?: string | null;
+  /** Why the last confirmation came to nothing. The text stays and can be sent again. */
+  readonly problem?: string | null;
+  /** A confirmation is on its way: the text can't change and nothing is sent twice. */
+  readonly sending?: boolean;
 }
 
 function ReasonForm({
   confirmLabel,
   onConfirm,
   ended = null,
-}: Pick<ReasonDialogProps, 'confirmLabel' | 'onConfirm' | 'ended'>) {
+  problem = null,
+  sending = false,
+}: Pick<ReasonDialogProps, 'confirmLabel' | 'onConfirm' | 'ended' | 'problem' | 'sending'>) {
   const [reason, setReason] = useState('');
   const [missing, setMissing] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -31,7 +37,7 @@ function ReasonForm({
 
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (ended !== null) return;
+    if (ended !== null || sending) return;
     const trimmed = reason.trim();
     if (trimmed === '') {
       setMissing(true);
@@ -43,7 +49,12 @@ function ReasonForm({
     <form noValidate onSubmit={submit} className="flex flex-col gap-3">
       {ended === null ? null : (
         <p role="alert" className="font-medium text-bad">
-          {ended} Your reason was not sent. You can copy it from here.
+          {ended} Your reason was not saved. You can copy it from here.
+        </p>
+      )}
+      {problem === null || ended !== null ? null : (
+        <p role="alert" className="font-medium text-bad">
+          {problem}
         </p>
       )}
       <label htmlFor={fieldId} className={FIELD_LABEL}>
@@ -54,7 +65,7 @@ function ReasonForm({
         id={fieldId}
         rows={4}
         required
-        readOnly={ended !== null}
+        readOnly={ended !== null || sending}
         maxLength={MAX_REASON}
         value={reason}
         aria-invalid={missing}
@@ -76,7 +87,7 @@ function ReasonForm({
       <div className="flex flex-wrap justify-end gap-2.5">
         <ModalCancel>{ended === null ? 'Cancel' : 'Close'}</ModalCancel>
         {ended === null ? (
-          <Button type="submit" variant="outline">
+          <Button type="submit" variant="outline" aria-disabled={sending ? true : undefined}>
             {confirmLabel}
           </Button>
         ) : null}
@@ -86,10 +97,23 @@ function ReasonForm({
 }
 
 /** Asks why before a reject is sent; nothing is confirmed without a reason. */
-export function ReasonDialog({ confirmLabel, onConfirm, ended, ...modal }: ReasonDialogProps) {
+export function ReasonDialog({
+  confirmLabel,
+  onConfirm,
+  ended,
+  problem,
+  sending,
+  ...modal
+}: ReasonDialogProps) {
   return (
     <Modal {...modal}>
-      <ReasonForm confirmLabel={confirmLabel} onConfirm={onConfirm} ended={ended ?? null} />
+      <ReasonForm
+        confirmLabel={confirmLabel}
+        onConfirm={onConfirm}
+        ended={ended ?? null}
+        problem={problem ?? null}
+        sending={sending ?? false}
+      />
     </Modal>
   );
 }

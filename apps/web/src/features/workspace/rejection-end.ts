@@ -7,6 +7,7 @@ import type {
 
 import { sameOffer } from './command-outcome';
 import { refusalOf } from './offer-refusal';
+import { rejectionOf } from './rejected-proposal';
 
 /** A reject waiting for its reason, from the card's event or from the actions panel. */
 export interface PendingRejection {
@@ -31,12 +32,15 @@ const ENDED_WORDS: Readonly<Record<Exclude<ActionStatus, 'pending_approval'>, st
 /** Why the reject that a person is still writing can no longer be sent, or null while it can. */
 export function rejectionEnd(
   { source, requestId, interaction, offer }: PendingRejection,
-  { offers, actions }: SessionActionsResponse,
+  known: SessionActionsResponse,
 ): string | null {
+  const { offers, actions } = known;
   if (source === 'panel') {
     const status = actions.find(({ id }) => id === requestId)?.status;
     return status === undefined || status === 'pending_approval' ? null : ENDED_WORDS[status];
   }
+  const rejected = rejectionOf(interaction.elementId, offer, known);
+  if (rejected !== null) return `${rejected.requestedBy.name} already rejected this proposal.`;
   const listed = offers.find(
     (candidate) => candidate.elementId === interaction.elementId && sameOffer(candidate, offer),
   );

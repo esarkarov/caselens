@@ -61,7 +61,9 @@ export type Outcome =
   | { readonly kind: 'reject_forbidden' }
   /** The card's action was requested before: `why` is what the card itself says of it. */
   | { readonly kind: 'reject_settled'; readonly why: string; readonly waiting: boolean }
-  | { readonly kind: 'reject_cancelled' };
+  | { readonly kind: 'reject_cancelled' }
+  | { readonly kind: 'proposal_rejected' }
+  | { readonly kind: 'reject_not_stored' };
 
 export const BLOCK_WORDS: Readonly<Record<OfferBlock, string>> = {
   ...DENIAL_WORDS,
@@ -147,6 +149,10 @@ export function describeOutcome(outcome: Outcome, summary: string | null): strin
         : `Not sent. ${outcome.why}`;
     case 'reject_cancelled':
       return 'Rejection cancelled. Nothing was sent.';
+    case 'proposal_rejected':
+      return `Proposal rejected${named}. Your reason is stored. Nothing ran, and no run was started.`;
+    case 'reject_not_stored':
+      return 'Not rejected: the server did not store the rejection.';
   }
 }
 
@@ -155,7 +161,8 @@ export function toneOf(outcome: Outcome): Tone {
   return outcome.kind === 'pending_approval' ||
     outcome.kind === 'executing' ||
     outcome.kind === 'agent_started' ||
-    outcome.kind === 'reject_recorded'
+    outcome.kind === 'reject_recorded' ||
+    outcome.kind === 'proposal_rejected'
     ? 'progress'
     : 'problem';
 }

@@ -564,7 +564,7 @@ describe('ApprovalQueue', () => {
       });
 
       expect(await within(dialog()).findByRole('alert')).toHaveTextContent(
-        'This request is no longer waiting for a decision. Your reason was not sent. You can copy it from here.',
+        'This request is no longer waiting for a decision. Your reason was not saved. You can copy it from here.',
       );
       const field = within(dialog()).getByLabelText('Reason');
       expect(field).toHaveValue('No photo');

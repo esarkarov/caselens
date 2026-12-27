@@ -39,6 +39,7 @@ const REPLY_BODY = 'We refunded the order in full.';
 const REFUND_SUMMARY = 'Refund 57.00 EUR on order HG-1002';
 const REPLY_SUMMARY = 'Send this email reply to the customer';
 const REJECTED = `Rejected: ${REFUND_SUMMARY}. Nothing ran, and the agent was told your reason.`;
+const DECLINED = `Proposal rejected: ${REFUND_SUMMARY}. Your reason is stored. Nothing ran, and no run was started.`;
 const RATIONALE = 'The parcel arrived nine days late.';
 const NOT_KNOWN =
   'The server is unavailable right now, so the result is not known. Check the case before you try again.';
@@ -49,11 +50,13 @@ const server: {
   actions: SessionActionsResponse;
   onAction: (body: unknown) => Answer | Promise<Answer>;
   onInteraction: (body: unknown) => Answer;
+  onDecline: (body: unknown) => Answer;
 } = {
   snapshot: snapshot(0),
   actions: { surfaceRev: null, offers: [], actions: [] },
   onAction: () => [500, {}],
   onInteraction: () => [500, {}],
+  onDecline: () => [500, {}],
 };
 
 function surface(rev: number, replyBody = REPLY_BODY): Surface {
@@ -285,12 +288,25 @@ const expectNoButtons = () =>
     expect(within(refundCard()).queryAllByRole('button')).toEqual([]);
   });
 
-const dialog = () => screen.getByRole('dialog', { name: 'Reject this request' });
+/** A card rejects a proposal, the Record pane a request that is waiting. */
+type RejectSource = 'card' | 'panel';
+const NOUNS = { card: 'proposal', panel: 'request' } as const;
 
-async function giveReason(user: ReturnType<typeof userEvent.setup>, reason: string) {
+const dialog = (source: RejectSource = 'panel') =>
+  screen.getByRole('dialog', { name: `Reject this ${NOUNS[source]}` });
+const confirmReject = (source: RejectSource) =>
+  within(dialog(source)).getByRole('button', { name: `Reject ${NOUNS[source]}` });
+
+async function giveReason(
+  user: ReturnType<typeof userEvent.setup>,
+  reason: string,
+  source: RejectSource = 'panel',
+) {
   await user.type(within(await screen.findByRole('dialog')).getByLabelText('Reason'), reason);
-  await user.click(within(dialog()).getByRole('button', { name: 'Reject request' }));
+  await user.click(confirmReject(source));
 }
+
+const declined = (): Answer => [200, { action: record('rejected') }];
 
 async function announced(text: string) {
   await waitFor(() => {
@@ -305,6 +321,7 @@ describe('workspace actions', () => {
     server.actions = offers(1);
     server.onAction = () => [500, {}];
     server.onInteraction = () => [500, {}];
+    server.onDecline = () => [500, {}];
     vi.stubGlobal('EventSource', FakeEventSource);
     vi.stubGlobal(
       'fetch',
@@ -318,6 +335,8 @@ describe('workspace actions', () => {
           answer = await server.onAction(body);
         } else if (request.method === 'POST' && path.endsWith('/interactions')) {
           answer = server.onInteraction(body);
+        } else if (request.method === 'POST' && path.endsWith('/actions/decline')) {
+          answer = server.onDecline(body);
         } else if (path.endsWith('/actions')) {
           answer = [200, server.actions];
         } else {
@@ -508,14 +527,15 @@ describe('workspace actions', () => {
 
   it('keeps an offer the requester rejected from being approved', async () => {
     const user = show();
-    server.onInteraction = started;
+    server.onDecline = declined;
     await usable(`Approve ${REFUND_SUMMARY}`);
 
     await user.click(screen.getByRole('button', { name: 'Reject' }));
-    await giveReason(user, 'Wrong order');
+    await giveReason(user, 'Wrong order', 'card');
 
-    await announced(REJECTED);
-    expect(Interaction.parse(posted('/interactions')[0]?.body)).toMatchObject({
+    await announced(DECLINED);
+    expect(posted('/interactions')).toEqual([]);
+    expect(Interaction.parse(posted('/actions/decline')[0]?.body)).toMatchObject({
       elementId: 'refund',
       event: 'reject',
       route: 'agent',
@@ -624,11 +644,11 @@ describe('workspace actions', () => {
 
   it('says in the server check too that the server already answered', async () => {
     const user = show();
-    server.onInteraction = started;
+    server.onDecline = declined;
     await usable(`Approve ${REFUND_SUMMARY}`);
     await user.click(screen.getByRole('button', { name: 'Reject' }));
-    await giveReason(user, 'Wrong order');
-    await announced(REJECTED);
+    await giveReason(user, 'Wrong order', 'card');
+    await announced(DECLINED);
 
     await waitFor(() => {
       expect(refundCard()).toHaveTextContent(ANSWERED);
@@ -801,11 +821,13 @@ describe('draft editor and missing facts', () => {
         const [status, payload] =
           request.method === 'POST' && path.endsWith('/actions')
             ? await server.onAction(body)
-            : request.method === 'POST'
-              ? server.onInteraction(body)
-              : path.endsWith('/actions')
-                ? [200, server.actions]
-                : [200, server.snapshot];
+            : request.method === 'POST' && path.endsWith('/actions/decline')
+              ? server.onDecline(body)
+              : request.method === 'POST'
+                ? server.onInteraction(body)
+                : path.endsWith('/actions')
+                  ? [200, server.actions]
+                  : [200, server.snapshot];
         return new Response(JSON.stringify(payload), {
           status,
           headers: {
@@ -969,42 +991,51 @@ describe('draft editor and missing facts', () => {
       return within(await screen.findByRole('dialog')).getByLabelText('Reason');
     }
 
+    async function rejectFromPanel(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(await within(panel()).findByRole('button', { name: 'Reject this request' }));
+    }
+
+    const rejectsSent = () => [...posted('/interactions'), ...posted('/actions/decline')];
+
     it('asks for a reason before it sends anything, with focus in the field', async () => {
       const user = show();
-      server.onInteraction = started;
+      server.onDecline = declined;
 
       const field = await rejectFromCard(user);
 
       expect(field).toHaveFocus();
       expect(field).toHaveAttribute('maxlength', '500');
-      expect(dialog()).toHaveTextContent(/Refund 57\.00 EUR on order HG-1002/);
-      expect(posted('/interactions')).toEqual([]);
+      expect(dialog('card')).toHaveTextContent(/Refund 57\.00 EUR on order HG-1002/);
+      expect(rejectsSent()).toEqual([]);
     });
 
     it('sends nothing without a reason, and a blank one counts as none', async () => {
       const user = show();
-      server.onInteraction = started;
+      server.onDecline = declined;
       const field = await rejectFromCard(user);
 
       await user.type(field, '   ');
-      await user.click(within(dialog()).getByRole('button', { name: 'Reject request' }));
+      await user.click(confirmReject('card'));
 
-      expect(within(dialog()).getByText('Enter a reason before you reject.')).toBeInTheDocument();
+      expect(
+        within(dialog('card')).getByText('Enter a reason before you reject.'),
+      ).toBeInTheDocument();
       expect(field).toHaveAttribute('aria-invalid', 'true');
-      expect(posted('/interactions')).toEqual([]);
+      expect(rejectsSent()).toEqual([]);
     });
 
     it('sends the trimmed reason with the card and moves focus to the answer', async () => {
       const user = show();
-      server.onInteraction = started;
+      server.onDecline = declined;
       await rejectFromCard(user);
 
-      await giveReason(user, '  The customer withdrew the claim.  ');
+      await giveReason(user, '  The customer withdrew the claim.  ', 'card');
 
-      await announced(REJECTED);
+      await announced(DECLINED);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      const [request] = posted('/interactions');
-      expect(request?.path).toBe(`/api/v1/sessions/${sessionId}/interactions`);
+      expect(rejectsSent()).toHaveLength(1);
+      const [request] = posted('/actions/decline');
+      expect(request?.path).toBe(`/api/v1/sessions/${sessionId}/actions/decline`);
       expect(Interaction.parse(request?.body)).toMatchObject({
         surfaceId: SURFACE_ID,
         rev: 1,
@@ -1020,14 +1051,14 @@ describe('draft editor and missing facts', () => {
 
     it('cancels with Escape, sends nothing and resets the card', async () => {
       const user = show();
-      server.onInteraction = started;
+      server.onDecline = declined;
       await rejectFromCard(user);
 
       await user.keyboard('{Escape}');
 
       await announced('Rejection cancelled. Nothing was sent.');
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(posted('/interactions')).toEqual([]);
+      expect(rejectsSent()).toEqual([]);
       await waitFor(() => {
         expect(result()).toHaveFocus();
       });
@@ -1059,9 +1090,10 @@ describe('draft editor and missing facts', () => {
       ['404', () => refused(404, 'not_found'), 'Not done: this proposal no longer exists.'],
       ['200 for a repeat', (): Answer => [200, started()[1]], REJECTED],
     ] as const)('says what %s means', async (_, answer, text) => {
+      server.actions = pending();
       const user = show();
       server.onInteraction = answer;
-      await rejectFromCard(user);
+      await rejectFromPanel(user);
 
       await giveReason(user, 'Not needed');
 
@@ -1116,7 +1148,7 @@ describe('draft editor and missing facts', () => {
             ? screen.getByRole('button', { name: 'Reject' })
             : await within(panel()).findByRole('button', { name: 'Reject this request' });
         await user.click(opener);
-        expect(dialog()).toHaveTextContent(/Refund 57\.00 EUR on order HG-1002/);
+        expect(dialog(source)).toHaveTextContent(/Refund 57\.00 EUR on order HG-1002/);
 
         act(() => {
           FakeEventSource.instances[0]?.send(2, {
@@ -1124,8 +1156,16 @@ describe('draft editor and missing facts', () => {
             payload: { rev: 2, surface: replanned(2, 4200) },
           });
         });
-        await giveReason(user, 'Too much');
+        await giveReason(user, 'Too much', source);
 
+        if (source === 'card') {
+          expect(within(dialog('card')).getByRole('alert')).toHaveTextContent(
+            'The card changed while you were writing. Your reason was not saved. You can copy it from here.',
+          );
+          expect(within(dialog('card')).getByLabelText('Reason')).toHaveValue('Too much');
+          expect(rejectsSent()).toHaveLength(before);
+          return;
+        }
         await announced('Not done: the card changed since you saw it.');
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         expect(posted('/interactions')).toHaveLength(before);
@@ -1265,7 +1305,7 @@ describe('draft editor and missing facts', () => {
             ? await screen.findByRole('button', { name: 'Reject' })
             : await within(panel()).findByRole('button', { name: 'Reject this request' }),
         );
-        const field = within(dialog()).getByLabelText('Reason');
+        const field = within(dialog(source)).getByLabelText('Reason');
         await user.type(field, 'Wrong order');
 
         server.actions = {
@@ -1274,26 +1314,27 @@ describe('draft editor and missing facts', () => {
         };
         await act(() => client.invalidateQueries());
 
-        expect(await within(dialog()).findByRole('alert')).toHaveTextContent(
-          `${words} Your reason was not sent. You can copy it from here.`,
+        expect(await within(dialog(source)).findByRole('alert')).toHaveTextContent(
+          `${words} Your reason was not saved. You can copy it from here.`,
         );
         expect(field).toHaveValue('Wrong order');
         expect(field).toHaveAttribute('readonly');
-        expect(within(dialog()).queryByRole('button', { name: 'Reject request' })).toBeNull();
-        await user.click(within(dialog()).getByRole('button', { name: 'Close' }));
+        expect(within(dialog(source)).queryByRole('button', { name: /^Reject/ })).toBeNull();
+        await user.click(within(dialog(source)).getByRole('button', { name: 'Close' }));
 
         await waitFor(() => {
           expect(result()).toHaveFocus();
         });
-        expect(posted('/interactions')).toEqual([]);
+        expect(rejectsSent()).toEqual([]);
       },
     );
 
     it('leaves a reason the server did not take on the page, until the next command', async () => {
+      server.actions = pending();
       const user = show();
       server.snapshot = snapshot(2, null, { surface: surface(1) });
       server.onInteraction = () => refused(409, 'conflict');
-      await rejectFromCard(user);
+      await rejectFromPanel(user);
       await giveReason(user, 'Wrong order');
       await announced('Not sent: nothing is pending for this card, or the case is closed.');
 
@@ -1303,7 +1344,7 @@ describe('draft editor and missing facts', () => {
       expect(kept()).toHaveAttribute('readonly');
 
       server.onInteraction = started;
-      await rejectFromCard(user);
+      await rejectFromPanel(user);
       await giveReason(user, 'Wrong order again');
       await announced(REJECTED);
       expect(kept()).toBeNull();
@@ -1382,10 +1423,16 @@ describe('ActionsPanel polling', () => {
 
   it('does not poll once every request has settled', async () => {
     server.actions = {
-      ...offers(1),
+      ...offers(1, 'already_requested'),
       actions: [record('executed'), record('denied'), record('failed')],
     };
 
-    await expect(readsAfter(3)).resolves.toBe(1);
+    await expect(readsAfter(6)).resolves.toBe(1);
+  });
+
+  it('reads again every 15 seconds while a proposal can still be decided by another person', async () => {
+    server.actions = offers(1);
+
+    await expect(readsAfter(6)).resolves.toBe(3);
   });
 });

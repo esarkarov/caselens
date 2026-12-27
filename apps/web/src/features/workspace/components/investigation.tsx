@@ -9,6 +9,7 @@ import { useUnsentWarning } from '@/features/auth';
 import { useSessionActions } from '../action-queries';
 import { authorsBySeq } from '../message-author';
 import { showPassage, warningIds } from '../passages';
+import { awaitsNextRun } from '../rejected-proposal';
 import { isActiveRun } from '../session-stream';
 import { useRendererHost } from '../use-renderer-host';
 import { useRunCommands } from '../use-run-commands';
@@ -21,6 +22,7 @@ import { CaseView } from './case-view';
 import { ReadingLine } from './reading-line';
 import { RecordPane } from './record-pane';
 import { RejectDialog } from './reject-dialog';
+import { StoredRejectionsContext, type StoredRejections } from './rejected-proposal';
 import { RunStatus, SessionStatus } from './session-status';
 import { FIRST_PANES, WorkspacePanes, type PaneChoice } from './workspace-panes';
 
@@ -89,6 +91,19 @@ export function Investigation({
     seen.current = statuses;
   }, [statuses, commanded]);
 
+  const latest = snapshot.run;
+  // The stream can show a run that the snapshot does not hold yet.
+  const latestRun = session.run?.id === latest?.id ? latest : undefined;
+  const { data: read, isFetching } = actions;
+  const rejections = useMemo<StoredRejections>(() => {
+    const records = read?.actions ?? [];
+    return {
+      records,
+      loading: isFetching || (read !== undefined && read.surfaceRev !== surface?.rev),
+      awaitsNextRun: (rejection) => awaitsNextRun(rejection, records, latestRun),
+    };
+  }, [read, isFetching, surface, latestRun]);
+
   const unchecked = describeFailed || (actions.data === undefined && actions.error !== null);
 
   return (
@@ -125,15 +140,17 @@ export function Investigation({
           choice={choice}
           onChoose={setChoice}
           caseView={
-            <CaseView
-              run={session.run}
-              author={author}
-              published={surface !== null}
-              origin={surfaceOrigin}
-              store={store}
-              host={host}
-              commands={runCommands}
-            />
+            <StoredRejectionsContext value={rejections}>
+              <CaseView
+                run={session.run}
+                author={author}
+                published={surface !== null}
+                origin={surfaceOrigin}
+                store={store}
+                host={host}
+                commands={runCommands}
+              />
+            </StoredRejectionsContext>
           }
           record={
             <RecordPane
@@ -163,6 +180,8 @@ export function Investigation({
       <RejectDialog
         rejection={rejecting.rejection}
         ended={rejecting.ended}
+        problem={rejecting.problem}
+        sending={rejecting.sending}
         onConfirm={rejecting.confirmReject}
         onCancel={rejecting.cancelReject}
       />

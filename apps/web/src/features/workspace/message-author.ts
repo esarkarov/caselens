@@ -45,6 +45,12 @@ export function authorsBySeq(
   for (const entry of entries) {
     const { event } = entry;
     if (event.type === 'action.result' || event.type === 'approval.updated') continue;
+    const latest = attempts.at(-1);
+    // The server patches a card after a run too, which starts no attempt and changes no author.
+    if (event.type === 'surface.patch' && latest !== undefined) {
+      latest.push(entry);
+      continue;
+    }
     const ofRun: string | null = 'runId' in event.payload ? event.payload.runId : runId;
     if (event.type === 'run.started' || ofRun !== runId || ended) attempts.push([]);
     runId = ofRun;

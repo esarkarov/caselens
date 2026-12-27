@@ -10,6 +10,7 @@ import type { Author } from '../message-author';
 import { isActiveRun } from '../session-stream';
 import { SURFACE_CAPTIONS } from '../surface-origin';
 import type { RunCommands } from '../use-run-commands';
+import { caseViewRegistry } from './rejected-proposal';
 
 /** The shape of a view that is on its way; it does not move, with or without reduced motion. */
 const StillBars = () => (
@@ -78,7 +79,7 @@ export function CaseView({ run, author, published, origin, store, host, commands
               {caption}
             </p>
           )}
-          <SurfaceRenderer store={store} host={host} />
+          <SurfaceRenderer store={store} host={host} registry={caseViewRegistry} />
         </>
       ) : active ? (
         <>

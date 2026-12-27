@@ -472,11 +472,11 @@ Closed:
 - **B107:** the note about a cut customer's message or subject has the yellow marker.
 
 - **B105:** a card that is not available, for whatever reason, shows that reason and neither Approve nor Reject ([ADR 0008 amendment](../adr/0008-generative-ui-runtime.md#amendment-2026-12-27-a-card-that-is-not-available-has-no-buttons)). A waiting request is rejected in the Record pane. No exported type changed.
+- **B113:** Reject on a card that is still available is stored, replaces the card and is told to the next run ([ADR 0013 amendment](../adr/0013-actions-and-approvals.md#amendment-2026-12-27-a-person-can-reject-a-proposal-that-nobody-requested-b113)). No contract, catalog snapshot or migration changed.
 
 New:
 
 - **B112, Medium (contract field, migration):** the approvals page does not show the agent's title, reason and warnings, because an action row stores neither the view's revision nor those texts. **Cost to close:** store them with the request, send them as an optional field and show them as the agent's.
-- **B113, High (a decision, to be fixed before M15):** Reject on a card that is still available can never be stored. Such a card has no waiting request, so the server answers `409` (ADR 0013, S5), and the typed reason reaches no run; it only stays on the page to copy. Cards that are not available have no Reject any more (B105). **Cost to close:** the owner's decision on the proposal, then the server stores such a reject and tells the next run.
 - **B114, Low (contract field, Gate A):** an approval does not name the policy version it was made under, so the page takes a version created after the request as another one. A version that was created before the request and activated after it would be missed; no part of the product activates a version today. **Cost to close:** send the version that the `approval.requested` audit row already has.
 - **B115, Low:** the approvals list goes from old to new, 100 at a time, and the page reads the first page. With more than 100 decided requests a history tab shows the oldest ones and says so. **Cost to close:** newest first for decided requests, and paging.
 - **B116, Medium (the owner, before P7-S9a):** a real-model run on HG-1001 is still open after M13c, GA-4, GA-5 and the update of the `ai` package. Only the fake runner and the scripted model have seen these changes. **Cost to close:** one run by the owner with a spending limit, and a look at its view.

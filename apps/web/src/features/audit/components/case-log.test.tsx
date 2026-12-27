@@ -4,7 +4,15 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CARD_ELEMENT, SUMMARY, approvedRefund, type FakeCase } from '../fake-case';
+import {
+  CARD_ELEMENT,
+  CARD_TITLE,
+  REASON,
+  SUMMARY,
+  approvedRefund,
+  rejectedProposal,
+  type FakeCase,
+} from '../fake-case';
 import { CaseLog } from './case-log';
 
 type Answer = readonly [status: number, body: unknown];
@@ -131,6 +139,24 @@ describe('CaseLog', () => {
     expect(steps).not.toHaveTextContent(CARD_ELEMENT);
     expect(steps).not.toHaveTextContent('Already approved by the manager');
     expect(steps).not.toHaveTextContent('The order was refunded');
+  });
+
+  it('replays the original proposal and then the rejection by a person', async () => {
+    fake = rejectedProposal();
+    const user = show();
+    const steps = within(await stepList()).getAllByRole('button');
+
+    await user.click(steps.at(-2) ?? document.body);
+    expect(screen.getByRole('region', { name: CARD_TITLE })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Decided by a person' })).toBeNull();
+
+    await user.click(steps.at(-1) ?? document.body);
+    expect(currentStep()).toHaveTextContent(`Rejected the proposal: ${SUMMARY}`);
+    const card = screen.getByRole('group', { name: 'Decided by a person' });
+    expect(card).toHaveTextContent('Rejected by Avery Tier1, 14 Dec 2026, 09:00 UTC');
+    expect(within(card).getByText(REASON)).toBeInTheDocument();
+    expect(card).not.toHaveTextContent('when you start the next run');
+    expect(screen.queryByRole('region', { name: CARD_TITLE })).toBeNull();
   });
 
   it('quotes a note of the agent as the agent’s own words', async () => {

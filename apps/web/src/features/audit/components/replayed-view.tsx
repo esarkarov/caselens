@@ -6,7 +6,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useId, useMemo } from 'react';
 
 import { findPolicyClause } from '@/features/policies';
-import { SURFACE_CAPTIONS, canonicalJson, loadDatasetPage } from '@/features/workspace';
+import {
+  SURFACE_CAPTIONS,
+  StoredRejectionsContext,
+  canonicalJson,
+  caseViewRegistry,
+  loadDatasetPage,
+} from '@/features/workspace';
 
 import { surfaceAt } from '../surface-at';
 
@@ -20,10 +26,16 @@ export interface ReplayedViewProps {
   readonly seq: number;
   /** The actions the server knows of in this case, for the effect summaries it wrote. */
   readonly actions: readonly Summarized[];
+  /** The stored actions alone, which prove that a person rejected a proposal. */
+  readonly records: readonly ActionRecord[];
 }
 
 /** The case view as the person saw it after event `seq`. Nothing in it can be used. */
-export function ReplayedView({ sessionId, entries, seq, actions }: ReplayedViewProps) {
+export function ReplayedView({ sessionId, entries, seq, actions, records }: ReplayedViewProps) {
+  const rejections = useMemo(
+    () => ({ records, loading: false, awaitsNextRun: () => false }),
+    [records],
+  );
   const client = useQueryClient();
   const reasonId = useId();
   const surface = useMemo(() => surfaceAt(entries, seq), [entries, seq]);
@@ -72,7 +84,14 @@ export function ReplayedView({ sessionId, entries, seq, actions }: ReplayedViewP
         aria-describedby={reasonId}
         className="min-w-0 border-[1.5px] border-dashed border-field p-4"
       >
-        <SurfaceRenderer key={seq} store={surface.store} host={host} />
+        <StoredRejectionsContext value={rejections}>
+          <SurfaceRenderer
+            key={seq}
+            store={surface.store}
+            host={host}
+            registry={caseViewRegistry}
+          />
+        </StoredRejectionsContext>
       </fieldset>
     </div>
   );

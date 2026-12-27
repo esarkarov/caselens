@@ -59,6 +59,56 @@ export interface FakeCase {
   readonly approver: { readonly userId: string; readonly name: string };
 }
 
+export const REASON = 'The photos show an older crack.';
+
+/** A run proposes a refund and a person rejects the proposal, so nothing is ever requested. */
+export function rejectedProposal(): FakeCase {
+  const base = approvedRefund();
+  const createdAt = at(20);
+  const [stored] = base.actions;
+  if (stored === undefined) throw new Error('The case has no action.');
+  const text = `Proposal rejected by ${base.requester.name} on 14 December 2026, 09:00 UTC: ${SUMMARY}. Reason: ${REASON}`;
+  const patch: ServerEvent = {
+    type: 'surface.patch',
+    payload: {
+      rev: 2,
+      patch: {
+        surfaceId: 'case-view',
+        baseRev: 1,
+        ops: [{ op: 'upsert', element: { id: CARD_ELEMENT, type: 'Text', v: 1, props: { text } } }],
+      },
+    },
+  };
+  const proposing = base.entries.slice(0, 7);
+  const declined: AuditEntry = {
+    id: newId('audit'),
+    createdAt,
+    type: 'action.declined',
+    sessionId: base.sessionId,
+    caseId: base.caseId,
+    requestId: globalThis.crypto.randomUUID(),
+    actor: base.requester,
+    subjectType: 'action',
+    subjectId: stored.id,
+    details: { actionId: 'issueRefund' },
+  };
+  return {
+    ...base,
+    entries: [...proposing, { seq: proposing.length + 1, event: patch, createdAt }],
+    audit: [declined, ...base.audit.filter(({ subjectType }) => subjectType === 'run')],
+    actions: [
+      {
+        ...stored,
+        status: 'rejected',
+        createdAt,
+        executedAt: null,
+        decisionReason: REASON,
+        approval: null,
+      },
+    ],
+  };
+}
+
 /** A run proposes a refund, one person requests it, another approves it and the server runs it. */
 export function approvedRefund(): FakeCase {
   const caseId = newId('case');

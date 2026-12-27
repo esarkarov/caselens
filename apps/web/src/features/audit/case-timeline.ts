@@ -8,7 +8,12 @@ import type {
   ToolName,
 } from '@caselens/contracts';
 
-import { authorsBySeq, type Author } from '@/features/workspace';
+import {
+  authorsBySeq,
+  rejectionShown,
+  saysProposalRejected,
+  type Author,
+} from '@/features/workspace';
 import { ACTION_LABELS } from '@/shared/lib/action-words';
 
 import { ERROR_WORDS, actionName, reasonWords, typeWords } from './audit-words';
@@ -80,6 +85,17 @@ interface Told {
   readonly decision?: boolean;
 }
 
+/** The one text a patch puts in place of a rejected proposal's card, or null for another patch. */
+function rejectionIn(event: ServerEvent): { elementId: string; text: string } | null {
+  if (event.type !== 'surface.patch') return null;
+  const [op, ...others] = event.payload.patch.ops;
+  if (op?.op !== 'upsert' || others.length > 0 || op.element.type !== 'Text') return null;
+  const { text } = op.element.props;
+  return typeof text === 'string' && saysProposalRejected(text)
+    ? { elementId: op.element.id, text }
+    : null;
+}
+
 /** The audit rows written in the same transaction as an event carry the same time. */
 function rowsOf(event: ServerEvent, at: string, audit: readonly AuditEntry[]): AuditEntry[] {
   return audit.filter((row) => {
@@ -108,8 +124,9 @@ function rowsOf(event: ServerEvent, at: string, audit: readonly AuditEntry[]): A
       case 'tool.started':
       case 'tool.finished':
       case 'surface.snapshot':
-      case 'surface.patch':
         return false;
+      case 'surface.patch':
+        return row.type === 'action.declined' && rejectionIn(event) !== null;
     }
   });
 }
@@ -342,6 +359,17 @@ export function buildTimeline({
     }
     seq = entry.seq;
     const [row] = rowsOf(entry.event, entry.createdAt, audit);
+    const said = rejectionIn(entry.event);
+    const record = said === null ? null : rejectionShown(said.elementId, said.text, actions);
+    if (said !== null && (row !== undefined || record !== null)) {
+      const summary = record?.summary ?? actionName(row?.details.actionId) ?? 'an action';
+      add(`event-${String(entry.seq)}`, entry.createdAt, entry.seq, {
+        actor: row ? actorOf(row) : { kind: 'user', name: record?.requestedBy.name ?? null },
+        what: `Rejected the proposal: ${summary}`,
+        decision: true,
+      });
+      return;
+    }
     add(
       `event-${String(entry.seq)}`,
       entry.createdAt,
