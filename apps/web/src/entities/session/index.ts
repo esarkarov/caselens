@@ -10,4 +10,4 @@ export {
   readLogPage,
   sessionActionsQuery,
   sessionQuery,
-} from './session-queries';
+} from './api/session';

@@ -7,7 +7,7 @@ import { createContext, useContext, useId } from 'react';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 import { unbroken } from '@/shared/ui/unbroken';
 
-import { rejectionShown, saysProposalRejected } from '../rejected-proposal';
+import { rejectionShown, saysProposalRejected } from '../utils/find-rejection';
 import { ReplyWarning } from './reply-warning';
 
 export interface StoredRejections {

@@ -45,7 +45,14 @@ function listFiles(dir: string): string[] {
 }
 
 /** The slices whose files all have their folder (ADR 0016). Each batch of the migration adds its own. */
-const FINISHED_SLICES = ['features/cases', 'features/policies'];
+const FINISHED_SLICES = [
+  'entities/case',
+  'entities/person',
+  'entities/policy',
+  'entities/session',
+  'features/cases',
+  'features/policies',
+];
 
 const RESPONSIBILITY_FOLDERS = new Set([
   'api',

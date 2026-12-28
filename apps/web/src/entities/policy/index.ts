@@ -1,1 +1,1 @@
-export { findPolicyClause, policiesQuery, policyKeys, policyVersionQuery } from './queries';
+export { findPolicyClause, policiesQuery, policyKeys, policyVersionQuery } from './api/policies';

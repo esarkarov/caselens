@@ -1,1 +1,1 @@
-export { useCase, useCases } from './queries';
+export { useCase, useCases } from './hooks/use-cases';

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiContractError, ApiError } from '@/shared/api-client';
 
-import { readLogPage, sessionActionsQuery, sessionKeys, sessionQuery } from './session-queries';
+import { readLogPage, sessionActionsQuery, sessionKeys, sessionQuery } from './session';
 
 const caseId = newId('case');
 const sessionId = newId('session');

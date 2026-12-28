@@ -1,1 +1,1 @@
-export { useMe } from './queries';
+export { useMe } from './hooks/use-me';

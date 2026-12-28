@@ -258,7 +258,6 @@ const CLEAN_WEB_FOLDERS: Files = {
   [`${FAKE_SESSION}/models/author.ts`]: importing([], [CONTRACTS]),
   [`${FAKE_SESSION}/models/message.ts`]: importing([], [`${FAKE_SESSION}/models/author.ts`]),
   [`${FAKE_SESSION}/constants/captions.ts`]: importing([], [`${FAKE_SESSION}/models/author.ts`]),
-  [`${FAKE_SESSION}/api/session.ts`]: importing([SHARED_CLIENT]),
   [`${FAKE_SESSION}/hooks/session-context.ts`]: importing([`${FAKE_SESSION}/api/session.ts`]),
   [`${FAKE_SESSION}/testing/fake-session.ts`]: importing([], [CONTRACTS]),
 };
@@ -307,15 +306,15 @@ export const CLEAN_FILES: Files = {
     "import { useCommands } from '../use-commands';\n\nexport const Panel = useCommands;\n",
   'apps/web/src/features/workspace/components/panel.test.tsx':
     "import { stream } from '../application/stream';\n\nexport const x = stream;\n",
-  'apps/web/src/entities/session/offer.ts':
+  'apps/web/src/entities/session/utils/offer.ts':
     "import { Marker } from '@caselens/contracts';\n\nexport const sameOffer = Marker;\n",
-  'apps/web/src/entities/session/rules.ts': "export { sameOffer } from './offer';\n",
-  'apps/web/src/entities/session/session-queries.ts':
+  'apps/web/src/entities/session/rules.ts': "export { sameOffer } from './utils/offer';\n",
+  'apps/web/src/entities/session/api/session.ts':
     "import { queryOptions } from '@tanstack/react-query';\n\nimport { client } from '@/shared/api-client';\n\nexport const sessionQuery = [queryOptions, client];\n",
   'apps/web/src/entities/session/components/rejected-proposal.tsx':
-    "import { createElement } from 'react';\n\nimport { sameOffer } from '../offer';\n\nexport const RejectedProposal = [createElement, sameOffer];\n",
+    "import { createElement } from 'react';\n\nimport { sameOffer } from '../utils/offer';\n\nexport const RejectedProposal = [createElement, sameOffer];\n",
   'apps/web/src/entities/session/index.ts':
-    "export { RejectedProposal } from './components/rejected-proposal';\nexport { sessionQuery } from './session-queries';\n",
+    "export { RejectedProposal } from './components/rejected-proposal';\nexport { sessionQuery } from './api/session';\n",
   'apps/web/src/shared/hooks/use-width.ts':
     "import { useMemo } from 'react';\n\nexport const useWidth = useMemo;\n",
   'apps/web/src/shared/api-client/contract-error.ts':
@@ -661,7 +660,7 @@ export const VIOLATIONS = [
     rule: 'web-entity-public-entry',
     file: 'apps/web/src/features/usage/components/reaches-into-entity.tsx',
     source:
-      "import { sessionQuery } from '@/entities/session/session-queries';\n\nexport const x = sessionQuery;\n",
+      "import { sessionQuery } from '@/entities/session/api/session';\n\nexport const x = sessionQuery;\n",
   },
   {
     rule: 'web-entity-rules-pure',

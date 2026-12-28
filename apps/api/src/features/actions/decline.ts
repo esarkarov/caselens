@@ -36,7 +36,7 @@ export interface DeclineDeps {
 
 /**
  * What takes the card's place. The web app recognises it by its start and its end, and compares it
- * with the stored record before it names a person (`features/workspace/rejected-proposal.ts`).
+ * with the stored record before it names a person (`entities/session/utils/find-rejection.ts`).
  */
 export const declinedText = (stored: StoredAction): string =>
   `Proposal rejected by ${shownMemberName(stored.requesterName)} on ${inWords(stored.row.createdAt)}: ${stored.row.summary ?? ''}. Reason: ${stored.row.decisionReason ?? ''}`;
