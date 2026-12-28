@@ -1,7 +1,7 @@
 import type { ActionRecord, ApprovalItem, PolicyVersionSummary, Role } from '@caselens/contracts';
 
-import { formatMinor } from '@/shared/lib/money';
-import { ROLE_WORDS } from '@/shared/lib/role-labels';
+import { ROLE_WORDS } from '@/shared/constants/role-labels';
+import { formatMinor } from '@/shared/utils/money';
 
 import { refundRequestOf } from './refund-request';
 

@@ -5,7 +5,7 @@ import { Info } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
-import { useMinWidth } from '@/shared/lib/use-min-width';
+import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { TabList } from '@/shared/ui/tab-list';

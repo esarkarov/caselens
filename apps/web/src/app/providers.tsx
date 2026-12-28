@@ -6,9 +6,8 @@ import { useState, type ReactNode } from 'react';
 import { ApiContractError } from '@/shared/api-client/contract-error';
 import { tooManyRequestsWait } from '@/shared/api-client/too-many-requests';
 import { isUnauthenticated } from '@/shared/api-client/unauthenticated';
-
-import type { ExplicitTheme } from './theme';
-import { ThemeProvider } from './theme-provider';
+import { ThemeProvider } from '@/shared/ui/theme-provider';
+import type { ExplicitTheme } from '@/shared/utils/theme';
 
 const MAX_RETRIES = 1;
 

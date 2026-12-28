@@ -211,7 +211,7 @@ describe('check:boundaries never drops @/ imports', () => {
     expect(withoutPaths.exitCode).toBe(1);
     for (const file of [
       'apps/web/src/app/layout.tsx',
-      'apps/web/src/shared/lib/providers.tsx',
+      'apps/web/src/app/providers.tsx',
       'apps/web/src/features/approvals/index.ts',
     ]) {
       expect(withoutPaths.output, file).toContain(`no-unresolvable  ${file} -> @/`);

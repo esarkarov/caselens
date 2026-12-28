@@ -1,8 +1,8 @@
 import { ErrorEnvelope, type Member } from '@caselens/contracts';
 
 import { ApiError, isRequestNotVerified, tooManyRequestsWait } from '@/shared/api-client';
-import { ROLE_LABELS } from '@/shared/lib/role-labels';
-import type { Tone } from '@/shared/lib/tone';
+import { ROLE_LABELS } from '@/shared/constants/role-labels';
+import type { Tone } from '@/shared/models/tone';
 
 export type RoleChangeOutcome =
   | { readonly kind: 'sending' }

@@ -14,7 +14,7 @@ import {
   saysProposalRejected,
   type Author,
 } from '@/entities/session/rules';
-import { ACTION_LABELS } from '@/shared/lib/action-words';
+import { ACTION_LABELS } from '@/shared/constants/action-words';
 
 import { ERROR_WORDS, actionName, reasonWords, typeWords } from './audit-words';
 

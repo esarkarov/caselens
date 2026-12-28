@@ -3,8 +3,9 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
-import { Providers } from '@/shared/lib/providers';
-import { ApiContractError, ApiError, apiGet } from './index';
+import { ApiContractError, ApiError, apiGet } from '@/shared/api-client';
+
+import { Providers } from './providers';
 
 type FetchMock = Mock<(input: Request) => Promise<Response>>;
 

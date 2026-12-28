@@ -3,12 +3,12 @@ import { cookies } from 'next/headers';
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 
-import { PRODUCT_TITLE, documentTitle } from '@/shared/lib/document-title';
-import { Providers } from '@/shared/lib/providers';
-import { THEME_COOKIE, explicitTheme } from '@/shared/lib/theme';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
+import { PRODUCT_TITLE, documentTitle } from '@/shared/utils/document-title';
+import { THEME_COOKIE, explicitTheme } from '@/shared/utils/theme';
 
 import { mono, sans } from './fonts';
+import { Providers } from './providers';
 import './globals.css';
 
 export const metadata: Metadata = {

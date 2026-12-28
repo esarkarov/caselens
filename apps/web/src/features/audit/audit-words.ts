@@ -7,8 +7,8 @@ import {
   type JsonValue,
 } from '@caselens/contracts';
 
-import { ACTION_LABELS, DENIAL_WORDS } from '@/shared/lib/action-words';
-import { formatMinor } from '@/shared/lib/money';
+import { ACTION_LABELS, DENIAL_WORDS } from '@/shared/constants/action-words';
+import { formatMinor } from '@/shared/utils/money';
 
 const TYPE_WORDS: ReadonlyMap<string, string> = new Map([
   ['run.started', 'Run started'],

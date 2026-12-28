@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import type { Tone } from '@/shared/lib/tone';
+import type { Tone } from '@/shared/models/tone';
 
 import { Notice } from './notice';
 

@@ -5,13 +5,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 
 import { policyVersionQuery } from '@/entities/policy';
-import { CASE_TYPE_WORDS } from '@/shared/lib/case-words';
-import { formatMinor } from '@/shared/lib/money';
-import { ROLE_LABELS } from '@/shared/lib/role-labels';
+import { CASE_TYPE_WORDS } from '@/shared/constants/case-words';
+import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { cn } from '@/shared/ui/cn';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 import { unbroken } from '@/shared/ui/unbroken';
+import { formatMinor } from '@/shared/utils/money';
 
 function RefundLimits({ version }: Readonly<{ version: PolicyVersionSummary }>) {
   const limits = version.limits.refundApprovalLimitMinor;

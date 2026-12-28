@@ -1,7 +1,7 @@
 import type { Case } from '@caselens/contracts';
 import Link from 'next/link';
 
-import { CASE_TYPE_WORDS } from '@/shared/lib/case-words';
+import { CASE_TYPE_WORDS } from '@/shared/constants/case-words';
 import { cn } from '@/shared/ui/cn';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { TABLE } from '@/shared/ui/table';

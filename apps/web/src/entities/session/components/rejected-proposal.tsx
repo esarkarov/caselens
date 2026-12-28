@@ -4,7 +4,7 @@ import type { ActionRecord } from '@caselens/contracts';
 import { catalogRegistry, createRegistry, type NodeProps, type Registry } from '@caselens/renderer';
 import { createContext, useContext, useId } from 'react';
 
-import { formatUtcDateTime } from '@/shared/lib/utc-time';
+import { formatUtcDateTime } from '@/shared/utils/utc-time';
 import { unbroken } from '@/shared/ui/unbroken';
 
 import { rejectionShown, saysProposalRejected } from '../rejected-proposal';

@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { policyKeys } from '@/entities/policy';
-import { formatMinor } from '@/shared/lib/money';
+import { formatMinor } from '@/shared/utils/money';
 
 import { PolicyList } from './policy-list';
 

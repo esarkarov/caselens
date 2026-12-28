@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AccountMenu, SessionBoundary, SignOutProvider } from '@/features/auth';
-import { ThemeProvider } from '@/shared/lib/theme-provider';
+import { ThemeProvider } from '@/shared/ui/theme-provider';
 
 import {
   FakeEventSource,

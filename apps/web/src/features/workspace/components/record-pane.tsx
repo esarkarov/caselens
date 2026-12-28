@@ -5,7 +5,7 @@ import { Fragment, type ReactNode } from 'react';
 
 import { useMe } from '@/entities/person';
 import type { Author } from '@/entities/session/rules';
-import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '@/shared/lib/case-words';
+import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '@/shared/constants/case-words';
 import { unbroken } from '@/shared/ui/unbroken';
 
 import { useSessionActions } from '../infrastructure/action-queries';

@@ -3,7 +3,7 @@
 import type { AuditEntry } from '@caselens/contracts';
 import type { ReactNode } from 'react';
 
-import { useMinWidth } from '@/shared/lib/use-min-width';
+import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { ScrollRegion } from '@/shared/ui/scroll-region';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';

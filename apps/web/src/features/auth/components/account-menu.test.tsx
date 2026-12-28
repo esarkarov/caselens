@@ -4,8 +4,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ThemeProvider } from '@/shared/lib/theme-provider';
-import type { ExplicitTheme } from '@/shared/lib/theme';
+import { ThemeProvider } from '@/shared/ui/theme-provider';
+import type { ExplicitTheme } from '@/shared/utils/theme';
 
 import { leavePage } from '../leave-page';
 import type * as SessionChannel from '../session-channel';

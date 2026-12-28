@@ -1,7 +1,7 @@
 import type { ActionOffer, ActionRecord, ActionStatus } from '@caselens/contracts';
 
 import { sameOffer } from '@/entities/session/rules';
-import { formatUtcDateTime } from '@/shared/lib/utc-time';
+import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
 import { BLOCK_WORDS, type OfferBlock } from './command-outcome';
 

@@ -67,8 +67,8 @@ describe.each(['Pacific/Kiritimati', 'America/Los_Angeles'])(
       vi.stubEnv('TZ', zone);
       vi.resetModules();
       const { SurfaceRenderer, createSurfaceStore } = await import('@caselens/renderer');
-      const { formatUtcDate, formatUtcDateTime } = await import('@/shared/lib/utc-time');
-      const { formatMinor } = await import('@/shared/lib/money');
+      const { formatUtcDate, formatUtcDateTime } = await import('@/shared/utils/utc-time');
+      const { formatMinor } = await import('@/shared/utils/money');
 
       const { container } = render(
         <SurfaceRenderer store={createSurfaceStore(surface)} host={host} />,

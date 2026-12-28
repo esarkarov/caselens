@@ -6,9 +6,9 @@ import { useId, useState } from 'react';
 
 import { policiesQuery } from '@/entities/policy';
 import { ApiError } from '@/shared/api-client';
-import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { Button } from '@/shared/ui/button';
 import { RequestProblem } from '@/shared/ui/request-problem';
+import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
 import { PolicyVersionBody } from './policy-version';
 

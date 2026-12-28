@@ -1,7 +1,7 @@
 import type { CaseStatus } from '@caselens/contracts';
 import { Circle, CircleCheck, Contrast, Minus, type LucideIcon } from 'lucide-react';
 
-import { CASE_STATUS_WORDS } from '@/shared/lib/case-words';
+import { CASE_STATUS_WORDS } from '@/shared/constants/case-words';
 
 const SHAPES: Readonly<Record<CaseStatus, LucideIcon>> = {
   open: Circle,

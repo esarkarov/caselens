@@ -6,10 +6,10 @@ import { useId, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useMe } from '@/entities/person';
 import { ApiError } from '@/shared/api-client';
-import { useMinWidth } from '@/shared/lib/use-min-width';
-import { formatUtcDate } from '@/shared/lib/utc-time';
+import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
+import { formatUtcDate } from '@/shared/utils/utc-time';
 
 import { usageQuery } from '../queries';
 import { NOT_COMPLETE, usageByDay } from '../usage-cost';

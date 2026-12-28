@@ -1,6 +1,6 @@
 import { useId } from 'react';
 
-import { formatUtcDate } from '@/shared/lib/utc-time';
+import { formatUtcDate } from '@/shared/utils/utc-time';
 
 import { costAmount, costScale, costWords, type UsageDay } from '../usage-cost';
 import { daysIn, type DayRange } from '../usage-range';

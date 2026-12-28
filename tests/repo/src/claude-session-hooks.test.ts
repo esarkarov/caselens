@@ -250,7 +250,7 @@ describe('validation-reminder', () => {
   it('reminds once when code changed and no check ran', async () => {
     const { edit, stop } = session();
     await edit('apps/api/src/app.ts');
-    await edit('apps/web/src/shared/lib/providers.tsx');
+    await edit('apps/web/src/app/providers.tsx');
 
     const first = await stop();
     const second = await stop();

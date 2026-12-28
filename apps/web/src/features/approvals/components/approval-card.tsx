@@ -3,11 +3,11 @@
 import type { ApprovalItem, PolicyVersionSummary } from '@caselens/contracts';
 import type { ReactNode } from 'react';
 
-import { ACTION_LABELS } from '@/shared/lib/action-words';
-import { formatMinor } from '@/shared/lib/money';
-import { ROLE_WORDS } from '@/shared/lib/role-labels';
-import { formatUtcDateTime } from '@/shared/lib/utc-time';
+import { ACTION_LABELS } from '@/shared/constants/action-words';
+import { ROLE_WORDS } from '@/shared/constants/role-labels';
 import { unbroken } from '@/shared/ui/unbroken';
+import { formatMinor } from '@/shared/utils/money';
+import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
 import { earlierRefundsText, needOf, policyOfRequest } from '../approval-need';
 import { describeResult } from '../decision-outcome';

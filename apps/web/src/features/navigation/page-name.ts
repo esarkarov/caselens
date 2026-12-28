@@ -1,4 +1,4 @@
-import { PRODUCT_TITLE } from '@/shared/lib/document-title';
+import { PRODUCT_TITLE } from '@/shared/utils/document-title';
 
 import { NAVIGATION_LINKS } from './links';
 

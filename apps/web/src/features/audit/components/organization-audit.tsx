@@ -8,10 +8,10 @@ import { useRef } from 'react';
 
 import { useMe } from '@/entities/person';
 import { ApiError } from '@/shared/api-client';
-import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
+import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
 import { auditAddress, filterOf } from '../audit-address';
 import { typeWords } from '../audit-words';

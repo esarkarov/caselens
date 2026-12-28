@@ -1,9 +1,9 @@
 import type { UsageResponse, UsageRow } from '@caselens/contracts';
 import { Fragment } from 'react';
 
-import { formatUtcDate } from '@/shared/lib/utc-time';
 import { ScrollRegion } from '@/shared/ui/scroll-region';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
+import { formatUtcDate } from '@/shared/utils/utc-time';
 
 import { costWords, usageByDay } from '../usage-cost';
 

@@ -7,8 +7,8 @@ import type { ReactNode } from 'react';
 import { useCases } from '@/entities/case';
 import { useMe } from '@/entities/person';
 import { ApiError } from '@/shared/api-client';
-import { CASE_STATUS_WORDS } from '@/shared/lib/case-words';
-import { useMinWidth } from '@/shared/lib/use-min-width';
+import { CASE_STATUS_WORDS } from '@/shared/constants/case-words';
+import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
 

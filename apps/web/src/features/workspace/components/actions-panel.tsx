@@ -9,11 +9,11 @@ import type {
 } from '@caselens/contracts';
 
 import { isRejectedProposal, offerKeyOf } from '@/entities/session/rules';
-import { ACTION_LABELS, DENIAL_WORDS } from '@/shared/lib/action-words';
-import { ROLE_WORDS } from '@/shared/lib/role-labels';
-import { formatUtcDateTime } from '@/shared/lib/utc-time';
+import { ACTION_LABELS, DENIAL_WORDS } from '@/shared/constants/action-words';
+import { ROLE_WORDS } from '@/shared/constants/role-labels';
 import { Button } from '@/shared/ui/button';
 import { unbroken } from '@/shared/ui/unbroken';
+import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
 import { useSessionActions } from '../infrastructure/action-queries';
 import { refusalOf } from '../domain/offer-refusal';

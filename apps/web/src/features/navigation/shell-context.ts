@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, type RefObject } from 'react';
 
-import { showTitle } from '@/shared/lib/document-title';
+import { showTitle } from '@/shared/utils/document-title';
 
 /** Where a part of the sidebar is drawn: the sidebar itself, as a rail or not, or the drawer. */
 export interface ShellPlace {

@@ -1,4 +1,4 @@
-import { preferenceCookie } from '@/shared/lib/preference-cookie';
+import { preferenceCookie } from '@/shared/utils/preference-cookie';
 
 /**
  * A display preference, per browser, like `cl-theme`. Without it CSS chooses by width: expanded

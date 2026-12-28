@@ -3,7 +3,7 @@
 import { CircleAlert, CircleCheck, Info, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
-import type { Tone } from '@/shared/lib/tone';
+import type { Tone } from '@/shared/models/tone';
 import { cn } from '@/shared/ui/cn';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { unbroken } from '@/shared/ui/unbroken';

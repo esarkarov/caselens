@@ -7,8 +7,8 @@ import { flushSync } from 'react-dom';
 
 import { useMe } from '@/entities/person';
 import { apiGet, isUnauthenticated } from '@/shared/api-client';
-import { PRODUCT_TITLE } from '@/shared/lib/document-title';
 import { closeEventSources } from '@/shared/sse/open-event-source';
+import { PRODUCT_TITLE } from '@/shared/utils/document-title';
 
 import { leavePage } from '../leave-page';
 import { authKeys, isSignIn } from '../queries';

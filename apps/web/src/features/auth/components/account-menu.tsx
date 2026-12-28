@@ -6,10 +6,10 @@ import { useRef } from 'react';
 
 import { useMe } from '@/entities/person';
 import { RailTooltip, SIDEBAR_ITEM, useShellPlace } from '@/features/navigation';
-import { ROLE_LABELS } from '@/shared/lib/role-labels';
-import type { ThemeChoice } from '@/shared/lib/theme';
-import { useTheme } from '@/shared/lib/theme-provider';
+import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { cn } from '@/shared/ui/cn';
+import { useTheme } from '@/shared/ui/theme-provider';
+import type { ThemeChoice } from '@/shared/utils/theme';
 
 import { useSignOutRequest } from './sign-out';
 

@@ -281,10 +281,10 @@ export const CLEAN_FILES: Files = {
     "import type { CatalogMarker } from '@caselens/catalog';\nimport { Marker } from '@caselens/contracts';\n\nexport type Shape = typeof CatalogMarker;\nexport const page = Marker;\n",
   'apps/web/tsconfig.json': WEB_TSCONFIG,
   'apps/web/src/app/layout.tsx':
-    "import { Providers } from '@/shared/lib/providers';\n\nexport const layout = Providers;\n",
+    "import { Providers } from '@/app/providers';\n\nexport const layout = Providers;\n",
   'apps/web/src/app/(app)/cases/page.tsx':
     "import { CaseList } from '@/features/cases';\n\nexport const page = CaseList;\n",
-  'apps/web/src/shared/lib/providers.tsx':
+  'apps/web/src/app/providers.tsx':
     "import { ApiContractError } from '@/shared/api-client/contract-error';\n\nexport const Providers = ApiContractError;\n",
   'apps/web/src/shared/ui/button.tsx': 'export const Button = 1;\n',
   'apps/web/src/features/cases/index.ts':
@@ -316,7 +316,7 @@ export const CLEAN_FILES: Files = {
     "import { createElement } from 'react';\n\nimport { sameOffer } from '../offer';\n\nexport const RejectedProposal = [createElement, sameOffer];\n",
   'apps/web/src/entities/session/index.ts':
     "export { RejectedProposal } from './components/rejected-proposal';\nexport { sessionQuery } from './session-queries';\n",
-  'apps/web/src/shared/lib/use-width.ts':
+  'apps/web/src/shared/hooks/use-width.ts':
     "import { useMemo } from 'react';\n\nexport const useWidth = useMemo;\n",
   'apps/web/src/shared/api-client/contract-error.ts':
     'export class ApiContractError extends Error {}\n',
@@ -622,17 +622,17 @@ export const VIOLATIONS = [
   },
   {
     rule: 'web-shared-no-app-or-features',
-    file: 'apps/web/src/shared/lib/uses-feature.ts',
+    file: 'apps/web/src/shared/ui/uses-feature.ts',
     source: "import { CaseList } from '@/features/cases';\n\nexport const x = CaseList;\n",
   },
   {
     rule: 'web-shared-no-app-or-features',
-    file: 'apps/web/src/shared/lib/uses-app.ts',
+    file: 'apps/web/src/shared/ui/uses-app.ts',
     source: "import { page } from '@/app/(app)/cases/page';\n\nexport const x = page;\n",
   },
   {
     rule: 'web-shared-no-app-or-features',
-    file: 'apps/web/src/shared/lib/uses-entity.ts',
+    file: 'apps/web/src/shared/ui/uses-entity.ts',
     source:
       "import { sessionQuery } from '@/entities/session';\n\nexport const x = sessionQuery;\n",
   },
@@ -694,7 +694,7 @@ export const VIOLATIONS = [
   {
     rule: 'web-domain-pure',
     file: 'apps/web/src/features/workspace/domain/uses-shared-hook.ts',
-    source: "import { useWidth } from '@/shared/lib/use-width';\n\nexport const x = useWidth;\n",
+    source: "import { useWidth } from '@/shared/hooks/use-width';\n\nexport const x = useWidth;\n",
   },
   {
     rule: 'web-domain-pure',
@@ -709,7 +709,7 @@ export const VIOLATIONS = [
   {
     rule: 'web-application-ports',
     file: 'apps/web/src/features/workspace/application/uses-shared-hook.ts',
-    source: "import { useWidth } from '@/shared/lib/use-width';\n\nexport const x = useWidth;\n",
+    source: "import { useWidth } from '@/shared/hooks/use-width';\n\nexport const x = useWidth;\n",
   },
   {
     rule: 'web-application-no-react',
@@ -774,7 +774,7 @@ export const VIOLATIONS = [
   },
   {
     rule: 'no-unresolvable',
-    file: 'apps/web/src/shared/lib/missing-alias.ts',
+    file: 'apps/web/src/shared/ui/missing-alias.ts',
     source: "import { gone } from '@/shared/does-not-exist';\n\nexport const x = gone;\n",
   },
 ] as const satisfies readonly { rule: string; file: string; source: string | null }[];
@@ -1020,7 +1020,7 @@ export const LINT_CLEAN: readonly { file: string; source: string }[] = [
 const VIOLATION_SUPPORT_FILES: Files = {
   [`${FAKE_WORKSPACE}/bridge.ts`]: importing([fakePackage('react')]),
   // The layout guard must follow `@/` imports: Providers now reaches Axios through the alias.
-  'apps/web/src/shared/lib/providers.tsx':
+  'apps/web/src/app/providers.tsx':
     "import { ApiContractError } from '@/shared/api-client';\n\nexport const Providers = ApiContractError;\n",
   'apps/web/src/entities/policy/components/policy-badge.tsx':
     "import { createElement } from 'react';\n\nexport const PolicyBadge = createElement;\n",

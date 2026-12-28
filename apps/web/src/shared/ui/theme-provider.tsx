@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, type ReactNode } from 'react';
 
-import { themeCookie, type ExplicitTheme, type ThemeChoice } from './theme';
+import { themeCookie, type ExplicitTheme, type ThemeChoice } from '@/shared/utils/theme';
 
 interface ThemeState {
   readonly choice: ThemeChoice;

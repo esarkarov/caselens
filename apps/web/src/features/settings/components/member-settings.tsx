@@ -5,8 +5,8 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 
 import { useMe } from '@/entities/person';
 import { ApiError } from '@/shared/api-client';
-import { ROLE_LABELS } from '@/shared/lib/role-labels';
-import { useMinWidth } from '@/shared/lib/use-min-width';
+import { ROLE_LABELS } from '@/shared/constants/role-labels';
+import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { Button } from '@/shared/ui/button';
 import { FIELD } from '@/shared/ui/field';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';

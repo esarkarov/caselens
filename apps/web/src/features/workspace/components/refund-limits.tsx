@@ -5,8 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 
 import { policiesQuery } from '@/entities/policy';
 import { ApiError } from '@/shared/api-client';
-import { formatMinor } from '@/shared/lib/money';
-import { ROLE_LABELS } from '@/shared/lib/role-labels';
+import { ROLE_LABELS } from '@/shared/constants/role-labels';
+import { formatMinor } from '@/shared/utils/money';
 
 import { PartHeading } from './part-heading';
 

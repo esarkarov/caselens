@@ -8,9 +8,9 @@ import type {
   SessionSnapshot,
 } from '@caselens/contracts';
 
-import { DENIAL_WORDS } from '@/shared/lib/action-words';
-import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/lib/result-not-known';
-import type { Tone } from '@/shared/lib/tone';
+import { DENIAL_WORDS } from '@/shared/constants/action-words';
+import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/constants/result-not-known';
+import type { Tone } from '@/shared/models/tone';
 
 import { describeRunCap, type RunCapReached } from './run-cap';
 import { isActiveRun } from './run-status';

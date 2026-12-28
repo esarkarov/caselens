@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { themeCookie } from '@/shared/lib/theme';
+import { themeCookie } from '@/shared/utils/theme';
 
 import { SIDEBAR_COOKIE, sidebarChoice, sidebarCookie } from './sidebar-choice';
 

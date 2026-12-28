@@ -5,10 +5,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 
 import { policiesQuery } from '@/entities/policy';
-import { formatMinor } from '@/shared/lib/money';
-import { ROLE_LABELS } from '@/shared/lib/role-labels';
-import { useMinWidth } from '@/shared/lib/use-min-width';
+import { ROLE_LABELS } from '@/shared/constants/role-labels';
+import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
+import { formatMinor } from '@/shared/utils/money';
 
 import { ACCESS_WORDS, ROLE_PERMISSIONS, type Permission } from '../role-permissions';
 

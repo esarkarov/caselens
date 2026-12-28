@@ -5,10 +5,10 @@ import type { SessionState } from '@caselens/renderer';
 import type { ReactNode } from 'react';
 
 import { AUTHOR_LABELS, type Author } from '@/entities/session/rules';
-import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { unbroken } from '@/shared/ui/unbroken';
+import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
 import { withoutBoldMarks } from '../domain/bold-marks';
 import { viewChangeOf } from '../domain/run-activity';
