@@ -24,7 +24,10 @@ interface Sent {
 }
 
 const sent: Sent[] = [];
-const server: { current: SessionSnapshot; command: (request: Sent) => [number, unknown] } = {
+const server: {
+  current: SessionSnapshot;
+  command: (request: Sent) => [number, unknown] | Promise<[number, unknown]>;
+} = {
   current: snapshot(0),
   command: () => [500, {}],
 };
@@ -97,7 +100,7 @@ describe('Investigation', () => {
         sent.push(entry);
         const [status, body] =
           entry.method === 'POST'
-            ? server.command(entry)
+            ? await server.command(entry)
             : [200, reads[entry.path.split('/').at(-1) ?? ''] ?? server.current];
         return new Response(JSON.stringify(body), {
           status,
@@ -596,6 +599,87 @@ describe('Investigation', () => {
     await waitFor(() => {
       expect(commands().map((request) => request.path)).toEqual([`/api/v1/runs/${runId}/${verb}`]);
     });
+  });
+
+  /** Two clicks before React draws the page again, so no `disabled` stops the second one. */
+  const clickTwice = (name: string) => {
+    const control = activity().getByRole('button', { name });
+    act(() => {
+      control.click();
+      control.click();
+    });
+  };
+  const type = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    if (name === 'Investigate') {
+      await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+    }
+  };
+
+  describe.each([
+    ['Investigate', null, `/api/v1/sessions/${sessionId}/messages`],
+    ['Cancel run', 'gathering', `/api/v1/runs/${runId}/cancel`],
+    ['Retry run', 'interrupted', `/api/v1/runs/${runId}/retry`],
+  ] as const)('two fast clicks on "%s"', (name, status, path) => {
+    const first = status === null ? snapshot(0) : snapshot(4, status);
+
+    it('send one request and show no conflict', async () => {
+      const user = show(first);
+      const answers: [number, unknown][] = [
+        name === 'Investigate' ? accepted() : [200, { run }],
+        refused(409, 'conflict'),
+      ];
+      server.command = () => answers.shift() ?? [500, {}];
+      await type(user, name);
+
+      clickTwice(name);
+
+      // Long enough for every answer to be drawn: what must not appear has nothing to wait for.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(commands().map((request) => request.path)).toEqual([path]);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('leave the button usable after an error', async () => {
+      const user = show(first);
+      server.command = () => refused(500, 'internal_error');
+      await type(user, name);
+
+      clickTwice(name);
+      expect(await screen.findByRole('alert')).toHaveTextContent(SERVER_ERROR);
+      expect(commands()).toHaveLength(1);
+      await user.click(activity().getByRole('button', { name }));
+
+      await waitFor(() => {
+        expect(commands()).toHaveLength(2);
+      });
+    });
+  });
+
+  it('cancels while a start waits for its answer, and can start again after that answer', async () => {
+    const user = show(snapshot(4, 'interrupted'));
+    const start = Promise.withResolvers<[number, unknown]>();
+    server.command = ({ path }) =>
+      path.endsWith('/messages') ? start.promise : refused(500, 'internal_error');
+    const starts = () => commands().filter(({ path }) => path.endsWith('/messages'));
+    await type(user, 'Investigate');
+
+    await user.click(activity().getByRole('button', { name: 'Investigate' }));
+    await user.click(activity().getByRole('button', { name: 'Cancel run' }));
+    await waitFor(() => {
+      expect(commands().map(({ path }) => path)).toContain(`/api/v1/runs/${runId}/cancel`);
+    });
+    expect(starts()).toHaveLength(1);
+    await act(async () => {
+      start.resolve(refused(500, 'internal_error'));
+      await start.promise;
+    });
+
+    await waitFor(async () => {
+      await user.click(activity().getByRole('button', { name: 'Investigate' }));
+      expect(starts()).toHaveLength(2);
+    });
+    const ids = starts().map(({ body }) => StartRunRequest.parse(body).clientMsgId);
+    expect(new Set(ids).size).toBe(1);
   });
 
   it('shows the failure of a failed run', () => {

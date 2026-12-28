@@ -57,7 +57,7 @@ Panes (UI milestone M12a; replaces the run controls, run activity and single col
 - `components/record-pane.tsx` is "From the server, not the agent.": `actions-panel.tsx` (server check and requests), the case's facts, what the agent read, and `refund-limits.tsx`. `domain/order-currency.ts` says when the order's currency is known.
 - `components/activity-pane.tsx` has the question form, the latest run with its reply once, and the earlier runs. Tool names, phase ids and error codes are only in "Technical details". `domain/bold-marks.ts` leaves out paired `**` in the agent's sentences, for display only: the stored text and the case log stay exact, and there is no markdown renderer (M13c).
 - `components/case-view.tsx` has the states of the case view: none yet, being built, present, and ended without one.
-- `entities/session/message-author.ts` decides who wrote a sentence from the log, never from its words; the `audit` feature uses it too. `application/run-events.ts` keeps the latest run's events, and `domain/run-activity.ts` puts lookups into words. `use-run-commands.ts` starts, retries and cancels a run.
+- `entities/session/message-author.ts` decides who wrote a sentence from the log, never from its words; the `audit` feature uses it too. `application/run-events.ts` keeps the latest run's events, and `domain/run-activity.ts` puts lookups into words. `use-run-commands.ts` starts, retries and cancels a run, and sends each command once for two fast clicks.
 - `application/session-stream.ts`: when no run is active, the end of a stream is not reported as trouble.
 
 Decisions (UI milestone M12b):

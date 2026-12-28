@@ -56,7 +56,21 @@ export function useRunCommands(
   const start = useStartRun(sessionId);
   const cancel = useCancelRun();
   const retry = useRetryRun();
+  const underway = useRef(new Set<RunCommand>());
   const submission = useRef<{ content: string; clientMsgId: string } | null>(null);
+
+  /**
+   * One request at a time for each command: two fast clicks come before `isPending` is drawn. The
+   * promise ends the wait, because `reset` drops the callbacks given to `mutateAsync`.
+   */
+  const sendOnce = (command: RunCommand, send: () => Promise<unknown>) => {
+    if (underway.current.has(command)) return;
+    underway.current.add(command);
+    const release = () => {
+      underway.current.delete(command);
+    };
+    send().then(release, release);
+  };
 
   const reset = () => {
     start.reset();
@@ -77,42 +91,47 @@ export function useRunCommands(
           : null,
 
     start: (content: string, onStarted: () => void) => {
-      if (start.isPending) return;
-      // The same question sent again after a failure keeps its id, so it starts at most one run.
-      const pending =
-        submission.current?.content === content
-          ? submission.current
-          : { content, clientMsgId: globalThis.crypto.randomUUID() };
-      submission.current = pending;
-      reset();
-      start.mutate(pending, {
-        onSuccess: () => {
-          submission.current = null;
-          onStarted();
-        },
-        onSettled: (_answer, error) => {
-          onCommand(error === null);
-        },
+      sendOnce('start', () => {
+        // The same question sent again after a failure keeps its id, so it starts at most one run.
+        const pending =
+          submission.current?.content === content
+            ? submission.current
+            : { content, clientMsgId: globalThis.crypto.randomUUID() };
+        submission.current = pending;
+        reset();
+        return start.mutateAsync(pending, {
+          onSuccess: () => {
+            submission.current = null;
+            onStarted();
+          },
+          onSettled: (_answer, error) => {
+            onCommand(error === null);
+          },
+        });
       });
     },
 
     cancel: () => {
       if (run === null) return;
-      reset();
-      cancel.mutate(run.id, {
-        onSettled: () => {
-          onCommand(false);
-        },
+      sendOnce('cancel', () => {
+        reset();
+        return cancel.mutateAsync(run.id, {
+          onSettled: () => {
+            onCommand(false);
+          },
+        });
       });
     },
 
     retry: () => {
       if (run === null) return;
-      reset();
-      retry.mutate(run.id, {
-        onSettled: (_answer, error) => {
-          onCommand(error === null);
-        },
+      sendOnce('retry', () => {
+        reset();
+        return retry.mutateAsync(run.id, {
+          onSettled: (_answer, error) => {
+            onCommand(error === null);
+          },
+        });
       });
     },
   };

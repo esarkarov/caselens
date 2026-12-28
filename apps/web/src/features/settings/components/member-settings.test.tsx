@@ -1,6 +1,6 @@
 import type { Member, Role } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -258,6 +258,21 @@ describe('MemberSettings', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(changes()).toEqual([]);
+  });
+
+  it('sends one request for two fast confirmations', async () => {
+    server.change = () => [200, { member: { ...AVERY, role: 'tier2' } }];
+    const user = show();
+    await ask(user, 'Avery Tier1', 'Tier 2 agent');
+    const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: 'Change role' });
+
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+
+    await announced('Changed.');
+    expect(changes()).toHaveLength(1);
   });
 
   it('disables every change while one is in flight, then reads the list again', async () => {
