@@ -41,7 +41,10 @@ const WORKSPACE: Readonly<Record<string, { dir: string; deps: readonly string[] 
       '@caselens/renderer',
       '@tanstack/react-query',
       'axios',
+      'next',
+      'radix-ui',
       'react',
+      'react-dom',
     ],
   },
   '@caselens/api': {
@@ -64,8 +67,201 @@ const FAKE_NPM_MODULES = [
   'pg',
   'better-auth',
   'fastify',
+  'next',
+  'radix-ui',
   'react',
+  'react-dom',
 ];
+
+/** The import specifier of a file or fake package of the fixture. */
+function specifierOf(target: string): string {
+  const npmPackage = /^node_modules\/(.+)\/dist\/index\.js$/.exec(target)?.[1];
+  if (npmPackage !== undefined) return npmPackage;
+  const workspace = /^packages\/([^/]+)\/src\/index\.ts$/.exec(target)?.[1];
+  if (workspace !== undefined) return `@caselens/${workspace}`;
+  return target.replace('apps/web/src/', '@/').replace(/(?:\/index)?\.tsx?$/, '');
+}
+
+/** The source of a web file that imports every target. */
+function importing(values: readonly string[], types: readonly string[] = []): string {
+  return [
+    ...types.map((target, i) => `import type * as t${String(i)} from '${specifierOf(target)}';`),
+    ...values.map((target, i) => `import * as v${String(i)} from '${specifierOf(target)}';`),
+    `export type T = [${types.map((_, i) => `typeof t${String(i)}`).join(', ')}];`,
+    `export const x = [${values.map((_, i) => `v${String(i)}`).join(', ')}];`,
+    '',
+  ].join('\n');
+}
+
+const FAKE_WEB = 'apps/web/src';
+const FAKE_WORKSPACE = `${FAKE_WEB}/features/workspace`;
+const FAKE_SESSION = `${FAKE_WEB}/entities/session`;
+const FAKE_AUTH = `${FAKE_WEB}/features/auth`;
+
+const fakePackage = (name: string) => `node_modules/${name}/dist/index.js`;
+
+const UI_PACKAGES = ['react', 'react-dom', 'next', 'radix-ui'].map(fakePackage);
+const DATA_PACKAGES = ['@tanstack/react-query', 'axios'].map(fakePackage);
+const CONTRACTS = 'packages/contracts/src/index.ts';
+const RENDERER = 'packages/renderer/src/index.ts';
+const SHARED_UI = `${FAKE_WEB}/shared/ui/button.tsx`;
+const SHARED_CLIENT = `${FAKE_WEB}/shared/api-client/index.ts`;
+const SHARED_SSE = `${FAKE_WEB}/shared/sse/open-event-source.ts`;
+const SHARED_HOOK = `${FAKE_WEB}/shared/hooks/width-context.ts`;
+
+/**
+ * What the responsibility folders of ADR 0016 may import. Each exemption of a rule has a file here:
+ * a wrong name in an exemption makes the clean fixture fail. The files in hooks/ have no `use-` name,
+ * or the older pattern for hooks would hide a wrong folder name.
+ */
+const CLEAN_WEB_FOLDERS: Files = {
+  [SHARED_SSE]: importing([SHARED_CLIENT], [RENDERER]),
+  [SHARED_HOOK]: importing([fakePackage('react')]),
+  [`${FAKE_WEB}/shared/models/tone.ts`]: importing([], [CONTRACTS]),
+  [`${FAKE_WEB}/shared/constants/words.ts`]: importing([], [CONTRACTS]),
+  [`${FAKE_WEB}/shared/utils/money.ts`]: importing([CONTRACTS]),
+  [`${FAKE_WEB}/shared/utils/money.test.ts`]: importing([
+    fakePackage('react'),
+    SHARED_UI,
+    SHARED_CLIENT,
+  ]),
+
+  [`${FAKE_WORKSPACE}/models/connection.ts`]: importing([], [CONTRACTS]),
+  [`${FAKE_WORKSPACE}/models/status.ts`]: importing([], [`${FAKE_WORKSPACE}/models/connection.ts`]),
+  [`${FAKE_WORKSPACE}/models/status.test.ts`]: importing([
+    CONTRACTS,
+    `${FAKE_WORKSPACE}/testing/fake-source.ts`,
+    `${FAKE_SESSION}/index.ts`,
+  ]),
+  [`${FAKE_WORKSPACE}/constants/labels.ts`]: importing([], [CONTRACTS]),
+  [`${FAKE_WORKSPACE}/constants/words.ts`]: importing(
+    [`${FAKE_WORKSPACE}/constants/labels.ts`],
+    [CONTRACTS, `${FAKE_WORKSPACE}/models/status.ts`],
+  ),
+  [`${FAKE_WORKSPACE}/constants/words.test.ts`]: importing([
+    CONTRACTS,
+    `${FAKE_WORKSPACE}/testing/fake-source.ts`,
+    `${FAKE_SESSION}/index.ts`,
+  ]),
+  [`${FAKE_WORKSPACE}/utils/explain.ts`]: importing(
+    [
+      CONTRACTS,
+      `${FAKE_SESSION}/rules.ts`,
+      `${FAKE_WORKSPACE}/constants/words.ts`,
+      `${FAKE_WEB}/shared/constants/words.ts`,
+      `${FAKE_WEB}/shared/utils/money.ts`,
+    ],
+    [`${FAKE_WORKSPACE}/models/status.ts`, `${FAKE_WEB}/shared/models/tone.ts`],
+  ),
+  [`${FAKE_WORKSPACE}/utils/explain.test.ts`]: importing([
+    fakePackage('react'),
+    SHARED_UI,
+    `${FAKE_SESSION}/index.ts`,
+    `${FAKE_WORKSPACE}/api/session-reads.ts`,
+    `${FAKE_WORKSPACE}/testing/fake-source.ts`,
+  ]),
+  [`${FAKE_WEB}/features/audit/utils/surface-at.ts`]: importing([RENDERER], [CONTRACTS]),
+
+  [`${FAKE_WORKSPACE}/api/session-reads.ts`]: importing(
+    [
+      ...DATA_PACKAGES,
+      SHARED_CLIENT,
+      SHARED_SSE,
+      `${FAKE_SESSION}/index.ts`,
+      `${FAKE_WORKSPACE}/utils/explain.ts`,
+    ],
+    [RENDERER],
+  ),
+  [`${FAKE_WORKSPACE}/api/runs.ts`]: importing([SHARED_CLIENT]),
+  [`${FAKE_WORKSPACE}/api/runs.test.ts`]: importing([
+    fakePackage('react'),
+    RENDERER,
+    `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
+  ]),
+  // The violations replace these two files by ones that import values.
+  [`${FAKE_WORKSPACE}/api/send-command.ts`]: importing(
+    [`${FAKE_SESSION}/rules.ts`, `${FAKE_WORKSPACE}/utils/explain.ts`],
+    [
+      ...DATA_PACKAGES,
+      SHARED_CLIENT,
+      `${FAKE_SESSION}/index.ts`,
+      `${FAKE_WORKSPACE}/api/session-reads.ts`,
+    ],
+  ),
+  [`${FAKE_WORKSPACE}/api/session-stream.ts`]: importing(
+    [`${FAKE_WORKSPACE}/utils/explain.ts`],
+    [RENDERER, SHARED_SSE, `${FAKE_WORKSPACE}/api/session-reads.ts`],
+  ),
+  [`${FAKE_WORKSPACE}/api/send-command.test.ts`]: importing([
+    SHARED_CLIENT,
+    `${FAKE_WORKSPACE}/api/session-reads.ts`,
+  ]),
+
+  [`${FAKE_WORKSPACE}/hooks/pane-context.ts`]: importing([
+    fakePackage('react'),
+    fakePackage('@tanstack/react-query'),
+    RENDERER,
+    SHARED_HOOK,
+    SHARED_SSE,
+    `${FAKE_WORKSPACE}/api/session-reads.ts`,
+    `${FAKE_WORKSPACE}/api/session-stream.ts`,
+  ]),
+  [`${FAKE_WORKSPACE}/hooks/pane-context.test.tsx`]: importing([
+    SHARED_UI,
+    `${FAKE_WORKSPACE}/components/status.tsx`,
+    `${FAKE_WORKSPACE}/testing/fake-source.ts`,
+  ]),
+  [`${FAKE_WORKSPACE}/components/status.tsx`]: importing([
+    ...UI_PACKAGES,
+    RENDERER,
+    SHARED_UI,
+    SHARED_CLIENT,
+    `${FAKE_WORKSPACE}/api/session-reads.ts`,
+    `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
+  ]),
+  [`${FAKE_WORKSPACE}/components/status.test.tsx`]: importing([
+    SHARED_SSE,
+    `${FAKE_WORKSPACE}/api/runs.ts`,
+    `${FAKE_WORKSPACE}/testing/fake-source.ts`,
+  ]),
+  [`${FAKE_WORKSPACE}/testing/fake-source.ts`]: importing([SHARED_SSE]),
+  [`${FAKE_WORKSPACE}/testing/fake-screen.tsx`]: importing([
+    `${FAKE_WORKSPACE}/components/status.tsx`,
+    `${FAKE_WORKSPACE}/testing/fake-source.ts`,
+  ]),
+
+  [`${FAKE_WEB}/features/approvals/api/approvals.ts`]: importing([SHARED_CLIENT]),
+  [`${FAKE_WEB}/features/approvals/components/queue.tsx`]: importing([
+    `${FAKE_WEB}/features/approvals/api/approvals.ts`,
+  ]),
+  [`${FAKE_WEB}/features/audit/api/audit.ts`]: importing([SHARED_CLIENT]),
+  [`${FAKE_WEB}/features/audit/components/log.tsx`]: importing([
+    `${FAKE_WEB}/features/audit/api/audit.ts`,
+  ]),
+  [`${FAKE_WEB}/features/usage/api/usage.ts`]: importing([SHARED_CLIENT]),
+  [`${FAKE_WEB}/features/usage/components/report.tsx`]: importing([
+    `${FAKE_WEB}/features/usage/api/usage.ts`,
+  ]),
+  [`${FAKE_AUTH}/api/sign-in-problem.ts`]: importing([SHARED_CLIENT]),
+  [`${FAKE_AUTH}/components/sign-in-form.tsx`]: importing([`${FAKE_AUTH}/api/sign-in-problem.ts`]),
+  [`${FAKE_AUTH}/api/auth.ts`]: importing([SHARED_CLIENT]),
+  [`${FAKE_AUTH}/api/session-channel.ts`]: importing([]),
+  [`${FAKE_AUTH}/api/session-end.ts`]: importing([], DATA_PACKAGES),
+  [`${FAKE_AUTH}/api/refresh.ts`]: importing([SHARED_CLIENT]),
+  [`${FAKE_AUTH}/components/session-boundary.tsx`]: importing([
+    SHARED_SSE,
+    `${FAKE_AUTH}/api/auth.ts`,
+    `${FAKE_AUTH}/api/session-channel.ts`,
+    `${FAKE_AUTH}/api/session-end.ts`,
+  ]),
+
+  [`${FAKE_SESSION}/models/author.ts`]: importing([], [CONTRACTS]),
+  [`${FAKE_SESSION}/models/message.ts`]: importing([], [`${FAKE_SESSION}/models/author.ts`]),
+  [`${FAKE_SESSION}/constants/captions.ts`]: importing([], [`${FAKE_SESSION}/models/author.ts`]),
+  [`${FAKE_SESSION}/api/session.ts`]: importing([SHARED_CLIENT]),
+  [`${FAKE_SESSION}/hooks/session-context.ts`]: importing([`${FAKE_SESSION}/api/session.ts`]),
+  [`${FAKE_SESSION}/testing/fake-session.ts`]: importing([], [CONTRACTS]),
+};
 
 export const CLEAN_FILES: Files = {
   'packages/contracts/src/index.ts':
@@ -146,6 +342,7 @@ export const CLEAN_FILES: Files = {
   'apps/api/src/platform/wiring.test.ts':
     "import { runs } from '../features/runs/index';\n\nexport const x = runs;\n",
   'tests/e2e/smoke.ts': "export const url = 'http://127.0.0.1:3000';\n",
+  ...CLEAN_WEB_FOLDERS,
 };
 
 export const VIOLATIONS = [
@@ -582,7 +779,246 @@ export const VIOLATIONS = [
   },
 ] as const satisfies readonly { rule: string; file: string; source: string | null }[];
 
+interface FolderViolation {
+  readonly rule: string;
+  readonly file: string;
+  readonly targets: readonly string[];
+  /** The targets that the checker names, where it follows the import further. */
+  readonly reported?: readonly string[];
+  readonly typeOnly?: true;
+}
+
+const FEATURE_NOT_PURE = [
+  ...DATA_PACKAGES,
+  fakePackage('next'),
+  SHARED_UI,
+  SHARED_CLIENT,
+  SHARED_SSE,
+  SHARED_HOOK,
+  `${FAKE_WORKSPACE}/api/runs.ts`,
+  `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
+  `${FAKE_WORKSPACE}/components/status.tsx`,
+  `${FAKE_WORKSPACE}/testing/fake-source.ts`,
+  `${FAKE_WORKSPACE}/application/stream.ts`,
+  `${FAKE_WORKSPACE}/infrastructure/queries.ts`,
+  `${FAKE_WORKSPACE}/use-commands.ts`,
+];
+const ENTITY_NOT_PURE = [
+  `${FAKE_SESSION}/api/session.ts`,
+  `${FAKE_SESSION}/hooks/session-context.ts`,
+  `${FAKE_SESSION}/components/rejected-proposal.tsx`,
+  `${FAKE_SESSION}/testing/fake-session.ts`,
+];
+const REACT_PACKAGES = ['react', 'react-dom', 'radix-ui'].map(fakePackage);
+
+/** Directly in the folder, in a folder below it, and in a capability folder. */
+const inFeature = (folder: string, extension = 'ts') => [
+  `${FAKE_WORKSPACE}/${folder}/planted.${extension}`,
+  `${FAKE_WORKSPACE}/${folder}/below/planted.${extension}`,
+  `${FAKE_WORKSPACE}/stream/${folder}/planted.${extension}`,
+];
+const PURE_FOLDERS = ['utils', 'models', 'constants'];
+
+const plant = (
+  rule: string,
+  files: readonly string[],
+  targets: readonly string[],
+): FolderViolation[] => files.map((file) => ({ rule, file, targets }));
+
+/** The violations of the responsibility folders. Each names the import that the rule must report. */
+export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
+  ...PURE_FOLDERS.flatMap((folder) => [
+    ...plant('web-pure-folders', inFeature(folder), [...REACT_PACKAGES, ...FEATURE_NOT_PURE]),
+    ...plant('web-pure-folders', [`${FAKE_SESSION}/${folder}/planted.ts`], ENTITY_NOT_PURE),
+    ...plant(
+      'web-shared-pure-folders',
+      [`${FAKE_WEB}/shared/${folder}/planted.ts`],
+      [...REACT_PACKAGES, ...FEATURE_NOT_PURE, ...ENTITY_NOT_PURE],
+    ),
+    ...plant('web-pure-use-entity-rules', inFeature(folder), [`${FAKE_SESSION}/index.ts`]),
+  ]),
+  {
+    rule: 'web-pure-folders',
+    file: `${FAKE_WORKSPACE}/utils/indirect.ts`,
+    targets: [`${FAKE_WORKSPACE}/bridge.ts`],
+    reported: [fakePackage('react')],
+  },
+  {
+    rule: 'web-pure-folders',
+    file: `${FAKE_WORKSPACE}/utils/types-renderer.ts`,
+    targets: [RENDERER],
+    reported: [fakePackage('react')],
+    typeOnly: true,
+  },
+  ...plant(
+    'web-surface-at-pure',
+    [`${FAKE_WEB}/features/audit/utils/surface-at.ts`],
+    [...FEATURE_NOT_PURE, ...ENTITY_NOT_PURE],
+  ),
+  ...plant(
+    'web-surface-at-no-react',
+    [`${FAKE_WEB}/features/audit/utils/surface-at.ts`],
+    REACT_PACKAGES,
+  ),
+  ...plant(
+    'web-models-imports',
+    [...inFeature('models'), `${FAKE_SESSION}/models/planted.ts`],
+    [CONTRACTS, `${FAKE_WORKSPACE}/utils/explain.ts`, `${FAKE_WEB}/shared/models/tone.ts`],
+  ),
+  ...plant(
+    'web-constants-imports',
+    [...inFeature('constants'), `${FAKE_SESSION}/constants/planted.ts`],
+    [CONTRACTS, `${FAKE_WORKSPACE}/utils/explain.ts`, `${FAKE_WEB}/shared/constants/words.ts`],
+  ),
+  ...plant(
+    'web-api-no-ui',
+    [...inFeature('api'), `${FAKE_SESSION}/api/planted.ts`],
+    [
+      ...UI_PACKAGES,
+      SHARED_UI,
+      SHARED_HOOK,
+      `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
+      `${FAKE_WORKSPACE}/components/status.tsx`,
+      `${FAKE_WORKSPACE}/use-commands.ts`,
+      `${FAKE_SESSION}/hooks/session-context.ts`,
+    ],
+  ),
+  ...plant(
+    'web-api-renderer-types',
+    [...inFeature('api'), `${FAKE_SESSION}/api/planted.ts`],
+    [RENDERER],
+  ),
+  ...plant(
+    'web-api-transport-passed-in',
+    [`${FAKE_WORKSPACE}/api/send-command.ts`, `${FAKE_WORKSPACE}/api/session-stream.ts`],
+    [
+      ...DATA_PACKAGES,
+      SHARED_CLIENT,
+      SHARED_SSE,
+      `${FAKE_WORKSPACE}/api/runs.ts`,
+      `${FAKE_SESSION}/index.ts`,
+    ],
+  ),
+  ...plant(
+    'web-hooks-no-components',
+    [...inFeature('hooks'), `${FAKE_SESSION}/hooks/planted.ts`],
+    [
+      SHARED_UI,
+      `${FAKE_WORKSPACE}/components/status.tsx`,
+      `${FAKE_SESSION}/components/rejected-proposal.tsx`,
+    ],
+  ),
+  ...plant(
+    'web-components-api',
+    [...inFeature('components', 'tsx'), `${FAKE_SESSION}/components/planted.tsx`],
+    [SHARED_SSE, `${FAKE_WORKSPACE}/api/runs.ts`, `${FAKE_SESSION}/api/session.ts`],
+  ),
+  ...plant(
+    'web-session-boundary-api',
+    [`${FAKE_AUTH}/components/session-boundary.tsx`],
+    [`${FAKE_AUTH}/api/refresh.ts`, `${FAKE_SESSION}/api/session.ts`],
+  ),
+  ...plant(
+    'web-no-testing-in-production',
+    [
+      `${FAKE_WORKSPACE}/planted.ts`,
+      ...inFeature('components', 'tsx'),
+      `${FAKE_SESSION}/hooks/planted.ts`,
+      `${FAKE_WEB}/app/(app)/cases/planted.tsx`,
+    ],
+    [`${FAKE_WORKSPACE}/testing/fake-source.ts`],
+  ),
+];
+
+/** One source for each planted file, with the imports of all its violations. */
+function folderViolationFiles(): Files {
+  const sources = new Map<string, { values: Set<string>; types: Set<string> }>();
+  for (const { file, targets, typeOnly } of FOLDER_VIOLATIONS) {
+    const source = sources.get(file) ?? { values: new Set(), types: new Set() };
+    for (const target of targets) (typeOnly ? source.types : source.values).add(target);
+    sources.set(file, source);
+  }
+  return Object.fromEntries(
+    [...sources].map(([file, { values, types }]) => [file, importing([...values], [...types])]),
+  );
+}
+
+const QUERY_HOOK_LIMIT = 'api/ uses queryOptions';
+const REQUEST_LIMIT = 'sends no request itself';
+
+const lintFiles = (folder: string) => [
+  ...inFeature(folder),
+  `${FAKE_SESSION}/${folder}/planted.ts`,
+];
+
+/** Imports that only `pnpm lint` can judge, because dependency-cruiser sees no names. */
+export const LINT_VIOLATIONS: readonly { file: string; source: string; message: string }[] = [
+  ...lintFiles('api').flatMap((file) =>
+    [
+      "import { useQuery } from '@tanstack/react-query';\n",
+      "import { queryOptions, useMutation } from '@tanstack/react-query';\n",
+      "import * as query from '@tanstack/react-query';\n",
+    ].map((source) => ({ file, source, message: QUERY_HOOK_LIMIT })),
+  ),
+  ...['hooks', 'components']
+    .flatMap(lintFiles)
+    .flatMap((file) =>
+      [
+        "import { apiGet } from '@/shared/api-client';\n",
+        "import { ApiError, apiSend } from '@/shared/api-client';\n",
+        "import { apiFetch } from '@/shared/api-client/index';\n",
+      ].map((source) => ({ file, source, message: REQUEST_LIMIT })),
+    ),
+  // A later block replaces the options of an earlier one, so the older limits must be repeated.
+  ...['api', 'hooks', 'components'].flatMap((folder) => [
+    {
+      file: `${FAKE_WORKSPACE}/${folder}/planted.ts`,
+      source: "import { env } from 'node:process';\n",
+      message: 'Environment variables may only be read',
+    },
+    {
+      file: `${FAKE_WORKSPACE}/${folder}/planted.ts`,
+      source: "import { x } from '../../audit/index';\n",
+      message: 'Use the @/ alias',
+    },
+  ]),
+];
+
+/** Imports that the same limits allow. */
+export const LINT_CLEAN: readonly { file: string; source: string }[] = [
+  {
+    file: `${FAKE_WORKSPACE}/api/planted.ts`,
+    source: [
+      "import type { QueryClient } from '@tanstack/react-query';",
+      "import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';",
+      "import { apiGet, apiSend } from '@/shared/api-client';\n",
+    ].join('\n'),
+  },
+  {
+    file: `${FAKE_WORKSPACE}/api/planted.test.ts`,
+    source: "import { useQuery } from '@tanstack/react-query';\n",
+  },
+  ...['hooks', 'components'].flatMap((folder) => [
+    {
+      file: `${FAKE_WORKSPACE}/${folder}/planted.ts`,
+      source: [
+        "import { useQuery } from '@tanstack/react-query';",
+        "import { ApiError, isUnauthenticated } from '@/shared/api-client';\n",
+      ].join('\n'),
+    },
+    {
+      file: `${FAKE_WORKSPACE}/${folder}/planted.test.tsx`,
+      source: "import { apiGet } from '@/shared/api-client';\n",
+    },
+  ]),
+  {
+    file: `${FAKE_AUTH}/components/session-boundary.tsx`,
+    source: "import { apiGet } from '@/shared/api-client';\n",
+  },
+];
+
 const VIOLATION_SUPPORT_FILES: Files = {
+  [`${FAKE_WORKSPACE}/bridge.ts`]: importing([fakePackage('react')]),
   // The layout guard must follow `@/` imports: Providers now reaches Axios through the alias.
   'apps/web/src/shared/lib/providers.tsx':
     "import { ApiContractError } from '@/shared/api-client';\n\nexport const Providers = ApiContractError;\n",
@@ -596,6 +1032,7 @@ const VIOLATION_SUPPORT_FILES: Files = {
 export function violationFiles(): Files {
   return {
     ...VIOLATION_SUPPORT_FILES,
+    ...folderViolationFiles(),
     ...Object.fromEntries(
       VIOLATIONS.flatMap((violation) =>
         violation.source === null ? [] : [[violation.file, violation.source]],

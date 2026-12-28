@@ -1,5 +1,5 @@
 /**
- * Import-graph boundary rules for CaseLens (ADR 0002, ADR 0003, ADR 0015).
+ * Import-graph boundary rules for CaseLens (ADR 0002, ADR 0003, ADR 0015, ADR 0016).
  * Environment-variable access (rule 3) is checked by the ESLint half of
  * scripts/check-boundaries.mjs because it is not an import.
  */
@@ -230,6 +230,181 @@ const webLayerRules = [
   },
 ];
 
+/** Nothing or one capability folder. dependency-cruiser refuses `([^/]+/)?` as an unsafe pattern. */
+const CAPABILITY = '([^/]+/|)';
+
+/** @param {string} names responsibility folders of a slice, also inside a capability folder */
+const sliceFolder = (names) => `${WEB_SLICE}${CAPABILITY}(${names})/`;
+
+const WEB_TESTING = `${WEB}(.+/|)testing/`;
+const WEB_SURFACE_AT = `${WEB}features/audit/utils/surface-at\\.ts$`;
+const WEB_SESSION_BOUNDARY = `${WEB}features/auth/components/session-boundary\\.tsx$`;
+
+const WEB_NOT_PURE = [
+  npm('next|@tanstack/[^/]+|axios'),
+  `${WEB}shared/(ui|api-client|sse|hooks)/`,
+  sliceFolder('api|hooks|components|testing'),
+  // The old places, until the workspace batches have emptied them.
+  `${WEB_FEATURE}(application|infrastructure)/`,
+  WEB_HOOK,
+];
+
+/** The files in api/ that hold query options or read an error. */
+const WEB_API_FOR_COMPONENTS = [
+  `${WEB}features/approvals/api/approvals\\.ts$`,
+  `${WEB}features/audit/api/audit\\.ts$`,
+  `${WEB}features/auth/api/sign-in-problem\\.ts$`,
+  `${WEB}features/usage/api/usage\\.ts$`,
+  `${WEB}features/workspace/api/session-reads\\.ts$`,
+];
+
+/**
+ * The responsibility folders (ADR 0016, docs/architecture/frontend/folder-and-coding-standard.md).
+ * tests/repo proves that every folder and package named in "path" here catches a planted import.
+ */
+const webFolderRules = [
+  {
+    name: 'web-pure-folders',
+    comment:
+      'utils/, models/ and constants/ of a slice reach no UI, query or transport code, no hook and no test double.',
+    severity: 'error',
+    from: { path: sliceFolder('utils|models|constants'), pathNot: [TEST_FILES, WEB_SURFACE_AT] },
+    to: { path: [npm('react|react-dom|radix-ui'), ...WEB_NOT_PURE], reachable: true },
+  },
+  {
+    name: 'web-surface-at-pure',
+    comment:
+      'surface-at.ts uses createSurfaceStore of the renderer, a package that also reaches React and Radix UI. The rest of web-pure-folders holds.',
+    severity: 'error',
+    from: { path: WEB_SURFACE_AT },
+    to: { path: WEB_NOT_PURE, reachable: true },
+  },
+  {
+    name: 'web-surface-at-no-react',
+    comment: 'surface-at.ts reaches React only through the renderer.',
+    severity: 'error',
+    from: { path: WEB_SURFACE_AT },
+    to: { path: npm('react|react-dom|radix-ui') },
+  },
+  {
+    name: 'web-shared-pure-folders',
+    comment: 'utils/, models/ and constants/ of shared/ reach no UI, query or transport code.',
+    severity: 'error',
+    from: { path: `${WEB}shared/(utils|models|constants)/`, pathNot: TEST_FILES },
+    to: { path: [npm('react|react-dom|radix-ui'), ...WEB_NOT_PURE], reachable: true },
+  },
+  {
+    name: 'web-models-imports',
+    comment: 'models/ imports only contract types and other models.',
+    severity: 'error',
+    from: { path: sliceFolder('models'), pathNot: TEST_FILES },
+    to: { pathNot: ['^packages/contracts/', sliceFolder('models')] },
+  },
+  {
+    name: 'web-models-imports',
+    comment: 'models/ takes only types from @caselens/contracts.',
+    severity: 'error',
+    from: { path: sliceFolder('models'), pathNot: TEST_FILES },
+    to: { path: '^packages/contracts/', dependencyTypesNot: ['type-only'] },
+  },
+  {
+    name: 'web-constants-imports',
+    comment: 'constants/ imports only contract types, models and other constants.',
+    severity: 'error',
+    from: { path: sliceFolder('constants'), pathNot: TEST_FILES },
+    to: { pathNot: ['^packages/contracts/', sliceFolder('models|constants')] },
+  },
+  {
+    name: 'web-constants-imports',
+    comment: 'constants/ takes only types from @caselens/contracts.',
+    severity: 'error',
+    from: { path: sliceFolder('constants'), pathNot: TEST_FILES },
+    to: { path: '^packages/contracts/', dependencyTypesNot: ['type-only'] },
+  },
+  {
+    name: 'web-pure-use-entity-rules',
+    comment:
+      'utils/, models/ and constants/ of a feature use only the rules.ts of an entity: its index.ts reaches React and TanStack Query.',
+    severity: 'error',
+    from: {
+      path: `${WEB_FEATURE}${CAPABILITY}(utils|models|constants)/`,
+      pathNot: TEST_FILES,
+    },
+    to: { path: `${WEB}entities/[^/]+/`, pathNot: `${WEB}entities/[^/]+/rules\\.ts$` },
+  },
+  {
+    name: 'web-api-no-ui',
+    comment: 'api/ imports no React, Next.js or Radix UI, no hook and no component.',
+    severity: 'error',
+    from: { path: sliceFolder('api'), pathNot: TEST_FILES },
+    to: {
+      path: [
+        npm('react|react-dom|next|radix-ui'),
+        `${WEB}shared/(ui|hooks)/`,
+        sliceFolder('hooks|components'),
+        WEB_HOOK,
+      ],
+    },
+  },
+  {
+    name: 'web-api-renderer-types',
+    comment: 'api/ may import @caselens/renderer for types only.',
+    severity: 'error',
+    from: { path: sliceFolder('api'), pathNot: TEST_FILES },
+    to: { path: '^packages/renderer/', dependencyTypesNot: ['type-only'] },
+  },
+  {
+    name: 'web-api-transport-passed-in',
+    comment:
+      'Sending a command and running the session stream get their transport as an argument; types are allowed.',
+    severity: 'error',
+    from: { path: `${WEB}features/workspace/api/(send-command|session-stream)\\.ts$` },
+    to: {
+      path: [
+        npm('axios|@tanstack/[^/]+'),
+        `${WEB}shared/(api-client|sse)/`,
+        `${WEB_FEATURE}${CAPABILITY}api/`,
+        `${WEB}entities/[^/]+/`,
+      ],
+      pathNot: `${WEB}entities/[^/]+/rules\\.ts$`,
+      dependencyTypesNot: ['type-only'],
+    },
+  },
+  {
+    name: 'web-hooks-no-components',
+    comment: 'hooks/ never imports a component or shared/ui.',
+    severity: 'error',
+    from: { path: sliceFolder('hooks'), pathNot: TEST_FILES },
+    to: { path: [sliceFolder('components'), `${WEB}shared/ui/`] },
+  },
+  {
+    name: 'web-components-api',
+    comment:
+      'components/ imports from api/ only the files that hold query options or read an error, and never shared/sse.',
+    severity: 'error',
+    from: { path: sliceFolder('components'), pathNot: [TEST_FILES, WEB_SESSION_BOUNDARY] },
+    to: { path: [`${WEB}shared/sse/`, sliceFolder('api')], pathNot: WEB_API_FOR_COMPONENTS },
+  },
+  {
+    name: 'web-session-boundary-api',
+    comment:
+      'session-boundary.tsx ends a session, so it also uses these files of api/ and shared/sse. The rest of web-components-api holds.',
+    severity: 'error',
+    from: { path: WEB_SESSION_BOUNDARY },
+    to: {
+      path: sliceFolder('api'),
+      pathNot: `${WEB}features/auth/api/(auth|session-channel|session-end)\\.ts$`,
+    },
+  },
+  {
+    name: 'web-no-testing-in-production',
+    comment: 'Only tests and testing/ import testing/.',
+    severity: 'error',
+    from: { path: WEB, pathNot: [TEST_FILES, WEB_TESTING] },
+    to: { path: WEB_TESTING },
+  },
+];
+
 const workspaceGraphRules = Object.entries(ALLOWED_WORKSPACE_DEPS).map(([from, allowed]) => ({
   name: `workspace-graph:${from}`,
   comment: `${from} may only depend on: ${allowed.join(', ') || 'nothing in the workspace'}`,
@@ -246,6 +421,7 @@ module.exports = {
     ...workspaceGraphRules,
     ...webFeatureEdgeRules,
     ...webLayerRules,
+    ...webFolderRules,
     {
       name: 'config-is-tooling-only',
       comment: 'packages/config holds presets for tooling files; source code never imports it.',

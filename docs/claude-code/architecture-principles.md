@@ -88,7 +88,7 @@ Decide by who uses it and why it changes. Every abstraction needs a clear respon
 | Infrastructure      | `apps/api/src/platform`, or the package that isolates the vendor                                                                                  |
 | UI components       | The feature's `components/`; catalog components in `packages/renderer`                                                                            |
 | Hooks               | In `packages/renderer`, beside their consumer. Web: the feature's `hooks/`, query hooks included                                                  |
-| Utilities, helpers  | API and packages: a module named for what it does, beside its consumer. Web: pure helper functions in the feature's `utils/`                      |
+| Utilities, helpers  | API and packages: a module named for what it does, beside its consumer. Web: pure helper functions and short browser functions in `utils/`        |
 | Constants           | Beside their single use; shared only when two consumers must agree. Web: the feature's `constants/`                                               |
 | Types and contracts | Local types stay local; wire shapes in `packages/contracts`                                                                                       |
 | Tests               | Beside the code; database suites in `apps/api/src/testing`; browser flows in `tests/e2e`. Web: test doubles and shared test helpers in `testing/` |

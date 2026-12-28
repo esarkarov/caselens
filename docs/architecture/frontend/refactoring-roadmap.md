@@ -42,7 +42,7 @@ Bring `apps/web/src` to the [approved architecture](architecture-decision.md) an
 
 ### Protection that would disappear without a report
 
-No check blocks a new folder today. Some rules simply stop matching when a file moves:
+Only a finished slice has a check that blocks a new folder. Some rules simply stop matching when a file moves:
 
 | Rule or test                                                                                            | Why it stops matching                                                | Changes with                                 |
 | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------- |

@@ -76,3 +76,17 @@ None exists yet. Each arrives in `.dependency-cruiser.cjs` with a fixture in `te
 - **A batch that moves a file also moves its protection:** the rule, its planted violation and every test that reads the file by path. No file may lose a rule without the owner's approval.
 - **From the first batch on, a check enforces that a finished feature has only approved files at its root.** It grows with each batch.
 - **Limit:** the temporary rules match the old places only. A file that moves out of them loses its rule without a report ([roadmap](../architecture/frontend/refactoring-roadmap.md#protection-that-would-disappear-without-a-report)).
+
+## Amendment (2026-12-28): rules for the responsibility folders
+
+The rules for the folders of [ADR 0016](0016-web-responsibility-folders.md) exist before the first file moves. Every temporary rule stays unchanged beside them until the last batch, so no file is without a rule in between.
+
+- **Pure folders:** `web-pure-folders` and `web-shared-pure-folders` (both `reachable`), `web-models-imports`, `web-constants-imports`, `web-pure-use-entity-rules`.
+- **`api/`:** `web-api-no-ui`, `web-api-renderer-types`, and `web-api-transport-passed-in` for `send-command.ts` and `session-stream.ts` of `workspace`.
+- **`hooks/`, `components/`, `testing/`:** `web-hooks-no-components`, `web-components-api`, `web-no-testing-in-production`.
+- **Exceptions, one file each, with a rule of their own for everything that is not excepted:** `features/audit/utils/surface-at.ts` (`web-surface-at-pure`, `web-surface-at-no-react`) and `features/auth/components/session-boundary.tsx` (`web-session-boundary-api`). They have their own names because dependency-cruiser joins `reachable` rules with the same name.
+- **Names that dependency-cruiser can't see** are limited by ESLint: the blocks `caselens/web-api-folder` and `caselens/web-hooks-and-components`. They repeat the options of `caselens/web-imports`, because a later block replaces them.
+- **Two repository tests:** the root of a finished slice (`web-conventions.test.ts`), and the paths in mocks and dynamic imports (`web-mock-paths.test.ts`), because Vitest does not report a mock whose path leads nowhere.
+- **A rule that matches nothing passes without a message.** So `tests/repo` requires a planted violation for every web rule, and for every folder and package that a rule of this amendment names in `path`. A wrong name in `pathNot` makes a rule stricter, and the clean fixture fails.
+- Test files are exempt from all of these import rules.
+- **Limit:** most of these rules match no file of today; each starts with the batch that moves the first file into its folder. `schemas/` and `config/` have no rule, and no file yet.

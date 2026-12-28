@@ -31,6 +31,6 @@ Security rules, the page policy, the API and package boundaries, Gate A and ever
 | Folders      | One folder per responsibility, in every feature and entity             | `components/` in every feature; `workspace` also has `domain/`, `application/` and `infrastructure/` |
 | Entities     | The same folder rules, with `index.ts` and `rules.ts` at the root      | `queries.ts` and rule modules at the root                                                            |
 | `shared/`    | A home for every file, proposed by the audit and approved by the owner | `api-client/`, `lib/`, `sse/`, `ui/`                                                                 |
-| Enforcement  | Rules for the new folders, and a root check for finished features      | Rules for the old layers and for modules at a slice root                                             |
+| Enforcement  | Rules for the new folders, and a root check for finished features      | Rules for the old and the new folders; the root check covers `cases` and `policies`                  |
 
 The current place of a file is not a reason to keep it there.

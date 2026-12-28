@@ -76,6 +76,18 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 | `infrastructure/` imports no UI, hook or `application/`                                                 | `web-infrastructure-direction`                                                         |
 | `components/` never imports `application/`, types included                                              | `web-components-no-application`                                                        |
 | A plain module imports no React, TanStack Query, `shared/ui` or component                               | `web-plain-module-no-ui`                                                               |
+| `utils/`, `models/` and `constants/` reach no UI, query or transport code, no hook and no `testing/`    | `web-pure-folders`, `web-shared-pure-folders`; for `surface-at.ts` `web-surface-at-*`  |
+| `models/` and `constants/` import only contract types and each other, as the standard says              | `web-models-imports`, `web-constants-imports`                                          |
+| `utils/`, `models/` and `constants/` of a feature use only an entity's `rules.ts`                       | `web-pure-use-entity-rules`                                                            |
+| `api/` imports no React, Next.js, Radix UI, hook or component, and only types of the renderer           | `web-api-no-ui`, `web-api-renderer-types`                                              |
+| `send-command` and `session-stream` in `api/` get their transport passed in                             | `web-api-transport-passed-in`                                                          |
+| `hooks/` never imports `components/` or `shared/ui`                                                     | `web-hooks-no-components`                                                              |
+| `components/` imports only query options and error readers from `api/`, and never `shared/sse`          | `web-components-api`; for `session-boundary.tsx` `web-session-boundary-api`            |
+| Production code never imports `testing/`                                                                | `web-no-testing-in-production`                                                         |
+| `api/` uses no hook of TanStack Query                                                                   | ESLint block `caselens/web-api-folder`                                                 |
+| `hooks/` and `components/` don't call `apiGet`, `apiSend` or `apiFetch`                                 | ESLint block `caselens/web-hooks-and-components`                                       |
+| A finished slice holds only approved files and folders at its root                                      | `tests/repo/src/web-conventions.test.ts`, `FINISHED_SLICES`                            |
+| A path in a mock or a dynamic import leads to a file                                                    | `tests/repo/src/web-mock-paths.test.ts`                                                |
 | A feature never imports `app`                                                                           | `web-features-no-app`                                                                  |
 | No `route.*` anywhere in `app/`, nothing under `app/api/` (including files with no imports)             | `web-no-route-handlers` and its `orphan` twin                                          |
 | The root layout never reaches Axios, Zod or `@caselens/contracts`                                       | `web-layout-no-api-client`                                                             |
@@ -87,11 +99,11 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 | kebab-case names; at most 4 folders, route groups not counted                                           | `tests/repo/src/web-conventions.test.ts` (`pnpm test`)                                 |
 | A fake case's catalog version matches the catalog                                                       | `tsc` (`typeof CATALOG_VERSION`)                                                       |
 
-**Temporary rules.** `web-domain-pure`, `web-application-*`, `web-infrastructure-direction`, `web-components-no-application`, `web-plain-module-no-ui` and `web-rules-use-entity-rules` protect the old structure until a batch replaces them ([ADR 0003](adr/0003-boundary-enforcement.md), amendments of 2026-12-28). They are no reason to keep the old folders. No tool checks the new folders yet. "Reaches" includes indirect and type-only imports.
+**Temporary rules.** `web-domain-pure`, `web-application-*`, `web-infrastructure-direction`, `web-components-no-application`, `web-plain-module-no-ui` and `web-rules-use-entity-rules` protect the old structure until a batch replaces them ([ADR 0003](adr/0003-boundary-enforcement.md), amendments of 2026-12-28). They are no reason to keep the old folders. The rules for the new folders exist beside them, but most match no file until a batch moves one there. "Reaches" includes indirect and type-only imports.
 
 The dependency-cruiser rules are tested against a generated fixture in `tests/repo/src/boundaries.test.ts`, where every web violation is written with `@/`. Because dependency-cruiser resolves `@/*` for every cruised file, a package that borrowed the alias would land in `apps/web` and fail its workspace-graph rule; the fixture covers that case too.
 
-Not enforced by a tool: that a hook never imports `components/`, the order of import groups, the `'use client'` placement, and the naming of types and constants.
+Not enforced by a tool: that a hook which still stands at the root of a slice never imports `components/`, that a component calls no request function which stands in the same file as its query options (`decideApproval`), the order of import groups, the `'use client'` placement, and the naming of types and constants.
 
 ## Session, times and wide tables (added 2026-12-24, UI milestone M0)
 

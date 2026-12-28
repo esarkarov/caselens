@@ -9,6 +9,7 @@
         "$TURBO_ROOT$/turbo.json",
         "$TURBO_ROOT$/pnpm-workspace.yaml",
         "$TURBO_ROOT$/.dependency-cruiser.cjs",
+        "$TURBO_ROOT$/eslint.config.js",
         "$TURBO_ROOT$/scripts/**",
         "$TURBO_ROOT$/.claude/**",
         "$TURBO_ROOT$/CLAUDE.md",

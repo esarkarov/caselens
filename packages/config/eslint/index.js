@@ -31,6 +31,30 @@ const PROXY_MESSAGE =
 const WEB_DEEP_RELATIVE_MESSAGE =
   'Use the @/ alias for imports that leave the current folder (docs/frontend-architecture.md). Relative imports stay within ./ or one level up.';
 
+const WEB_API_QUERY_MESSAGE =
+  'api/ uses queryOptions, infiniteQueryOptions and types of TanStack Query; a query or mutation hook goes in hooks/ (ADR 0016).';
+
+const WEB_REQUEST_MESSAGE =
+  'A hook or component sends no request itself: the request function goes in api/ (ADR 0016).';
+
+const WEB_TEST_FILES = ['**/*.test.{ts,tsx}'];
+
+/**
+ * Flat config replaces rule options rather than merging them, so every web block takes its import
+ * limits from here: they repeat the env-access paths and the limit on relative imports.
+ * @param {...object} patterns more limits for one block
+ * @returns {import("eslint").Linter.RulesRecord}
+ */
+const webImportLimits = (...patterns) => ({
+  'no-restricted-imports': [
+    'error',
+    {
+      paths: ENV_RESTRICTED_IMPORT_PATHS,
+      patterns: [{ group: ['../../*'], message: WEB_DEEP_RELATIVE_MESSAGE }, ...patterns],
+    },
+  ],
+});
+
 const ENV_RESTRICTED_SYNTAX = [
   {
     selector: "MemberExpression[object.name='process'][property.name='env']",
@@ -138,19 +162,35 @@ export function createRepoConfig({ rootDir }) {
       languageOptions: { globals: globals.browser },
     },
     {
-      // Flat config replaces rule options rather than merging them, so this block repeats
-      // the env-access paths. No ENV_ACCESS_ALLOWED_FILES entry lives under apps/web/src.
+      // No ENV_ACCESS_ALLOWED_FILES entry lives under apps/web/src.
       name: 'caselens/web-imports',
       files: ['apps/web/src/**/*.{ts,tsx}'],
-      rules: {
-        'no-restricted-imports': [
-          'error',
-          {
-            paths: ENV_RESTRICTED_IMPORT_PATHS,
-            patterns: [{ group: ['../../*'], message: WEB_DEEP_RELATIVE_MESSAGE }],
-          },
-        ],
-      },
+      rules: webImportLimits(),
+    },
+    {
+      name: 'caselens/web-api-folder',
+      files: ['apps/web/src/{features,entities}/**/api/**/*.{ts,tsx}'],
+      ignores: WEB_TEST_FILES,
+      rules: webImportLimits({
+        group: ['@tanstack/*'],
+        allowImportNames: ['queryOptions', 'infiniteQueryOptions'],
+        allowTypeImports: true,
+        message: WEB_API_QUERY_MESSAGE,
+      }),
+    },
+    {
+      name: 'caselens/web-hooks-and-components',
+      files: ['apps/web/src/{features,entities}/**/{hooks,components}/**/*.{ts,tsx}'],
+      ignores: [
+        ...WEB_TEST_FILES,
+        // It asks for /me itself until its request moves (step 5 of batch 12).
+        'apps/web/src/features/auth/components/session-boundary.tsx',
+      ],
+      rules: webImportLimits({
+        group: ['@/shared/api-client'],
+        importNames: ['apiFetch', 'apiGet', 'apiSend'],
+        message: WEB_REQUEST_MESSAGE,
+      }),
     },
     {
       // Repeats the env-access selectors, which this block's `no-restricted-syntax` replaces.
