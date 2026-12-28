@@ -68,7 +68,7 @@ Strict types, without unnecessary `any`; `unknown` for untrusted values. Infer l
 
 Feature code and its tests stay with the feature that uses them; infrastructure in `platform` or the package that isolates the vendor; types and contracts that cross the wire in `contracts`. Shared code moves out only for a second consumer, into a module named for what it does. Every abstraction needs a responsibility and a consumer. Outside `apps/web/src`, no generic `utils`, `helpers`, `constants`, `services`, `hooks` or `types` folders.
 
-In `apps/web/src`, every file of a feature or entity goes in a folder for its responsibility: `components/`, `hooks/`, `api/`, `models/`, `schemas/`, `constants/`, `utils/`, `config/` or `testing/` ([standard](docs/architecture/frontend/folder-and-coding-standard.md)). This is the target; the code still has the old structure. Move no file without the approved migration matrix and batch.
+In `apps/web/src`, every file of a feature or entity goes in a folder for its responsibility: `components/`, `hooks/`, `api/`, `models/`, `schemas/`, `constants/`, `utils/`, `config/` or `testing/` ([standard](docs/architecture/frontend/folder-and-coding-standard.md)). The migration is in progress; the [roadmap](docs/architecture/frontend/refactoring-roadmap.md) names the finished slices. Move no file without the approved migration matrix and batch.
 
 ## Quality
 

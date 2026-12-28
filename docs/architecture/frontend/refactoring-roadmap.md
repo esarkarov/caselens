@@ -2,7 +2,7 @@
 
 **Status:** Approved by the owner, 28 December 2026. The order of work is approved; each batch needs its own approval.
 **Replaces:** the plan that moved `workspace` and `approvals` into `domain/`, `application/` and `infrastructure/`.
-**Today:** `shared/` and `entities/` have the approved structure; the rest of the code still has the old one.
+**Today:** the migration is in progress. The [finished slices](#finished-slices) have the approved structure; the rest of the code still has the old one.
 
 ## 1. Objective
 
@@ -16,9 +16,13 @@ Bring `apps/web/src` to the [approved architecture](architecture-decision.md) an
 | 2    | Bring the repository's documents and instructions in line with the architecture | The owner approves the file-by-file plan          | This change               |
 | 3    | Live audit of every source file                                                 | The owner accepts the audit                       | Accepted                  |
 | 4    | Target trees and the file-level migration matrix                                | The owner approves the matrix and the first batch | Approved                  |
-| 5    | Migration in batches                                                            | The owner approves each batch                     | Batches 1 to 4 done       |
+| 5    | Migration in batches                                                            | The owner approves each batch                     | Batches 1 to 5 done       |
 | 6    | Final check of rules and documents                                              | The owner accepts the result                      | Not started               |
 | 7    | Forms, then M17, Phase 7 and Phase 8                                            | Each has its own approval                         | Not started               |
+
+### Finished slices
+
+`shared/`; the entities `case`, `person`, `policy` and `session`; the features `cases`, `policies`, `settings` and `usage`. `FINISHED_SLICES` in `tests/repo/src/web-conventions.test.ts` checks the roots of the entities and features. Each batch adds its own.
 
 ### What stays from the old plan
 

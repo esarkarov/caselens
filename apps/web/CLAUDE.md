@@ -10,7 +10,7 @@ Read these before any frontend work. Folders, responsibilities and names: [web a
 
 ### Where a file goes
 
-**The code still has the old structure; the folders below are the approved target.** Move no file until the owner has approved the audit, the migration matrix and the batch that contains it. The place of an old file is not an example for a new one.
+**The migration to the folders below is in progress; the [roadmap](../../docs/architecture/frontend/refactoring-roadmap.md) names the finished slices.** Move no file until the owner has approved the audit, the migration matrix and the batch that contains it. The place of an old file is not an example for a new one.
 
 - `components/`: React components.
 - `hooks/`: code that needs React, query and mutation hooks included.

@@ -6,7 +6,7 @@ How code is imported, rendered and tested in the web app, and how its screens be
 
 Imports flow one way: **`app` → `features` → `entities` → `shared`**. Nothing imports a level above it.
 
-**Outside `shared/` and `entities/`, the code still has the structure from before ADR 0016:** hooks, `queries.ts` and plain modules at the root of a feature, and `domain/`, `application/` and `infrastructure/` in `workspace`. File paths in this guide name today's places. A file moves only in an approved batch of the [roadmap](architecture/frontend/refactoring-roadmap.md), and an old place is no example for a new file.
+**Outside the finished slices that the [roadmap](architecture/frontend/refactoring-roadmap.md#finished-slices) names, the code still has the structure from before ADR 0016:** hooks, `queries.ts` and plain modules at the root of a feature, and `domain/`, `application/` and `infrastructure/` in `workspace`. File paths in this guide name today's places. A file moves only in an approved batch of the [roadmap](architecture/frontend/refactoring-roadmap.md), and an old place is no example for a new file.
 
 **Authority.** The server alone decides permissions, limits, money and execution. A web rule is for display and workflow.
 
@@ -213,6 +213,6 @@ Not enforced by a tool: that a hook which still stands at the root of a slice ne
 - **The replay groups by run.** A step belongs to the last `run.started` before it, so what a person did after a run stands under that run. The question comes from the messages of the session snapshot, under a query key of its own: the workspace starts from its cached snapshot, which this read must not make look fresh.
 - **Decision jumps** stop at what a person requested, approved or rejected, not at what the server answered.
 - **Two tabs below 1024 px,** Steps and View. Choosing a step opens the view and moves the focus to the step's line.
-- **What a role may do** is written once in the web (`features/settings/role-permissions.ts`) and compared with the server by `tests/repo/src/role-permissions.test.ts`, which runs the API's own rules with their imports replaced. The server decides; the table only says so.
-- **Costs** are added as integers and turned into two decimals last (`features/usage/usage-cost.ts`). They are in US dollars, because the model prices always are ([ADR 0014 amendment](adr/0014-phase-7-security-observability.md#amendment-2026-12-27-model-prices-are-in-us-dollars-b121)); the web writes "USD" itself. "Not complete" stands for a sum with a run that has no recorded cost.
+- **What a role may do** is written once in the web (`features/settings/constants/role-permissions.ts`) and compared with the server by `tests/repo/src/role-permissions.test.ts`, which runs the API's own rules with their imports replaced. The server decides; the table only says so.
+- **Costs** are added as integers and turned into two decimals last (`features/usage/utils/usage-cost.ts`). They are in US dollars, because the model prices always are ([ADR 0014 amendment](adr/0014-phase-7-security-observability.md#amendment-2026-12-27-model-prices-are-in-us-dollars-b121)); the web writes "USD" itself. "Not complete" stands for a sum with a run that has no recorded cost.
 - **The cost chart is our own SVG.** Positions are attributes and colours are classes, so the page policy needs no exception. It is an image with a description, and the table below it holds the same numbers.
