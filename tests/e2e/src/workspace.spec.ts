@@ -300,16 +300,19 @@ test('the tabs work by keyboard, and only where tabs are shown', async ({ browse
   const page = await context.newPage();
   await openCase(page, USERS.manager.email, JOURNEY_CASES.lateDelivery);
 
-  for (const [width, names] of [
-    [390, PANES],
-    [1000, TABS.two],
+  for (const [width, layout, names] of [
+    [390, 'one', PANES],
+    [1000, 'two', TABS.two],
   ] as const) {
     await page.setViewportSize({ width, height: 800 });
+    // CSS hides a tab before React has measured the new width and moves among the new tabs.
+    await expect(panes(page)).toHaveAttribute('data-layout', layout);
     await expect(page.getByRole('tab')).toHaveText([...names]);
     const chosen = page.getByRole('tab', { selected: true });
     await expect(chosen).toHaveCount(1);
     await chosen.focus();
     await page.keyboard.press('Home');
+    await expect(chosen).toHaveText(names[0] ?? '');
     for (const name of [...names.slice(1), names[0]]) {
       await page.keyboard.press('ArrowRight');
       await expect(chosen).toHaveText(name ?? '');
