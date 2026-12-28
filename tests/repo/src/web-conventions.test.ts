@@ -44,6 +44,78 @@ function listFiles(dir: string): string[] {
     );
 }
 
+/** The slices whose files all have their folder (ADR 0016). Each batch of the migration adds its own. */
+const FINISHED_SLICES = ['features/cases', 'features/policies'];
+
+const RESPONSIBILITY_FOLDERS = new Set([
+  'api',
+  'components',
+  'config',
+  'constants',
+  'hooks',
+  'models',
+  'schemas',
+  'testing',
+  'utils',
+]);
+
+/** What the owner approved at the root of one slice, beside `index.ts` and `README.md`. */
+const ROOT_FILE_EXCEPTIONS: Readonly<Record<string, readonly string[]>> = {
+  'entities/session': ['rules.ts'],
+};
+
+/** @param files POSIX paths under src/ */
+function sliceRootErrors(slice: string, files: readonly string[]): string[] {
+  const rootFiles = ['index.ts', 'README.md', ...(ROOT_FILE_EXCEPTIONS[slice] ?? [])];
+  const own = files
+    .filter((file) => file.startsWith(`${slice}/`))
+    .map((file) => file.slice(slice.length + 1));
+  if (!own.includes('index.ts')) return [`${slice}: has no index.ts`];
+  return own.flatMap((file) => {
+    const [first = '', ...rest] = file.split('/');
+    if (rest.length === 0) {
+      return rootFiles.includes(first) ? [] : [`${slice}: "${first}" stands at the root`];
+    }
+    return RESPONSIBILITY_FOLDERS.has(first) ? [] : [`${slice}: "${first}/" is no approved folder`];
+  });
+}
+
+describe('the root of a finished slice', () => {
+  it('holds only the approved files and folders', () => {
+    const files = listFiles(WEB_SRC);
+    expect(FINISHED_SLICES.flatMap((slice) => sliceRootErrors(slice, files))).toEqual([]);
+  });
+
+  it('accepts the approved files and folders', () => {
+    const files = [
+      'entities/session/index.ts',
+      'entities/session/rules.ts',
+      'entities/session/README.md',
+      'entities/session/utils/offer.ts',
+      'entities/session/utils/offer.test.ts',
+      'features/cases/queries.ts',
+    ];
+    expect(sliceRootErrors('entities/session', files)).toEqual([]);
+  });
+
+  it.each([
+    ['queries.ts', '"queries.ts" stands at the root'],
+    ['queries.test.ts', '"queries.test.ts" stands at the root'],
+    ['rules.ts', '"rules.ts" stands at the root'],
+    ['util/money.ts', '"util/" is no approved folder'],
+    ['domain/money.ts', '"domain/" is no approved folder'],
+  ])('rejects %s', (file, error) => {
+    const files = ['features/cases/index.ts', `features/cases/${file}`];
+    expect(sliceRootErrors('features/cases', files)).toEqual([`features/cases: ${error}`]);
+  });
+
+  it('rejects a slice that does not exist', () => {
+    expect(sliceRootErrors('features/case', ['features/cases/index.ts'])).toEqual([
+      'features/case: has no index.ts',
+    ]);
+  });
+});
+
 describe('apps/web/src naming and depth', () => {
   it('has kebab-case names and at most 4 counted folders', () => {
     const files = listFiles(WEB_SRC);
