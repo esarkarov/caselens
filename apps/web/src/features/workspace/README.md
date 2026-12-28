@@ -9,7 +9,7 @@ The investigation workspace: run controls, live activity, the agent-built case v
 - `entities/session/offer.ts` — which action a card on the stored surface offers, and when two offers are the same.
 - `offer-refusal.ts` — the words why the server would not take an offer now ("Already done on …", "Already requested: …", "Not available: …"). The card and "Server check" both use it, so they never disagree (M13c).
 - `use-renderer-host.ts` — the renderer host: dataset pages, policy clauses (read through `@/entities/policy`) and the commands above. `describeAction` returns the server-written summary of an offer that is not blocked, `{ unavailable }` with the reason of one that is, or null without a view. It gets a new identity when a reason changes in the actions read, so an open card follows a request that settles.
-- `entities/session/session-queries.ts` — the session, actions and dataset page reads with their keys, which the replay uses too.
+- `entities/session/session-queries.ts` — the session, actions and dataset page reads with their keys, and `readLogPage`, one page of the log. The replay uses them too.
 - `action-queries.ts` — the actions read, polled every 5 seconds only while a request is `executing` or `pending_approval`, and the action request.
 - `queries.ts` — the snapshot and log queries with their keys, the run commands and the interaction request.
 - `components/` — the case workspace, run controls, run activity and the actions panel: the session's offers and requests as the server records them, with server-written summaries, statuses and reasons. Nothing on the agent's surface feeds it.

@@ -1,4 +1,9 @@
-import { CaseSessionResponse, DatasetRowsPage, SessionActionsResponse } from '@caselens/contracts';
+import {
+  CaseSessionResponse,
+  DatasetRowsPage,
+  LogResponse,
+  SessionActionsResponse,
+} from '@caselens/contracts';
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 
 import { apiGet, apiSend } from '@/shared/api-client';
@@ -35,6 +40,20 @@ export const sessionActionsQuery = (sessionId: string) =>
         signal,
       }),
   });
+
+const LOG_PAGE = 200;
+
+/** One page of the session's log: the events after `after`, oldest first. */
+export const readLogPage = (
+  sessionId: string,
+  after: number,
+  signal: AbortSignal,
+): Promise<LogResponse> =>
+  apiGet(
+    `/sessions/${encodeURIComponent(sessionId)}/log?after=${String(after)}&limit=${String(LOG_PAGE)}`,
+    LogResponse,
+    { signal },
+  );
 
 export function loadDatasetPage(
   client: QueryClient,

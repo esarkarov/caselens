@@ -1,14 +1,9 @@
-import {
-  ListAuditResponse,
-  LogResponse,
-  SessionSnapshot,
-  type AuditEntry,
-} from '@caselens/contracts';
+import { ListAuditResponse, SessionSnapshot, type AuditEntry } from '@caselens/contracts';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 
+import { readLogPage } from '@/entities/session';
 import { apiGet } from '@/shared/api-client';
 
-const LOG_PAGE = 200;
 const AUDIT_PAGE = 100;
 const ORGANIZATION_PAGE = 25;
 const MAX_CASE_AUDIT_PAGES = 20;
@@ -32,12 +27,7 @@ export const auditKeys = {
 export const logQuery = (sessionId: string) =>
   infiniteQueryOptions({
     queryKey: auditKeys.log(sessionId),
-    queryFn: ({ pageParam, signal }) =>
-      apiGet(
-        `/sessions/${encodeURIComponent(sessionId)}/log?after=${String(pageParam)}&limit=${String(LOG_PAGE)}`,
-        LogResponse,
-        { signal },
-      ),
+    queryFn: ({ pageParam, signal }) => readLogPage(sessionId, pageParam, signal),
     initialPageParam: 0,
     getNextPageParam: (page) => page.nextAfter,
     staleTime: 0,

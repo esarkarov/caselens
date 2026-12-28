@@ -1,14 +1,15 @@
 import {
-  LogResponse,
   RunResponse,
   SessionSnapshot,
   StartRunResponse,
   type Interaction,
   type LogEntry,
+  type LogResponse,
   type StartRunRequest,
 } from '@caselens/contracts';
 import { queryOptions, useMutation } from '@tanstack/react-query';
 
+import { readLogPage } from '@/entities/session';
 import { apiGet, apiSend } from '@/shared/api-client';
 
 export const workspaceKeys = {
@@ -24,7 +25,6 @@ export const snapshotQuery = (sessionId: string) =>
       apiGet(`/sessions/${encodeURIComponent(sessionId)}/snapshot`, SessionSnapshot, { signal }),
   });
 
-const LOG_PAGE = 200;
 const MAX_LOG_PAGES = 20;
 
 /** Every event of the session in order, or null when there are more than are read here. */
@@ -32,11 +32,7 @@ async function readLog(sessionId: string, signal: AbortSignal): Promise<LogEntry
   const entries: LogEntry[] = [];
   let after: number | null = 0;
   for (let page = 0; page < MAX_LOG_PAGES; page += 1) {
-    const answer: LogResponse = await apiGet(
-      `/sessions/${encodeURIComponent(sessionId)}/log?after=${String(after)}&limit=${String(LOG_PAGE)}`,
-      LogResponse,
-      { signal },
-    );
+    const answer: LogResponse = await readLogPage(sessionId, after, signal);
     entries.push(...answer.entries);
     after = answer.nextAfter;
     if (after === null) return entries;
