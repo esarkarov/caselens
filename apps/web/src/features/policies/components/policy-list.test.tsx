@@ -4,9 +4,9 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { policyKeys } from '@/entities/policy';
 import { formatMinor } from '@/shared/lib/money';
 
-import { policyKeys } from '../queries';
 import { PolicyList } from './policy-list';
 
 const randomLimit = () => 1 + Math.floor(Math.random() * 9_000_000);

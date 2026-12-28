@@ -3,7 +3,7 @@
 import type { CurrencyCode, Role } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
 
-import { policiesQuery } from '@/features/policies';
+import { policiesQuery } from '@/entities/policy';
 import { ApiError } from '@/shared/api-client';
 import { formatMinor } from '@/shared/lib/money';
 import { ROLE_LABELS } from '@/shared/lib/role-labels';

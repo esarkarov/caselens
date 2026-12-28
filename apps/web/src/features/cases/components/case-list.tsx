@@ -4,14 +4,14 @@ import type { ListCasesResponse } from '@caselens/contracts';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
 
-import { useMe } from '@/features/navigation';
+import { useCases } from '@/entities/case';
+import { useMe } from '@/entities/person';
 import { ApiError } from '@/shared/api-client';
 import { CASE_STATUS_WORDS } from '@/shared/lib/case-words';
 import { useMinWidth } from '@/shared/lib/use-min-width';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
-import { useCases } from '../queries';
 import { CaseCards, CaseTable } from './case-rows';
 
 const ASSIGNED_TO_ME_URL = '/cases?assigned=me';

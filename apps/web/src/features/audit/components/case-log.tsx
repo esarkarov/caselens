@@ -5,7 +5,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useMemo, useRef } from 'react';
 
-import { useCase } from '@/features/cases';
+import { useCase } from '@/entities/case';
 import { CaseBreadcrumb, usePageReference } from '@/features/navigation';
 import { sessionActionsQuery, sessionQuery } from '@/features/workspace';
 import { ApiError } from '@/shared/api-client';

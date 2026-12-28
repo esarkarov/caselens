@@ -5,7 +5,7 @@ import { SurfaceRenderer, type RendererHost } from '@caselens/renderer';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
-import { findPolicyClause } from '@/features/policies';
+import { findPolicyClause } from '@/entities/policy';
 import {
   SURFACE_CAPTIONS,
   StoredRejectionsContext,

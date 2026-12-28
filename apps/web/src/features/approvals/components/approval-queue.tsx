@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 
-import { policiesQuery } from '@/features/policies';
+import { policiesQuery } from '@/entities/policy';
 import { ApiError } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';

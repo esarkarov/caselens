@@ -4,7 +4,8 @@ import { Check, ChevronsUpDown, LogOut } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useRef } from 'react';
 
-import { RailTooltip, SIDEBAR_ITEM, useMe, useShellPlace } from '@/features/navigation';
+import { useMe } from '@/entities/person';
+import { RailTooltip, SIDEBAR_ITEM, useShellPlace } from '@/features/navigation';
 import { ROLE_LABELS } from '@/shared/lib/role-labels';
 import type { ThemeChoice } from '@/shared/lib/theme';
 import { useTheme } from '@/shared/lib/theme-provider';

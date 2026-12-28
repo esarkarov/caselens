@@ -4,12 +4,12 @@ import type { PolicyVersionSummary } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 
+import { policiesQuery } from '@/entities/policy';
 import { ApiError } from '@/shared/api-client';
 import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { Button } from '@/shared/ui/button';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
-import { policiesQuery } from '../queries';
 import { PolicyVersionBody } from './policy-version';
 
 const STATUS_WORDS: Readonly<Record<PolicyVersionSummary['status'], string>> = {

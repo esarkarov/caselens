@@ -7,7 +7,7 @@ How code is laid out, named and imported in the web app. The layers and their re
 ```
 app/          routes only: layout.tsx, page.tsx, globals.css
 features/     one folder per product slice: auth, cases, workspace, approvals, audit, usage, settings
-entities/     concepts that several features share: person, policy, case, session (planned, no file yet)
+entities/     concepts that several features share: person, policy, case; session is planned
 shared/       api-client/ (apiFetch, apiGet, apiSend, errors), lib/ (Providers), sse/ (openEventSource), ui/ (Radix primitives, later)
 ```
 
@@ -28,7 +28,7 @@ shared/    api-client/  lib/  ui/  sse/
 
 **Plain modules.** A module at a feature's root that is not a hook, a query file, an entry or a test double imports no React, TanStack Query, `shared/ui` or component. It may read `ApiError` to map an error.
 
-**Entities** ([ADR 0015](adr/0015-frontend-layers.md); planned, the folder comes with its first file). A concept with consumers in two features. Its query modules may use TanStack Query and `shared/api-client`; it imports no feature and no other entity. `index.ts` is the entry. An entity that also owns rules has a second entry, `rules.ts`, with pure code only, and no name is exported by both. Only `session` will have both.
+**Entities** ([ADR 0015](adr/0015-frontend-layers.md)). A concept with consumers in two features. `person`, `policy` and `case` hold only queries; `session` is planned. Its query modules may use TanStack Query and `shared/api-client`; it imports no feature and no other entity. `index.ts` is the entry. An entity that also owns rules has a second entry, `rules.ts`, with pure code only, and no name is exported by both. Only `session` will have both.
 
 **Inner layers** (planned, only in `workspace` and `approvals`): `components/` → `use-<x>.ts` → `application/` → `domain/`, and `infrastructure/` → `domain/`. Use cases in `application/` take transport functions as arguments. `domain/` and `application/` import of an entity only its `rules.ts`, and `application/` imports only types of the renderer. The table of what each layer may import is in ADR 0015.
 
@@ -111,7 +111,7 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 | kebab-case names; at most 4 folders, route groups not counted                                           | `tests/repo/src/web-conventions.test.ts` (`pnpm test`)                                 |
 | A fake case's catalog version matches the catalog                                                       | `tsc` (`typeof CATALOG_VERSION`)                                                       |
 
-The rules for `entities/` and the inner layers exist before the folders do ([ADR 0003](adr/0003-boundary-enforcement.md), amendment of 2026-12-28). "Reaches" includes indirect and type-only imports.
+The rules for `entities/` and the inner layers came before the folders ([ADR 0003](adr/0003-boundary-enforcement.md), amendment of 2026-12-28). "Reaches" includes indirect and type-only imports.
 
 The dependency-cruiser rules are tested against a generated fixture in `tests/repo/src/boundaries.test.ts`, where every web violation is written with `@/`. Because dependency-cruiser resolves `@/*` for every cruised file, a package that borrowed the alias would land in `apps/web` and fail its workspace-graph rule; the fixture covers that case too.
 
@@ -200,7 +200,7 @@ Not enforced by a tool: that a hook never imports `components/`, the order of im
 
 - **The tab is in the address,** `/approvals?status=approved`, so Back and a reload work. `ApprovalQueue` reads it with `useSearchParams` and stands in a `Suspense`.
 - **No Radix Tabs.** It writes `style` attributes into the server's HTML, and the Content-Security-Policy blocks them. `shared/ui/tab-list.tsx` implements the pattern instead (arrow keys, Home, End, one tab stop).
-- **Two features meet in `app`.** `navigation` already imports `approvals` for the waiting count, so `approvals` can't import `useMe`. `app/(app)/approvals/approvals-for-me.tsx` reads who is signed in and passes it on.
+- **Two features meet in `app`.** `navigation` imports `approvals` for the waiting count, so `approvals` could not import `useMe` while it was in `navigation`. `useMe` is now in `entities/person`; `app/(app)/approvals/approvals-for-me.tsx` still reads who is signed in and passes it on.
 - **A typed reason is not lost.** When a request settles while its reject dialog is open, `ReasonDialog` (`ended`) says what happened and keeps the text to copy. A reason that the server did not take stays on the case page until the next command.
 - **A card that is not available has no buttons.** While `describeAction` returns `{ unavailable }`, the card shows the reason and neither Approve nor Reject, and the reason takes the focus of a button that goes. A failed read keeps the buttons, and the replay keeps them disabled. A waiting request is rejected in the Record pane.
 - **A rejected proposal is a person's decision (B113).** The server replaces the card with a `Text`. `caseViewRegistry` (`workspace/components/rejected-proposal.tsx`) replaces the renderer's `Text` component and shows such a text with the margin of a person, only when a stored action proves it. The case view and the replay both use it. The dialog stays open until the server has stored the rejection.

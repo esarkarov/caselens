@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 
-import { useMe } from '@/features/navigation';
+import { useMe } from '@/entities/person';
 import { apiGet, isUnauthenticated } from '@/shared/api-client';
 import { PRODUCT_TITLE } from '@/shared/lib/document-title';
 import { closeEventSources } from '@/shared/sse/open-event-source';

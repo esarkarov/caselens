@@ -4,7 +4,7 @@ import type { Role, UsageQuery, UsageResponse } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 
-import { useMe } from '@/features/navigation';
+import { useMe } from '@/entities/person';
 import { ApiError } from '@/shared/api-client';
 import { useMinWidth } from '@/shared/lib/use-min-width';
 import { formatUtcDate } from '@/shared/lib/utc-time';

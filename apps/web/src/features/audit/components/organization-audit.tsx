@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useRef } from 'react';
 
-import { useMe } from '@/features/navigation';
+import { useMe } from '@/entities/person';
 import { ApiError } from '@/shared/api-client';
 import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { Button } from '@/shared/ui/button';

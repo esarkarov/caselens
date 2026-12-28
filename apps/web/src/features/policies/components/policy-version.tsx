@@ -4,6 +4,7 @@ import { CaseType, ROLES, type PolicyClause, type PolicyVersionSummary } from '@
 import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 
+import { policyVersionQuery } from '@/entities/policy';
 import { CASE_TYPE_WORDS } from '@/shared/lib/case-words';
 import { formatMinor } from '@/shared/lib/money';
 import { ROLE_LABELS } from '@/shared/lib/role-labels';
@@ -11,8 +12,6 @@ import { cn } from '@/shared/ui/cn';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 import { unbroken } from '@/shared/ui/unbroken';
-
-import { policyVersionQuery } from '../queries';
 
 function RefundLimits({ version }: Readonly<{ version: PolicyVersionSummary }>) {
   const limits = version.limits.refundApprovalLimitMinor;

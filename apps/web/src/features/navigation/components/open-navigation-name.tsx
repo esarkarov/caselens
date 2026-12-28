@@ -1,9 +1,9 @@
 'use client';
 
+import { useMe } from '@/entities/person';
 import { useWaitingCount } from '@/features/approvals';
 
 import { linksFor } from '../links';
-import { useMe } from '../queries';
 import { CountMarker } from './count-marker';
 
 const NAME = 'Open navigation';

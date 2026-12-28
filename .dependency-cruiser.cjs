@@ -54,14 +54,12 @@ const WEB_NO_ROUTE_HANDLERS_COMMENT =
  * import is gone; a new one needs the owner's approval.
  */
 const FEATURE_EDGES = {
-  approvals: ['policies'],
-  audit: ['cases', 'navigation', 'policies', 'workspace'],
+  audit: ['navigation', 'workspace'],
   auth: ['navigation'],
-  cases: ['navigation'],
+  // No import is left; the planted violation in tests/repo names this feature's rule.
+  cases: [],
   navigation: ['approvals'],
-  settings: ['navigation', 'policies'],
-  usage: ['navigation'],
-  workspace: ['auth', 'cases', 'navigation', 'policies'],
+  workspace: ['auth', 'navigation'],
 };
 
 const WEB_FEATURE = `${WEB}features/[^/]+/`;

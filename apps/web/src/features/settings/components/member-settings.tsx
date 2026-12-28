@@ -3,7 +3,7 @@
 import { ROLES, type Member, type Role } from '@caselens/contracts';
 import { useId, useRef, useState, type ReactNode } from 'react';
 
-import { useMe } from '@/features/navigation';
+import { useMe } from '@/entities/person';
 import { ApiError } from '@/shared/api-client';
 import { ROLE_LABELS } from '@/shared/lib/role-labels';
 import { useMinWidth } from '@/shared/lib/use-min-width';

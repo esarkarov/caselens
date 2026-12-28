@@ -3,7 +3,7 @@
 import type { ActionRecord, Case, SequencedEvent, Surface } from '@caselens/contracts';
 import { Fragment, type ReactNode } from 'react';
 
-import { useMe } from '@/features/navigation';
+import { useMe } from '@/entities/person';
 import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '@/shared/lib/case-words';
 import { unbroken } from '@/shared/ui/unbroken';
 

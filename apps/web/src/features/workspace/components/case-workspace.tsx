@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { useCase } from '@/features/cases';
+import { useCase } from '@/entities/case';
 import { usePageReference } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
 import { RequestProblem } from '@/shared/ui/request-problem';

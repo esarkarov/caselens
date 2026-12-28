@@ -2,9 +2,9 @@
 
 import type { ReactNode } from 'react';
 
+import { useMe } from '@/entities/person';
 import { Logo } from '@/shared/ui/logo';
 
-import { useMe } from '../queries';
 import { AppNavigation } from './app-navigation';
 
 /**

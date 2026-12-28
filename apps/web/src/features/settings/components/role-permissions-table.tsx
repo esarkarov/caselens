@@ -4,7 +4,7 @@ import { ROLES, type Role, type RoleLimits } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 
-import { policiesQuery } from '@/features/policies';
+import { policiesQuery } from '@/entities/policy';
 import { formatMinor } from '@/shared/lib/money';
 import { ROLE_LABELS } from '@/shared/lib/role-labels';
 import { useMinWidth } from '@/shared/lib/use-min-width';

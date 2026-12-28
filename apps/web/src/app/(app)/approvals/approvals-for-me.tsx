@@ -1,7 +1,7 @@
 'use client';
 
+import { useMe } from '@/entities/person';
 import { ApprovalQueue } from '@/features/approvals';
-import { useMe } from '@/features/navigation';
 
 /** Joins the two features here, because navigation already reads the waiting count of approvals. */
 export function ApprovalsForMe() {
