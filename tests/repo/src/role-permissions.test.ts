@@ -252,7 +252,7 @@ const SERVER: Readonly<Record<string, (role: Role) => Promise<string>>> = {
   members: membersOf,
 };
 
-const stated = load(`${WEB}/settings/role-permissions.ts`).ROLE_PERMISSIONS as readonly {
+const stated = load(`${WEB}/settings/constants/role-permissions.ts`).ROLE_PERMISSIONS as readonly {
   readonly id: string;
   readonly access: Readonly<Record<Role, string>>;
 }[];

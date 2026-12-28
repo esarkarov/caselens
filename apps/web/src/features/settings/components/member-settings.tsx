@@ -16,9 +16,9 @@ import { RequestProblem } from '@/shared/ui/request-problem';
 import { ScrollRegion } from '@/shared/ui/scroll-region';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 
-import { useMembers } from '../queries';
-import { describeRoleChange, toneOfRoleChange } from '../role-change-outcome';
-import { useRoleChange } from '../use-role-change';
+import { useMembers } from '../hooks/use-members';
+import { useRoleChange } from '../hooks/use-role-change';
+import { describeRoleChange, toneOfRoleChange } from '../utils/explain-role-change';
 import { RolePermissionsTable } from './role-permissions-table';
 
 const MEMBERS_CAPTION = 'Members and their roles';

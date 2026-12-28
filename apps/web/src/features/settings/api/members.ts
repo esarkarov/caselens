@@ -1,5 +1,5 @@
 import { ListMembersResponse, MemberResponse, type Role } from '@caselens/contracts';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions } from '@tanstack/react-query';
 
 import { apiGet, apiSend } from '@/shared/api-client';
 
@@ -7,8 +7,8 @@ export const memberKeys = {
   list: () => ['settings', 'members'] as const,
 };
 
-export const useMembers = () =>
-  useQuery({
+export const membersQuery = () =>
+  queryOptions({
     queryKey: memberKeys.list(),
     queryFn: ({ signal }) => apiGet('/members', ListMembersResponse, { signal }),
     staleTime: 0,

@@ -52,6 +52,8 @@ const FINISHED_SLICES = [
   'entities/session',
   'features/cases',
   'features/policies',
+  'features/settings',
+  'features/usage',
 ];
 
 const RESPONSIBILITY_FOLDERS = new Set([

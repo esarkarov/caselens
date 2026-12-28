@@ -10,7 +10,7 @@ import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 import { formatMinor } from '@/shared/utils/money';
 
-import { ACCESS_WORDS, ROLE_PERMISSIONS, type Permission } from '../role-permissions';
+import { ACCESS_WORDS, ROLE_PERMISSIONS, type Permission } from '../constants/role-permissions';
 
 /** `null`: no policy is active, and then the server lets nobody refund. */
 type Limits = RoleLimits | null | undefined;

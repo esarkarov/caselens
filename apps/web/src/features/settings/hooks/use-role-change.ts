@@ -2,8 +2,9 @@ import type { Role } from '@caselens/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
 
-import { changeMemberRole, memberKeys } from './queries';
-import { refusedOutcome, type RoleChangeOutcome } from './role-change-outcome';
+import { changeMemberRole, memberKeys } from '../api/members';
+import { refusedOutcome } from '../api/role-change-error';
+import type { RoleChangeOutcome } from '../models/role-change-outcome';
 
 export interface RoleChangeNotice {
   /** Grows with every notice, so the same outcome twice is still announced. */
