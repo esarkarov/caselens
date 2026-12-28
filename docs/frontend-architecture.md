@@ -86,25 +86,36 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 
 ## What enforces what
 
-| Rule                                                                                        | Enforced by                                                                            |
-| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| A feature uses another feature only through its `index.ts`                                  | `web-feature-isolation` (`pnpm check:boundaries`)                                      |
-| Code outside `features/` reaches a feature only through its `index.ts`                      | `web-feature-public-entry`                                                             |
-| `shared` never imports `app` or `features`                                                  | `web-shared-no-app-or-features`                                                        |
-| A feature never imports `app`                                                               | `web-features-no-app`                                                                  |
-| No `route.*` anywhere in `app/`, nothing under `app/api/` (including files with no imports) | `web-no-route-handlers` and its `orphan` twin                                          |
-| The root layout never reaches Axios, Zod or `@caselens/contracts`                           | `web-layout-no-api-client`                                                             |
-| The proxy (`src/proxy.ts`, `src/content-security-policy.ts`) reaches only `next`            | `web-proxy-headers-only`                                                               |
-| The proxy makes no redirect, rewrite, body, `fetch` or cookie read                          | ESLint block `caselens/web-proxy` (`pnpm lint`)                                        |
-| Every document has the policy and no page breaks it                                         | `tests/e2e`: `policy.spec.ts` and the watch in `policy-watch.ts` on every test         |
-| `@/` imports always resolve                                                                 | `no-unresolvable`; the checker fails if `apps/web/tsconfig.json` is missing or invalid |
-| No `../../` imports in `apps/web/src`                                                       | ESLint core `no-restricted-imports`, block `caselens/web-imports` (`pnpm lint`)        |
-| kebab-case names; at most 4 folders, route groups not counted                               | `tests/repo/src/web-conventions.test.ts` (`pnpm test`)                                 |
-| A fake case's catalog version matches the catalog                                           | `tsc` (`typeof CATALOG_VERSION`)                                                       |
+| Rule                                                                                                    | Enforced by                                                                            |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| A feature uses another feature only through its `index.ts`                                              | `web-feature-isolation` (`pnpm check:boundaries`)                                      |
+| Code outside `features/` reaches a feature only through its `index.ts`                                  | `web-feature-public-entry`                                                             |
+| `shared` never imports `app`, `features` or `entities`                                                  | `web-shared-no-app-or-features`                                                        |
+| A feature imports only the features on its list; a feature without a list imports none                  | `web-feature-edges:<name>`, `web-feature-edges`                                        |
+| An entity imports no `app`, feature or other entity                                                     | `web-entities-direction`, `web-entity-isolation`                                       |
+| An entity is reached only through `index.ts` or `rules.ts`                                              | `web-entity-public-entry`                                                              |
+| An entity's `rules.ts` reaches no React, TanStack Query, Axios or `shared/{ui,api-client,sse}`          | `web-entity-rules-pure`                                                                |
+| `domain/`, `application/` and plain modules of a feature use only an entity's `rules.ts`                | `web-rules-use-entity-rules`                                                           |
+| `domain/` reaches no UI, query or transport code, no hook and no other layer                            | `web-domain-pure`                                                                      |
+| `application/` reaches no transport, component or hook, imports no React and only types of the renderer | `web-application-ports`, `web-application-no-react`, `web-application-renderer-types`  |
+| `infrastructure/` imports no UI, hook or `application/`                                                 | `web-infrastructure-direction`                                                         |
+| A plain module imports no React, TanStack Query, `shared/ui` or component                               | `web-plain-module-no-ui`                                                               |
+| A feature never imports `app`                                                                           | `web-features-no-app`                                                                  |
+| No `route.*` anywhere in `app/`, nothing under `app/api/` (including files with no imports)             | `web-no-route-handlers` and its `orphan` twin                                          |
+| The root layout never reaches Axios, Zod or `@caselens/contracts`                                       | `web-layout-no-api-client`                                                             |
+| The proxy (`src/proxy.ts`, `src/content-security-policy.ts`) reaches only `next`                        | `web-proxy-headers-only`                                                               |
+| The proxy makes no redirect, rewrite, body, `fetch` or cookie read                                      | ESLint block `caselens/web-proxy` (`pnpm lint`)                                        |
+| Every document has the policy and no page breaks it                                                     | `tests/e2e`: `policy.spec.ts` and the watch in `policy-watch.ts` on every test         |
+| `@/` imports always resolve                                                                             | `no-unresolvable`; the checker fails if `apps/web/tsconfig.json` is missing or invalid |
+| No `../../` imports in `apps/web/src`                                                                   | ESLint core `no-restricted-imports`, block `caselens/web-imports` (`pnpm lint`)        |
+| kebab-case names; at most 4 folders, route groups not counted                                           | `tests/repo/src/web-conventions.test.ts` (`pnpm test`)                                 |
+| A fake case's catalog version matches the catalog                                                       | `tsc` (`typeof CATALOG_VERSION`)                                                       |
+
+The rules for `entities/` and the inner layers exist before the folders do ([ADR 0003](adr/0003-boundary-enforcement.md), amendment of 2026-12-28). "Reaches" includes indirect and type-only imports.
 
 The dependency-cruiser rules are tested against a generated fixture in `tests/repo/src/boundaries.test.ts`, where every web violation is written with `@/`. Because dependency-cruiser resolves `@/*` for every cruised file, a package that borrowed the alias would land in `apps/web` and fail its workspace-graph rule; the fixture covers that case too.
 
-Not enforced by a tool: the order of import groups, the `'use client'` placement, and the naming of types and constants.
+Not enforced by a tool: that a hook never imports `components/`, the order of import groups, the `'use client'` placement, and the naming of types and constants.
 
 ## Session, times and wide tables (added 2026-12-24, UI milestone M0)
 

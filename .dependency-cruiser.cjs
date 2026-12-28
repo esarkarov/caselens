@@ -1,5 +1,5 @@
 /**
- * Import-graph boundary rules for CaseLens (ADR 0002, ADR 0003).
+ * Import-graph boundary rules for CaseLens (ADR 0002, ADR 0003, ADR 0015).
  * Environment-variable access (rule 3) is checked by the ESLint half of
  * scripts/check-boundaries.mjs because it is not an import.
  */
@@ -49,6 +49,183 @@ const WEB_PROXY = `${WEB}(proxy|content-security-policy)\\.ts$`;
 const WEB_NO_ROUTE_HANDLERS_COMMENT =
   'The web app has no route handlers and no app/api/: /api is rewritten to Fastify (ADR 0009).';
 
+/**
+ * The imports between web features, which only shrink (ADR 0015). Remove an entry when its last
+ * import is gone; a new one needs the owner's approval.
+ */
+const FEATURE_EDGES = {
+  approvals: ['policies'],
+  audit: ['cases', 'navigation', 'policies', 'workspace'],
+  auth: ['navigation'],
+  cases: ['navigation'],
+  navigation: ['approvals'],
+  settings: ['navigation', 'policies'],
+  usage: ['navigation'],
+  workspace: ['auth', 'cases', 'navigation', 'policies'],
+};
+
+const WEB_FEATURE = `${WEB}features/[^/]+/`;
+const WEB_SLICE = `${WEB}(features|entities)/[^/]+/`;
+const WEB_HOOK = `${WEB}.*/use-[^/]+\\.ts$`;
+const WEB_IMPURE_SHARED = `${WEB}shared/(ui|api-client|sse)/`;
+
+/** Modules at the root of a slice that are not an entry, a hook, a query file or a test double. */
+const WEB_PLAIN_MODULE = {
+  path: `${WEB_SLICE}[^/]+\\.ts$`,
+  pathNot: [
+    TEST_FILES,
+    `${WEB_SLICE}(index|use-[^/]+|[^/]*queries|fake-[^/]+)\\.ts$`,
+    // Exceptions without an end date: the shell's React contexts, and a rule about the Query client.
+    `${WEB}features/navigation/shell-context\\.ts$`,
+    `${WEB}features/auth/session-end\\.ts$`,
+  ],
+};
+
+const webFeatureEdgeRules = [
+  ...Object.entries(FEATURE_EDGES).map(([from, allowed]) => ({
+    name: `web-feature-edges:${from}`,
+    comment: `The web feature ${from} may only import the features: ${allowed.join(', ')} (ADR 0015).`,
+    severity: 'error',
+    from: { path: `${WEB}features/${from}/`, pathNot: TEST_FILES },
+    to: {
+      path: WEB_FEATURE,
+      pathNot: [from, ...allowed].map((target) => `${WEB}features/${target}/`),
+    },
+  })),
+  {
+    name: 'web-feature-edges',
+    comment: 'A web feature without an entry in FEATURE_EDGES imports no other feature (ADR 0015).',
+    severity: 'error',
+    from: {
+      path: `${WEB}features/([^/]+)/`,
+      pathNot: [TEST_FILES, `${WEB}features/(${Object.keys(FEATURE_EDGES).join('|')})/`],
+    },
+    to: { path: WEB_FEATURE, pathNot: `${WEB}features/$1/` },
+  },
+];
+
+/** A rule with "reachable" also follows indirect and type-only imports (ADR 0015). */
+const webLayerRules = [
+  {
+    name: 'web-entities-direction',
+    comment: 'Web imports flow app -> features -> entities -> shared.',
+    severity: 'error',
+    from: { path: `${WEB}entities/` },
+    to: { path: `${WEB}(app|features)/` },
+  },
+  {
+    name: 'web-entity-isolation',
+    comment: 'A web entity never imports another entity.',
+    severity: 'error',
+    from: { path: `${WEB}entities/([^/]+)/` },
+    to: { path: `${WEB}entities/[^/]+/`, pathNot: `${WEB}entities/$1/` },
+  },
+  {
+    name: 'web-entity-public-entry',
+    comment: 'A web entity is reached only through its index.ts or, for pure code, its rules.ts.',
+    severity: 'error',
+    from: { path: WEB, pathNot: `${WEB}entities/` },
+    to: {
+      path: `${WEB}entities/[^/]+/`,
+      pathNot: `${WEB}entities/[^/]+/(index|rules)\\.ts$`,
+    },
+  },
+  {
+    name: 'web-entity-rules-pure',
+    comment: "An entity's rules.ts reaches no UI, query or transport code.",
+    severity: 'error',
+    from: { path: `${WEB}entities/[^/]+/rules\\.ts$` },
+    to: {
+      path: [npm('react|react-dom|next|radix-ui|@tanstack/[^/]+|axios'), WEB_IMPURE_SHARED],
+      reachable: true,
+    },
+  },
+  {
+    name: 'web-rules-use-entity-rules',
+    comment:
+      'Domain, application and plain modules of a feature use only the rules.ts of an entity: its index.ts reaches React and TanStack Query.',
+    severity: 'error',
+    from: {
+      path: [`${WEB_FEATURE}(domain|application)/`, `${WEB_FEATURE}[^/]+\\.ts$`],
+      pathNot: WEB_PLAIN_MODULE.pathNot,
+    },
+    to: { path: `${WEB}entities/[^/]+/`, pathNot: `${WEB}entities/[^/]+/rules\\.ts$` },
+  },
+  {
+    name: 'web-domain-pure',
+    comment: 'domain/ reaches no UI, query or transport code, no hook and no other layer.',
+    severity: 'error',
+    from: { path: `${WEB_SLICE}domain/`, pathNot: TEST_FILES },
+    to: {
+      path: [
+        npm('react|react-dom|next|radix-ui|@tanstack/[^/]+|axios'),
+        WEB_IMPURE_SHARED,
+        `${WEB_SLICE}(application|infrastructure|components)/`,
+        WEB_HOOK,
+      ],
+      reachable: true,
+    },
+  },
+  {
+    name: 'web-application-ports',
+    comment:
+      'application/ takes transport as arguments. React is in the two rules below, because the types of the renderer reach it.',
+    severity: 'error',
+    from: { path: `${WEB_SLICE}application/`, pathNot: TEST_FILES },
+    to: {
+      path: [
+        npm('next|@tanstack/[^/]+|axios'),
+        WEB_IMPURE_SHARED,
+        `${WEB}.*\\.tsx$`,
+        `${WEB_SLICE}(infrastructure|components)/`,
+        WEB_HOOK,
+      ],
+      reachable: true,
+    },
+  },
+  {
+    name: 'web-application-no-react',
+    comment: 'application/ is plain TypeScript.',
+    severity: 'error',
+    from: { path: `${WEB_SLICE}application/`, pathNot: TEST_FILES },
+    to: { path: npm('react|react-dom|radix-ui') },
+  },
+  {
+    name: 'web-application-renderer-types',
+    comment: 'application/ may import @caselens/renderer for types only.',
+    severity: 'error',
+    from: { path: `${WEB_SLICE}application/`, pathNot: TEST_FILES },
+    to: { path: '^packages/renderer/', dependencyTypesNot: ['type-only'] },
+  },
+  {
+    name: 'web-infrastructure-direction',
+    comment: 'infrastructure/ imports domain and transport; never UI, hooks or application code.',
+    severity: 'error',
+    from: { path: `${WEB_SLICE}infrastructure/`, pathNot: TEST_FILES },
+    to: {
+      path: [
+        npm('react|react-dom|next|radix-ui'),
+        `${WEB}shared/ui/`,
+        `${WEB_SLICE}(application|components)/`,
+        WEB_HOOK,
+      ],
+    },
+  },
+  {
+    name: 'web-plain-module-no-ui',
+    comment: 'A plain module of a slice imports no React, TanStack Query, shared/ui or component.',
+    severity: 'error',
+    from: WEB_PLAIN_MODULE,
+    to: {
+      path: [
+        npm('react|react-dom|radix-ui|@tanstack/[^/]+'),
+        `${WEB}shared/ui/`,
+        `${WEB_SLICE}components/`,
+      ],
+    },
+  },
+];
+
 const workspaceGraphRules = Object.entries(ALLOWED_WORKSPACE_DEPS).map(([from, allowed]) => ({
   name: `workspace-graph:${from}`,
   comment: `${from} may only depend on: ${allowed.join(', ') || 'nothing in the workspace'}`,
@@ -63,6 +240,8 @@ const workspaceGraphRules = Object.entries(ALLOWED_WORKSPACE_DEPS).map(([from, a
 module.exports = {
   forbidden: [
     ...workspaceGraphRules,
+    ...webFeatureEdgeRules,
+    ...webLayerRules,
     {
       name: 'config-is-tooling-only',
       comment: 'packages/config holds presets for tooling files; source code never imports it.',
@@ -214,14 +393,16 @@ module.exports = {
     },
     {
       name: 'web-shared-no-app-or-features',
-      comment: 'Web imports flow app -> features -> shared; shared never imports app or features.',
+      comment:
+        'Web imports flow app -> features -> entities -> shared; shared imports none of the others.',
       severity: 'error',
       from: { path: `${WEB}shared/` },
-      to: { path: `${WEB}(app|features)/` },
+      to: { path: `${WEB}(app|features|entities)/` },
     },
     {
       name: 'web-features-no-app',
-      comment: 'Web imports flow app -> features -> shared; a feature never imports app.',
+      comment:
+        'Web imports flow app -> features -> entities -> shared; a feature never imports app.',
       severity: 'error',
       from: { path: `${WEB}features/` },
       to: { path: `${WEB}app/` },

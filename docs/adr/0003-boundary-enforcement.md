@@ -44,3 +44,16 @@ None exists yet. Each arrives in `.dependency-cruiser.cjs` with a fixture in `te
 
 - The rule exists as decided: a file under `apps/api/src/features/<name>/` other than `routes.ts` or `<x>-routes.ts` may import `platform/auth` only as a type. Test files are not exempt; none imports it. The fixtures in `tests/repo` plant a value import, an import mixing a type and a value, a re-export and two near-miss names (`myroutes.ts`, `routes-helper.ts`); a route file, a `<x>-routes.ts` file and a type-only import stay clean.
 - It needed the owner's choice (a) of the P7-S1 report: the member-name rule moved from `platform/auth` into its own module, `platform/member-name`, so the four feature files that cut a member's name no longer load Better Auth.
+
+## Amendment (2026-12-28): rules for the web layers
+
+[ADR 0015](0015-frontend-layers.md) adds `entities/` and, in two features, inner layers. Their rules arrive before the folders, in `.dependency-cruiser.cjs`, each with a planted violation in `tests/repo`:
+
+- **Features:** `web-feature-edges:<name>`, generated from `FEATURE_EDGES`, and `web-feature-edges` for a feature without an entry. The list starts with the 15 imports of today and only shrinks. This narrows `web-feature-isolation`, which stays. Test files are exempt.
+- **Entities:** `web-entities-direction`, `web-entity-isolation`, `web-entity-public-entry`, `web-entity-rules-pure`, `web-rules-use-entity-rules`. `web-shared-no-app-or-features` also names `entities`.
+- **Layers:** `web-domain-pure`, `web-application-ports`, `web-application-no-react`, `web-application-renderer-types`, `web-infrastructure-direction`, `web-plain-module-no-ui`.
+
+`web-entity-rules-pure`, `web-domain-pure` and `web-application-ports` use `reachable`, which follows indirect and type-only imports. Such a rule cannot tell a type from a value, and the renderer reaches React, so `application/` has two direct rules for React and for the renderer.
+
+- **Exceptions:** `features/navigation/shell-context.ts` and `features/auth/session-end.ts` in `web-plain-module-no-ui`, without an end date.
+- **Limit:** `application/` could reach React through a web `.ts` file that is neither a hook nor a component. No module in `shared/lib` is one today.
