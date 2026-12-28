@@ -14,10 +14,10 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { StoredRejectionsContext, actionKeys, caseViewRegistry } from '@/entities/session';
+
 import { FakeEventSource, caseRecord, sessionId, snapshot } from '../fake-event-source';
-import { actionKeys } from '../session-queries';
 import { Investigation } from './investigation';
-import { StoredRejectionsContext, caseViewRegistry } from './rejected-proposal';
 
 const WARNING =
   'Check the reply in this view before you send it. It was written before this decision and may still promise this action.';

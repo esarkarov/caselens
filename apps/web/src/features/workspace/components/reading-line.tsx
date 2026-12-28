@@ -3,9 +3,9 @@
 import type { SessionActionsResponse, Surface } from '@caselens/contracts';
 import { Fragment } from 'react';
 
+import { offerKeyOf } from '@/entities/session/rules';
 import { unbroken } from '@/shared/ui/unbroken';
 
-import { offerKeyOf } from '../offer';
 import { readingOrder, warningIds } from '../passages';
 import { PassageLink } from './passage-link';
 

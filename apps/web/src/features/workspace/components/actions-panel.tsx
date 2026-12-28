@@ -8,6 +8,7 @@ import type {
   Surface,
 } from '@caselens/contracts';
 
+import { isRejectedProposal, offerKeyOf } from '@/entities/session/rules';
 import { ACTION_LABELS, DENIAL_WORDS } from '@/shared/lib/action-words';
 import { ROLE_WORDS } from '@/shared/lib/role-labels';
 import { formatUtcDateTime } from '@/shared/lib/utc-time';
@@ -15,10 +16,8 @@ import { Button } from '@/shared/ui/button';
 import { unbroken } from '@/shared/ui/unbroken';
 
 import { useSessionActions } from '../action-queries';
-import { offerKeyOf } from '../offer';
 import { refusalOf } from '../offer-refusal';
 import { readingOrder } from '../passages';
-import { isRejectedProposal } from '../rejected-proposal';
 import { PartHeading } from './part-heading';
 
 const STATUS_WORDS: Readonly<Record<ActionStatus, string>> = {

@@ -6,8 +6,8 @@ import Link from 'next/link';
 import { useMemo, useRef } from 'react';
 
 import { useCase } from '@/entities/case';
+import { sessionActionsQuery, sessionQuery } from '@/entities/session';
 import { CaseBreadcrumb, usePageReference } from '@/features/navigation';
-import { sessionActionsQuery, sessionQuery } from '@/features/workspace';
 import { ApiError } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';

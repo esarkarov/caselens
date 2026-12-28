@@ -1,8 +1,13 @@
 import type { ActionRecord, LogEntry, SessionActionsResponse, Surface } from '@caselens/contracts';
 
-import { offerKeyOf, sameOffer } from './offer';
+import {
+  offerKeyOf,
+  rejectionShown,
+  sameOffer,
+  saysProposalRejected,
+} from '@/entities/session/rules';
+
 import { readingOrder } from './passages';
-import { rejectionShown, saysProposalRejected } from './rejected-proposal';
 
 /** An action of the view that will not happen, although a reply beside it may promise it. */
 export interface NotHappening {

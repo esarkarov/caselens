@@ -436,8 +436,8 @@ export const VIOLATIONS = [
       "import { sessionQuery } from '@/entities/session';\n\nexport const x = sessionQuery;\n",
   },
   {
-    rule: 'web-feature-edges:cases',
-    file: 'apps/web/src/features/cases/uses-approvals.ts',
+    rule: 'web-feature-edges:auth',
+    file: 'apps/web/src/features/auth/uses-approvals.ts',
     source: "import { approvals } from '@/features/approvals';\n\nexport const x = approvals;\n",
   },
   {

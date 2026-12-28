@@ -4,13 +4,12 @@ import type { SurfaceOrigin } from '@caselens/contracts';
 import { SurfaceRenderer, type RendererHost, type SessionState } from '@caselens/renderer';
 import type { ComponentProps } from 'react';
 
+import { caseViewRegistry } from '@/entities/session';
+import { SURFACE_CAPTIONS, type Author } from '@/entities/session/rules';
 import { Button } from '@/shared/ui/button';
 
-import type { Author } from '../message-author';
 import { isActiveRun } from '../run-status';
-import { SURFACE_CAPTIONS } from '../surface-captions';
 import type { RunCommands } from '../use-run-commands';
-import { caseViewRegistry } from './rejected-proposal';
 
 /** The shape of a view that is on its way; it does not move, with or without reduced motion. */
 const StillBars = () => (

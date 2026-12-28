@@ -1,10 +1,9 @@
 import type { ActionRef, Interaction, SessionActionsResponse } from '@caselens/contracts';
 
+import { rejectionOf, sameOffer } from '@/entities/session/rules';
 import { ApiError } from '@/shared/api-client';
 
 import { describeOutcome, errorOutcome, type OfferBlock, type Outcome } from './command-outcome';
-import { sameOffer } from './offer';
-import { rejectionOf } from './rejected-proposal';
 
 /** Why a rejection was not stored, for the dialog that still holds its reason. */
 export interface DeclineProblem {

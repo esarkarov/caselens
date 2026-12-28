@@ -13,10 +13,10 @@ import { REPO_ROOT } from './fixture-repo';
  * decision (M15), and by nothing else.
  */
 const MAY_USE_MARKER = [
+  'apps/web/src/entities/session/components/reply-warning.tsx',
   'apps/web/src/features/navigation/components/count-marker.tsx',
   'apps/web/src/features/workspace/components/passage-link.tsx',
   'apps/web/src/features/workspace/components/record-pane.tsx',
-  'apps/web/src/features/workspace/components/reply-warning.tsx',
   'packages/renderer/src/components/content.tsx',
   'packages/renderer/src/components/styles.ts',
   'packages/renderer/src/components/weekday-count.tsx',

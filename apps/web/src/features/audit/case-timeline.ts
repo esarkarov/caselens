@@ -13,7 +13,7 @@ import {
   rejectionShown,
   saysProposalRejected,
   type Author,
-} from '@/features/workspace';
+} from '@/entities/session/rules';
 import { ACTION_LABELS } from '@/shared/lib/action-words';
 
 import { ERROR_WORDS, actionName, reasonWords, typeWords } from './audit-words';

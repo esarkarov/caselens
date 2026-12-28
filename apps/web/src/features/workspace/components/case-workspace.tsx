@@ -4,12 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { useCase } from '@/entities/case';
+import { sessionQuery } from '@/entities/session';
 import { usePageReference } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { snapshotQuery } from '../queries';
-import { sessionQuery } from '../session-queries';
 import { CaseHeader } from './case-header';
 import { CaseViewLoading } from './case-view';
 import { Investigation } from './investigation';

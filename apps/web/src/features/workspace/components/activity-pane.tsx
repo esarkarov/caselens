@@ -4,13 +4,13 @@ import type { Message, SequencedEvent } from '@caselens/contracts';
 import type { SessionState } from '@caselens/renderer';
 import type { ReactNode } from 'react';
 
+import { AUTHOR_LABELS, type Author } from '@/entities/session/rules';
 import { formatUtcDateTime } from '@/shared/lib/utc-time';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { unbroken } from '@/shared/ui/unbroken';
 
 import { withoutBoldMarks } from '../bold-marks';
-import { AUTHOR_LABELS, type Author } from '../message-author';
 import { viewChangeOf } from '../run-events';
 import { isActiveRun } from '../run-status';
 import type { RunCommands } from '../use-run-commands';

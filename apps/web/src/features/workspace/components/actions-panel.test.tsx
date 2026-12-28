@@ -14,11 +14,11 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { sessionActionsQuery } from '@/entities/session';
 import { DENIAL_WORDS } from '@/shared/lib/action-words';
 
 import { POLL_INTERVAL_MS } from '../action-queries';
 import { FakeEventSource, caseRecord, sessionId, snapshot } from '../fake-event-source';
-import { sessionActionsQuery } from '../session-queries';
 import { ActionsPanel } from './actions-panel';
 import { Investigation } from './investigation';
 

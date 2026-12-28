@@ -5,12 +5,12 @@ import { createSessionSequencer, createSurfaceStore } from '@caselens/renderer';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
+import { actionKeys } from '@/entities/session';
 import { ApiContractError, ApiError } from '@/shared/api-client';
 import { openEventSource } from '@/shared/sse/open-event-source';
 
 import { snapshotQuery, workspaceKeys } from './queries';
 import { trackRunEvents } from './run-events';
-import { actionKeys } from './session-queries';
 import { createSessionStream, type SessionStreamDeps } from './session-stream';
 import { trackSurfaceOrigin } from './surface-origin';
 

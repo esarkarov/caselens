@@ -1,8 +1,10 @@
 import { newId } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { caseId, sessionId } from './fake-event-source';
 import { sessionActionsQuery, sessionKeys, sessionQuery } from './session-queries';
+
+const caseId = newId('case');
+const sessionId = newId('session');
 
 describe('the session reads', () => {
   it('keep the values of their keys', () => {

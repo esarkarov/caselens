@@ -7,8 +7,9 @@ import {
 import { createSessionSequencer, createSurfaceStore } from '@caselens/renderer';
 import { describe, expect, it } from 'vitest';
 
+import { SURFACE_CAPTIONS } from '@/entities/session/rules';
+
 import { FakeEventSource, events, runId, snapshot } from './fake-event-source';
-import { SURFACE_CAPTIONS } from './surface-captions';
 import { awaitingUserWord, trackSurfaceOrigin } from './surface-origin';
 
 const view = (text: string, rev = 0): Surface => ({

@@ -7,7 +7,7 @@ How code is laid out, named and imported in the web app. The layers and their re
 ```
 app/          routes only: layout.tsx, page.tsx, globals.css
 features/     one folder per product slice: auth, cases, workspace, approvals, audit, usage, settings
-entities/     concepts that several features share: person, policy, case; session is planned
+entities/     concepts that several features share: person, policy, case, session
 shared/       api-client/ (apiFetch, apiGet, apiSend, errors), lib/ (Providers), sse/ (openEventSource), ui/ (Radix primitives, later)
 ```
 
@@ -28,7 +28,7 @@ shared/    api-client/  lib/  ui/  sse/
 
 **Plain modules.** A module at a feature's root that is not a hook, a query file, an entry or a test double imports no React, TanStack Query, `shared/ui` or component. It may read `ApiError` to map an error.
 
-**Entities** ([ADR 0015](adr/0015-frontend-layers.md)). A concept with consumers in two features. `person`, `policy` and `case` hold only queries; `session` is planned. Its query modules may use TanStack Query and `shared/api-client`; it imports no feature and no other entity. `index.ts` is the entry. An entity that also owns rules has a second entry, `rules.ts`, with pure code only, and no name is exported by both. Only `session` will have both.
+**Entities** ([ADR 0015](adr/0015-frontend-layers.md)). A concept with consumers in two features. `person`, `policy` and `case` hold only queries; `session` also holds rules and two components. Its query modules may use TanStack Query and `shared/api-client`; it imports no feature and no other entity. `index.ts` is the entry. An entity that also owns rules has a second entry, `rules.ts`, with pure code only, and no name is exported by both. Only `session` has both.
 
 **Inner layers** (planned, only in `workspace` and `approvals`): `components/` → `use-<x>.ts` → `application/` → `domain/`, and `infrastructure/` → `domain/`. Use cases in `application/` take transport functions as arguments. `domain/` and `application/` import of an entity only its `rules.ts`, and `application/` imports only types of the renderer. The table of what each layer may import is in ADR 0015.
 
@@ -133,7 +133,7 @@ Not enforced by a tool: that a hook never imports `components/`, the order of im
 
 ## Who made the case view (added 2026-12-24, UI milestone M9b)
 
-- **One source.** `features/workspace/surface-captions.ts` holds the captions, and `surface-origin.ts` the run word and `trackSurfaceOrigin`. The origin comes from the server only (`SessionSnapshot.surfaceOrigin`, `surface.snapshot` `origin`); no text match and no order of events decides it. Absent or `unknown` claims nothing: no caption, and "Finished".
+- **One source.** `entities/session/surface-captions.ts` holds the captions, and `features/workspace/surface-origin.ts` the run word and `trackSurfaceOrigin`. The origin comes from the server only (`SessionSnapshot.surfaceOrigin`, `surface.snapshot` `origin`); no text match and no order of events decides it. Absent or `unknown` claims nothing: no caption, and "Finished".
 - **Captions** above the view, live and in the replay: `agent` "Composed by the AI agent. The server checked its form, not its claims."; both templates "Made by CaseLens from the case record." (short, because the notice inside the template already says why); `unknown` none. The replay adds "It is read-only here." The timeline names a template's step as the system's and an `unknown` one as "Stored the case view, revision N, without a record of who made it".
 - **Run word** for `awaiting_user`, from the origin of the view on screen: `agent` "Ready for you to review", `template_model_off` "Finished without the AI model", otherwise "Finished". Every other status keeps its word.
 - **Agreement.** `trackSurfaceOrigin` wraps the surface store the web gives the sequencer and the sequencer itself. A new view sets the origin to `unknown` before the store shows it; the origin of the event or snapshot that brought it is applied right after. So the word and the caption never claim the agent over a template, whichever of the run status and the view arrives first. The renderer is unchanged ([ADR 0011 status note](adr/0011-sse-gateway.md#status-note-2026-12-24-the-origin-of-a-view-in-the-event-payload-m9b-ga-1)).
@@ -162,7 +162,7 @@ Not enforced by a tool: that a hook never imports `components/`, the order of im
 - **Hidden, not unmounted.** `components/workspace-panes.tsx` renders each pane once in every layout. A new pane follows the same rule: no `condition ? pane : null` on the layout or the tab.
 - **One way for the page to scroll.** The document scrolls with the case view. The side panes are sticky, at most as tall as the window, and focusable, so the keyboard can scroll them. On a phone the tabs are sticky below the top bar, and `scroll-padding-top` on `html` covers both.
 - **Loading.** `case-workspace.tsx` draws the same panes while the case loads, so nothing shifts. The panes mount again once when it has loaded; the chosen tab is kept. A failed background read keeps the page, except a `403` or `404`.
-- **Who wrote a sentence.** `message-author.ts` decides it from the log: an event only a model call can write proves the agent, the origin `template_model_off` proves CaseLens, and otherwise the label is "Reply". Never from the words. The workspace and the case log use the same function.
+- **Who wrote a sentence.** `entities/session/message-author.ts` decides it from the log: an event only a model call can write proves the agent, the origin `template_model_off` proves CaseLens, and otherwise the label is "Reply". Never from the words. The workspace and the case log use the same function.
 - **Trouble only.** `session-status.tsx` mentions the connection only when something is wrong. With no active run the server ends a stream once it has said everything, so `session-stream.ts` reports that end as `connecting`, not `reconnecting`; a read that then fails still counts as trouble.
 - **Side effects.** `apps/web/package.json` lists its two files with side effects (`globals.css`, `instrumentation-client.ts`) in `sideEffects`, so a page no longer loads everything a feature's `index.ts` exports. A new module that must run only because it is imported has to be added there.
 
@@ -203,7 +203,7 @@ Not enforced by a tool: that a hook never imports `components/`, the order of im
 - **Two features meet in `app`.** `navigation` imports `approvals` for the waiting count, so `approvals` could not import `useMe` while it was in `navigation`. `useMe` is now in `entities/person`; `app/(app)/approvals/approvals-for-me.tsx` still reads who is signed in and passes it on.
 - **A typed reason is not lost.** When a request settles while its reject dialog is open, `ReasonDialog` (`ended`) says what happened and keeps the text to copy. A reason that the server did not take stays on the case page until the next command.
 - **A card that is not available has no buttons.** While `describeAction` returns `{ unavailable }`, the card shows the reason and neither Approve nor Reject, and the reason takes the focus of a button that goes. A failed read keeps the buttons, and the replay keeps them disabled. A waiting request is rejected in the Record pane.
-- **A rejected proposal is a person's decision (B113).** The server replaces the card with a `Text`. `caseViewRegistry` (`workspace/components/rejected-proposal.tsx`) replaces the renderer's `Text` component and shows such a text with the margin of a person, only when a stored action proves it. The case view and the replay both use it. The dialog stays open until the server has stored the rejection.
+- **A rejected proposal is a person's decision (B113).** The server replaces the card with a `Text`. `caseViewRegistry` (`entities/session/components/rejected-proposal.tsx`) replaces the renderer's `Text` component and shows such a text with the margin of a person, only when a stored action proves it. The case view and the replay both use it. The dialog stays open until the server has stored the rejection.
 - **Dates on a phone.** The facts of a request stand below each other until the card is 600 px wide, so a date and its "UTC" stay on one line.
 - **Marker colours:** `record-pane.tsx` is the sixth file allowed to use them, for the note that the customer's words were cut.
 - **On a phone** the menu button shows the waiting count and says it in its name.
@@ -216,7 +216,7 @@ Not enforced by a tool: that a hook never imports `components/`, the order of im
 - **A failed sign-in** is put into words by `features/auth/sign-in-problem.ts`, from the status and the code or the exact words of the API's answer. An answer it doesn't know is "Sign-in failed. Try again.".
 - **The words for a case's type and status** are in `shared/lib/case-words.ts`, for the queue, the case page and the policies.
 - **A reply that is older than a rejection.** `features/workspace/reply-doubt.ts` compares the order of the events in the session's log and never reads the reply's words. The replay gives `DoubtedRepliesContext` nothing, so it shows no warning.
-- **Marker colours:** `reply-warning.tsx` is the seventh file allowed to use them.
+- **Marker colours:** `entities/session/components/reply-warning.tsx` is the seventh file allowed to use them.
 - **`pnpm dev` binds the web to `127.0.0.1`,** so Next.js prints the address that sign-in accepts.
 
 ## Audit, replay, settings and usage (added 2026-12-27, UI milestone M16)

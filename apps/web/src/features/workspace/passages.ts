@@ -1,6 +1,6 @@
 import { decodePointer, type Element, type JsonValue, type Surface } from '@caselens/contracts';
 
-import { canonicalJson } from './canonical-json';
+import { canonicalJson } from '@/entities/session/rules';
 
 /**
  * The renderer's own rules for passages (`packages/renderer/src/passages.ts`), which it does not

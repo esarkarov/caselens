@@ -5,9 +5,9 @@ import type {
   SessionActionsResponse,
 } from '@caselens/contracts';
 
-import { sameOffer } from './offer';
+import { rejectionOf, sameOffer } from '@/entities/session/rules';
+
 import { refusalOf } from './offer-refusal';
-import { rejectionOf } from './rejected-proposal';
 
 /** A reject waiting for its reason, from the card's event or from the actions panel. */
 export interface PendingRejection {

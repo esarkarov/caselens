@@ -8,7 +8,7 @@ This version has breaking changes in APIs, conventions and file structure. Befor
 
 Layout, naming and imports: [frontend architecture](../../docs/frontend-architecture.md). Layers: [ADR 0015](../../docs/adr/0015-frontend-layers.md). Stack: [ADR 0009](../../docs/adr/0009-frontend-stack.md).
 
-- Imports flow `app` → `features` → `entities` → `shared`. `entities/` holds `person`, `policy` and `case`; `session` is planned.
+- Imports flow `app` → `features` → `entities` → `shared`. `entities/` holds `person`, `policy`, `case` and `session`; only `session` has a `rules.ts`.
 - Reach a feature through `@/features/<name>`, and an entity through `@/entities/<name>` or, for pure code, `@/entities/<name>/rules`. There are no other barrels. Imports between features are a list that only shrinks; a new one needs the owner's approval.
 - A plain module of a feature imports no React, TanStack Query, `shared/ui` or component. Only `workspace` and `approvals` get `domain/`, `application/` and `infrastructure/` (planned).
 - The server alone decides permissions, limits, money and execution. A web rule is for display and workflow.

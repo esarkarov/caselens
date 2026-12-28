@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 
-import { AUTHOR_LABELS } from '@/features/workspace';
+import { AUTHOR_LABELS } from '@/entities/session/rules';
 import { cn } from '@/shared/ui/cn';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { unbroken } from '@/shared/ui/unbroken';

@@ -6,13 +6,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { findPolicyClause } from '@/entities/policy';
-import {
-  SURFACE_CAPTIONS,
-  StoredRejectionsContext,
-  canonicalJson,
-  caseViewRegistry,
-  loadDatasetPage,
-} from '@/features/workspace';
+import { StoredRejectionsContext, caseViewRegistry, loadDatasetPage } from '@/entities/session';
+import { SURFACE_CAPTIONS, canonicalJson } from '@/entities/session/rules';
 
 import { surfaceAt } from '../surface-at';
 

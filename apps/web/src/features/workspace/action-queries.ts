@@ -7,9 +7,8 @@ import {
 } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
 
+import { sessionActionsQuery } from '@/entities/session';
 import { apiSend } from '@/shared/api-client';
-
-import { sessionActionsQuery } from './session-queries';
 
 export const POLL_INTERVAL_MS = 5000;
 export const OPEN_PROPOSAL_INTERVAL_MS = 15_000;

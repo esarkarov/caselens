@@ -4,12 +4,16 @@ import type { Case, SessionSnapshot, Surface } from '@caselens/contracts';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 
+import {
+  DoubtedRepliesContext,
+  StoredRejectionsContext,
+  type StoredRejections,
+} from '@/entities/session';
+import { authorsBySeq, awaitsNextRun } from '@/entities/session/rules';
 import { useUnsentWarning } from '@/features/auth';
 
 import { useSessionActions } from '../action-queries';
-import { authorsBySeq } from '../message-author';
 import { showPassage, warningIds } from '../passages';
-import { awaitsNextRun } from '../rejected-proposal';
 import { isActiveRun } from '../run-status';
 import { useDoubtedReplies } from '../use-doubted-replies';
 import { useRendererHost } from '../use-renderer-host';
@@ -23,8 +27,6 @@ import { CaseView } from './case-view';
 import { ReadingLine } from './reading-line';
 import { RecordPane } from './record-pane';
 import { RejectDialog } from './reject-dialog';
-import { StoredRejectionsContext, type StoredRejections } from './rejected-proposal';
-import { DoubtedRepliesContext } from './reply-warning';
 import { RunStatus, SessionStatus } from './session-status';
 import { FIRST_PANES, WorkspacePanes, type PaneChoice } from './workspace-panes';
 
