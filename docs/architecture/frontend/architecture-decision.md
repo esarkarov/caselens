@@ -54,7 +54,7 @@ These rules hold in every feature: `approvals`, `audit`, `auth`, `cases`, `navig
    ├── models/       application, view and state types
    ├── schemas/      runtime validation
    ├── constants/    stable named values
-   ├── utils/        cohesive, pure helper functions
+   ├── utils/        cohesive, pure helper functions and short browser functions
    ├── config/       actual configuration
    └── testing/      test doubles, shared test helpers, feature-wide tests
    ```
@@ -105,7 +105,7 @@ The possible categories are `api-client/`, `config/`, `constants/`, `hooks/`, `s
 - Hooks connect React to state, queries and browser features. Code that needs React goes in `hooks/`.
 - `api/` manages communication with the server, also when the transport is passed in as an argument. The session stream is the example.
 - Models describe application, view and state types. Schemas validate untrusted input. Constants hold stable named values.
-- Utils are cohesive, pure helper functions. They hold no connection, timer, stored state or request flow. `utils/` is not the default for a file that fits nowhere else.
+- Utils are cohesive, pure helper functions and short browser functions. They hold no connection, timer, stored state or request flow. `utils/` is not the default for a file that fits nowhere else.
 
 The audit proposes a place for `send-command.ts`, `session-end.ts` and similar files one by one, with a reason, and the owner approves each.
 

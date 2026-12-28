@@ -18,7 +18,7 @@ Read these before any frontend work. Folders, responsibilities and names: [web a
 - `models/`: application, view and state types. Wire types stay in contracts.
 - `schemas/`: runtime validation.
 - `constants/`: stable named values.
-- `utils/`: cohesive, pure helper functions, also when only one feature uses them. No connection, timer, stored state or request flow. Not a default place.
+- `utils/`: cohesive, pure helper functions and short browser functions, also when only one feature uses them. No connection, timer, stored state or request flow. Not a default place.
 - `config/`: actual configuration.
 - `testing/`: test doubles, helpers that several tests use, feature-wide tests. Production code never imports it. A normal test stays beside its file.
 

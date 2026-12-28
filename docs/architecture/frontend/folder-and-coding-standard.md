@@ -57,6 +57,12 @@ Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-
 | `hooks/`                | React                                                                                                                                | `shared/ui`, transport code                 |
 | `ui/`                   | `shared/ui`, `shared/models`, `shared/utils`; React, Next.js and the UI libraries; from `shared/api-client` only what reads an error | A request function, `shared/sse`            |
 
+| Query client, providers, theme                  | Home                           | May import                                                                                                                                                         | Never imports                             |
+| ----------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| The query client, created once, and `Providers` | `app/providers.tsx`            | React, TanStack Query; `shared/ui/theme-provider`, types of `shared/utils/theme`; the single files of `shared/api-client` that read an error, never its `index.ts` | Contracts, Axios, Zod, features, entities |
+| The state of the theme                          | `shared/ui/theme-provider.tsx` | React; `shared/utils/theme`                                                                                                                                        | What the `ui/` row above excludes         |
+| The rules of the theme cookie                   | `shared/utils/theme.ts`        | What the `utils/` row above allows                                                                                                                                 | What the `utils/` row above excludes      |
+
 - **Libraries.** Components and hooks use React and the hooks of TanStack Query; components also Next.js, Radix UI and icons.
 - **Reading an error is not a request.** A component may use `ApiError`, `isUnauthenticated`, `isRequestNotVerified` and the feature's own functions that read an error, such as `isRefused` and `signInProblem`.
 - **Transport code** is Axios, `shared/api-client`, `shared/sse` and the feature's `api/`.
@@ -117,7 +123,7 @@ Depth: at most four folders inside `src/`, route groups not counted. `features/w
 
 ## 6. Shared code
 
-The possible folders are `api-client/`, `config/`, `constants/`, `hooks/`, `models/`, `sse/`, `ui/` and `utils/`, each only for real files. The owner has approved a home for every file of `shared/lib/`; the folder goes with the batch that moves them. `providers.tsx` goes to `app/`, and `theme-provider.tsx` to `shared/ui/`. `shared/` imports no feature, entity or `app/` code. Code moves to `shared/` for a real second consumer and a shared owner, not because it is pure.
+The possible folders are `api-client/`, `config/`, `constants/`, `hooks/`, `models/`, `sse/`, `ui/` and `utils/`, each only for real files. The owner has approved a home for every file of `shared/lib/`; the folder goes with the batch that moves them. The query client and `Providers` go to `app/providers.tsx`, the state of the theme to `shared/ui/theme-provider.tsx`, and the rules of its cookie to `shared/utils/theme.ts`. `shared/` imports no feature, entity or `app/` code. Code moves to `shared/` for a real second consumer and a shared owner, not because it is pure.
 
 ## 7. Shared UI
 

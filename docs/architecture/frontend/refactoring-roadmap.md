@@ -14,8 +14,8 @@ Bring `apps/web/src` to the [approved architecture](architecture-decision.md) an
 | ---- | ------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------- |
 | 1    | Commit `send-command` and its safety tests, the last step of the old plan       | The secret scan is clean                          | Committed (`5573354`)     |
 | 2    | Bring the repository's documents and instructions in line with the architecture | The owner approves the file-by-file plan          | This change               |
-| 3    | Live audit of every source file                                                 | The owner accepts the audit                       | Not started               |
-| 4    | Target trees and the file-level migration matrix                                | The owner approves the matrix and the first batch | Not started               |
+| 3    | Live audit of every source file                                                 | The owner accepts the audit                       | Accepted                  |
+| 4    | Target trees and the file-level migration matrix                                | The owner approves the matrix and the first batch | Approved                  |
 | 5    | Migration in batches                                                            | The owner approves each batch                     | Not started               |
 | 6    | Final check of rules and documents                                              | The owner accepts the result                      | Not started               |
 | 7    | Forms, then M17, Phase 7 and Phase 8                                            | Each has its own approval                         | Not started               |
