@@ -4,6 +4,7 @@
 - Scope: `apps/web`, `packages/renderer`, and the shared presets in `packages/config` that the web app uses.
 - Sources: the PRD (3.4, 5.4, 6.1–6.3, 7, 8.3–8.4, 9, 10), ADRs 0002–0008, Spikes A and D, and the code at `1858402`.
 - Evidence: `npm view` on 2026-12-01, and a throwaway copy of the repo (`git archive HEAD`, deleted afterwards). In the copy, candidates were installed with pnpm 12.23.0 under the default release-age gate, then checked with `pnpm peers check`, `tsc`, `next build`, Vitest and ESLint.
+- **Note (2026-12-28):** the web folder structure in section D.1 is history. The [web architecture](architecture/frontend/README.md) replaces it ([ADR 0016](adr/0016-web-responsibility-folders.md)).
 
 Labels: **verified** means it was run in the throwaway copy. **Registry only** means the peer ranges are read from npm and nothing was run. **Needs testing** means Stage B must prove it.
 

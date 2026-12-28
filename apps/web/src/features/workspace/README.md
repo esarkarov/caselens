@@ -2,7 +2,9 @@
 
 The investigation workspace: run controls, live activity, the agent-built case view and the session's actions ([ADR 0012](../../../../../docs/adr/0012-browser-session-stream.md), [ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md)).
 
-Where code goes ([ADR 0015](../../../../../docs/adr/0015-frontend-layers.md)):
+**The structure below is the code of today, not the target.** The three layers are superseded ([ADR 0016](../../../../../docs/adr/0016-web-responsibility-folders.md)); add nothing to them as a pattern. A new file follows the [folder standard](../../../../../docs/architecture/frontend/folder-and-coding-standard.md), and an existing one moves only in an approved batch.
+
+Where code stands today:
 
 - `domain/` — rules and the words that follow from them, pure code. A rule here is for display and workflow only: the server decides permissions, limits, money and execution.
 - `application/` — flows without React, such as the connection and what follows the events. They take transport as arguments.

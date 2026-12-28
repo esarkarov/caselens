@@ -5,6 +5,7 @@
 - How to answer: "accept all recommended, except D-xx (…)". An accepted decision that changes a recorded rule is recorded through the `record-decision` skill as a new ADR or a dated amendment, with its enforcing rule and test in the same change. A decision that keeps a recorded rule needs no record. Accepted ADR text is never rewritten.
 - This version includes the challenge by the `software-architect` and `security-engineer` agents; [section E](#e-what-the-review-changed) lists what each changed.
 - **Superseded in part on 2026-12-28:** [ADR 0015](../adr/0015-frontend-layers.md) adds `entities/` to the web app and `domain/`, `application/` and `infrastructure/` to two of its features. That replaces the rejection of these folders in D-01.
+- **D-01 is superseded for the web app on 2026-12-28** by [ADR 0016](../adr/0016-web-responsibility-folders.md): web features and entities use responsibility folders ([standard](frontend/folder-and-coding-standard.md)), and the inner layers of ADR 0015 end. For the API, D-01 stays valid.
 
 ## Owner decisions (2026-12-03)
 
@@ -26,7 +27,7 @@ Touches: **Sec** security, **Ten** tenant isolation, **API** API compatibility, 
 
 | ID   | Decision                                                                                                                                        | Recommended answer                     | Blocking                         | Touches            |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | -------------------------------- | ------------------ |
-| D-01 | Keep "a feature holds what it needs"; reject the task's template folders; no numeric folder thresholds                                          | Accept                                 | No                               | —                  |
+| D-01 | Keep "a feature holds what it needs"; reject the task's template folders; no numeric folder thresholds. **Web part superseded by ADR 0016**     | Accept                                 | No                               | —                  |
 | D-02 | Contracts schemas are the DTOs; no backend `dto/`, `mappers/`, `controllers/`; JSON-typed fields are projected explicitly                       | Accept                                 | No                               | Sec                |
 | D-03 | Keep each route's explicit `.parse`; add a response test over every registered route and success status; defer a serializer compiler            | Accept                                 | No (do before Phase 6 routes)    | Sec (tests)        |
 | D-04 | `sessions.inLockedTransaction` opens every session-writing transaction and locks first; a text test allows no other `.transaction(` in features | Accept                                 | No (do before Phase 6 writers)   | Run                |
@@ -58,6 +59,8 @@ Blocking decisions were all Phase 6 product and security questions (D-08, D-14 t
 ## B. Decisions in detail
 
 ### D-01 Feature contents
+
+**Superseded for the web app by [ADR 0016](../adr/0016-web-responsibility-folders.md) (2026-12-28).** The text below is the record of 2026-12-03 and holds for the API only.
 
 - **Current:** ADR 0001 amendment (2026-12-03): a feature holds what it needs; `utils`, `helpers`, `types`, `services` are not module names. ADR 0009 amendment: split `queries.ts` "when it serves several resources and is hard to read". Root `CLAUDE.md`: no generic `utils`, `helpers`, `constants`, `services`, `hooks` or `types` folders.
 - **Proposed:** keep all three as written. Reject the task's feature folders (`api/`, `hooks/`, `model/`, `services/`, `types/`, `utils/`, `validation/`, `constants/`, `config/`, `lib/`, `mappers/`) and backend folders (`controllers/`, `dto/`, `mappers/`, `models/`, `repositories/`, `routes/`, `schemas/`, `services/`, `types/`, `utils/`), and `widgets/` and `entities/`. The one optional grouping is `components/<group>/`, by the reader's judgment, as the ADR 0001 amendment allows. No numbers.
@@ -242,7 +245,7 @@ Blocking decisions were all Phase 6 product and security questions (D-08, D-14 t
 | Vertical slices in `features/`, cross-cutting code in `platform/`                      | ADR 0001; `apps/api/src`                         | Keep                             | Define `platform/` (D-11)                                     |
 | README-only future folders (amendment 2026-12-02)                                      | ADR 0001; 9 such folders                         | Keep                             | Correct stale texts (D-12, D-13)                              |
 | Depth 4, route groups excluded (amendment 2026-12-03)                                  | ADR 0001; `web-conventions.test.ts`              | Keep                             | — (D-10)                                                      |
-| A feature holds what it needs; banned module names (amendment)                         | ADR 0001; section 6 counts                       | Keep                             | — (D-01)                                                      |
+| A feature holds what it needs; banned module names (amendment)                         | ADR 0001; section 6 counts                       | Keep for the API                 | Web: superseded by ADR 0016                                   |
 | PRD 7.5.3 file set with `schema`                                                       | PRD; no `schema.ts` exists                       | Retire (already departed)        | Correct slice READMEs (D-12)                                  |
 | PRD 7.5.7 depth 3                                                                      | PRD; ADR 0001 amendment                          | Replaced (recorded)              | —                                                             |
 | Acyclic package graph, vendor isolation                                                | ADR 0002; `.dependency-cruiser.cjs`              | Keep                             | —                                                             |
@@ -264,7 +267,7 @@ Blocking decisions were all Phase 6 product and security questions (D-08, D-14 t
 | "Eval case that fails without it" for catalog additions                                | ADR 0008; `packages/evals` empty                 | Keep; no mechanism until Phase 7 | —                                                             |
 | Server Components for shells; browser fetching; no BFF, route handlers, Server Actions | ADR 0009                                         | Keep                             | —                                                             |
 | Typed API layer in `shared/api-client`; Axios transport                                | ADR 0009 and amendments                          | Keep                             | Remove unused idempotency header later (D-14)                 |
-| Split `queries.ts` into `<resource>-queries.ts` (amendment 2026-12-03)                 | ADR 0009                                         | Keep                             | Policy reads move to `features/policies` (D-09)               |
+| Split `queries.ts` into `<resource>-queries.ts` (amendment 2026-12-03)                 | ADR 0009                                         | Superseded by ADR 0016           | `api/` and `hooks/` in the web app                            |
 | Deferred: `shared/ui`, `error.tsx`, `server-only`, `zod` in web                        | ADR 0009 deferred table                          | Keep                             | `shared/ui` in Phase 6 (D-09)                                 |
 | Agent ports, no acting tool, budgets                                                   | ADR 0010                                         | Keep                             | —                                                             |
 | Session lock first; executor fencing                                                   | ADR 0011                                         | Keep, strengthen                 | `inLockedTransaction` (D-04); action attempt fence (D-15)     |

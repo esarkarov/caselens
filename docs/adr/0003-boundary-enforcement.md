@@ -66,3 +66,13 @@ None exists yet. Each arrives in `.dependency-cruiser.cjs` with a fixture in `te
 - `tests/repo` plants a type-only import as the violation. A component that reaches `application/` through a hook, and a test file that imports it, stay clean.
 - The rule comes before the first `application/` folder, so nothing in the web app breaks it today.
 - **Limit:** a hook that re-exports something from `application/` would hide it from this rule.
+
+## Amendment (2026-12-28): the layer rules are temporary
+
+[ADR 0016](0016-web-responsibility-folders.md) replaces the inner layers by responsibility folders. No rule changes with this note.
+
+- **Temporary:** `web-domain-pure`, `web-application-ports`, `web-application-no-react`, `web-application-renderer-types`, `web-infrastructure-direction`, `web-components-no-application`, `web-plain-module-no-ui` and `web-rules-use-entity-rules`. They protect the old folders until a batch replaces them, and are no reason to keep those folders.
+- **They stay:** the tool, the planted violations, and the rules for features, entities, `shared/`, the root layout and the proxy.
+- **A batch that moves a file also moves its protection:** the rule, its planted violation and every test that reads the file by path. No file may lose a rule without the owner's approval.
+- **From the first batch on, a check enforces that a finished feature has only approved files at its root.** It grows with each batch.
+- **Limit:** the temporary rules match the old places only. A file that moves out of them loses its rule without a report ([roadmap](../architecture/frontend/refactoring-roadmap.md#protection-that-would-disappear-without-a-report)).

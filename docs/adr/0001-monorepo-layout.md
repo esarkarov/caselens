@@ -50,3 +50,12 @@ A feature holds what it needs. `index.ts` stays its public entry. `components/`,
 ## Amendment (2026-12-28): entities and inner layers in the web app
 
 `apps/web/src` gets a fourth top folder, `entities/`, between `features/` and `shared/`. The features `workspace` and `approvals` group their modules in `domain/`, `application/` and `infrastructure/`; the other features stay flat. This refines "Other modules sit beside them" above. An entity may have a second public entry, `rules.ts`, beside `index.ts`. The depth limit of 4 folders and the names that are not used stay as they are. The decision and its reasons are in [ADR 0015](0015-frontend-layers.md).
+
+## Amendment (2026-12-28): responsibility folders in the web app
+
+[ADR 0016](0016-web-responsibility-folders.md) supersedes two points, **for `apps/web/src` only**:
+
+- **Of the amendment of 2026-12-03:** that `queries.ts`, `use-<x>.ts` and other modules sit beside `index.ts`, and that `utils` is no name for a module. In the web app every file has a folder for its responsibility, `utils/` for pure helper functions among them.
+- **Of the first amendment of 2026-12-28:** the folders `domain/`, `application/` and `infrastructure/`, and that the other features stay flat.
+
+`index.ts` as the public entry, `entities/`, `rules.ts`, the depth limit of 4 folders, route groups, "a folder appears with its first real file" and everything about the API stay. The web code still has the old structure and moves only in approved batches.

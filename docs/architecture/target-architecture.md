@@ -5,6 +5,7 @@
 - Authority: accepted ADRs and `CLAUDE.md` hold until the owner approves a decision here. An approved decision becomes a new ADR or a dated amendment, together with the rule and test that enforce it.
 - This version includes the challenge by the `software-architect` and `security-engineer` agents ([register, section E](architecture-decision-register.md#e-what-the-review-changed)).
 - **Superseded in part on 2026-12-28:** [ADR 0015](../adr/0015-frontend-layers.md) adds `entities/` to the web app and `domain/`, `application/` and `infrastructure/` to two of its features. That replaces the row "Widgets and entities layers" in 15.1 for entities.
+- **Superseded for the web app on 2026-12-28:** [ADR 0016](../adr/0016-web-responsibility-folders.md) replaces the web folder structure of this document and the inner layers of ADR 0015. The target is in [docs/architecture/frontend](frontend/README.md). The backend parts stay valid.
 
 ## 1. Vision
 
@@ -20,8 +21,8 @@ A folder structure is not the architecture. The architecture is the dependency d
 
 These restate the [architecture principles](../claude-code/architecture-principles.md) as they apply to the target. They add no new principle.
 
-1. **Business feature first.** A feature owns its routes, rules, queries, components and tests. Technical kind is a file name inside the feature, not a folder above it.
-2. **Layers inside a slice, by responsibility, not by template.** Transport (route, component), application (service, query hooks), persistence (repository) and pure rules (named modules) are separate files. A folder appears only when the reader needs it (section 6).
+1. **Business feature first.** A feature owns its routes, rules, queries, components and tests. Technical kind is a file name inside an API slice and a folder inside a web feature ([ADR 0016](../adr/0016-web-responsibility-folders.md)), never a folder above the feature.
+2. **Layers inside a slice, by responsibility, not by template.** Transport (route, component), application (service, query hooks), persistence (repository) and pure rules (named modules) are separate files. In an API slice a folder appears only when the reader needs it (section 6).
 3. **One source of truth per shape.** Wire shapes are contracts schemas. Row shapes are Drizzle types. Server-only shapes derive from one of the two.
 4. **Composition in one place.** The API wires instances in `runtime.ts` and `app.ts`; slices import each other's types only. The web app composes features in `app/` pages.
 5. **Ports only at real edges:** a vendor (`AuthPort`), the agent (`AgentRunner` and its four ports), external data (`CaseDataPort`) and, in Phase 6, external execution (`ActionExecutorPort`). Not around repositories.
@@ -31,69 +32,30 @@ These restate the [architecture principles](../claude-code/architecture-principl
 
 ### 3.1 Tree
 
-```text
-apps/web/src/
-├── app/                      routes only: layout, pages, per-segment error/not-found/loading (Phase 6)
-│   ├── (auth)/sign-in/
-│   ├── (app)/cases/  (app)/cases/[caseId]/  (app)/approvals/  (app)/policies/
-│   │   (app)/audit/  (app)/usage/  (app)/settings/          Phase 6, each with its first screen
-│   └── dev/components/       dev-only gallery
-├── features/
-│   ├── auth/                 sign-in; later `useMe` and role-based navigation
-│   ├── cases/                case queue with filters
-│   ├── workspace/            investigation, renderer host, session stream, run commands
-│   ├── approvals/            approval queue and decision (Phase 6)
-│   ├── policies/             policy list and detail (Phase 6; takes the policy reads out of workspace)
-│   ├── audit/                decision log and run replay (Phase 6)
-│   ├── usage/                usage per member and day (Phase 6)
-│   └── settings/             members and roles (Phase 6)
-└── shared/
-    ├── api-client/           apiGet, apiSend, ApiError, ApiContractError
-    ├── lib/                  Providers
-    ├── sse/                  the only EventSource
-    └── ui/                   Radix primitives and app-wide UI, e.g. button, request-problem (Phase 6)
-```
+Replaced on 2026-12-28 by the [web architecture decision](frontend/architecture-decision.md#3-top-level). The earlier text is in the Git history.
 
 ### 3.2 Inside a feature
 
-```text
-features/<name>/
-├── index.ts                  the only entry other code may import
-├── components/               React components; `components/<group>/` when the flat folder is hard to scan (fourth level)
-├── queries.ts                key factory, query options, query hooks, mutations
-│   or <resource>-queries.ts  when it serves several resources and is hard to read (ADR 0009 amendment)
-├── use-<x>.ts                other hooks
-├── <concern>.ts              named plain modules (session-stream.ts), test doubles (fake-event-source.ts)
-└── *.test.ts(x)              colocated
-```
-
-| Item                    | Responsibility                                          | May import                                                               | When                                                                     |
-| ----------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `index.ts`              | Deliberate public API: components and hooks others need | its own files                                                            | always                                                                   |
-| `components/`           | Presentational and container components                 | own queries and hooks, `shared/*`, `@caselens/renderer`, contracts types | when the feature has a component                                         |
-| `queries.ts`            | Server state: keys, options, hooks, mutations           | `shared/api-client`, contracts schemas                                   | when the feature reads the API                                           |
-| `<resource>-queries.ts` | Same, one resource per file                             | as above                                                                 | when `queries.ts` serves several resources and is hard to read           |
-| `use-<x>.ts`            | Non-query hooks binding plain modules to React          | own modules, `shared/*`                                                  | per hook, beside the feature; never a `hooks/` folder (root `CLAUDE.md`) |
-| `<concern>.ts`          | Logic with no React (state machines, formatting rules)  | contracts types, `@caselens/renderer` types                              | per module                                                               |
+Replaced on 2026-12-28 by the [folder and coding standard](frontend/folder-and-coding-standard.md#3-folders-of-a-feature). The code still has the earlier structure until the approved batches move it.
 
 ### 3.3 Frontend decisions
 
-| Topic                        | Decision                                                                                                                                                                                                                                                  |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Feature naming               | The product noun of the screen or module (PRD 3.1, 3.4): `cases`, `workspace`, `approvals`, `policies`, `audit`, `usage`, `settings`, `auth`. kebab-case                                                                                                  |
-| Directory and file naming    | kebab-case folders and files; components export PascalCase from `.tsx`; hooks `use-<x>.ts` export `useX`; dynamic segments `[camelCase]` (unchanged, [frontend architecture](../frontend-architecture.md))                                                |
-| Barrels                      | One per feature (`index.ts`). No barrel in `shared/` folders except `api-client/index.ts`; the root-layout chain imports specific files (ADR 0009 amendment)                                                                                              |
-| Import aliases               | `@/` for anything that leaves the folder; relative inside a feature up to one level; packages by name (unchanged)                                                                                                                                         |
-| Public and internal          | Everything not exported from `index.ts` is internal; enforced by `web-feature-isolation` and `web-feature-public-entry`                                                                                                                                   |
-| Hooks                        | Query hooks in `queries.ts`; other hooks beside their feature as `use-<x>.ts`; a hook moves to `shared/` only with a second feature as consumer                                                                                                           |
-| Queries and mutations        | Keep `queries.ts`. Split to `<resource>-queries.ts` when it serves several resources and is hard to read (ADR 0009 amendment). Policy reads leave `workspace/queries.ts` for `features/policies` (M-6); the rest splits only when it becomes hard to read |
-| State                        | Three owners, unchanged: server state in TanStack Query, live run state in the renderer sequencer and store, local UI state in components. No global client store                                                                                         |
-| Validation and forms         | Request bodies use contracts schemas through `apiSend`. A schema only a form needs waits for the ADR 0009 decision to add `zod` to the web app, then lives as `<form>-schema.ts` in the feature                                                           |
-| Shared promotion             | A module moves to `shared/` when a second feature imports it. `shared/ui` holds primitives and app-wide UI with no feature knowledge; `RequestProblem` moves there (two consumers outside `auth`)                                                         |
-| Server and Client Components | Pages and layouts are Server Components that render client feature entries; `'use client'` on the smallest component; no Server Actions, route handlers or BFF (ADR 0009)                                                                                 |
-| Route-to-feature integration | A page imports one or more feature entries and composes them. Multi-feature composition lives in the page, not in a `widgets/` layer                                                                                                                      |
-| Composition                  | Containers (data and stream) at the feature's top component; presentational children take props. A feature may import another feature's entry for a hook or leaf component, never to own its screen                                                       |
-| Error states                 | `error.tsx` and `not-found.tsx` per segment in Phase 6 (ADR 0009 deferred table); request errors render through `shared/ui/request-problem`                                                                                                               |
+| Topic                        | Decision                                                                                                                                                                                                          |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature naming               | The product noun of the screen or module (PRD 3.1, 3.4): `cases`, `workspace`, `approvals`, `policies`, `audit`, `usage`, `settings`, `auth`. kebab-case                                                          |
+| Directory and file naming    | kebab-case folders and files; components export PascalCase from `.tsx`; hooks `use-<x>.ts` export `useX`; dynamic segments `[camelCase]` (unchanged, [standard](frontend/folder-and-coding-standard.md#8-naming)) |
+| Barrels                      | One per feature (`index.ts`). No barrel in `shared/` folders except `api-client/index.ts`; the root-layout chain imports specific files (ADR 0009 amendment)                                                      |
+| Import aliases               | `@/` for anything that leaves the folder; relative inside a feature up to one level; packages by name (unchanged)                                                                                                 |
+| Public and internal          | Everything not exported from `index.ts` is internal; enforced by `web-feature-isolation` and `web-feature-public-entry`                                                                                           |
+| Hooks                        | In `hooks/`, query and mutation hooks included ([standard](frontend/folder-and-coding-standard.md#hooks)); a hook moves to `shared/` only with a second feature as consumer                                       |
+| Queries and mutations        | Requests, keys and options in `api/`, their hooks in `hooks/` ([standard](frontend/folder-and-coding-standard.md#api))                                                                                            |
+| State                        | Three owners, unchanged: server state in TanStack Query, live run state in the renderer sequencer and store, local UI state in components. No global client store                                                 |
+| Validation and forms         | Request bodies use contracts schemas through `apiSend`. A schema only a form needs waits for the ADR 0009 decision to add `zod` to the web app, then lives in the feature's `schemas/`                            |
+| Shared promotion             | A module moves to `shared/` when a second feature imports it. `shared/ui` holds primitives and app-wide UI with no feature knowledge; `RequestProblem` moves there (two consumers outside `auth`)                 |
+| Server and Client Components | Pages and layouts are Server Components that render client feature entries; `'use client'` on the smallest component; no Server Actions, route handlers or BFF (ADR 0009)                                         |
+| Route-to-feature integration | A page imports one or more feature entries and composes them. Multi-feature composition lives in the page, not in a `widgets/` layer                                                                              |
+| Composition                  | Containers (data and stream) at the feature's top component; presentational children take props. A feature may import another feature's entry for a hook or leaf component, never to own its screen               |
+| Error states                 | `error.tsx` and `not-found.tsx` per segment in Phase 6 (ADR 0009 deferred table); request errors render through `shared/ui/request-problem`                                                                       |
 
 ## 4. Backend target (`apps/api`)
 
@@ -202,17 +164,19 @@ No package is added, removed, merged or moved. Their responsibilities stay as AD
 
 ## 6. Feature organization conventions
 
-1. A feature starts as `index.ts` plus the files it needs. No folder exists without a file.
-2. The recorded rules stay as written, with no numbers added: a feature holds what it needs (ADR 0001 amendment); `queries.ts` splits when it serves several resources and is hard to read (ADR 0009 amendment); the fourth folder level groups files and adds no layer (ADR 0001 amendment). The one optional grouping folder is web `components/<group>/`.
+Points 1 to 4 hold for the API. The web app follows the [folder and coding standard](frontend/folder-and-coding-standard.md) since 2026-12-28.
+
+1. A slice starts as `index.ts` plus the files it needs. No folder exists without a file.
+2. The recorded rules stay as written, with no numbers added: a slice holds what it needs, and the fourth folder level groups files and adds no layer (ADR 0001 amendment).
 3. Never: `utils`, `helpers`, `constants`, `services`, `hooks`, `types` folders (root `CLAUDE.md`), nor `dto`, `mappers`, `controllers`, `domain` folders (layer templates).
-4. A module is named for what it does. The names in sections 3.2 and 4.2 are the vocabulary; a new kind of module gets a name that states its responsibility.
-5. Depth: at most 4 folders inside any `src/`, route groups excluded, checked in `apps/web/src` (D-10).
+4. A module is named for what it does. The names in section 4.2 are the vocabulary; a new kind of module gets a name that states its responsibility.
+5. Depth, in both apps: at most 4 folders inside any `src/`, route groups excluded, checked in `apps/web/src` (D-10).
 
 A first draft proposed numeric thresholds per folder. The review rejected them: `hooks/` conflicts with `CLAUDE.md`, `domain/` is a layer, and `runs/repository.ts` (3 tables) and `workspace/queries.ts` (5 resources) already exceed the numbers without being hard to read.
 
 ## 7. Directory structures
 
-Sections 3.1, 3.2, 4.1 and 4.2 are the proposed structures. Compared with today they add `apps/web/src/features/policies/`, the `shared/ui` files and the Phase 6 feature files, and move `meRoutes` into `platform/auth` (D-05). They add no backend folder and remove nothing except stale README text.
+Sections 4.1 and 4.2 are the proposed structures of the API; the web structure is in [docs/architecture/frontend](frontend/README.md). At the time of the proposal, compared with today they add `apps/web/src/features/policies/`, the `shared/ui` files and the Phase 6 feature files, and move `meRoutes` into `platform/auth` (D-05). They add no backend folder and remove nothing except stale README text.
 
 ## 8. Responsibilities of each layer
 
@@ -363,38 +327,38 @@ Testing Library's principle applies to web tests: "The more your tests resemble 
 
 ### 15.1 Patterns, each against "leave as it is"
 
-| Pattern                        | Verdict                    | Evidence and cost compared with leaving it                                                                                                                                                                                                                        |
-| ------------------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Feature-based architecture     | **Adopt (already)**        | Both apps are organized by feature today. Leaving it is the recommendation                                                                                                                                                                                        |
-| Vertical slice architecture    | **Adopt (already)**        | API slices own route to repository; `snapshots` is a read slice composing four others. No change                                                                                                                                                                  |
-| Layered architecture           | **Selectively apply**      | Route, service, repository and pure rule files inside a slice exist. More layers (controller, DTO, mapper) add files with no new responsibility (assessment, section 6)                                                                                           |
-| Modular monolith               | **Adopt (already)**        | ADR 0001; enforced graph. Splitting services is rejected: one team, one database, no measured scaling need                                                                                                                                                        |
-| DDD concepts                   | **Selectively apply**      | Keep the ubiquitous language (case, session, run, surface, action, approval). Treat the session as the consistency boundary (its row lock orders all writes). Reject entity classes, aggregate repositories, domain-event infrastructure: no behaviour needs them |
-| Dependency inversion           | **Selectively apply**      | Ports where a second implementation or a vendor exists (auth, agent, case data; action executor in Phase 6). Not for repositories: one implementation, tested against the real database                                                                           |
-| Dependency injection           | **Adopt (already)**        | Explicit composition with `Pick<>` types; tests replace dependencies through `runtime.ts` options. A container is rejected: 108 lines of wiring are readable and typed                                                                                            |
-| Ports and adapters (hexagonal) | **Selectively apply**      | At the edges listed above only. Wrapping Fastify or Drizzle would add adapters with one implementation                                                                                                                                                            |
-| Clean architecture             | **Reject as structure**    | Keep its dependency rule (inner code knows nothing of HTTP), which D-06 starts to enforce. Concentric folders, use-case classes and presenters would triple the file count of every slice                                                                         |
-| Widgets and entities layers    | **Reject**                 | Zero files fit (assessment, section 6.2). Pages compose features                                                                                                                                                                                                  |
-| DTOs                           | **Contracts are the DTOs** | A backend DTO layer would duplicate contracts and Gate A would then guard the wrong copy                                                                                                                                                                          |
-| Mappers                        | **Keep as functions**      | Five mapping functions beside their service. A folder or class adds indirection only                                                                                                                                                                              |
-| Domain services                | **Selectively apply**      | Pure, named, unit-tested modules for decisions (`decideAction`, run ending) when Phase 6 needs them                                                                                                                                                               |
+| Pattern                        | Verdict                              | Evidence and cost compared with leaving it                                                                                                                                                                                                                        |
+| ------------------------------ | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature-based architecture     | **Adopt (already)**                  | Both apps are organized by feature today. Leaving it is the recommendation                                                                                                                                                                                        |
+| Vertical slice architecture    | **Adopt (already)**                  | API slices own route to repository; `snapshots` is a read slice composing four others. No change                                                                                                                                                                  |
+| Layered architecture           | **Selectively apply**                | Route, service, repository and pure rule files inside a slice exist. More layers (controller, DTO, mapper) add files with no new responsibility (assessment, section 6)                                                                                           |
+| Modular monolith               | **Adopt (already)**                  | ADR 0001; enforced graph. Splitting services is rejected: one team, one database, no measured scaling need                                                                                                                                                        |
+| DDD concepts                   | **Selectively apply**                | Keep the ubiquitous language (case, session, run, surface, action, approval). Treat the session as the consistency boundary (its row lock orders all writes). Reject entity classes, aggregate repositories, domain-event infrastructure: no behaviour needs them |
+| Dependency inversion           | **Selectively apply**                | Ports where a second implementation or a vendor exists (auth, agent, case data; action executor in Phase 6). Not for repositories: one implementation, tested against the real database                                                                           |
+| Dependency injection           | **Adopt (already)**                  | Explicit composition with `Pick<>` types; tests replace dependencies through `runtime.ts` options. A container is rejected: 108 lines of wiring are readable and typed                                                                                            |
+| Ports and adapters (hexagonal) | **Selectively apply**                | At the edges listed above only. Wrapping Fastify or Drizzle would add adapters with one implementation                                                                                                                                                            |
+| Clean architecture             | **Reject as structure**              | Keep its dependency rule (inner code knows nothing of HTTP), which D-06 starts to enforce. Concentric folders, use-case classes and presenters would triple the file count of every slice                                                                         |
+| Widgets and entities layers    | **Reject widgets; entities adopted** | Zero files fitted on 2026-12-03 (assessment, section 6.2). `entities/` came with ADR 0015. Pages compose features                                                                                                                                                 |
+| DTOs                           | **Contracts are the DTOs**           | A backend DTO layer would duplicate contracts and Gate A would then guard the wrong copy                                                                                                                                                                          |
+| Mappers                        | **Keep as functions**                | Five mapping functions beside their service. A folder or class adds indirection only                                                                                                                                                                              |
+| Domain services                | **Selectively apply**                | Pure, named, unit-tested modules for decisions (`decideAction`, run ending) when Phase 6 needs them                                                                                                                                                               |
 
 ### 15.2 Considered and rejected
 
-| Alternative                                                                                                        | Why not                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| The task's feature template (`api/`, `hooks/`, `model/`, `services/`, `types/`, `utils/`, `validation/`)           | Counts of 0 to 3 files per folder; `services`, `types`, `utils` are names ADR 0001 rejects for good reason                                |
-| Backend `controllers/`, `dto/`, `mappers/`, `models/`, `repositories/`, `routes/`, `schemas/`, `services/` folders | One file each per slice today; a folder per file kind is a layered template, not a slice                                                  |
-| Rename `platform` to `infrastructure` or `shared`                                                                  | Accurate name, recorded in ADR 0001 and the PRD; rename touches every slice                                                               |
-| `@fastify/type-provider-zod` or a Zod type provider dependency                                                     | Adds a dependency for typing the routes already get from contracts; the response test (D-03) needs none                                   |
-| PostgreSQL row-level security now                                                                                  | PRD 8.2 defers it; needs per-transaction settings on every call. Revisit in the Phase 7 threat review                                     |
-| A seven-file split of `runs` (prior art)                                                                           | The defect is reachability, fixed by narrow types and an explicit sweep scope (D-07); the rest is readability work without a failing need |
-| Server-side data fetching in Next.js                                                                               | Rejected by ADR 0009; its escape hatch waits for a Phase 7 measurement                                                                    |
-| Replacing Axios                                                                                                    | Owner decision (ADR 0009 amendment); no new evidence                                                                                      |
+| Alternative                                                                                                        | Why not                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The task's feature template (`api/`, `hooks/`, `model/`, `services/`, `types/`, `utils/`, `validation/`)           | Rejected for the API. **For the web app the owner reversed this on 2026-12-28** (ADR 0016): responsibility folders, with the names of the web standard |
+| Backend `controllers/`, `dto/`, `mappers/`, `models/`, `repositories/`, `routes/`, `schemas/`, `services/` folders | One file each per slice today; a folder per file kind is a layered template, not a slice                                                               |
+| Rename `platform` to `infrastructure` or `shared`                                                                  | Accurate name, recorded in ADR 0001 and the PRD; rename touches every slice                                                                            |
+| `@fastify/type-provider-zod` or a Zod type provider dependency                                                     | Adds a dependency for typing the routes already get from contracts; the response test (D-03) needs none                                                |
+| PostgreSQL row-level security now                                                                                  | PRD 8.2 defers it; needs per-transaction settings on every call. Revisit in the Phase 7 threat review                                                  |
+| A seven-file split of `runs` (prior art)                                                                           | The defect is reachability, fixed by narrow types and an explicit sweep scope (D-07); the rest is readability work without a failing need              |
+| Server-side data fetching in Next.js                                                                               | Rejected by ADR 0009; its escape hatch waits for a Phase 7 measurement                                                                                 |
+| Replacing Axios                                                                                                    | Owner decision (ADR 0009 amendment); no new evidence                                                                                                   |
 
 ### 15.3 Leave as is
 
-`platform` and its name; the composition root; `routes.ts`/`service.ts`/`repository.ts` per slice; type-only cross-slice imports; integration suites in `src/testing`; contracts as the only wire schema; `components/` and `queries.ts` in web features; one feature barrel; `@/` alias rules; the four-level depth limit; source-exported packages; Axios transport; TanStack Query plus sequencer state ownership; `PHASE_TOOLS` where it is; test models exported by `agent`.
+`platform` and its name; the composition root; `routes.ts`/`service.ts`/`repository.ts` per slice; type-only cross-slice imports; integration suites in `src/testing`; contracts as the only wire schema; `components/` in web features; one feature barrel; `@/` alias rules; the four-level depth limit; source-exported packages; Axios transport; TanStack Query plus sequencer state ownership; `PHASE_TOOLS` where it is; test models exported by `agent`.
 
 ## 16. References
 

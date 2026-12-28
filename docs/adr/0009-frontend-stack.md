@@ -239,3 +239,9 @@ This changes one case of "Who calls it" in the M0 status note above ("a `401` fr
 
 - **Replay.** The banner "Read-only replay. You see the case view as it was. Nothing here can be sent." takes the place of the sentence in the M12c note, and describes the replayed group as that did.
 - **Recharts** is no longer planned: the usage page draws its own SVG ([ADR 0014](0014-phase-7-security-observability.md)).
+
+## Amendment (2026-12-28): where query code stands
+
+[ADR 0016](0016-web-responsibility-folders.md) supersedes the amendment of 2026-12-03 "splitting a feature's queries": keys, options, hooks and mutations no longer share `queries.ts` or `<resource>-queries.ts` files at the feature root. Request functions, query keys and `queryOptions` go in `api/`, query and mutation hooks in `hooks/`.
+
+One key factory for each resource, imports from other features through `index.ts`, the stack, data fetching in the browser and the ban on Server Actions and route handlers stay. The code still has the old files until an approved batch moves them.

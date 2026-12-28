@@ -5,6 +5,7 @@
 - Companions: [target architecture](target-architecture.md), [decision register](architecture-decision-register.md), [migration roadmap](architecture-migration-roadmap.md).
 - Authority: this document proposes. Where it disagrees with an accepted ADR or a `CLAUDE.md`, the record holds until the owner decides ([documentation governance](../claude-code/documentation-governance.md)).
 - This version includes corrections from the challenge by the `software-architect` and `security-engineer` agents ([register, section E](architecture-decision-register.md#e-what-the-review-changed)); their findings were checked against the code before use.
+- **Note (2026-12-28):** what this assessment says about web folders is history. [ADR 0016](../adr/0016-web-responsibility-folders.md) and the [web architecture](frontend/README.md) replace it.
 
 **Labels.** Every finding carries one: **[V]** verified observation (read in code or produced by a command named in section 1), **[J]** architectural judgment, **[R]** recommendation, **[A]** assumption, **[U]** unverified concern.
 

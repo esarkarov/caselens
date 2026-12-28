@@ -1,0 +1,172 @@
+# Web folder and coding standard
+
+**Status:** Approved by the owner, 28 December 2026. It turns the [architecture decision](architecture-decision.md) into working rules.
+**Today:** the code still has the old structure. A file moves only in an approved batch of the [roadmap](refactoring-roadmap.md). The current place of a file is not a reason to keep it there.
+
+## 1. Core rule
+
+Organise by **ownership first**, **responsibility second**, and **workflow cohesion where it helps**. Every file has a folder for its responsibility, and nothing is scattered at a feature root.
+
+## 2. Where does a file go?
+
+| The file                                                                             | Folder                                                    |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| Renders UI                                                                           | `components/`                                             |
+| Needs React and is no component: a query, mutation, state or browser hook            | `hooks/`                                                  |
+| Manages communication with the server: requests, streams, query keys, `queryOptions` | `api/`                                                    |
+| Describes application, view or state types                                           | `models/`                                                 |
+| Validates untrusted input at run time                                                | `schemas/`                                                |
+| Holds stable named values                                                            | `constants/`                                              |
+| Is a cohesive, pure helper function                                                  | `utils/`                                                  |
+| Holds actual configuration                                                           | `config/`                                                 |
+| Is a test double, a helper that several tests use, or a feature-wide test            | `testing/`                                                |
+| Tests one file                                                                       | Beside that file                                          |
+| Fits none of these, or two of them                                                   | Ask. The audit proposes a place and the owner approves it |
+
+The names in this table are the approved ones. Another folder name needs the owner's approval.
+
+## 3. Folders of a feature
+
+A folder exists because a real file belongs in it. One file is enough. There are no empty folders and no folders for symmetry. The root of a feature holds only `index.ts`, `README.md` and files the owner approved by name.
+
+| Folder        | May import                                                                                                                   | Never imports                                                     |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `components/` | The feature's hooks, models, constants, utils and query options; entities; `shared/`                                         | A request function called directly in render                      |
+| `hooks/`      | Everything of the feature except components                                                                                  | `components/`                                                     |
+| `api/`        | Contracts, `shared/api-client`, `shared/sse`, entities, models, constants, utils; `queryOptions` and types of TanStack Query | Hooks, components, and anything directly from React               |
+| `models/`     | Contract types, other models                                                                                                 | React, TanStack Query, transport code                             |
+| `schemas/`    | Zod, contracts, constants, models                                                                                            | React, TanStack Query, transport code                             |
+| `constants/`  | Contract types, models                                                                                                       | React, TanStack Query, transport code                             |
+| `utils/`      | Contracts, models, constants, an entity's `rules.ts`, pure `shared/` modules                                                 | React, TanStack Query, transport code                             |
+| `testing/`    | What the tests need                                                                                                          | Nothing is excluded, but production code never imports `testing/` |
+
+The table states the target. The migration matrix proposes the dependency rules that check it; at least the `utils/`, `models/`, `constants/` and `api/` rows get one.
+
+### `components/`
+
+One main exported component per file. Small private subcomponents may stay in the file. Split by responsibility, reuse, testability and reason to change, not by line count.
+
+### `hooks/`
+
+Query hooks (`use-session-actions.ts`), mutation hooks (`use-role-change.ts`), hooks for local state and interaction, subscriptions and browser features that need the React lifecycle. A meaningful hook has its own file. Don't create a file that only forwards a call. Splitting a large hook keeps what it returns.
+
+### `api/`
+
+- A **request function** calls the server through `shared/api-client`.
+- **Query keys and `queryOptions`** stand with the request they describe.
+- A **connection** that is managed without React belongs here too, also when the transport is passed in. The session stream is the example.
+- The **hook** that uses them is in `hooks/`.
+- No second wrapper around the same endpoint without a reason.
+
+### `models/`
+
+Application types, UI models, derived representations and local state shapes. Wire shapes come from `@caselens/contracts` and are not copied. A type with one consumer stays in that consumer's file.
+
+### `schemas/`
+
+Runtime validation for forms, untrusted input and parsing boundaries. A plain type needs no schema. Zod is not a direct dependency of the web app today; adding it needs approval.
+
+### `constants/`
+
+Stable values of the feature. No functions, no mutable state. A constant with one consumer stays in that file. Never copy a constant from contracts or the catalog; derive its type instead.
+
+### `utils/`
+
+Cohesive, pure helper functions with a name that says what they do, such as `decline-problem.ts` or `reading-order.ts`. No connection, timer, stored state or request flow, and no generic `helpers.ts`, `common.ts` or `misc.ts`. `utils/` is not the default for a file that fits nowhere else.
+
+### `config/`
+
+Only actual configuration. Not another name for constants or helpers.
+
+### `testing/`
+
+Only test doubles, helpers that several tests use and feature-wide tests. A normal test stays beside its file.
+
+## 4. Vertical slices
+
+A capability folder groups one cohesive workflow of a large feature and holds the responsibility folders it needs. The owner approves the tree. A feature never sorts the same files by both schemes. Code that two capabilities use stands in the feature's own responsibility folders.
+
+Depth: at most four folders inside `src/`, route groups not counted. `features/workspace/<capability>/components/` is the deepest a capability can go.
+
+## 5. Entities
+
+`entities/{case,person,policy,session}` follow the same folder rules. `index.ts`, `README.md` and, for `session`, `rules.ts` stay at the root. An entity represents a concept that several features use, not a screen. It imports no feature and no other entity. Reach it only through its public entries.
+
+## 6. Shared code
+
+The possible folders are `api-client/`, `config/`, `constants/`, `hooks/`, `sse/`, `ui/` and `utils/`, each only for real files. `shared/lib/` stays until the audit has proposed a home for every file in `shared/`, providers and theme included, and the owner has approved it. `shared/` imports no feature, entity or `app/` code. Code moves to `shared/` for a real second consumer and a shared owner, not because it is pure.
+
+## 7. Shared UI
+
+`shared/ui/` may use `atoms/`, `molecules/` and `organisms/` where that helps to find a component, and may stay flat where that is clearer. A component never moves only to match these terms. Business UI stays in its feature.
+
+## 8. Naming
+
+| Item                | Rule                                                     | Example                                       |
+| ------------------- | -------------------------------------------------------- | --------------------------------------------- |
+| Folder and file     | kebab-case                                               | `reading-order.ts`                            |
+| Component           | kebab-case file, PascalCase export                       | `approval-card.tsx`, `ApprovalCard`           |
+| Hook                | `use-` file, camelCase export                            | `use-session-actions.ts`, `useSessionActions` |
+| File in `api/`      | The resource or capability                               | `api/session.ts`                              |
+| Model, schema, util | What it describes, checks or does                        | `models/pending-request.ts`                   |
+| Test                | Beside the file, `.test.ts` or `.test.tsx`               | `decline-problem.test.ts`                     |
+| Type                | PascalCase, no `I` prefix and no redundant `Type` suffix | `PendingRequest`                              |
+| Dynamic segment     | `[camelCase]`                                            | `[caseId]`                                    |
+
+The folder shows the role, so a file name has no role suffix. A suffix needs a reason. Fixed constants keep the casing the repository uses. Avoid catch-all files such as `helpers.ts`, `common.ts`, `misc.ts`, `types.ts` and `constants.ts` that mix responsibilities.
+
+## 9. TypeScript and contracts
+
+- Strict settings, no `any`. Untrusted data is `unknown` until it is narrowed or parsed.
+- Wire types are the inferred types of `@caselens/contracts`.
+- Type-only imports where only a type is used.
+- No interface around a single implementation or a function used once.
+
+## 10. Next.js
+
+Read `apps/web/node_modules/next/dist/docs/` before changing `app/`.
+
+- Routes, layouts, metadata and boundaries are in `app/`; the implementation is in `features/`.
+- Server Components are the default. `'use client'` goes on the smallest component that needs it. Query hooks run only inside a client boundary.
+- A Server Component or root layout never pulls in a client-only module by accident. The root layout never reaches Axios, Zod or contracts.
+- Structural work keeps routes, caching, the proxy, session handling and metadata as they are. It adds no Server Action, route handler or server data fetching.
+
+## 11. State and data
+
+| State                            | Owner                                                |
+| -------------------------------- | ---------------------------------------------------- |
+| Server data                      | TanStack Query                                       |
+| Query and mutation hooks         | `hooks/` of the feature or entity                    |
+| Requests, keys and options       | `api/` of the feature or entity                      |
+| Filters, tabs and steps to share | The address                                          |
+| Short-lived UI state             | The component or a focused hook                      |
+| Live session and renderer state  | `shared/sse` and the renderer's sequencer, as today  |
+| Client state for the whole app   | No global store without a concrete case and approval |
+
+No fetching in `useEffect`. Effects synchronise with something outside React. Memoize only for a measured cost or where identity matters.
+
+## 12. Imports
+
+- `@/` for everything that leaves the feature, entity or shared folder; relative inside it, one level up at most; never `../../`.
+- A capability folder makes paths deeper. Where a relative import would need two levels, use `@/`.
+- A feature is reached through its `index.ts`, an entity through `index.ts` or `rules.ts`. No other barrels.
+- Imports between features are a list that only gets shorter.
+
+## 13. UI and accessibility
+
+Shared UI owns visual and accessibility mechanics, not CaseLens words or rules. Use semantic HTML, accessible names, keyboard operation and visible focus. Never tell a status by colour alone. Structural work changes no design and no wording.
+
+## 14. Tests
+
+- Keep every assertion and its intent. Don't delete or split a large test to make it shorter.
+- Test requests, query keys, query hooks, helpers and critical workflows at the level that fits each.
+- Keep the safety cases: idempotency, double submission, conflicts, retries, uncertain outcomes, server refusals and typed reasons.
+- When a file moves, its test moves with it, and so does every rule and repository test that protects it ([roadmap](refactoring-roadmap.md#3-rules-for-every-batch)).
+
+## 15. When to create a file
+
+Create a file for its own responsibility or reason to change, for several consumers, for useful independent tests, where mixed responsibilities make a module hard to understand, or to isolate a runtime boundary. Keep a small private helper or type beside its only consumer. Don't create a file that only re-exports or forwards.
+
+## Open point
+
+The guide uses `interface` for props ([naming](../../frontend-architecture.md#naming)); the `typescript-best-practices` skill uses `type`. The owner left both as they are on 28 December 2026.

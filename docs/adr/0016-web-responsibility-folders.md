@@ -1,0 +1,36 @@
+# ADR 0016 — Web features with responsibility folders
+
+- Status: Accepted (frontend architecture v2, 2026-12-28). Supersedes the inner layers, the flat features and the list of ports of [ADR 0015](0015-frontend-layers.md). Replaces, for the web app, what [ADR 0001](0001-monorepo-layout.md) says about the contents of a feature folder and what [ADR 0009](0009-frontend-stack.md) says about `queries.ts`.
+
+## Context
+
+ADR 0015 gave `workspace` and `approvals` the layers `domain/`, `application/` and `infrastructure/` and kept seven features flat. The owner did not get the architecture they asked for: hooks, queries, words, types and test doubles still stand side by side at the feature roots, two features follow another scheme than the rest, and the repository's own instructions forbade the folders that would sort them.
+
+## Decision
+
+By the owner. The full text is in [docs/architecture/frontend](../architecture/frontend/README.md); this record holds the decisions.
+
+- **Feature-based, with vertical slices.** Atomic Design is optional and applies only in `shared/ui/`. Clean and Hexagonal Architecture give principles, no folders.
+- **Every file has a folder for its responsibility:** `components/`, `hooks/`, `api/`, `models/`, `schemas/`, `constants/`, `utils/`, `config/` or `testing/`. One real file is enough for a folder; there are no empty folders. Another name needs the owner's approval.
+- **The root of a feature** holds only `index.ts`, `README.md` and files the owner approved by name.
+- **Entities follow the same rules,** with `index.ts` and `rules.ts` at the root. For `shared/`, the audit proposes a home for every file, providers and theme included, and the owner approves it.
+- **`api/`** manages communication with the server, also when the transport is passed in; the session stream is the example. It may import `queryOptions` and types from TanStack Query. It imports no hook, no component and nothing directly from React.
+- **`hooks/`** holds the code that needs React, query and mutation hooks included.
+- **`utils/`** holds only cohesive, pure helper functions: no connection, timer, stored state or request flow. The audit proposes a place for `send-command.ts`, `session-end.ts` and similar files one by one, and the owner approves each.
+- **`testing/`** holds only test doubles, helpers that several tests use and feature-wide tests. A normal test stays beside its file. Production code never imports from `testing/`.
+- **Capability folders** are allowed in a feature with several cohesive workflows. For `workspace` the owner chooses between two trees after the audit.
+- **The depth limit** of four folders stays.
+- **A batch that moves a file also moves its protection:** the dependency rule, its planted violation and every test that reads the file by path. No file may lose a rule without the owner's approval.
+- **From the first batch on, a check enforces that a finished feature has only approved files at its root.** It covers the finished features and grows with each batch.
+
+## What stays
+
+From ADR 0015: the import direction, the four entities and their isolation, the two entries of `session`, the five imports between features, no `views` or `widgets`, no role suffix in file names, and the authority of the server. From ADR 0001: route groups, the first real file, and the whole amendment for the API. From ADR 0009: the stack, data fetching in the browser, no Server Actions or route handlers, and a key factory for each resource. The ban on generic folder names stays for the API and the packages.
+
+## Consequences
+
+- **The code still has the old structure.** No file moves before the owner has approved the audit, the migration matrix and the batch ([roadmap](../architecture/frontend/refactoring-roadmap.md)).
+- **Enforcement follows in the batches.** This change is documentation only, so no rule and no test changes with it. That departs from the repository's rule that a record and its enforcement change together, on the owner's instruction. Until then the rules of [ADR 0003](0003-boundary-enforcement.md) stay as temporary protection of the old folders.
+- No tool checks today where a file stands, that production code avoids `testing/`, or that `utils/`, `models/`, `constants/` and `api/` keep to their imports. Some rules would stop matching without a report when a file moves; the roadmap lists them.
+- The cost is a large number of moves and longer paths. The gain is one scheme for all features and an obvious place for each file.
+- The conflict between `interface` and `type` for props stays open.

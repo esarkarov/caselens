@@ -39,3 +39,13 @@ By the owner. Imports flow **`app` → `features` → `entities` → `shared`**.
 - Rules and request flows get fast tests without a screen. The cost is more files and one more jump when reading.
 - React Hook Form and Zod for forms are a separate decision, recorded in [ADR 0009](0009-frontend-stack.md) when the packages arrive.
 - Not enforced by a tool: a hook that imports `components/`, the shape of a port, and whether two entries of an entity export the same name.
+
+## Amendment (2026-12-28): partly superseded by ADR 0016
+
+By the owner. [ADR 0016](0016-web-responsibility-folders.md) supersedes:
+
+- **"Inner layers in `workspace` and `approvals` only"** and its table. `approvals` does not get them, and `workspace` loses them in approved batches.
+- **"The other seven features stay flat."** Every feature gets a folder for each responsibility.
+- **The list of ports as a standing convention.** A port or adapter is a case-by-case decision of the owner. The tests that pass a transport in stay.
+
+These stay: the import direction, the four entities and their isolation, the two entries of `session`, the five imports between features, no `views` or `widgets`, no role suffix, and the authority of the server.
