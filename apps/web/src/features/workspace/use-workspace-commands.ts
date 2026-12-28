@@ -21,8 +21,8 @@ import {
   sameOffer,
 } from '@/entities/session/rules';
 
-import { declineProposal, requestAction } from './action-queries';
-import { errorOutcome } from './command-error';
+import { declineProposal, requestAction } from './infrastructure/action-queries';
+import { errorOutcome } from './infrastructure/command-error';
 import {
   actionConflict,
   interactionConflict,
@@ -32,12 +32,12 @@ import {
   settlesOffer,
   type OfferBlock,
   type Outcome,
-} from './command-outcome';
-import { declineProblem } from './decline-error';
-import { cardChanged, isStored, type DeclineProblem } from './decline-problem';
-import { NOT_ACCEPTED, refusalOf } from './offer-refusal';
-import { sendInteraction, snapshotQuery } from './queries';
-import { rejectionEnd, type PendingRejection } from './rejection-end';
+} from './domain/command-outcome';
+import { declineProblem } from './infrastructure/decline-error';
+import { cardChanged, isStored, type DeclineProblem } from './domain/decline-problem';
+import { NOT_ACCEPTED, refusalOf } from './domain/offer-refusal';
+import { sendInteraction, snapshotQuery } from './infrastructure/queries';
+import { rejectionEnd, type PendingRejection } from './domain/rejection-end';
 
 type Pending = {
   /** The server's text for the action this is about, to name it in the result. */

@@ -10,9 +10,9 @@ import { Button } from '@/shared/ui/button';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { unbroken } from '@/shared/ui/unbroken';
 
-import { withoutBoldMarks } from '../bold-marks';
-import { viewChangeOf } from '../run-activity';
-import { isActiveRun } from '../run-status';
+import { withoutBoldMarks } from '../domain/bold-marks';
+import { viewChangeOf } from '../domain/run-activity';
+import { isActiveRun } from '../domain/run-status';
 import type { RunCommands } from '../use-run-commands';
 import { PartHeading } from './part-heading';
 import { QuestionForm } from './question-form';

@@ -10,7 +10,7 @@ Layout, naming and imports: [frontend architecture](../../docs/frontend-architec
 
 - Imports flow `app` → `features` → `entities` → `shared`. `entities/` holds `person`, `policy`, `case` and `session`; only `session` has a `rules.ts`.
 - Reach a feature through `@/features/<name>`, and an entity through `@/entities/<name>` or, for pure code, `@/entities/<name>/rules`. There are no other barrels. Imports between features are a list that only shrinks; a new one needs the owner's approval.
-- A plain module of a feature imports no React, TanStack Query, `shared/ui` or component. Only `workspace` and `approvals` get `domain/`, `application/` and `infrastructure/` (planned).
+- A plain module of a feature imports no React, TanStack Query, `shared/ui` or component. Only `workspace` has `domain/`, `application/` and `infrastructure/`; `approvals` gets them later.
 - The server alone decides permissions, limits, money and execution. A web rule is for display and workflow.
 - Use `@/` for anything that leaves the folder, never `../../`.
 - Files in the root-layout chain import the specific file, so Axios and Zod stay out of it.

@@ -2,8 +2,8 @@ import { newId, type ServerEvent } from '@caselens/contracts';
 import { createSessionSequencer, createSurfaceStore } from '@caselens/renderer';
 import { describe, expect, it } from 'vitest';
 
-import { FakeEventSource, events, runId, snapshot } from './fake-event-source';
-import { lookupName, lookupsOf, viewChangeOf, type Lookup } from './run-activity';
+import { FakeEventSource, events, runId, snapshot } from '../fake-event-source';
+import { lookupName, lookupsOf, viewChangeOf, type Lookup } from '../domain/run-activity';
 import { trackRunEvents } from './run-events';
 
 type Tool = Extract<ServerEvent, { type: 'tool.started' }>['payload']['tool'];

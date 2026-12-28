@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ApiError } from '@/shared/api-client';
 
-import { describeRunCap } from './run-cap';
+import { describeRunCap } from '../domain/run-cap';
 import { runCapReached } from './run-cap-answer';
 
 const DAILY =

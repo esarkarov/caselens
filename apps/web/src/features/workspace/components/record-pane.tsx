@@ -8,9 +8,9 @@ import type { Author } from '@/entities/session/rules';
 import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '@/shared/lib/case-words';
 import { unbroken } from '@/shared/ui/unbroken';
 
-import { useSessionActions } from '../action-queries';
-import { orderCurrency } from '../order-currency';
-import { lookupsOf } from '../run-activity';
+import { useSessionActions } from '../infrastructure/action-queries';
+import { orderCurrency } from '../domain/order-currency';
+import { lookupsOf } from '../domain/run-activity';
 import { ActionsPanel } from './actions-panel';
 import { PartHeading } from './part-heading';
 import { RefundLimits } from './refund-limits';

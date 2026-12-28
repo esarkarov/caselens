@@ -1,7 +1,7 @@
 import { newId, type ActionRecord, type ActionStatus } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { sessionId } from './fake-event-source';
+import { sessionId } from '../fake-event-source';
 import { refusalOf } from './offer-refusal';
 
 const SUMMARY = 'Refund 6.00 USD on order ORD-8F3A21';

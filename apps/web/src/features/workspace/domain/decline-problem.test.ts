@@ -8,7 +8,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { cardChanged, conflictProblem, isStored } from './decline-problem';
-import { sessionId } from './fake-event-source';
+import { sessionId } from '../fake-event-source';
 
 const offer = {
   actionId: 'issueRefund',

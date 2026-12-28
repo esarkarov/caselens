@@ -3,8 +3,8 @@ import type { ActionRef, Interaction, SessionActionsResponse } from '@caselens/c
 import { ApiError } from '@/shared/api-client';
 
 import { errorOutcome } from './command-error';
-import { describeOutcome, type Outcome } from './command-outcome';
-import { again, conflictProblem, final, type DeclineProblem } from './decline-problem';
+import { describeOutcome, type Outcome } from '../domain/command-outcome';
+import { again, conflictProblem, final, type DeclineProblem } from '../domain/decline-problem';
 
 /** `fresh` is the session read after the failure, or null when that failed too. */
 export function declineProblem(

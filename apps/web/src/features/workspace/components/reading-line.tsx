@@ -6,7 +6,7 @@ import { Fragment } from 'react';
 import { offerKeyOf } from '@/entities/session/rules';
 import { unbroken } from '@/shared/ui/unbroken';
 
-import { readingOrder, warningIds } from '../reading-order';
+import { readingOrder, warningIds } from '../domain/reading-order';
 import { PassageLink } from './passage-link';
 
 interface Decision {

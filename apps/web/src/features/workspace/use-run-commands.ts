@@ -11,9 +11,9 @@ import {
 } from '@/shared/api-client';
 import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/lib/result-not-known';
 
-import { useCancelRun, useRetryRun, useStartRun } from './queries';
-import { describeRunCap } from './run-cap';
-import { runCapReached } from './run-cap-answer';
+import { useCancelRun, useRetryRun, useStartRun } from './infrastructure/queries';
+import { describeRunCap } from './domain/run-cap';
+import { runCapReached } from './infrastructure/run-cap-answer';
 
 type RunCommand = 'start' | 'retry' | 'cancel';
 

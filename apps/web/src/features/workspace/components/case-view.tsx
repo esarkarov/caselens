@@ -8,7 +8,7 @@ import { caseViewRegistry } from '@/entities/session';
 import { SURFACE_CAPTIONS, type Author } from '@/entities/session/rules';
 import { Button } from '@/shared/ui/button';
 
-import { isActiveRun } from '../run-status';
+import { isActiveRun } from '../domain/run-status';
 import type { RunCommands } from '../use-run-commands';
 
 /** The shape of a view that is on its way; it does not move, with or without reduced motion. */

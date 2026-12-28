@@ -4,8 +4,8 @@ import type { SessionActionsResponse, Surface } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
-import { sessionLogQuery } from './queries';
-import { replyDoubt, writtenBefore } from './reply-doubt';
+import { sessionLogQuery } from './infrastructure/queries';
+import { replyDoubt, writtenBefore } from './domain/reply-doubt';
 
 /**
  * The elements of the view whose action was rejected or expired while a reply that is older than

@@ -2,7 +2,7 @@ import type { SessionSnapshot } from '@caselens/contracts';
 import { createSessionSequencer, createSurfaceStore } from '@caselens/renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { FakeEventSource, events, snapshot } from './fake-event-source';
+import { FakeEventSource, events, snapshot } from '../fake-event-source';
 import { createSessionStream, type SessionStreamDeps } from './session-stream';
 
 function setup() {
