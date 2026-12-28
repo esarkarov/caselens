@@ -2,14 +2,10 @@ import type { ApprovalDecisionRequest, ApprovalItem } from '@caselens/contracts'
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
 
-import {
-  conflictOutcome,
-  recordedOutcome,
-  refusedOutcome,
-  settlesRequest,
-  type DecisionOutcome,
-} from './decision-outcome';
-import { approvalKeys, decideApproval, readCase, readSessionActions } from './queries';
+import { approvalKeys, decideApproval, readCase, readSessionActions } from '../api/approvals';
+import { refusedOutcome } from '../api/decision-error';
+import type { DecisionOutcome } from '../models/decision-outcome';
+import { conflictOutcome, recordedOutcome, settlesRequest } from '../utils/explain-decision';
 
 export interface DecisionNotice {
   /** Grows with every notice, so the same outcome twice is still announced. */

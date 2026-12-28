@@ -1,9 +1,10 @@
 'use client';
 
 import { useMe } from '@/entities/person';
-import { ApprovalQueue } from '@/features/approvals';
 
-/** Joins the two features here, because navigation already reads the waiting count of approvals. */
+import { ApprovalQueue } from './approval-queue';
+
+/** Gives the queue the signed-in person. */
 export function ApprovalsForMe() {
   const me = useMe();
   return (

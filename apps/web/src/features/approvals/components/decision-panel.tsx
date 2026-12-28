@@ -1,17 +1,15 @@
 'use client';
 
 import type { ApprovalDecisionRequest, ApprovalItem } from '@caselens/contracts';
-import Link from 'next/link';
 import { useId, type ReactNode } from 'react';
 
 import { cn } from '@/shared/ui/cn';
 import { Button } from '@/shared/ui/button';
-import { FOCUS_RING } from '@/shared/ui/focus-ring';
-import { unbroken } from '@/shared/ui/unbroken';
 
-import { deciderWords } from '../approval-need';
-import type { DecisionStanding } from '../decision-standing';
-import { decisionWords } from '../decision-words';
+import { deciderWords } from '../utils/approval-need';
+import type { DecisionStanding } from '../utils/decision-standing';
+import { decisionWords } from '../utils/decision-words';
+import { CaseLink } from './case-link';
 
 export interface DecisionPanelProps {
   readonly item: ApprovalItem;
@@ -23,15 +21,6 @@ export interface DecisionPanelProps {
   readonly onApprove: () => void;
   readonly onReject: () => void;
 }
-
-export const CaseLink = ({ item }: Readonly<{ item: ApprovalItem }>) => (
-  <Link
-    className={`font-mono font-medium text-accent underline underline-offset-3 ${FOCUS_RING}`}
-    href={`/cases/${item.caseId}`}
-  >
-    {unbroken(item.caseRef)}
-  </Link>
-);
 
 function Panel({
   title,

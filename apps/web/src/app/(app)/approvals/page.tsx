@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 
+import { ApprovalsForMe } from '@/features/approvals';
 import { PAGE_FRAME } from '@/shared/ui/page-frame';
-
-import { ApprovalsForMe } from './approvals-for-me';
 
 export const metadata: Metadata = { title: 'Approvals' };
 

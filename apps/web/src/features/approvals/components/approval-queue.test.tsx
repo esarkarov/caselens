@@ -12,8 +12,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Person } from '../decision-standing';
-import { POLL_INTERVAL_MS } from '../queries';
+import { POLL_INTERVAL_MS } from '../hooks/use-approvals';
+import type { Person } from '../utils/decision-standing';
 import { ApprovalQueue, type ApprovalQueueProps } from './approval-queue';
 
 const address = vi.hoisted(() => {

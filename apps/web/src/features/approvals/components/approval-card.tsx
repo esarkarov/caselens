@@ -9,11 +9,11 @@ import { unbroken } from '@/shared/ui/unbroken';
 import { formatMinor } from '@/shared/utils/money';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
-import { earlierRefundsText, needOf, policyOfRequest } from '../approval-need';
-import { describeResult } from '../decision-outcome';
-import { refundRequestOf } from '../refund-request';
+import { earlierRefundsText, needOf, policyOfRequest } from '../utils/approval-need';
+import { describeResult } from '../utils/explain-decision';
+import { refundRequestOf } from '../utils/refund-request';
 import { AuthoredPart } from './authored-part';
-import { CaseLink } from './decision-panel';
+import { CaseLink } from './case-link';
 
 const Time = ({ at }: Readonly<{ at: string }>) => (
   <time dateTime={at}>{formatUtcDateTime(at)}</time>

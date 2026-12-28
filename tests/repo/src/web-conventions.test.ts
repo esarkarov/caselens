@@ -50,6 +50,7 @@ const FINISHED_SLICES = [
   'entities/person',
   'entities/policy',
   'entities/session',
+  'features/approvals',
   'features/cases',
   'features/policies',
   'features/settings',

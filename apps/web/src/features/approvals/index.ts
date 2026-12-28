@@ -1,2 +1,2 @@
-export { ApprovalQueue } from './components/approval-queue';
-export { useWaitingCount } from './queries';
+export { ApprovalsForMe } from './components/approvals-for-me';
+export { useWaitingCount } from './hooks/use-waiting-count';

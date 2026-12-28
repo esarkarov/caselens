@@ -1,49 +1,10 @@
-import type {
-  ActionRecord,
-  ApprovalItem,
-  Case,
-  DenialReason,
-  SessionActionsResponse,
-} from '@caselens/contracts';
+import type { ActionRecord, ApprovalItem, Case, SessionActionsResponse } from '@caselens/contracts';
 
-import {
-  ApiError,
-  deniedReasonOf,
-  isRequestNotVerified,
-  tooManyRequestsWait,
-  unavailableOf,
-} from '@/shared/api-client';
 import { DENIAL_WORDS } from '@/shared/constants/action-words';
 import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/constants/result-not-known';
 import type { Tone } from '@/shared/models/tone';
 
-export type DecisionOutcome =
-  | { readonly kind: 'sending' }
-  | { readonly kind: 'executed' }
-  | { readonly kind: 'executing' }
-  | { readonly kind: 'failed' }
-  | { readonly kind: 'rejected' }
-  | { readonly kind: 'denied'; readonly reason: DenialReason | null }
-  | { readonly kind: 'self_approval' }
-  | { readonly kind: 'approver_limit' }
-  | { readonly kind: 'refused' }
-  | { readonly kind: 'forbidden' }
-  | { readonly kind: 'not_verified' }
-  | { readonly kind: 'signed_out' }
-  | { readonly kind: 'gone' }
-  | { readonly kind: 'invalid' }
-  | {
-      readonly kind: 'already_decided';
-      readonly decision: 'approved' | 'rejected';
-      readonly by: string | null;
-    }
-  | { readonly kind: 'expired' }
-  | { readonly kind: 'closed' }
-  | { readonly kind: 'not_decidable' }
-  | { readonly kind: 'rate_limited'; readonly wait: string }
-  | { readonly kind: 'result_not_known' }
-  | { readonly kind: 'server_error' }
-  | { readonly kind: 'unreached' };
+import type { DecisionOutcome } from '../models/decision-outcome';
 
 export function describeDecision(outcome: DecisionOutcome): string {
   switch (outcome.kind) {
@@ -145,36 +106,6 @@ export function describeResult(record: ActionRecord): string {
   return describeDecision(
     record.status === 'pending_approval' ? { kind: 'executing' } : recordedOutcome(record),
   );
-}
-
-/** Maps a failed decision; a `409` needs a fresh read of the request to say what happened. */
-export function refusedOutcome(error: unknown): DecisionOutcome | 'conflict' {
-  if (!(error instanceof ApiError)) return { kind: 'unreached' };
-  const wait = tooManyRequestsWait(error);
-  if (wait !== null) return { kind: 'rate_limited', wait };
-  // No decision raises a 503 of its own, so none proves that nothing was written.
-  if (unavailableOf(error) !== null) return { kind: 'result_not_known' };
-  if (error.status >= 500) return { kind: 'server_error' };
-  switch (error.status) {
-    case 400:
-      return { kind: 'invalid' };
-    case 401:
-      return { kind: 'signed_out' };
-    case 403: {
-      if (isRequestNotVerified(error)) return { kind: 'not_verified' };
-      if (error.code !== 'action_denied') return { kind: 'forbidden' };
-      const reason = deniedReasonOf(error.body);
-      return reason === 'self_approval' || reason === 'approver_limit'
-        ? { kind: reason }
-        : { kind: 'refused' };
-    }
-    case 404:
-      return { kind: 'gone' };
-    case 409:
-      return 'conflict';
-    default:
-      return { kind: 'unreached' };
-  }
 }
 
 export function conflictOutcome(

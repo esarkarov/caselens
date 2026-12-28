@@ -7,13 +7,9 @@ import {
   type ApprovalDecisionRequest,
   type ApprovalStatus,
 } from '@caselens/contracts';
-import { queryOptions, useQuery } from '@tanstack/react-query';
+import { queryOptions } from '@tanstack/react-query';
 
 import { ApiError, apiGet, apiSend } from '@/shared/api-client';
-
-import { waitingCount } from './waiting-count';
-
-export const POLL_INTERVAL_MS = 10_000;
 
 export const approvalKeys = {
   all: () => ['approvals'] as const,
@@ -24,7 +20,7 @@ export const approvalKeys = {
 export const isRefused = (error: unknown): boolean =>
   error instanceof ApiError && (error.status === 401 || error.status === 403);
 
-const approvalsQuery = (status: ApprovalStatus) =>
+export const approvalsQuery = (status: ApprovalStatus) =>
   queryOptions({
     queryKey: approvalKeys.list(status),
     queryFn: ({ signal }) =>
@@ -35,19 +31,6 @@ const approvalsQuery = (status: ApprovalStatus) =>
       ),
     staleTime: 0,
   });
-
-/** The oldest approvals of one status, read again every 10 seconds while the page is visible. */
-export const useApprovals = (status: ApprovalStatus) =>
-  useQuery({
-    ...approvalsQuery(status),
-    refetchInterval: (query) => (isRefused(query.state.error) ? false : POLL_INTERVAL_MS),
-  });
-
-/** The same query and cache, never polled: it follows what the page or a reload brings. */
-export function useWaitingCount(userId: string | undefined): string | null {
-  const pending = useQuery(approvalsQuery('pending'));
-  return waitingCount(pending, userId);
-}
 
 export const decideApproval = (approvalId: string, request: ApprovalDecisionRequest) =>
   apiSend('POST', `/approvals/${encodeURIComponent(approvalId)}/decision`, request, ActionResponse);

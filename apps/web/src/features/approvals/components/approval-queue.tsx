@@ -21,12 +21,13 @@ import { ReasonDialog } from '@/shared/ui/reason-dialog';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { TabList } from '@/shared/ui/tab-list';
 
-import { describeDecision, describeTypedReason, toneOfDecision } from '../decision-outcome';
-import { standingOf, type Person } from '../decision-standing';
-import { decisionWords } from '../decision-words';
-import { isRefused, useApprovals } from '../queries';
-import { QUEUE_TABS, tabAddress, tabOf } from '../queue-tabs';
-import { useApprovalDecision, type DecisionNotice } from '../use-approval-decision';
+import { isRefused } from '../api/approvals';
+import { useApprovalDecision, type DecisionNotice } from '../hooks/use-approval-decision';
+import { useApprovals } from '../hooks/use-approvals';
+import { standingOf, type Person } from '../utils/decision-standing';
+import { decisionWords } from '../utils/decision-words';
+import { describeDecision, describeTypedReason, toneOfDecision } from '../utils/explain-decision';
+import { QUEUE_TABS, tabAddress, tabOf } from '../utils/queue-tabs';
 import { ApprovalCard } from './approval-card';
 import { DecisionPanel } from './decision-panel';
 
