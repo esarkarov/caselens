@@ -107,6 +107,10 @@ export const CLEAN_FILES: Files = {
     "import { sessionQuery } from '@/entities/session';\n\nimport { outcome } from '../domain/outcome';\n\nexport const commands = [sessionQuery, outcome];\n",
   'apps/web/src/features/workspace/use-commands.ts':
     "import { useMemo } from 'react';\n\nimport { stream } from './application/stream';\nimport { commands } from './infrastructure/queries';\n\nexport const useCommands = [useMemo, stream, commands];\n",
+  'apps/web/src/features/workspace/components/panel.tsx':
+    "import { useCommands } from '../use-commands';\n\nexport const Panel = useCommands;\n",
+  'apps/web/src/features/workspace/components/panel.test.tsx':
+    "import { stream } from '../application/stream';\n\nexport const x = stream;\n",
   'apps/web/src/entities/session/offer.ts':
     "import { Marker } from '@caselens/contracts';\n\nexport const sameOffer = Marker;\n",
   'apps/web/src/entities/session/rules.ts': "export { sameOffer } from './offer';\n",
@@ -524,6 +528,11 @@ export const VIOLATIONS = [
     rule: 'web-infrastructure-direction',
     file: 'apps/web/src/features/workspace/infrastructure/uses-application.ts',
     source: "import { stream } from '../application/stream';\n\nexport const x = stream;\n",
+  },
+  {
+    rule: 'web-components-no-application',
+    file: 'apps/web/src/features/workspace/components/uses-application.tsx',
+    source: "import type { View } from '../application/stream';\n\nexport type X = View;\n",
   },
   {
     rule: 'web-plain-module-no-ui',

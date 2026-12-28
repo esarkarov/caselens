@@ -57,3 +57,12 @@ None exists yet. Each arrives in `.dependency-cruiser.cjs` with a fixture in `te
 
 - **Exceptions:** `features/navigation/shell-context.ts` and `features/auth/session-end.ts` in `web-plain-module-no-ui`, without an end date.
 - **Limit:** `application/` could reach React through a web `.ts` file that is neither a hook nor a component. No module in `shared/lib` is one today.
+
+## Amendment (2026-12-28): components never import `application/`
+
+[ADR 0015](0015-frontend-layers.md) lists what `components/` may import, and `application/` is not on the list, but no rule checked it. `web-components-no-application` now does: a file in `components/` of a slice imports nothing from `application/`, a type included. Test files are exempt.
+
+- It counts direct imports only, not `reachable` ones: a component uses hooks, and hooks reach `application/`.
+- `tests/repo` plants a type-only import as the violation. A component that reaches `application/` through a hook, and a test file that imports it, stay clean.
+- The rule comes before the first `application/` folder, so nothing in the web app breaks it today.
+- **Limit:** a hook that re-exports something from `application/` would hide it from this rule.

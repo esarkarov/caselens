@@ -99,6 +99,7 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 | `domain/` reaches no UI, query or transport code, no hook and no other layer                            | `web-domain-pure`                                                                      |
 | `application/` reaches no transport, component or hook, imports no React and only types of the renderer | `web-application-ports`, `web-application-no-react`, `web-application-renderer-types`  |
 | `infrastructure/` imports no UI, hook or `application/`                                                 | `web-infrastructure-direction`                                                         |
+| `components/` never imports `application/`, types included                                              | `web-components-no-application`                                                        |
 | A plain module imports no React, TanStack Query, `shared/ui` or component                               | `web-plain-module-no-ui`                                                               |
 | A feature never imports `app`                                                                           | `web-features-no-app`                                                                  |
 | No `route.*` anywhere in `app/`, nothing under `app/api/` (including files with no imports)             | `web-no-route-handlers` and its `orphan` twin                                          |
@@ -133,7 +134,7 @@ Not enforced by a tool: that a hook never imports `components/`, the order of im
 
 ## Who made the case view (added 2026-12-24, UI milestone M9b)
 
-- **One source.** `entities/session/surface-captions.ts` holds the captions, and `features/workspace/surface-origin.ts` the run word and `trackSurfaceOrigin`. The origin comes from the server only (`SessionSnapshot.surfaceOrigin`, `surface.snapshot` `origin`); no text match and no order of events decides it. Absent or `unknown` claims nothing: no caption, and "Finished".
+- **One source.** `entities/session/surface-captions.ts` holds the captions, `features/workspace/awaiting-user-word.ts` the run word, and `features/workspace/surface-origin.ts` `trackSurfaceOrigin`. The origin comes from the server only (`SessionSnapshot.surfaceOrigin`, `surface.snapshot` `origin`); no text match and no order of events decides it. Absent or `unknown` claims nothing: no caption, and "Finished".
 - **Captions** above the view, live and in the replay: `agent` "Composed by the AI agent. The server checked its form, not its claims."; both templates "Made by CaseLens from the case record." (short, because the notice inside the template already says why); `unknown` none. The replay adds "It is read-only here." The timeline names a template's step as the system's and an `unknown` one as "Stored the case view, revision N, without a record of who made it".
 - **Run word** for `awaiting_user`, from the origin of the view on screen: `agent` "Ready for you to review", `template_model_off` "Finished without the AI model", otherwise "Finished". Every other status keeps its word.
 - **Agreement.** `trackSurfaceOrigin` wraps the surface store the web gives the sequencer and the sequencer itself. A new view sets the origin to `unknown` before the store shows it; the origin of the event or snapshot that brought it is applied right after. So the word and the caption never claim the agent over a template, whichever of the run status and the view arrives first. The renderer is unchanged ([ADR 0011 status note](adr/0011-sse-gateway.md#status-note-2026-12-24-the-origin-of-a-view-in-the-event-payload-m9b-ga-1)).
@@ -168,7 +169,7 @@ Not enforced by a tool: that a hook never imports `components/`, the order of im
 
 ## Decisions in the case view (added 2026-12-25, UI milestone M12b)
 
-- **The way to a passage.** `features/workspace/passages.ts` knows the renderer's anchor (`passage-<element id>`) and its DOM event `caselens:show-passage`, and finds the warnings and the reading order in the surface document the web already holds. Neither name is exported by the renderer; `passages.test.tsx` renders a view and fails when the two part. `investigation.tsx` opens the Case tab before it sends the event.
+- **The way to a passage.** `features/workspace/passages.ts` knows the renderer's anchor (`passage-<element id>`) and its DOM event `caselens:show-passage`; `reading-order.ts` finds the warnings and the reading order in the surface document the web already holds. Neither name is exported by the renderer; `passages.test.tsx` renders a view and fails when the two part. `investigation.tsx` opens the Case tab before it sends the event.
 - **What sticks to the top** is known to the web only: `workspace-panes.tsx` sets `--passage-offset`, and the renderer uses it as the scroll margin of a passage.
 - **The host's loaders keep their identity.** A renderer component loads again when its loader is a new function. `use-renderer-host.ts` therefore builds `loadDatasetPage` and `resolvePolicyClause` apart from the commands, whose identity changes after a cancelled approval. Before that, a cancelled dialog reloaded every table and moved the page.
 - **"Not sent" without a renderer export.** A new identity of `describeAction` makes the cards ask for their effect again, which also lets a card be decided again after Cancel. Nothing is mounted again, so every draft keeps its text, and a card keeps the effect it shows until the new answer arrives. Since M12c the same signal follows every answer from the server; there is no new mount any more, so never put a `key` that changes with an answer on `SurfaceRenderer`.
@@ -185,7 +186,7 @@ Not enforced by a tool: that a hook never imports `components/`, the order of im
 
 ## What the agent read (added 2026-12-26, UI milestone M13b)
 
-- **The record pane says it from the event,** `previewRows` and `cutColumns` of `tool.finished`, never from today's limit in `contracts`: a run keeps what was true when it ran. An event without `previewRows` is older and had at most the first 5 rows, a number `run-events.ts` holds itself.
+- **The record pane says it from the event,** `previewRows` and `cutColumns` of `tool.finished`, never from today's limit in `contracts`: a run keeps what was true when it ran. An event without `previewRows` is older and had at most the first 5 rows, a number `run-activity.ts` holds itself.
 - **"The newest"** is said only of shipment events and customer history. For any other lookup the pane says "The agent saw 2 of the 3 rows", because a row in the middle can be the missing one.
 - **A cut customer's message** has its own sentence; any other cut text is "Long text was cut".
 - **A cut case subject** has its own sentence too (B100), and one sentence names both when both were cut.

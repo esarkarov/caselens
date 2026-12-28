@@ -208,6 +208,14 @@ const webLayerRules = [
     },
   },
   {
+    name: 'web-components-no-application',
+    comment:
+      'components/ never imports application/, types included; it uses the hooks, which reach application/, so only direct imports count.',
+    severity: 'error',
+    from: { path: `${WEB_SLICE}components/`, pathNot: TEST_FILES },
+    to: { path: `${WEB_SLICE}application/` },
+  },
+  {
     name: 'web-plain-module-no-ui',
     comment: 'A plain module of a slice imports no React, TanStack Query, shared/ui or component.',
     severity: 'error',
