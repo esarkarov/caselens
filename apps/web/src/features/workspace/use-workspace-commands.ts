@@ -21,35 +21,16 @@ import {
   sameOffer,
 } from '@/entities/session/rules';
 
+import { sendCommand, type SendCommandPorts } from './application/send-command';
 import { declineProposal, requestAction } from './infrastructure/action-queries';
 import { errorOutcome } from './infrastructure/command-error';
-import {
-  actionConflict,
-  interactionConflict,
-  isTerminal,
-  recordOutcome,
-  rejectOutcome,
-  settlesOffer,
-  type OfferBlock,
-  type Outcome,
-} from './domain/command-outcome';
+import { isTerminal, settlesOffer, type OfferBlock, type Outcome } from './domain/command-outcome';
 import { declineProblem } from './infrastructure/decline-error';
 import { cardChanged, isStored, type DeclineProblem } from './domain/decline-problem';
 import { NOT_ACCEPTED, refusalOf } from './domain/offer-refusal';
 import { sendInteraction, snapshotQuery } from './infrastructure/queries';
+import type { Pending } from './domain/pending-request';
 import { rejectionEnd, type PendingRejection } from './domain/rejection-end';
-
-type Pending = {
-  /** The server's text for the action this is about, to name it in the result. */
-  readonly summary: string | null;
-} & (
-  | { readonly route: 'action'; readonly body: ActionRequest; readonly offerKey: string }
-  | {
-      readonly route: 'agent';
-      readonly interaction: Interaction;
-      readonly offerKey: string | null;
-    }
-);
 
 /** An approve waiting for the person's confirmation; nothing was sent for it. */
 export interface PendingApproval {
@@ -155,41 +136,15 @@ export function useWorkspaceCommands(
     [client, sessionId],
   );
 
-  const outcomeOf = useCallback(
-    async (request: Pending): Promise<Outcome> => {
-      try {
-        if (request.route === 'action') {
-          const { action } = await requestAction(sessionId, request.body);
-          return recordOutcome(action);
-        }
-        await sendInteraction(sessionId, request.interaction);
-        return { kind: 'agent_started' };
-      } catch (error) {
-        const mapped = errorOutcome(error, request.route);
-        if (mapped !== 'conflict') return mapped;
-        try {
-          return request.route === 'action'
-            ? actionConflict(request.body, await freshActions())
-            : interactionConflict(
-                request.interaction,
-                await client.query({ ...snapshotQuery(sessionId), staleTime: 0 }),
-              );
-        } catch {
-          return request.route === 'action' ? { kind: 'key_reused' } : { kind: 'agent_refused' };
-        }
-      }
-    },
+  const ports = useMemo<SendCommandPorts>(
+    () => ({
+      requestAction: (body) => requestAction(sessionId, body),
+      sendInteraction: (interaction) => sendInteraction(sessionId, interaction),
+      readActions: freshActions,
+      readSnapshot: () => client.query({ ...snapshotQuery(sessionId), staleTime: 0 }),
+      errorOutcome,
+    }),
     [client, freshActions, sessionId],
-  );
-
-  const answerOf = useCallback(
-    async (request: Pending): Promise<Outcome> => {
-      const outcome = await outcomeOf(request);
-      return request.route === 'agent' && request.interaction.event === 'reject'
-        ? rejectOutcome(outcome)
-        : outcome;
-    },
-    [outcomeOf],
   );
 
   const send = useCallback(
@@ -198,7 +153,7 @@ export function useWorkspaceCommands(
       setSending(true);
       pending.current = request;
       setUnsentReason(null);
-      const outcome = await answerOf(request);
+      const outcome = await sendCommand(ports, request);
       if (isTerminal(outcome)) pending.current = null;
       const rejected = request.route === 'agent' && outcome.kind === 'reject_recorded';
       if (!rejected && isTerminal(outcome)) setUnsentReason(reasonOf(request));
@@ -213,7 +168,7 @@ export function useWorkspaceCommands(
       busy.current = false;
       setSending(false);
     },
-    [announce, answerOf, client, commanded, sessionId],
+    [announce, client, commanded, ports, sessionId],
   );
 
   /** The server-written summary the last read lists for exactly this offer of the card, if any. */
