@@ -63,23 +63,24 @@ Before a significant change relies on a recorded decision, judge its state:
 
 ## Sources of truth
 
-| Subject                             | Source of truth                                                                   |
-| ----------------------------------- | --------------------------------------------------------------------------------- |
-| Product behaviour and requirements  | [PRD](../CaseLens%20Product%20Requirements%20and%20Technical%20Architecture.pdf)  |
-| Rules for every session             | `CLAUDE.md`, and the nested ones in `apps/web` and `apps/api`                     |
-| Why something is the way it is      | [ADRs](../adr/) with their dated amendments                                       |
-| Engineering principles              | [architecture principles](architecture-principles.md)                             |
-| Package boundaries                  | [ADR 0002](../adr/0002-package-boundaries.md) and `.dependency-cruiser.cjs`       |
-| Web layout, naming, imports         | [frontend architecture](../frontend-architecture.md)                              |
-| API slices, data access, migrations | [`apps/api/CLAUDE.md`](../../apps/api/CLAUDE.md)                                  |
-| Setup, commands, Git hooks, commits | [development](../development.md)                                                  |
-| Running services and the database   | [runbook](../runbook.md)                                                          |
-| CI and Dependabot                   | [CI guide](../ci-cd.md) and `.github/workflows`                                   |
-| Threats and mitigations             | [threat model](../threat-model.md)                                                |
-| Agent permissions, guards and hooks | [hooks and permissions](hooks-and-permissions.md) and `.claude/`                  |
-| Agents and skills                   | Their files; the [agent](agent-catalog.md) and [skill](skill-catalog.md) catalogs |
-| Third-party skill text              | [third-party skills](third-party-skills.md)                                       |
-| Dependency versions                 | The manifests and `pnpm-lock.yaml`                                                |
+| Subject                              | Source of truth                                                                   |
+| ------------------------------------ | --------------------------------------------------------------------------------- |
+| Product behaviour and requirements   | [PRD](../CaseLens%20Product%20Requirements%20and%20Technical%20Architecture.pdf)  |
+| Rules for every session              | `CLAUDE.md`, and the nested ones in `apps/web` and `apps/api`                     |
+| Why something is the way it is       | [ADRs](../adr/) with their dated amendments                                       |
+| Engineering principles               | [architecture principles](architecture-principles.md)                             |
+| Package boundaries                   | [ADR 0002](../adr/0002-package-boundaries.md) and `.dependency-cruiser.cjs`       |
+| Web folders, responsibilities, names | [web architecture](../architecture/frontend/README.md)                            |
+| Web imports, rendering, behaviour    | [frontend guide](../frontend-architecture.md)                                     |
+| API slices, data access, migrations  | [`apps/api/CLAUDE.md`](../../apps/api/CLAUDE.md)                                  |
+| Setup, commands, Git hooks, commits  | [development](../development.md)                                                  |
+| Running services and the database    | [runbook](../runbook.md)                                                          |
+| CI and Dependabot                    | [CI guide](../ci-cd.md) and `.github/workflows`                                   |
+| Threats and mitigations              | [threat model](../threat-model.md)                                                |
+| Agent permissions, guards and hooks  | [hooks and permissions](hooks-and-permissions.md) and `.claude/`                  |
+| Agents and skills                    | Their files; the [agent](agent-catalog.md) and [skill](skill-catalog.md) catalogs |
+| Third-party skill text               | [third-party skills](third-party-skills.md)                                       |
+| Dependency versions                  | The manifests and `pnpm-lock.yaml`                                                |
 
 ## History and living documents
 

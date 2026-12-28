@@ -28,7 +28,7 @@ CaseLens is a modular monolith: one web app, one API and one database. No single
 
 ### Frontend
 
-`apps/web` renders shells on the server and loads data in the browser. Features own their screens and queries; `shared` holds what two features need. Query data, live run state and local UI state are three different things with three owners. Rules: [frontend architecture](../frontend-architecture.md), [ADR 0009](../adr/0009-frontend-stack.md).
+`apps/web` renders shells on the server and loads data in the browser. Features own their screens and queries; `shared` holds what two features need. Query data, live run state and local UI state are three different things with three owners. Inside a feature, every file has a folder for its responsibility; that is the approved target, and the code still has the old structure. Rules: [web architecture](../architecture/frontend/README.md), [frontend guide](../frontend-architecture.md), [ADR 0009](../adr/0009-frontend-stack.md).
 
 ### Backend
 
@@ -80,20 +80,20 @@ The compiler presets are in `packages/config/tsconfig`. The `typescript-best-pra
 
 Decide by who uses it and why it changes. Every abstraction needs a clear responsibility and a consumer that exists today.
 
-| Kind                | Where                                                                                           |
-| ------------------- | ----------------------------------------------------------------------------------------------- |
-| Feature-specific    | In that feature, in the application that needs it                                               |
-| Shared              | After a second consumer: a `shared` folder inside the app, or a package when both apps need it  |
-| Domain logic        | The service or domain module of an API slice; catalog and surface rules in their packages       |
-| Infrastructure      | `apps/api/src/platform`, or the package that isolates the vendor                                |
-| UI components       | The feature's `components/`; catalog components in `packages/renderer`                          |
-| Hooks               | Beside the feature that uses them; query hooks with the feature's queries                       |
-| Utilities, helpers  | A module named for what it does, beside its consumer. Not a generic `utils` or `helpers` folder |
-| Constants           | Beside their use; shared only when two consumers must agree                                     |
-| Types and contracts | Local types stay local; wire shapes in `packages/contracts`                                     |
-| Tests               | Beside the code; database suites in `apps/api/src/testing`; browser flows in `tests/e2e`        |
+| Kind                | Where                                                                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature-specific    | In that feature, in the application that needs it                                                                                                 |
+| Shared              | After a second consumer: a `shared` folder inside the app, or a package when both apps need it                                                    |
+| Domain logic        | The service or domain module of an API slice; catalog and surface rules in their packages                                                         |
+| Infrastructure      | `apps/api/src/platform`, or the package that isolates the vendor                                                                                  |
+| UI components       | The feature's `components/`; catalog components in `packages/renderer`                                                                            |
+| Hooks               | In `packages/renderer`, beside their consumer. Web: the feature's `hooks/`, query hooks included                                                  |
+| Utilities, helpers  | API and packages: a module named for what it does, beside its consumer. Web: pure helper functions in the feature's `utils/`                      |
+| Constants           | Beside their single use; shared only when two consumers must agree. Web: the feature's `constants/`                                               |
+| Types and contracts | Local types stay local; wire shapes in `packages/contracts`                                                                                       |
+| Tests               | Beside the code; database suites in `apps/api/src/testing`; browser flows in `tests/e2e`. Web: test doubles and shared test helpers in `testing/` |
 
-Don't create a generic `utils`, `helpers`, `constants`, `services`, `hooks` or `types` folder to satisfy a pattern. A folder appears with its first real file.
+For `apps/web/src` the [folder and coding standard](../architecture/frontend/folder-and-coding-standard.md) decides. In the API and the packages, don't create a generic `utils`, `helpers`, `constants`, `services`, `hooks` or `types` folder. Everywhere, a folder appears with its first real file.
 
 ## Quality
 

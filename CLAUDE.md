@@ -36,8 +36,7 @@ Depth: [architecture principles](docs/claude-code/architecture-principles.md).
 
 - Simplicity over abstraction. Separate concerns; high cohesion, controlled coupling, one dependency direction.
 - Organize by feature, with vertical slices where they let a feature change on its own.
-- Strong typing and explicit contracts. Reuse when two consumers justify it.
-- Composition over inheritance; inject dependencies where that helps testing or decoupling.
+- Strong typing and explicit contracts. Composition over inheritance.
 - Design for testability, maintenance and security. Measure before optimizing. Be consistent without being rigid.
 
 ## Architecture
@@ -63,11 +62,13 @@ Depth: [architecture principles](docs/claude-code/architecture-principles.md).
 
 ## TypeScript
 
-Strict types, without unnecessary `any`; `unknown` for untrusted values. Infer locally and declare public API types. Model states as discriminated unions, narrow and validate, and parse at every external boundary. Avoid assertions and duplicated types; use type-only imports. Handle errors with their cause and leave no floating promise. Keep constants and configuration next to their use. Add no abstraction that states nothing.
+Strict types, without unnecessary `any`; `unknown` for untrusted values. Infer locally and declare public API types. Model states as discriminated unions, narrow and validate, and parse at every external boundary. Avoid assertions and duplicated types; use type-only imports. Handle errors with their cause and leave no floating promise.
 
 ## Where code goes
 
-Feature code, UI components, hooks, domain logic and tests stay with the feature that uses them; infrastructure in `platform` or the package that isolates the vendor; types and contracts that cross the wire in `contracts`. Shared code, constants, utilities and helpers move out only for a second consumer, into a module named for what it does. Every abstraction needs a responsibility and a consumer. No generic `utils`, `helpers`, `constants`, `services`, `hooks` or `types` folders.
+Feature code and its tests stay with the feature that uses them; infrastructure in `platform` or the package that isolates the vendor; types and contracts that cross the wire in `contracts`. Shared code moves out only for a second consumer, into a module named for what it does. Every abstraction needs a responsibility and a consumer. Outside `apps/web/src`, no generic `utils`, `helpers`, `constants`, `services`, `hooks` or `types` folders.
+
+In `apps/web/src`, every file of a feature or entity goes in a folder for its responsibility: `components/`, `hooks/`, `api/`, `models/`, `schemas/`, `constants/`, `utils/`, `config/` or `testing/` ([standard](docs/architecture/frontend/folder-and-coding-standard.md)). This is the target; the code still has the old structure. Move no file without the approved migration matrix and batch.
 
 ## Quality
 
@@ -95,7 +96,7 @@ Before you change what `contracts`, `catalog` or `renderer` export, or a catalog
 
 ## Read when the task needs it
 
-- Frontend: [frontend architecture](docs/frontend-architecture.md), [ADR 0009](docs/adr/0009-frontend-stack.md)
+- Frontend: [web architecture](docs/architecture/frontend/README.md) first, then the [guide](docs/frontend-architecture.md)
 - Backend and security: [`apps/api/CLAUDE.md`](apps/api/CLAUDE.md), [threat model](docs/threat-model.md)
 - Database and migrations: [runbook](docs/runbook.md), [ADR 0007](docs/adr/0007-phase-2-backend.md)
 - Testing and CI: [development](docs/development.md), [CI guide](docs/ci-cd.md)

@@ -24,8 +24,9 @@ A new component or hook, a component that grew too many props, shared UI, forms,
 
 ## CaseLens conventions
 
-- Kebab-case files, PascalCase component exports, `use-<x>.ts` for hooks that aren't queries ([frontend architecture](../../../docs/frontend-architecture.md)).
-- No shared component, hook or folder before a second consumer.
+- Kebab-case files and PascalCase component exports. In the web app components go in the feature's `components/`, and hooks, query hooks included, in `hooks/` as `use-<x>.ts` ([standard](../../../docs/architecture/frontend/folder-and-coding-standard.md)). Older hooks still stand at feature roots; don't copy that, and don't move them outside an approved batch.
+- No shared component or hook before a second consumer. A feature's own folder needs one real file.
+- Atomic Design only in `shared/ui/`, and only where it adds clarity.
 - No blanket `memo`, `useMemo` or `useCallback`.
 - In `packages/renderer`, model text is only a React text child, classes come from enumerated tokens, and props or events of catalog components are frozen ([ADR 0008](../../../docs/adr/0008-generative-ui-runtime.md), `gate-a-review`).
 - Every animation, transition and duration class carries `motion-safe:` (`tests/repo/src/motion-safe.test.ts`), and nothing is told by motion alone.
