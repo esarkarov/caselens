@@ -27,7 +27,7 @@ A new or moved package, feature or folder; a new dependency edge or public expor
 - Principles: [architecture principles](../../../docs/claude-code/architecture-principles.md).
 - A modular monolith: one web app, one API, one database ([ADR 0001](../../../docs/adr/0001-monorepo-layout.md)).
 - A feature is used only through its `index.ts`; packages only through their public entry.
-- Web imports flow `app` → `features` → `shared` ([frontend architecture](../../../docs/frontend-architecture.md)).
+- Web imports flow `app` → `features` → `entities` → `shared` ([frontend architecture](../../../docs/frontend-architecture.md)).
 - The server executes only what a human approved; the agent has no tool that acts.
 
 ## Common mistakes

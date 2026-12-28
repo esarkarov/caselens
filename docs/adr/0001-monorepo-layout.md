@@ -46,3 +46,7 @@ Inside any `src/`, at most 4 folders count; route groups still don't. The fourth
 A feature holds what it needs. `index.ts` stays its public entry. `components/`, `queries.ts` and `use-<x>.ts` keep their meaning in the web app, as `routes.ts`, `service.ts` and `repository.ts` do in the API. Other modules sit beside them, named for what they do; `utils`, `helpers`, `types` and `services` are not such names. Subfolders are allowed within the depth limit. This departs from PRD 7.5.3.
 
 `pnpm check:boundaries` keeps `index.ts` the only public entry. No tool checks the names or the contents.
+
+## Amendment (2026-12-28): entities and inner layers in the web app
+
+`apps/web/src` gets a fourth top folder, `entities/`, between `features/` and `shared/`. The features `workspace` and `approvals` group their modules in `domain/`, `application/` and `infrastructure/`; the other features stay flat. This refines "Other modules sit beside them" above. An entity may have a second public entry, `rules.ts`, beside `index.ts`. The depth limit of 4 folders and the names that are not used stay as they are. The decision and its reasons are in [ADR 0015](0015-frontend-layers.md).

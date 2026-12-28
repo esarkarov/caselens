@@ -3,6 +3,7 @@
 - Date: 2026-12-03. Status: **decisions accepted by the owner on 2026-12-03** ([register](architecture-decision-register.md#owner-decisions-2026-12-03)). The records of M-0 are written. M-0, M-1, M-2, M-4, M-5, M-7, M-8 and M-13 are done (M-4 with slice S5, M-5 with slice S6); the remaining steps start with Phase 6 or follow it. Phase 6 is done; the [Phase 7 slices](#phase-7-slices) were decided on 2026-12-22.
 - Evidence: [architecture assessment](architecture-assessment.md). Target: [target architecture](target-architecture.md). Decisions: [decision register](architecture-decision-register.md).
 - This version includes the challenge by the `software-architect` and `security-engineer` agents ([register, section E](architecture-decision-register.md#e-what-the-review-changed)). The before-Phase-6 set shrank from five code steps to two.
+- **Superseded in part on 2026-12-28:** [ADR 0015](../adr/0015-frontend-layers.md) adds `entities/` to the web app and `domain/`, `application/` and `infrastructure/` to two of its features. That replaces `domain/` and `entities/` in the list of section 6.
 
 ## 1. Shape of the plan
 

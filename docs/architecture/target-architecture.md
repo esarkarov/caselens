@@ -4,6 +4,7 @@
 - Basis: [architecture assessment](architecture-assessment.md) (problems P-01 to P-12). Decisions: [decision register](architecture-decision-register.md) (D-xx). Steps: [migration roadmap](architecture-migration-roadmap.md) (M-x).
 - Authority: accepted ADRs and `CLAUDE.md` hold until the owner approves a decision here. An approved decision becomes a new ADR or a dated amendment, together with the rule and test that enforce it.
 - This version includes the challenge by the `software-architect` and `security-engineer` agents ([register, section E](architecture-decision-register.md#e-what-the-review-changed)).
+- **Superseded in part on 2026-12-28:** [ADR 0015](../adr/0015-frontend-layers.md) adds `entities/` to the web app and `domain/`, `application/` and `infrastructure/` to two of its features. That replaces the row "Widgets and entities layers" in 15.1 for entities.
 
 ## 1. Vision
 

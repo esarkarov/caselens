@@ -1,16 +1,17 @@
 # Frontend architecture (`apps/web`)
 
-How code is laid out, named and imported in the web app. The stack itself is in [ADR 0009](adr/0009-frontend-stack.md); package boundaries are in [ADR 0002](adr/0002-package-boundaries.md). Where a rule is enforced by a tool, the last section names it.
+How code is laid out, named and imported in the web app. The layers and their reasons are in [ADR 0015](adr/0015-frontend-layers.md), the stack itself is in [ADR 0009](adr/0009-frontend-stack.md); package boundaries are in [ADR 0002](adr/0002-package-boundaries.md). Where a rule is enforced by a tool, the last section names it.
 
 ## Layout of `src/`
 
 ```
 app/          routes only: layout.tsx, page.tsx, globals.css
 features/     one folder per product slice: auth, cases, workspace, approvals, audit, usage, settings
+entities/     concepts that several features share: person, policy, case, session (planned, no file yet)
 shared/       api-client/ (apiFetch, apiGet, apiSend, errors), lib/ (Providers), sse/ (openEventSource), ui/ (Radix primitives, later)
 ```
 
-Imports flow one way: **`app` → `features` → `shared`**. `shared` never imports `app` or `features`, and a feature never imports `app`.
+Imports flow one way: **`app` → `features` → `entities` → `shared`**. Nothing imports a layer above it.
 
 Target tree for Phases 5–6. Each folder is created only when a screen needs it, never as a placeholder. Phase 5 added `(auth)/sign-in`, `(app)/cases` and `(app)/cases/[caseId]`, the `auth`, `cases` and `workspace` features and `shared/sse`:
 
@@ -25,12 +26,20 @@ shared/    api-client/  lib/  ui/  sse/
 
 **Features.** A feature holds what it needs ([ADR 0001](adr/0001-monorepo-layout.md), amendments). `index.ts` is its public entry; components go in `components/`, query code in `queries.ts`, and hooks that aren't queries in `use-<x>.ts`. Other modules sit beside them, named for what they do, never `utils`, `helpers`, `types` or `services`. A slice such as `/policies` is created together with its first screen.
 
+**Plain modules.** A module at a feature's root that is not a hook, a query file, an entry or a test double imports no React, TanStack Query, `shared/ui` or component. It may read `ApiError` to map an error.
+
+**Entities** ([ADR 0015](adr/0015-frontend-layers.md); planned, the folder comes with its first file). A concept with consumers in two features. Its query modules may use TanStack Query and `shared/api-client`; it imports no feature and no other entity. `index.ts` is the entry. An entity that also owns rules has a second entry, `rules.ts`, with pure code only, and no name is exported by both. Only `session` will have both.
+
+**Inner layers** (planned, only in `workspace` and `approvals`): `components/` → `use-<x>.ts` → `application/` → `domain/`, and `infrastructure/` → `domain/`. Use cases in `application/` take transport functions as arguments. `domain/` and `application/` import of an entity only its `rules.ts`, and `application/` imports only types of the renderer. The table of what each layer may import is in ADR 0015.
+
+**Authority.** The server alone decides permissions, limits, money and execution. A web rule is for display and workflow.
+
 ## Naming
 
 | Topic     | Rule                                                                                                                                                                                                                                                                                                                                               |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Files     | kebab-case. Components are PascalCase exports from `.tsx` files. Hooks are exported as `useCaseFilters` from `use-case-filters.ts`. Tests sit next to the code as `*.test.ts(x)`. Dynamic segments are `[camelCase]`.                                                                                                                              |
-| Types     | Contract shapes are always the contracts' inferred types (PascalCase, same name as the schema). Local props and unions use `type`; use `interface` only for object contracts that get implemented, like `ResponseSchema`. String-literal unions, never `enum`. No `xSchema` names and no feature `schemas/`.                                       |
+| Types     | Contract shapes are always the contracts' inferred types (PascalCase, same name as the schema). Use `interface` for props and for object contracts that get implemented, like `ResponseSchema`; use `type` for unions. String-literal unions, never `enum`. No `xSchema` names and no feature `schemas/`.                                          |
 | Queries   | `queries.ts`: query-key factory, query options, hooks and mutations. When it serves several resources and is hard to read, split it into `<resource>-queries.ts` files, each with its own key factory (ADR 0009 amendment). Typed path builders (such as `casePath`) sit beside it. No `api/`, `services/`, `repositories/` or `managers/` layers. |
 | Constants | Query keys stay in `queries.ts`. Add a feature constant only when it is reused or meaningful, and `shared/constants` only once two consumers exist. Never copy a constant from contracts or catalog; derive its type instead (`features/audit/fake-case.ts` types its version as `typeof CATALOG_VERSION`).                                        |
 | Shared    | No `shared/components`, `hooks`, `types` or `utils` until a second consumer exists. No empty placeholder folders.                                                                                                                                                                                                                                  |
@@ -41,14 +50,15 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 
 **`@/` maps to `apps/web/src/`.** It is declared once, as `paths` in `apps/web/tsconfig.json` (`"@/*": ["./src/*"]`, without `baseUrl`, which TypeScript 6 deprecates). Next.js, `tsc`, Vitest (`resolve.tsconfigPaths`) and dependency-cruiser (`options.tsConfig`) all read that entry, so there is no plugin and no second copy.
 
-| Import                                                                                                         | Form                                                    |
-| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Leaves the current feature or shared folder: app → features, features → shared, shared → another shared folder | `@/`, e.g. `@/features/cases`, `@/shared/lib/providers` |
-| Same folder, or one level up inside the same feature or shared folder                                          | relative: `./queries`, `../use-case-filters`            |
-| Two or more levels up                                                                                          | never (`../../` is a lint error)                        |
-| Another workspace package                                                                                      | by name: `@caselens/contracts`                          |
+| Import                                                                                                       | Form                                                    |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| Leaves the current slice or shared folder: app → features, features → shared, shared → another shared folder | `@/`, e.g. `@/features/cases`, `@/shared/lib/providers` |
+| Same folder, or one level up inside the same feature or shared folder                                        | relative: `./queries`, `../use-case-filters`            |
+| Two or more levels up                                                                                        | never (`../../` is a lint error)                        |
+| Another workspace package                                                                                    | by name: `@caselens/contracts`                          |
 
-- **A feature is imported only through its `index.ts`** (`@/features/cases`), from other features and from `app` alike.
+- **A feature is imported only through its `index.ts`** (`@/features/cases`), from other features and from `app` alike. An import from one feature to another has to be on the list `FEATURE_EDGES`, which only shrinks.
+- **An entity is imported through its `index.ts` or its `rules.ts`.**
 - **No other barrels.** Files in the root-layout chain import the specific file. `shared/lib/providers.tsx` imports `@/shared/api-client/contract-error`, not `@/shared/api-client`, so that Axios and Zod stay out of the layout that ships on every route (ADR 0009 amendment).
 - **Order of import groups:** node and external packages, then `@caselens/*`, then `@/`, then relative, then CSS. This is a written convention only, with no sorting tool.
 - No import in `src/` uses `../../`. The font paths in `src/app/fonts.ts` are file paths for `next/font/local`, not imports.

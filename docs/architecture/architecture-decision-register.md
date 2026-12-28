@@ -4,6 +4,7 @@
 - Evidence: [architecture assessment](architecture-assessment.md). Target: [target architecture](target-architecture.md). Steps: [migration roadmap](architecture-migration-roadmap.md).
 - How to answer: "accept all recommended, except D-xx (…)". An accepted decision that changes a recorded rule is recorded through the `record-decision` skill as a new ADR or a dated amendment, with its enforcing rule and test in the same change. A decision that keeps a recorded rule needs no record. Accepted ADR text is never rewritten.
 - This version includes the challenge by the `software-architect` and `security-engineer` agents; [section E](#e-what-the-review-changed) lists what each changed.
+- **Superseded in part on 2026-12-28:** [ADR 0015](../adr/0015-frontend-layers.md) adds `entities/` to the web app and `domain/`, `application/` and `infrastructure/` to two of its features. That replaces the rejection of these folders in D-01.
 
 ## Owner decisions (2026-12-03)
 
