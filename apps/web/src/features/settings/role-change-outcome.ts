@@ -2,7 +2,7 @@ import { ErrorEnvelope, type Member } from '@caselens/contracts';
 
 import { ApiError, isRequestNotVerified, tooManyRequestsWait } from '@/shared/api-client';
 import { ROLE_LABELS } from '@/shared/lib/role-labels';
-import type { Tone } from '@/shared/ui/notice';
+import type { Tone } from '@/shared/lib/tone';
 
 export type RoleChangeOutcome =
   | { readonly kind: 'sending' }

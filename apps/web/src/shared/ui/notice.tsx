@@ -3,11 +3,10 @@
 import { CircleAlert, CircleCheck, Info, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
+import type { Tone } from '@/shared/lib/tone';
 import { cn } from '@/shared/ui/cn';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { unbroken } from '@/shared/ui/unbroken';
-
-export type Tone = 'success' | 'progress' | 'problem';
 
 /** The icon only helps to tell notices apart; the words carry the meaning. */
 const TONES: Readonly<

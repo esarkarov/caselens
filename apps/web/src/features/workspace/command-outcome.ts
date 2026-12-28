@@ -19,11 +19,11 @@ import {
 } from '@/shared/api-client';
 import { DENIAL_WORDS } from '@/shared/lib/action-words';
 import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/lib/result-not-known';
-import type { Tone } from '@/shared/ui/notice';
+import type { Tone } from '@/shared/lib/tone';
 
 import { canonicalJson } from './canonical-json';
 import { describeRunCap, runCapReached, type RunCapReached } from './run-cap';
-import { isActiveRun } from './session-stream';
+import { isActiveRun } from './run-status';
 
 export type OfferBlock = NonNullable<ActionOffer['blocked']> | 'answered';
 

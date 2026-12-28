@@ -15,7 +15,7 @@ import {
 } from '@/shared/api-client';
 import { DENIAL_WORDS } from '@/shared/lib/action-words';
 import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/lib/result-not-known';
-import type { Tone } from '@/shared/ui/notice';
+import type { Tone } from '@/shared/lib/tone';
 
 export type DecisionOutcome =
   | { readonly kind: 'sending' }

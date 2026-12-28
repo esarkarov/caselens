@@ -1,7 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { Notice, type Tone } from './notice';
+import type { Tone } from '@/shared/lib/tone';
+
+import { Notice } from './notice';
 
 describe('Notice', () => {
   it('is an empty, visually hidden live region before any answer', () => {
