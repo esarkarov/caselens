@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 
 import { findPolicyClause } from '@/entities/policy';
 
-import { loadDatasetPage } from './queries';
+import { loadDatasetPage } from './session-queries';
 
 const NO_LINK_HOSTS: ReadonlySet<string> = new Set();
 

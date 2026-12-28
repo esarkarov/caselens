@@ -2,7 +2,8 @@ import type { ActionOffer, ActionRecord, ActionStatus } from '@caselens/contract
 
 import { formatUtcDateTime } from '@/shared/lib/utc-time';
 
-import { BLOCK_WORDS, sameOffer, type OfferBlock } from './command-outcome';
+import { BLOCK_WORDS, type OfferBlock } from './command-outcome';
+import { sameOffer } from './offer';
 
 /** The server did not accept the action, and nothing more is known. */
 export const NOT_ACCEPTED = 'Not available. The server did not accept this action.';

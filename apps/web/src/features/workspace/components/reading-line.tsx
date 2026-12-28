@@ -5,7 +5,7 @@ import { Fragment } from 'react';
 
 import { unbroken } from '@/shared/ui/unbroken';
 
-import { offerKeyOf } from '../command-outcome';
+import { offerKeyOf } from '../offer';
 import { readingOrder, warningIds } from '../passages';
 import { PassageLink } from './passage-link';
 

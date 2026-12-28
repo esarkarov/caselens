@@ -1,22 +1,20 @@
 import {
   ActionResponse,
-  SessionActionsResponse,
   type ActionRequest,
   type ActionStatus,
   type Interaction,
+  type SessionActionsResponse,
 } from '@caselens/contracts';
-import { queryOptions, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 
-import { apiGet, apiSend } from '@/shared/api-client';
+import { apiSend } from '@/shared/api-client';
+
+import { sessionActionsQuery } from './session-queries';
 
 export const POLL_INTERVAL_MS = 5000;
 export const OPEN_PROPOSAL_INTERVAL_MS = 15_000;
 
 const IN_PROGRESS: ReadonlySet<ActionStatus> = new Set(['executing', 'pending_approval']);
-
-export const actionKeys = {
-  session: (sessionId: string) => ['workspace', 'actions', sessionId] as const,
-};
 
 export const isInProgress = (status: ActionStatus): boolean => IN_PROGRESS.has(status);
 
@@ -29,15 +27,6 @@ export function pollInterval(data: SessionActionsResponse | undefined): number |
   if (data.actions.some((action) => isInProgress(action.status))) return POLL_INTERVAL_MS;
   return data.offers.some((offer) => offer.blocked === null) ? OPEN_PROPOSAL_INTERVAL_MS : false;
 }
-
-export const sessionActionsQuery = (sessionId: string) =>
-  queryOptions({
-    queryKey: actionKeys.session(sessionId),
-    queryFn: ({ signal }) =>
-      apiGet(`/sessions/${encodeURIComponent(sessionId)}/actions`, SessionActionsResponse, {
-        signal,
-      }),
-  });
 
 export const useSessionActions = (sessionId: string) =>
   useQuery({

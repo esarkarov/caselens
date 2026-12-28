@@ -12,27 +12,26 @@ import type { SurfaceStore } from '@caselens/renderer';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-import { actionKeys, declineProposal, requestAction, sessionActionsQuery } from './action-queries';
+import { declineProposal, requestAction } from './action-queries';
 import { canonicalJson } from './canonical-json';
 import {
   actionConflict,
   errorOutcome,
   interactionConflict,
   isTerminal,
-  offerAt,
-  offerKeyOf,
   recordOutcome,
   rejectOutcome,
-  sameOffer,
   settlesOffer,
   type OfferBlock,
   type Outcome,
 } from './command-outcome';
 import { cardChanged, declineProblem, isStored, type DeclineProblem } from './decline-problem';
+import { offerAt, offerKeyOf, sameOffer } from './offer';
 import { NOT_ACCEPTED, refusalOf } from './offer-refusal';
 import { sendInteraction, snapshotQuery } from './queries';
 import { rejectionOf } from './rejected-proposal';
 import { rejectionEnd, type PendingRejection } from './rejection-end';
+import { actionKeys, sessionActionsQuery } from './session-queries';
 
 type Pending = {
   /** The server's text for the action this is about, to name it in the result. */

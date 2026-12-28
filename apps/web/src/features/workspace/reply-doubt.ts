@@ -1,6 +1,6 @@
 import type { ActionRecord, LogEntry, SessionActionsResponse, Surface } from '@caselens/contracts';
 
-import { offerKeyOf, sameOffer } from './command-outcome';
+import { offerKeyOf, sameOffer } from './offer';
 import { readingOrder } from './passages';
 import { rejectionShown, saysProposalRejected } from './rejected-proposal';
 

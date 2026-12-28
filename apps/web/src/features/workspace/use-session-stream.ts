@@ -8,9 +8,9 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ApiContractError, ApiError } from '@/shared/api-client';
 import { openEventSource } from '@/shared/sse/open-event-source';
 
-import { actionKeys } from './action-queries';
 import { snapshotQuery, workspaceKeys } from './queries';
 import { trackRunEvents } from './run-events';
+import { actionKeys } from './session-queries';
 import { createSessionStream, type SessionStreamDeps } from './session-stream';
 import { trackSurfaceOrigin } from './surface-origin';
 

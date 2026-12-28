@@ -8,7 +8,7 @@ import { Button } from '@/shared/ui/button';
 
 import type { Author } from '../message-author';
 import { isActiveRun } from '../run-status';
-import { SURFACE_CAPTIONS } from '../surface-origin';
+import { SURFACE_CAPTIONS } from '../surface-captions';
 import type { RunCommands } from '../use-run-commands';
 import { caseViewRegistry } from './rejected-proposal';
 

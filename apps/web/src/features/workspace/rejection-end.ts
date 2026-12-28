@@ -5,7 +5,7 @@ import type {
   SessionActionsResponse,
 } from '@caselens/contracts';
 
-import { sameOffer } from './command-outcome';
+import { sameOffer } from './offer';
 import { refusalOf } from './offer-refusal';
 import { rejectionOf } from './rejected-proposal';
 

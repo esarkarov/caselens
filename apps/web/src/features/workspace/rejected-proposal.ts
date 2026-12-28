@@ -1,6 +1,6 @@
 import type { ActionRecord, ActionRef, Run, SessionActionsResponse } from '@caselens/contracts';
 
-import { sameOffer } from './command-outcome';
+import { sameOffer } from './offer';
 
 const START = 'Proposal rejected by ';
 const BEFORE_REASON = '. Reason: ';

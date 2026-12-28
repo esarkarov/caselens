@@ -15,7 +15,7 @@ import { Button } from '@/shared/ui/button';
 import { unbroken } from '@/shared/ui/unbroken';
 
 import { useSessionActions } from '../action-queries';
-import { offerKeyOf } from '../command-outcome';
+import { offerKeyOf } from '../offer';
 import { refusalOf } from '../offer-refusal';
 import { readingOrder } from '../passages';
 import { isRejectedProposal } from '../rejected-proposal';

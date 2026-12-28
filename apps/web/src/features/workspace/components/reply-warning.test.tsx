@@ -14,8 +14,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { actionKeys } from '../action-queries';
 import { FakeEventSource, caseRecord, sessionId, snapshot } from '../fake-event-source';
+import { actionKeys } from '../session-queries';
 import { Investigation } from './investigation';
 import { StoredRejectionsContext, caseViewRegistry } from './rejected-proposal';
 

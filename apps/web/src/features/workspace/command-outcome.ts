@@ -1,5 +1,4 @@
 import {
-  ActionRef,
   DenialReason,
   type ActionOffer,
   type ActionRecord,
@@ -7,7 +6,6 @@ import {
   type Interaction,
   type SessionActionsResponse,
   type SessionSnapshot,
-  type Surface,
 } from '@caselens/contracts';
 
 import {
@@ -21,7 +19,6 @@ import { DENIAL_WORDS } from '@/shared/lib/action-words';
 import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/lib/result-not-known';
 import type { Tone } from '@/shared/lib/tone';
 
-import { canonicalJson } from './canonical-json';
 import { describeRunCap, runCapReached, type RunCapReached } from './run-cap';
 import { isActiveRun } from './run-status';
 
@@ -268,17 +265,3 @@ const REJECT_WORDING: Partial<Readonly<Record<Outcome['kind'], Outcome>>> = {
 };
 
 export const rejectOutcome = (outcome: Outcome): Outcome => REJECT_WORDING[outcome.kind] ?? outcome;
-
-/** The action a card on the stored surface offers, read from its props. */
-export function offerAt(surface: Surface | null, elementId: string): ActionRef | null {
-  if (surface === null || !Object.hasOwn(surface.elements, elementId)) return null;
-  const props = surface.elements[elementId]?.props;
-  const action = ActionRef.safeParse(props === undefined ? undefined : props['action']);
-  return action.success ? action.data : null;
-}
-
-export const sameOffer = (a: ActionRef, b: ActionRef): boolean =>
-  a.actionId === b.actionId && canonicalJson(a.args) === canonicalJson(b.args);
-
-export const offerKeyOf = (surface: Surface, offer: ActionRef): string =>
-  `${surface.surfaceId}\u0000${String(surface.rev)}\u0000${offer.actionId}\u0000${canonicalJson(offer.args)}`;
