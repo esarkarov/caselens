@@ -28,7 +28,7 @@ CaseLens is a modular monolith: one web app, one API and one database. No single
 
 ### Frontend
 
-`apps/web` renders shells on the server and loads data in the browser. Features own their screens and queries; `shared` holds what two features need. Query data, live run state and local UI state are three different things with three owners. Inside a feature, every file has a folder for its responsibility; that is the approved target, and the code still has the old structure. Rules: [web architecture](../architecture/frontend/README.md), [frontend guide](../frontend-architecture.md), [ADR 0009](../adr/0009-frontend-stack.md).
+`apps/web` renders shells on the server and loads data in the browser. Features own their screens and queries; `shared` holds what two features need. Query data, live run state and local UI state are three different things with three owners. Inside a feature, every file has a folder for its responsibility; that is the approved target, and the roadmap names the [finished slices](../architecture/frontend/refactoring-roadmap.md#finished-slices). Rules: [web architecture](../architecture/frontend/README.md), [frontend guide](../frontend-architecture.md), [ADR 0009](../adr/0009-frontend-stack.md).
 
 ### Backend
 

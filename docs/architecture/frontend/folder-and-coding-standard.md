@@ -1,7 +1,7 @@
 # Web folder and coding standard
 
 **Status:** Approved by the owner, 28 December 2026. It turns the [architecture decision](architecture-decision.md) into working rules.
-**Today:** the code still has the old structure. A file moves only in an approved batch of the [roadmap](refactoring-roadmap.md). The current place of a file is not a reason to keep it there.
+**Today:** the migration is in progress; the roadmap names the [finished slices](refactoring-roadmap.md#finished-slices). A file moves only in an approved batch of the [roadmap](refactoring-roadmap.md). The current place of a file is not a reason to keep it there.
 
 ## 1. Core rule
 

@@ -2,7 +2,7 @@
 
 **Status:** Approved by the owner, 28 December 2026. Recorded in [ADR 0016](../../adr/0016-web-responsibility-folders.md).
 **Supersedes:** the feature-internal layers `domain/`, `application/` and `infrastructure/` of [ADR 0015](../../adr/0015-frontend-layers.md).
-**Today:** the code still has the old structure. This document describes the target; the [roadmap](refactoring-roadmap.md) says how the code gets there.
+**Today:** the migration is in progress; the roadmap names the [finished slices](refactoring-roadmap.md#finished-slices). This document describes the target; the [roadmap](refactoring-roadmap.md) says how the code gets there.
 
 ## 1. Summary
 
