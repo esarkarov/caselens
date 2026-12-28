@@ -96,6 +96,14 @@ export function describeDecision(outcome: DecisionOutcome): string {
   }
 }
 
+/** What to say about the reason typed for a rejection, or null when there is nothing to copy. */
+export function describeTypedReason({ kind }: DecisionOutcome): string | null {
+  if (kind === 'sending' || kind === 'rejected') return null;
+  return kind === 'result_not_known' || kind === 'server_error' || kind === 'unreached'
+    ? 'It is not known whether your reason was saved. You can copy it.'
+    : 'The reason you typed was not saved. You can copy it.';
+}
+
 export function toneOfDecision(outcome: DecisionOutcome): Tone {
   if (outcome.kind === 'executed') return 'success';
   return outcome.kind === 'sending' || outcome.kind === 'executing' || outcome.kind === 'rejected'

@@ -853,6 +853,105 @@ describe('ApprovalQueue', () => {
     });
   });
 
+  describe('the reason of a failed rejection', () => {
+    const REASON = 'The photo shows an older crack.';
+    const NOT_SAVED = 'The reason you typed was not saved. You can copy it.';
+    const NOT_KNOWN = 'It is not known whether your reason was saved. You can copy it.';
+
+    async function reject(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(await rejectButton());
+      await user.type(within(dialog()).getByLabelText('Reason'), REASON);
+      await user.click(within(dialog()).getByRole('button', { name: 'Reject refund' }));
+    }
+
+    it.each([
+      ['a refusal', () => refused(403, 'action_denied', 'x'), NOT_SAVED],
+      ['too many decisions', () => refused(429, 'too_many_requests'), NOT_SAVED],
+      ['a request that is gone', () => refused(404, 'not_found'), NOT_SAVED],
+      ['a conflict', () => refused(409, 'conflict'), NOT_SAVED],
+      ['a server error', () => refused(500, 'internal_error'), NOT_KNOWN],
+      ['an unavailable server', () => refused(503, 'service_unavailable'), NOT_KNOWN],
+      ['a lost answer', () => Promise.reject(new TypeError('Failed to fetch')), NOT_KNOWN],
+      ['an answer outside the contract', (): Answer => [200, { ok: true }], NOT_KNOWN],
+    ] as const)('stays to copy after %s', async (_, answer, sentence) => {
+      server.queue = () => [200, page(small())];
+      server.decision = answer;
+      const user = show();
+
+      await reject(user);
+
+      const field = await screen.findByLabelText(sentence);
+      expect(field).toHaveValue(REASON);
+      expect(field).toHaveAttribute('readonly');
+      expect(screen.queryByLabelText(sentence === NOT_SAVED ? NOT_KNOWN : NOT_SAVED)).toBeNull();
+      expect(result()).toHaveFocus();
+    });
+
+    it('stays when the role may no longer read the queue either', async () => {
+      server.queue = () => [200, page(small())];
+      server.decision = () => {
+        server.queue = () => refused(403, 'forbidden');
+        return refused(403, 'forbidden');
+      };
+      const user = show();
+
+      await reject(user);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Approvals are not available for your role.',
+      );
+      expect(screen.getByLabelText(NOT_SAVED)).toHaveValue(REASON);
+    });
+
+    it('goes with the next decision, and stays away after a success', async () => {
+      const item = small();
+      server.queue = () => [200, page(item)];
+      server.decision = () => refused(429, 'too_many_requests');
+      const user = show();
+      await reject(user);
+      await screen.findByLabelText(NOT_SAVED);
+      server.decision = () => recorded(item, 'rejected');
+
+      await waitFor(async () => {
+        expect(await rejectButton()).toBeEnabled();
+      });
+      await reject(user);
+
+      await announced('Rejected. Nothing ran.');
+      expect(screen.queryByDisplayValue(REASON)).toBeNull();
+    });
+
+    it('is not shown for a failed approval', async () => {
+      server.queue = () => [200, page(small())];
+      server.decision = () => refused(429, 'too_many_requests');
+      const user = show();
+
+      await approve(user);
+
+      await announced('Not done: too many decisions');
+      expect(screen.queryByLabelText(NOT_SAVED)).toBeNull();
+      expect(screen.queryByLabelText(NOT_KNOWN)).toBeNull();
+    });
+
+    it('is written to no browser storage and no log', async () => {
+      const log = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+        vi.spyOn(console, level).mockImplementation(() => undefined),
+      );
+      const store = vi.spyOn(Storage.prototype, 'setItem');
+      server.queue = () => [200, page(small())];
+      server.decision = () => refused(500, 'internal_error');
+      const user = show();
+
+      await reject(user);
+      await screen.findByLabelText(NOT_KNOWN);
+
+      expect(store).not.toHaveBeenCalled();
+      expect(JSON.stringify(log.map((spy) => spy.mock.calls))).not.toContain(REASON);
+      expect(document.cookie).not.toContain('crack');
+      vi.restoreAllMocks();
+    });
+  });
+
   describe('answers', () => {
     it.each([
       ['executing', {}, 'In progress. The result is not known yet.'],

@@ -16,6 +16,8 @@ export interface DecisionNotice {
   readonly id: number;
   readonly outcome: DecisionOutcome;
   readonly item: ApprovalItem;
+  /** The reason typed for a rejection, kept here only until the next decision. */
+  readonly typedReason: string | null;
 }
 
 /** The decision on its way; until its answer and the fresh queue are there, no other is sent. */
@@ -59,8 +61,9 @@ export function useApprovalDecision() {
       if (busy.current) return;
       busy.current = true;
       setSending({ approvalId, decision: request.decision });
+      const typedReason = request.decision === 'reject' ? request.reason : null;
       const announce = (outcome: DecisionOutcome) => {
-        setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, outcome, item }));
+        setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, outcome, item, typedReason }));
       };
       announce({ kind: 'sending' });
       const outcome = await outcomeOf(item, approvalId, request);

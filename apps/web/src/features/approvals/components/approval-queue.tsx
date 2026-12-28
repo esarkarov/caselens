@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { policiesQuery } from '@/entities/policy';
 import { ApiError } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
+import { FIELD } from '@/shared/ui/field';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { Modal, ModalCancel } from '@/shared/ui/modal';
 import { Notice } from '@/shared/ui/notice';
@@ -20,7 +21,7 @@ import { ReasonDialog } from '@/shared/ui/reason-dialog';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { TabList } from '@/shared/ui/tab-list';
 
-import { describeDecision, toneOfDecision } from '../decision-outcome';
+import { describeDecision, describeTypedReason, toneOfDecision } from '../decision-outcome';
 import { standingOf, type Person } from '../decision-standing';
 import { decisionWords } from '../decision-words';
 import { isRefused, useApprovals } from '../queries';
@@ -42,6 +43,19 @@ const noticeOf = ({ id, outcome, item }: DecisionNotice) => ({
   tone: toneOfDecision(outcome),
   text: [describeDecision(outcome), item.action.summary].filter(Boolean).join(' '),
 });
+
+/** The reason of a rejection that failed or may have, because its dialog is closed by then. */
+function TypedReason({ notice }: Readonly<{ notice: DecisionNotice | null }>) {
+  const words = notice === null ? null : describeTypedReason(notice.outcome);
+  const reason = notice?.typedReason ?? null;
+  if (words === null || reason === null) return null;
+  return (
+    <label className="flex max-w-xl flex-col gap-1 text-label font-semibold">
+      {words}
+      <textarea readOnly rows={2} value={reason} className={`font-normal ${FIELD}`} />
+    </label>
+  );
+}
 
 /**
  * The soonest expiry first, which only a whole list can say; of a first page, the server's order
@@ -111,9 +125,12 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
 
   if (queue.error instanceof ApiError && queue.error.status === 403) {
     return (
-      <p role="alert" className="text-body">
-        Approvals are not available for your role. Tier 2 agents and managers decide them.
-      </p>
+      <div className="flex flex-col gap-5">
+        <p role="alert" className="text-body">
+          Approvals are not available for your role. Tier 2 agents and managers decide them.
+        </p>
+        <TypedReason notice={notice} />
+      </div>
     );
   }
   if (isRefused(queue.error)) return <RequestProblem error={queue.error} />;
@@ -242,6 +259,7 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
           }}
         />
         <Notice label="Decision result" notice={notice && noticeOf(notice)} />
+        <TypedReason notice={notice} />
         <div
           ref={panel}
           role="tabpanel"

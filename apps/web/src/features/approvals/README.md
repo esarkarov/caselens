@@ -5,6 +5,7 @@ The page where `tier2` and `manager` decide requests above the requester's limit
 - `queries.ts` — the approvals of one status, read every 10 seconds while the page is visible, the decision request, and the two reads that explain a `409`.
 - `use-approval-decision.ts` — sends one decision at a time, announces the answer and reads the queue again.
 - `decision-outcome.ts` — maps each answer to plain words. Only a record `executed` is shown as run. `describeResult` uses the same words for a decided request.
+- A reason typed for a rejection stays below the answer, read-only, until the next decision, unless the server recorded the rejection. `describeTypedReason` says whether it was not saved or whether that is not known. It is kept in memory only.
 - `refund-request.ts` — the order and amount of a stored refund.
 - `queue-tabs.ts` — the four tabs (M14): status, words when empty, and the address of each.
 - `approval-need.ts` (M14) — why a request needs approval. The needed role is the stored one. The limits come from the active policy, and are left out when they can't be read or when that policy is newer than the request. The earlier refunds come from the server.
