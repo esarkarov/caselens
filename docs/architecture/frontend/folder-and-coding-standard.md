@@ -17,7 +17,7 @@ Organise by **ownership first**, **responsibility second**, and **workflow cohes
 | Describes application, view or state types                                           | `models/`                                                 |
 | Validates untrusted input at run time                                                | `schemas/`                                                |
 | Holds stable named values                                                            | `constants/`                                              |
-| Is a cohesive, pure helper function                                                  | `utils/`                                                  |
+| Is a cohesive, pure helper function or a short browser function                      | `utils/`                                                  |
 | Holds actual configuration                                                           | `config/`                                                 |
 | Is a test double, a helper that several tests use, or a feature-wide test            | `testing/`                                                |
 | Tests one file                                                                       | Beside that file                                          |
@@ -27,20 +27,43 @@ The names in this table are the approved ones. Another folder name needs the own
 
 ## 3. Folders of a feature
 
-A folder exists because a real file belongs in it. One file is enough. There are no empty folders and no folders for symmetry. The root of a feature holds only `index.ts`, `README.md` and files the owner approved by name.
+A folder exists because a real file belongs in it. One file is enough. There are no empty folders and no folders for symmetry. The root of a feature holds only `index.ts`, `README.md` and files the owner approved by name. No two files of one feature have the same name, tests not counted: the model keeps the name, and the other file says what it does (`models/command-outcome.ts`, `utils/explain-command.ts`).
 
-| Folder        | May import                                                                                                                   | Never imports                                                     |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `components/` | The feature's hooks, models, constants, utils and query options; entities; `shared/`                                         | A request function called directly in render                      |
-| `hooks/`      | Everything of the feature except components                                                                                  | `components/`                                                     |
-| `api/`        | Contracts, `shared/api-client`, `shared/sse`, entities, models, constants, utils; `queryOptions` and types of TanStack Query | Hooks, components, and anything directly from React               |
-| `models/`     | Contract types, other models                                                                                                 | React, TanStack Query, transport code                             |
-| `schemas/`    | Zod, contracts, constants, models                                                                                            | React, TanStack Query, transport code                             |
-| `constants/`  | Contract types, models                                                                                                       | React, TanStack Query, transport code                             |
-| `utils/`      | Contracts, models, constants, an entity's `rules.ts`, pure `shared/` modules                                                 | React, TanStack Query, transport code                             |
-| `testing/`    | What the tests need                                                                                                          | Nothing is excluded, but production code never imports `testing/` |
+Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-security-policy.ts` and their tests.
 
-The table states the target. The migration matrix proposes the dependency rules that check it; at least the `utils/`, `models/`, `constants/` and `api/` rows get one.
+| Folder        | May import                                                                                                                                                                                                | Never imports                                                                    |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `components/` | The feature's components, hooks, models, constants, utils and query options; entities; the `index.ts` of an approved feature; contracts, `@caselens/renderer`; `shared/`                                  | A request function, `shared/sse`                                                 |
+| `hooks/`      | Everything of the feature except components; entities; contracts, `@caselens/renderer`; `shared/`                                                                                                         | `components/`, `shared/ui`, `apiGet` and `apiSend`                               |
+| `api/`        | The feature's api, models, constants and utils; entities; contracts, types of `@caselens/renderer`; `shared/api-client`, `shared/sse`; `queryOptions`, `infiniteQueryOptions` and types of TanStack Query | Hooks, components, `shared/ui`, `shared/hooks`, and anything directly from React |
+| `models/`     | Contract types, other models                                                                                                                                                                              | React, TanStack Query, transport code                                            |
+| `schemas/`    | Zod, contracts, constants, models                                                                                                                                                                         | React, TanStack Query, transport code                                            |
+| `constants/`  | Contract types, models                                                                                                                                                                                    | React, TanStack Query, transport code                                            |
+| `utils/`      | The feature's models, constants and utils; an entity's `rules.ts`; contracts; `shared/constants`, `shared/models`, `shared/utils`                                                                         | React, TanStack Query, transport code                                            |
+| `testing/`    | What the tests need                                                                                                                                                                                       | Nothing is excluded, but production code never imports `testing/`                |
+
+| In an entity | May import                                         | Never imports                         |
+| ------------ | -------------------------------------------------- | ------------------------------------- |
+| A folder     | What its row above allows, inside the entity       | A feature, another entity             |
+| `index.ts`   | The folders of the entity                          | A feature, another entity             |
+| `rules.ts`   | `utils/`, `constants/` and `models/` of the entity | React, TanStack Query, transport code |
+
+| In `shared/`            | May import                                                                                                                           | Never imports                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| `api-client/`           | Contracts, Axios                                                                                                                     | React, TanStack Query, other shared folders |
+| `sse/`                  | `shared/api-client`, types of `@caselens/renderer`                                                                                   | React, TanStack Query, other shared folders |
+| `models/`, `constants/` | Contract types                                                                                                                       | React, TanStack Query, transport code       |
+| `utils/`                | Contracts, other shared utils                                                                                                        | React, TanStack Query, transport code       |
+| `hooks/`                | React                                                                                                                                | `shared/ui`, transport code                 |
+| `ui/`                   | `shared/ui`, `shared/models`, `shared/utils`; React, Next.js and the UI libraries; from `shared/api-client` only what reads an error | A request function, `shared/sse`            |
+
+- **Libraries.** Components and hooks use React and the hooks of TanStack Query; components also Next.js, Radix UI and icons.
+- **Reading an error is not a request.** A component may use `ApiError`, `isUnauthenticated`, `isRequestNotVerified` and the feature's own functions that read an error, such as `isRefused` and `signInProblem`.
+- **Transport code** is Axios, `shared/api-client`, `shared/sse` and the feature's `api/`.
+- **An approved feature** is one of the five imports between features ([ADR 0015](../../adr/0015-frontend-layers.md)). The list only shrinks.
+- **Exceptions, each for one file.** `features/auth/components/session-boundary.tsx` ends a session, so it uses the session functions of its `api/` and closes the streams of `shared/sse`; its own `/me` request goes in a later step. `features/audit/utils/surface-at.ts` uses `createSurfaceStore` of `@caselens/renderer`, a package that also reaches React.
+
+The tables state the target. The migration matrix proposes the dependency rules that check it; at least the `utils/`, `models/`, `constants/` and `api/` rows get one.
 
 ### `components/`
 
@@ -48,7 +71,7 @@ One main exported component per file. Small private subcomponents may stay in th
 
 ### `hooks/`
 
-Query hooks (`use-session-actions.ts`), mutation hooks (`use-role-change.ts`), hooks for local state and interaction, subscriptions and browser features that need the React lifecycle. A meaningful hook has its own file. Don't create a file that only forwards a call. Splitting a large hook keeps what it returns.
+Query hooks (`use-session-actions.ts`), mutation hooks (`use-role-change.ts`), hooks for local state and interaction, subscriptions and browser features that need the React lifecycle. A meaningful hook has its own file. Don't create a file that only forwards a call. A very short query hook is not such a file, because it is the public way to read that data. Splitting a large hook keeps what it returns.
 
 ### `api/`
 
@@ -68,11 +91,11 @@ Runtime validation for forms, untrusted input and parsing boundaries. A plain ty
 
 ### `constants/`
 
-Stable values of the feature. No functions, no mutable state. A constant with one consumer stays in that file. Never copy a constant from contracts or the catalog; derive its type instead.
+Stable values of the feature. No functions, no mutable state. A constant with one consumer stays in that file. Never copy a constant from contracts or the catalog; derive its type instead. A file with only fixed values or lookup tables goes here. A file that also has a function stays in `utils/`, and is not split only because it has both.
 
 ### `utils/`
 
-Cohesive, pure helper functions with a name that says what they do, such as `decline-problem.ts` or `reading-order.ts`. No connection, timer, stored state or request flow, and no generic `helpers.ts`, `common.ts` or `misc.ts`. `utils/` is not the default for a file that fits nowhere else.
+Cohesive, pure helper functions with a name that says what they do, such as `decline-problem.ts` or `reading-order.ts`. Short browser functions are allowed too, such as `leave-page.ts`. No connection, timer, stored state or request flow, and no generic `helpers.ts`, `common.ts` or `misc.ts`. `utils/` is not the default for a file that fits nowhere else.
 
 ### `config/`
 
@@ -80,7 +103,7 @@ Only actual configuration. Not another name for constants or helpers.
 
 ### `testing/`
 
-Only test doubles, helpers that several tests use and feature-wide tests. A normal test stays beside its file.
+Only test doubles, helpers that several tests use and feature-wide tests, such as a test of a whole screen. A normal test stays beside its file.
 
 ## 4. Vertical slices
 
@@ -94,7 +117,7 @@ Depth: at most four folders inside `src/`, route groups not counted. `features/w
 
 ## 6. Shared code
 
-The possible folders are `api-client/`, `config/`, `constants/`, `hooks/`, `sse/`, `ui/` and `utils/`, each only for real files. `shared/lib/` stays until the audit has proposed a home for every file in `shared/`, providers and theme included, and the owner has approved it. `shared/` imports no feature, entity or `app/` code. Code moves to `shared/` for a real second consumer and a shared owner, not because it is pure.
+The possible folders are `api-client/`, `config/`, `constants/`, `hooks/`, `models/`, `sse/`, `ui/` and `utils/`, each only for real files. The owner has approved a home for every file of `shared/lib/`; the folder goes with the batch that moves them. `providers.tsx` goes to `app/`, and `theme-provider.tsx` to `shared/ui/`. `shared/` imports no feature, entity or `app/` code. Code moves to `shared/` for a real second consumer and a shared owner, not because it is pure.
 
 ## 7. Shared UI
 

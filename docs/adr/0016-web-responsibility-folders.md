@@ -34,3 +34,16 @@ From ADR 0015: the import direction, the four entities and their isolation, the 
 - No tool checks today where a file stands, that production code avoids `testing/`, or that `utils/`, `models/`, `constants/` and `api/` keep to their imports. Some rules would stop matching without a report when a file moves; the roadmap lists them.
 - The cost is a large number of moves and longer paths. The gain is one scheme for all features and an obvious place for each file.
 - The conflict between `interface` and `type` for props stays open.
+
+## Amendment (2026-12-28): after the audit
+
+By the owner, after accepting the audit of commit `20df912`. The [standard](../architecture/frontend/folder-and-coding-standard.md) has the full text.
+
+- **`utils/`** may also hold short browser functions without a connection, timer, stored state or request flow, such as `leave-page.ts`. This changes "only cohesive, pure helper functions".
+- **`send-command.ts` and `session-end.ts`** go to `api/`, and `pending-request.ts` to `models/`. This settles the files that the decision left open.
+- **`workspace` gets no capability folders.** The owner chose this from the two trees of the audit.
+- **`shared/models/`** is an approved folder. `providers.tsx` leaves `shared/` for `app/`.
+- **Directly in `src/`** only `proxy.ts`, `instrumentation-client.ts`, `content-security-policy.ts` and their tests are approved.
+- **The import table** of the standard is corrected and also covers entities and `shared/`.
+
+No tool enforces these points yet. The rules come in a batch of their own, before the first file moves.
