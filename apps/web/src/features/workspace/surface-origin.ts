@@ -1,17 +1,6 @@
 import type { SurfaceOrigin } from '@caselens/contracts';
 import type { SessionSequencer, SurfaceStore } from '@caselens/renderer';
 
-const AWAITING_USER_WORDS: Readonly<Record<SurfaceOrigin, string>> = {
-  agent: 'Ready for you to review',
-  template_model_off: 'Finished without the AI model',
-  template_view_failed: 'Finished',
-  unknown: 'Finished',
-};
-
-/** The status of a run that waits for the person, named after the view on screen. */
-export const awaitingUserWord = (origin: SurfaceOrigin | null): string =>
-  AWAITING_USER_WORDS[origin ?? 'unknown'];
-
 export interface SurfaceOriginTracking {
   /** The store to hand to the sequencer: a new view never shows under the origin of the last. */
   readonly store: SurfaceStore;

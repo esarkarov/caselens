@@ -7,7 +7,7 @@ import {
   saysProposalRejected,
 } from '@/entities/session/rules';
 
-import { readingOrder } from './passages';
+import { readingOrder } from './reading-order';
 
 /** An action of the view that will not happen, although a reply beside it may promise it. */
 export interface NotHappening {

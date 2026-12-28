@@ -1,10 +1,8 @@
 import type { ServerEvent, SessionSnapshot } from '@caselens/contracts';
 import type { EventSourceLike, SessionSequencer } from '@caselens/renderer';
 
+import type { Connection } from './connection';
 import { isActiveRun } from './run-status';
-
-export type Connection =
-  'connecting' | 'live' | 'reconnecting' | 'closed' | 'signed_out' | 'unavailable';
 
 export interface StreamStatus {
   readonly connection: Connection;

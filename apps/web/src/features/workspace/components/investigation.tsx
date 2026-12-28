@@ -13,7 +13,8 @@ import { authorsBySeq, awaitsNextRun } from '@/entities/session/rules';
 import { useUnsentWarning } from '@/features/auth';
 
 import { useSessionActions } from '../action-queries';
-import { showPassage, warningIds } from '../passages';
+import { showPassage } from '../passages';
+import { warningIds } from '../reading-order';
 import { isActiveRun } from '../run-status';
 import { useDoubtedReplies } from '../use-doubted-replies';
 import { useRendererHost } from '../use-renderer-host';

@@ -17,7 +17,7 @@ import { unbroken } from '@/shared/ui/unbroken';
 
 import { useSessionActions } from '../action-queries';
 import { refusalOf } from '../offer-refusal';
-import { readingOrder } from '../passages';
+import { readingOrder } from '../reading-order';
 import { PartHeading } from './part-heading';
 
 const STATUS_WORDS: Readonly<Record<ActionStatus, string>> = {

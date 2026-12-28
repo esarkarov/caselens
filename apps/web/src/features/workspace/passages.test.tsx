@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { unbroken } from '@/shared/ui/unbroken';
 
-import { hasUnsentReply, passageAnchor, readingOrder, showPassage, warningIds } from './passages';
+import { hasUnsentReply, passageAnchor, showPassage } from './passages';
+import { readingOrder, warningIds } from './reading-order';
 
 const text = (id: string, tone: string, visibleWhen?: ViewElement['visibleWhen']): ViewElement => ({
   id,

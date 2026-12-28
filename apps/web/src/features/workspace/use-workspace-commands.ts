@@ -22,9 +22,9 @@ import {
 } from '@/entities/session/rules';
 
 import { declineProposal, requestAction } from './action-queries';
+import { errorOutcome } from './command-error';
 import {
   actionConflict,
-  errorOutcome,
   interactionConflict,
   isTerminal,
   recordOutcome,
@@ -33,7 +33,8 @@ import {
   type OfferBlock,
   type Outcome,
 } from './command-outcome';
-import { cardChanged, declineProblem, isStored, type DeclineProblem } from './decline-problem';
+import { declineProblem } from './decline-error';
+import { cardChanged, isStored, type DeclineProblem } from './decline-problem';
 import { NOT_ACCEPTED, refusalOf } from './offer-refusal';
 import { sendInteraction, snapshotQuery } from './queries';
 import { rejectionEnd, type PendingRejection } from './rejection-end';

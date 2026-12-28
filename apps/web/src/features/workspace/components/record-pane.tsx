@@ -10,7 +10,7 @@ import { unbroken } from '@/shared/ui/unbroken';
 
 import { useSessionActions } from '../action-queries';
 import { orderCurrency } from '../order-currency';
-import { lookupsOf } from '../run-events';
+import { lookupsOf } from '../run-activity';
 import { ActionsPanel } from './actions-panel';
 import { PartHeading } from './part-heading';
 import { RefundLimits } from './refund-limits';
