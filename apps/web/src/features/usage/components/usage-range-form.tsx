@@ -6,7 +6,7 @@ import { useId, useState, type SyntheticEvent } from 'react';
 import { Button } from '@/shared/ui/button';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
 
-import { toUsageQuery, type DayRange } from '../usage-range';
+import { toUsageQuery, type DayRange } from '../utils/usage-range';
 
 export interface UsageRangeFormProps {
   readonly initial: DayRange;

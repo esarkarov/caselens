@@ -7,7 +7,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { addDays } from '../usage-range';
+import { addDays } from '../utils/usage-range';
 import { UsageReport } from './usage-report';
 
 type Answer = readonly [status: number, body: unknown];
