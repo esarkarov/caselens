@@ -79,7 +79,7 @@ Corrections (UI milestone M12c):
 Words and dates (UI milestone M13):
 
 - The texts of the activity pane go through `unbroken()` too.
-- `formats.test.tsx` holds the renderer's dates and amounts to those of `shared/lib/utc-time.ts` and `money.ts`.
+- `formats.test.tsx` holds the renderer's dates and amounts to those of `shared/utils/utc-time.ts` and `money.ts`.
 
 What the agent read (UI milestone M13b):
 

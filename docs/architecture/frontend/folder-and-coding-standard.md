@@ -123,7 +123,7 @@ Depth: at most four folders inside `src/`, route groups not counted. `features/w
 
 ## 6. Shared code
 
-The possible folders are `api-client/`, `config/`, `constants/`, `hooks/`, `models/`, `sse/`, `ui/` and `utils/`, each only for real files. The owner has approved a home for every file of `shared/lib/`; the folder goes with the batch that moves them. The query client and `Providers` go to `app/providers.tsx`, the state of the theme to `shared/ui/theme-provider.tsx`, and the rules of its cookie to `shared/utils/theme.ts`. `shared/` imports no feature, entity or `app/` code. Code moves to `shared/` for a real second consumer and a shared owner, not because it is pure.
+The possible folders are `api-client/`, `config/`, `constants/`, `hooks/`, `models/`, `sse/`, `ui/` and `utils/`, each only for real files. The old `shared/lib/` is gone. The query client and `Providers` go to `app/providers.tsx`, the state of the theme to `shared/ui/theme-provider.tsx`, and the rules of its cookie to `shared/utils/theme.ts`. `shared/` imports no feature, entity or `app/` code. Code moves to `shared/` for a real second consumer and a shared owner, not because it is pure.
 
 ## 7. Shared UI
 

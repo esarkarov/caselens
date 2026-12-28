@@ -13,7 +13,7 @@ The signed-in shell's navigation, built from the principal (`GET /api/v1/me`).
 - `components/app-navigation.tsx` — the links of `links.ts` for the signed-in role: a Lucide icon and the text for each link, the current link (`page-name.ts` `isCurrent`; a case page and its log mark Cases) with `aria-current="page"`, the `nav2` tint, a 3 px bar at the edge and bold. Approvals gets the waiting count from `@/features/approvals` (only for roles with that link): the accessible name "Approvals, 2 waiting", the number drawn by `count-marker.tsx`, one of the files allowed the marker colours (`tests/repo/src/marker-colour.test.ts`).
 - `components/rail-tooltip.tsx` — in the rail only, a Radix Tooltip with the control's name on hover and focus; Escape closes it.
 - `components/case-breadcrumb.tsx` — "Cases / HG-1001" in a `nav` named "Breadcrumb", on the case page and its log.
-- `shell-context.ts` — where a part is drawn (rail, drawer) for the account menu, and `usePageReference(reference, title)`: the case reference in the top bar, and a title from the reference only (`shared/lib/document-title.ts`).
+- `shell-context.ts` — where a part is drawn (rail, drawer) for the account menu, and `usePageReference(reference, title)`: the case reference in the top bar, and a title from the reference only (`shared/utils/document-title.ts`).
 - `page-name.ts` — the top bar's name for a path. `use-viewport.ts` — the two widths as `phone`, `desktop` or `wide` for script (`null` on the server).
 - Links are filtered for convenience only; the server decides access.
 - `components/open-navigation-name.tsx` (M14) — the name of the phone's menu button: "Open navigation. Approvals, 1 waiting", with the count marker, for roles that have the Approvals link.

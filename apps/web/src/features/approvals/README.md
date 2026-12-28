@@ -16,10 +16,10 @@ The page where `tier2` and `manager` decide requests above the requester's limit
 - The soonest expiry comes first in Waiting when the whole list is loaded. With more than one page the server's order, oldest first, stays.
 - A decision answered `429` (P7-S2) is the `rate_limited` outcome: nothing was decided, and the wait comes from `Retry-After`.
 - A decision whose CSRF token was refused (P7-S3) is the `not_verified` outcome: nothing was decided, and the person is asked to reload the page.
-- A decision answered `502`, `503` or `504` (M0) is the `result_not_known` outcome: no decision route proves that nothing was written, so the person is asked to check before trying again. Times are in UTC (`shared/lib/utc-time.ts`).
+- A decision answered `502`, `503` or `504` (M0) is the `result_not_known` outcome: no decision route proves that nothing was written, so the person is asked to check before trying again. Times are in UTC (`shared/utils/utc-time.ts`).
 - A decision answered `500` (M9) is the `server_error` outcome: "The server had an error, so the result is not known. Check the case before you try again."
 
 - The waiting count (M11): `useWaitingCount(userId)`, exported for the sidebar and the phone's menu button, observes the same query key and fetcher as the Waiting tab without `refetchInterval`, so it never polls and shares the cache. `waiting-count.ts` leaves out the person's own requests, shows nothing at zero, while loading or after an error (even with an older answer cached), and says "N+" when the answer is only the first page (`nextCursor`), N being what that page holds for others. The API lists every pending request of the organization; who may decide one is checked only when deciding.
-- M12a: `refund-request.ts` formats the amount with `shared/lib/money.ts`; its text is unchanged.
+- M12a: `refund-request.ts` formats the amount with `shared/utils/money.ts`; its text is unchanged.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

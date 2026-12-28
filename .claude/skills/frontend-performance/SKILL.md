@@ -27,7 +27,7 @@ A slow screen, a larger bundle, excess renders, a proposal that is justified by 
 - The root layout never reaches Axios, Zod or contracts (`web-layout-no-api-client`).
 - `next/dynamic` only for measured heavy or route-specific code.
 - No blanket memoization. The renderer re-renders only changed elements; keep its render-count tests.
-- TanStack Query is the cache for server data; its defaults live in `shared/lib/providers.tsx`.
+- TanStack Query is the cache for server data; its defaults live in `app/providers.tsx`.
 - Baselines are in [frontend architecture](../../../docs/frontend-architecture.md#performance).
 
 ## CaseLens overrides

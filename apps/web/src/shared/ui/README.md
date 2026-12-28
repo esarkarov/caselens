@@ -7,7 +7,7 @@ Generic, product-agnostic UI used by more than one feature, built on Radix UI (`
 - `reason-dialog.tsx` — `ReasonDialog`, a `Modal` that asks for a reason of 1 to 500 characters.
 - `notice.tsx` — `Notice`, the live region that announces the answer to a command and takes focus.
 - `request-problem.tsx` — what a page shows for a failed request: `401` (with a sign-in link), `403`, `404` and anything else, in plain words. It never shows the server's message, code or request id.
-- `request-problem.tsx`, `429` (P7-S2): its own words with the wait from `Retry-After` (`tooManyRequestsWait` in `shared/api-client`, which the screens with commands, sign-in included, use too). Queries do not retry a `429` (`shared/lib/providers.tsx`).
+- `request-problem.tsx`, `429` (P7-S2): its own words with the wait from `Retry-After` (`tooManyRequestsWait` in `shared/api-client`, which the screens with commands, sign-in included, use too). Queries do not retry a `429` (`app/providers.tsx`).
 - `request-problem.tsx`, a refused CSRF token (P7-S3): "This page is out of date. Reload the page." instead of the role words of a `403` (`isRequestNotVerified` in `shared/api-client`, which the screens with commands use too). `shared/api-client` sends the `x-csrf-token` header with every mutation to `/api/v1`, read from the cookie when the request is sent; when the cookie is missing it asks `GET /me` once first, and it never sends a refused request again.
 
 - `scroll-region.tsx` (M0) — `ScrollRegion`, a labelled, focusable region that scrolls a wide table sideways instead of the page; `relative`, so a visually hidden label inside cannot widen the page. Used by the audit, policies and members tables.
@@ -28,7 +28,7 @@ Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barr
 
 ## Application shell (M11)
 
-- The theme is chosen in the account menu (`features/auth/components/account-menu.tsx`). Its state is in `shared/lib/theme-provider.tsx`, its cookie rules in `shared/lib/theme.ts`.
+- The theme is chosen in the account menu (`features/auth/components/account-menu.tsx`). Its state is in `shared/ui/theme-provider.tsx`, its cookie rules in `shared/utils/theme.ts`.
 - `page-frame.ts` — `PAGE_FRAME`, the frame of a signed-in page's `<main id="content" tabIndex={-1}>`: left-aligned beside the sidebar, 40 px in (18 px below 1024 px), no outline when the skip link focuses it. Each page adds its own `max-w-*`.
 
 - `logo.tsx` (M15) — `Logo`, the sign beside the product name in the sidebar and on the sign-in page. The caller gives the colour of the margin bar.

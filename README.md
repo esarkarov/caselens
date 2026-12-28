@@ -45,7 +45,7 @@ Deviations from `latest` (TypeScript 6 not 7, `ai` behind the release-age gate, 
 
 ```text
 apps/
-  web/            Next.js: src/app (routes), src/features/* (README slices), src/shared/{ui,api-client,lib}
+  web/            Next.js: src/app (routes), src/features/* (README slices), src/shared/{api-client,constants,hooks,models,sse,ui,utils}
   api/            Fastify: src/main.ts, src/app.ts, src/server.ts, src/platform/*, src/features/*, src/scripts (db:*), src/testing
 packages/
   contracts/      Zod schemas (ids, roles, errors, paging, cases, policy, datasets, settings)
