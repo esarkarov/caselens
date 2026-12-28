@@ -10,7 +10,7 @@ import { useSessionActions } from '../action-queries';
 import { authorsBySeq } from '../message-author';
 import { showPassage, warningIds } from '../passages';
 import { awaitsNextRun } from '../rejected-proposal';
-import { isActiveRun } from '../session-stream';
+import { isActiveRun } from '../run-status';
 import { useDoubtedReplies } from '../use-doubted-replies';
 import { useRendererHost } from '../use-renderer-host';
 import { useRunCommands } from '../use-run-commands';

@@ -7,7 +7,7 @@ import type { ComponentProps } from 'react';
 import { Button } from '@/shared/ui/button';
 
 import type { Author } from '../message-author';
-import { isActiveRun } from '../session-stream';
+import { isActiveRun } from '../run-status';
 import { SURFACE_CAPTIONS } from '../surface-origin';
 import type { RunCommands } from '../use-run-commands';
 import { caseViewRegistry } from './rejected-proposal';

@@ -1,10 +1,7 @@
-import {
-  ACTIVE_RUN_STATUSES,
-  type RunStatus,
-  type ServerEvent,
-  type SessionSnapshot,
-} from '@caselens/contracts';
+import type { ServerEvent, SessionSnapshot } from '@caselens/contracts';
 import type { EventSourceLike, SessionSequencer } from '@caselens/renderer';
+
+import { isActiveRun } from './run-status';
 
 export type Connection =
   'connecting' | 'live' | 'reconnecting' | 'closed' | 'signed_out' | 'unavailable';
@@ -47,9 +44,6 @@ const HELD_MS = 1000;
 const MAX_FRUITLESS_RECONNECTS = 3;
 const FIRST_DELAY_MS = 500;
 const MAX_DELAY_MS = 10_000;
-
-export const isActiveRun = (status: RunStatus | undefined): boolean =>
-  status !== undefined && (ACTIVE_RUN_STATUSES as readonly RunStatus[]).includes(status);
 
 const settles = (event: ServerEvent): boolean =>
   event.type === 'run.finished' || event.type === 'run.error' || event.type === 'run.cancelled';
