@@ -27,7 +27,7 @@ Scripts: `pnpm dev` (`http://127.0.0.1:3000`, the address that the API accepts w
 
 ## Design system and fonts (M10)
 
-- Tokens, themes and the `cl-theme` cookie: [frontend architecture](../../docs/frontend-architecture.md#design-system-foundation-added-2026-12-24-ui-milestone-m10). The theme choice is in the `(app)` header.
+- Tokens, themes and the `cl-theme` cookie: [frontend architecture](../../docs/frontend-architecture.md#design-system-foundation-added-2026-12-24-ui-milestone-m10). The theme choice is in the account menu.
 - `fonts/` holds the font files and their OFL licences, copied unchanged (`.gitattributes` marks `*.woff2` binary). It sits outside `src/`, whose naming test refuses the files' names. `src/app/fonts.ts` loads them with `next/font/local`; the policy allows `font-src 'self'` and nothing more, so since M10 the overlay's fonts need no development addition.
 
 ## Content-Security-Policy and headers (P7-S4)

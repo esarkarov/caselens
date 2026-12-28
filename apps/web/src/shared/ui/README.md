@@ -2,7 +2,7 @@
 
 Generic, product-agnostic UI used by more than one feature, built on Radix UI (`radix-ui`) and Tailwind CSS. Catalog components that render agent surfaces do **not** live here; they belong to `@caselens/renderer`, which never imports this folder.
 
-- `button.tsx` — `Button` with the `primary` and `secondary` styles; `asChild` (Radix `Slot`) styles a single child such as a link.
+- `button.tsx` — `Button`; `asChild` (Radix `Slot`) styles a single child such as a link.
 - `modal.tsx` — `Modal`, a Radix dialog with a title and a description, and `ModalCancel`. The caller says where focus goes after a dismissal.
 - `reason-dialog.tsx` — `ReasonDialog`, a `Modal` that asks for a reason of 1 to 500 characters.
 - `notice.tsx` — `Notice`, the live region that announces the answer to a command and takes focus.
@@ -17,19 +17,18 @@ Generic, product-agnostic UI used by more than one feature, built on Radix UI (`
 
 Every class is a token name from `src/app/globals.css` (colours, type roles, `rounded-control`, `rounded-dialog`, `shadow-dialog`); `tests/repo/src/design-tokens.test.ts` refuses a raw palette class, hex, `dark:`, default size, radius, shadow or `tabular-nums`.
 
-- `button.tsx` (M10, replaces the line above): variants `primary`, `outline` (the former `secondary`) and `quiet`; sizes `normal` (42 px, 46 px below 1024 px) and `small` (34 px); built with `class-variance-authority`. `disabledReason` keeps the button focusable with `aria-disabled="true"`, ignores clicks and shows the reason as visible text tied by `aria-describedby`.
+- `button.tsx` (M10): variants `primary`, `outline` and `quiet`; sizes `normal` (42 px, 46 px below 1024 px) and `small` (34 px); built with `class-variance-authority`. `disabledReason` keeps the button focusable with `aria-disabled="true"`, ignores clicks and shows the reason as visible text tied by `aria-describedby`.
 - `cn.ts` — `clsx` plus `tailwind-merge`, taught the token names so a size and a colour on the same `text-` prefix both survive.
 - `focus-ring.ts` — `FOCUS_RING` (`focus-visible`) and `FOCUS_RING_ANY` (`focus`, for elements focused by script): a 3 px `focus` outline, 2 px off.
 - `field.ts` — `FIELD` and `FIELD_LABEL` for inputs, selects and text areas (`aria-invalid` turns the border `bad`).
 - `table.ts` — `TABLE`, `TABLE_HEAD_ROW`, `TABLE_ROW`, `TABLE_CELL`.
 - `notice.tsx` (M10): tones `success` (`ok`), `progress` (ink on pane), `problem` (`bad`), each with a `lucide-react` icon that is `aria-hidden` and never alone.
-- `theme-choice.tsx` — the labelled System, Light and Dark radio group (state in `shared/lib/theme-provider.tsx`, cookie rules in `shared/lib/theme.ts`).
 
 Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barrel.
 
 ## Application shell (M11)
 
-- `theme-choice.tsx` is removed: the theme is chosen in the account menu (`features/auth/components/account-menu.tsx`), and its tests moved to `account-menu.test.tsx`.
+- The theme is chosen in the account menu (`features/auth/components/account-menu.tsx`). Its state is in `shared/lib/theme-provider.tsx`, its cookie rules in `shared/lib/theme.ts`.
 - `page-frame.ts` — `PAGE_FRAME`, the frame of a signed-in page's `<main id="content" tabIndex={-1}>`: left-aligned beside the sidebar, 40 px in (18 px below 1024 px), no outline when the skip link focuses it. Each page adds its own `max-w-*`.
 
 - `logo.tsx` (M15) — `Logo`, the sign beside the product name in the sidebar and on the sign-in page. The caller gives the colour of the margin bar.

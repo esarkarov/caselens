@@ -44,14 +44,14 @@ Replaced on 2026-12-28 by the [folder and coding standard](frontend/folder-and-c
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Feature naming               | The product noun of the screen or module (PRD 3.1, 3.4): `cases`, `workspace`, `approvals`, `policies`, `audit`, `usage`, `settings`, `auth`. kebab-case                                                          |
 | Directory and file naming    | kebab-case folders and files; components export PascalCase from `.tsx`; hooks `use-<x>.ts` export `useX`; dynamic segments `[camelCase]` (unchanged, [standard](frontend/folder-and-coding-standard.md#8-naming)) |
-| Barrels                      | One per feature (`index.ts`). No barrel in `shared/` folders except `api-client/index.ts`; the root-layout chain imports specific files (ADR 0009 amendment)                                                      |
+| Barrels                      | One per feature and entity (`index.ts`), and `rules.ts` for `session`. No barrel in `shared/` folders except `api-client/index.ts`; the root-layout chain imports specific files (ADR 0009 amendment)             |
 | Import aliases               | `@/` for anything that leaves the folder; relative inside a feature up to one level; packages by name (unchanged)                                                                                                 |
 | Public and internal          | Everything not exported from `index.ts` is internal; enforced by `web-feature-isolation` and `web-feature-public-entry`                                                                                           |
 | Hooks                        | In `hooks/`, query and mutation hooks included ([standard](frontend/folder-and-coding-standard.md#hooks)); a hook moves to `shared/` only with a second feature as consumer                                       |
 | Queries and mutations        | Requests, keys and options in `api/`, their hooks in `hooks/` ([standard](frontend/folder-and-coding-standard.md#api))                                                                                            |
 | State                        | Three owners, unchanged: server state in TanStack Query, live run state in the renderer sequencer and store, local UI state in components. No global client store                                                 |
 | Validation and forms         | Request bodies use contracts schemas through `apiSend`. A schema only a form needs waits for the ADR 0009 decision to add `zod` to the web app, then lives in the feature's `schemas/`                            |
-| Shared promotion             | A module moves to `shared/` when a second feature imports it. `shared/ui` holds primitives and app-wide UI with no feature knowledge; `RequestProblem` moves there (two consumers outside `auth`)                 |
+| Shared promotion             | Code moves to `shared/` for a real second consumer and a shared owner; a business concept goes to an entity. `shared/ui` holds app-wide UI with no feature knowledge, `RequestProblem` included                   |
 | Server and Client Components | Pages and layouts are Server Components that render client feature entries; `'use client'` on the smallest component; no Server Actions, route handlers or BFF (ADR 0009)                                         |
 | Route-to-feature integration | A page imports one or more feature entries and composes them. Multi-feature composition lives in the page, not in a `widgets/` layer                                                                              |
 | Composition                  | Containers (data and stream) at the feature's top component; presentational children take props. A feature may import another feature's entry for a hook or leaf component, never to own its screen               |
@@ -184,7 +184,8 @@ Covered by the tables in sections 3.2, 3.3, 4.2 and 4.3. In one line each:
 
 - **`app/` (web):** routing, metadata, layout chrome, composition of feature entries.
 - **`features/` (web):** a product screen or module: its components, queries, hooks and logic.
-- **`shared/` (web):** code two features use, with no feature knowledge.
+- **`entities/` (web):** a concept that several features use, with its requests, rules and small components.
+- **`shared/` (web):** code with a real second consumer and no feature or entity knowledge.
 - **Composition root (API):** creates instances, wires them, owns the process lifecycle.
 - **`platform/` (API):** feature-agnostic technical capabilities.
 - **`features/` (API):** a business capability: its routes, rules, transactions and queries.
@@ -231,8 +232,8 @@ Every new rule travels with a violation in the fixture monorepo of `tests/repo/s
 ### 11.1 Built today: start a run (`POST /sessions/:id/messages`)
 
 ```text
-RunControls (features/workspace/components/run-controls.tsx)
-  ↓ useStartRun → apiSend('POST', /sessions/:id/messages, body, StartRunResponse)   features/workspace/infrastructure/queries.ts
+QuestionForm (features/workspace/components/question-form.tsx)
+  ↓ useRunCommands → useStartRun → apiSend('POST', /sessions/:id/messages, body, StartRunResponse)   features/workspace/infrastructure/queries.ts
   ↓ contracts StartRunRequest / StartRunResponse                                       packages/contracts/src/sessions.ts
 runsRoutes  parseInput(SessionParams), parseInput(StartRunRequest), principalOf       features/runs/routes.ts
   ↓ sessions.getVisibleSession(principal, id)       visibility → 404 if foreign or hidden
