@@ -1,8 +1,8 @@
 import { newId, type LogEntry, type Message, type ServerEvent } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
+import { approvedRefund, at } from '../testing/fake-case';
 import { buildTimeline } from './case-timeline';
-import { approvedRefund, at } from './fake-case';
 import { groupByRun } from './run-groups';
 
 const logOf = (...events: readonly ServerEvent[]) =>

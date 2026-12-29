@@ -4,18 +4,11 @@ import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { readLogPage } from '@/entities/session';
 import { apiGet } from '@/shared/api-client';
 
+import type { AuditFilter } from '../models/audit-filter';
+
 const AUDIT_PAGE = 100;
 const ORGANIZATION_PAGE = 25;
 const MAX_CASE_AUDIT_PAGES = 20;
-
-/** What `GET /audit` filters by; an absent key does not filter. */
-export interface AuditFilter {
-  readonly type?: string;
-  readonly actor?: string;
-  readonly sessionId?: string;
-  readonly from?: string;
-  readonly to?: string;
-}
 
 export const auditKeys = {
   log: (sessionId: string) => ['audit', 'log', sessionId] as const,

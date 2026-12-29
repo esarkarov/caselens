@@ -5,8 +5,8 @@ import { useId, useState, type SyntheticEvent } from 'react';
 import { Button } from '@/shared/ui/button';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
 
-import { AUDIT_TYPES, typeWords } from '../audit-words';
-import type { AuditFilter } from '../queries';
+import type { AuditFilter } from '../models/audit-filter';
+import { AUDIT_TYPES, typeWords } from '../utils/audit-words';
 
 export type FormFilter = Pick<AuditFilter, 'type' | 'from' | 'to'>;
 

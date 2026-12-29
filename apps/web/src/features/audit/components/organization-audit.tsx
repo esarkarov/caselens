@@ -13,10 +13,12 @@ import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
-import { auditAddress, filterOf } from '../audit-address';
-import { typeWords } from '../audit-words';
-import { organizationAuditQuery, type AuditFilter } from '../queries';
-import { AuditEntries, actorName } from './audit-entries';
+import { organizationAuditQuery } from '../api/audit';
+import type { AuditFilter } from '../models/audit-filter';
+import { actorName } from '../utils/actor-words';
+import { auditAddress, filterOf } from '../utils/audit-address';
+import { typeWords } from '../utils/audit-words';
+import { AuditEntries } from './audit-entries';
 import { AuditFilters, type FormFilter } from './audit-filters';
 
 const LINK_BUTTON = `text-left text-accent underline underline-offset-4 ${FOCUS_RING}`;

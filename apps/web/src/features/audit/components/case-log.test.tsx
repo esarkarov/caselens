@@ -12,10 +12,10 @@ import {
   approvedRefund,
   rejectedProposal,
   type FakeCase,
-} from '../fake-case';
+} from '../testing/fake-case';
 import { CaseLog } from './case-log';
 
-vi.mock('next/navigation', async () => (await import('../fake-address')).fakeNavigation());
+vi.mock('next/navigation', async () => (await import('../testing/fake-address')).fakeNavigation());
 
 type Answer = readonly [status: number, body: unknown];
 

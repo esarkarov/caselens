@@ -17,7 +17,7 @@ Imports flow one way: **`app` → `features` → `entities` → `shared`**. Noth
 | Files     | See the [standard](architecture/frontend/folder-and-coding-standard.md#8-naming).                                                                                                                                                                                               |
 | Types     | Contract shapes are always the contracts' inferred types (PascalCase, same name as the schema). Use `interface` for props and for object contracts that get implemented, like `ResponseSchema`; use `type` for unions. String-literal unions, never `enum`. No `xSchema` names. |
 | Queries   | One query-key factory for each resource. Typed path builders (such as `casePath`) stand with the requests they serve.                                                                                                                                                           |
-| Constants | Add a constant only when it is reused or meaningful. Never copy a constant from contracts or catalog; derive its type instead (`features/audit/fake-case.ts` types its version as `typeof CATALOG_VERSION`).                                                                    |
+| Constants | Add a constant only when it is reused or meaningful. Never copy a constant from contracts or catalog; derive its type instead (`features/audit/testing/fake-case.ts` types its version as `typeof CATALOG_VERSION`).                                                            |
 
 A schema used only by a form needs a separate decision to add `zod` as a direct web dependency (ADR 0009, _Deferred_).
 

@@ -4,10 +4,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { approvedRefund, type FakeCase } from '../fake-case';
+import { approvedRefund, type FakeCase } from '../testing/fake-case';
 import { OrganizationAudit } from './organization-audit';
 
-vi.mock('next/navigation', async () => (await import('../fake-address')).fakeNavigation());
+vi.mock('next/navigation', async () => (await import('../testing/fake-address')).fakeNavigation());
 
 type Answer = readonly [status: number, body: unknown];
 

@@ -7,7 +7,7 @@ import {
 } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { buildTimeline, type TimelineStep } from './case-timeline';
+import type { TimelineStep } from '../models/timeline-step';
 import {
   CARD_ELEMENT,
   CARD_TITLE,
@@ -16,7 +16,8 @@ import {
   at,
   person,
   rejectedProposal,
-} from './fake-case';
+} from '../testing/fake-case';
+import { buildTimeline } from './case-timeline';
 
 const whoOf = ({ actor }: TimelineStep) =>
   actor.kind === 'user' ? (actor.name ?? 'a person') : actor.kind;

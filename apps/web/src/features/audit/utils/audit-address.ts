@@ -1,6 +1,6 @@
 import { ListAuditQuery } from '@caselens/contracts';
 
-import type { AuditFilter } from './queries';
+import type { AuditFilter } from '../models/audit-filter';
 
 const KEYS = [
   'type',

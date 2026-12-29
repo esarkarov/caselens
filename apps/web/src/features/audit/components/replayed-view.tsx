@@ -9,7 +9,7 @@ import { findPolicyClause } from '@/entities/policy';
 import { StoredRejectionsContext, caseViewRegistry, loadDatasetPage } from '@/entities/session';
 import { SURFACE_CAPTIONS, canonicalJson } from '@/entities/session/rules';
 
-import { surfaceAt } from '../surface-at';
+import { surfaceAt } from '../utils/surface-at';
 
 const NO_LINK_HOSTS: ReadonlySet<string> = new Set();
 

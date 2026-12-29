@@ -15,8 +15,8 @@ import { PAGE_FRAME } from '@/shared/ui/page-frame';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { unbroken } from '@/shared/ui/unbroken';
 
-import { buildTimeline } from '../case-timeline';
-import { caseAuditQuery, logQuery, messagesQuery } from '../queries';
+import { caseAuditQuery, logQuery, messagesQuery } from '../api/audit';
+import { buildTimeline } from '../utils/case-timeline';
 import { AuditEntries } from './audit-entries';
 import { Replay } from './replay';
 

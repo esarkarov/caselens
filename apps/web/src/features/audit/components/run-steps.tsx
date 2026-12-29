@@ -2,27 +2,14 @@
 
 import { useId, useState } from 'react';
 
-import { AUTHOR_LABELS } from '@/entities/session/rules';
 import { cn } from '@/shared/ui/cn';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { unbroken } from '@/shared/ui/unbroken';
 
-import type { Actor, TimelineStep } from '../case-timeline';
-import type { RunGroup } from '../run-groups';
+import type { Actor, TimelineStep } from '../models/timeline-step';
+import { actorWords } from '../utils/actor-words';
+import type { RunGroup } from '../utils/run-groups';
 import { Timestamp } from './timestamp';
-
-export function actorWords(actor: Actor): string {
-  switch (actor.kind) {
-    case 'user':
-      return actor.name === null ? 'A person' : `${actor.name} (person)`;
-    case 'agent':
-    case 'caselens':
-    case 'unknown':
-      return AUTHOR_LABELS[actor.kind];
-    case 'system':
-      return 'System';
-  }
-}
 
 /** Design system section 6: the line says who, beside the words that say it too. */
 const MARGINS: Readonly<Record<Actor['kind'], string>> = {

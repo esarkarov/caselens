@@ -8,7 +8,8 @@ import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { ScrollRegion } from '@/shared/ui/scroll-region';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 
-import { entryDetails, typeWords, type DetailFact } from '../audit-words';
+import { actorName } from '../utils/actor-words';
+import { entryDetails, typeWords, type DetailFact } from '../utils/audit-words';
 import { Timestamp } from './timestamp';
 
 export interface AuditEntriesProps {
@@ -20,8 +21,6 @@ export interface AuditEntriesProps {
 }
 
 type Rows = Required<Pick<AuditEntriesProps, 'actorCell'>> & Omit<AuditEntriesProps, 'actorCell'>;
-
-export const actorName = ({ actor }: AuditEntry): string => actor?.name ?? 'System';
 
 const Facts = ({
   facts,

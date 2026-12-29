@@ -279,7 +279,7 @@ describe('what the audit page can name', () => {
       source.matchAll(/\[\s*'([a-z]+\.[a-z_]+)',\s*(?:z\.|[A-Z])/g),
       ([, type]) => type,
     );
-    const { AUDIT_TYPES } = load(`${WEB}/audit/audit-words.ts`);
+    const { AUDIT_TYPES } = load(`${WEB}/audit/utils/audit-words.ts`);
 
     expect(types.length).toBeGreaterThan(10);
     expect(AUDIT_TYPES).toEqual(expect.arrayContaining(types));

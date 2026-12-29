@@ -1,7 +1,7 @@
 import type { LogEntry, Message } from '@caselens/contracts';
 
+import type { TimelineStep } from '../models/timeline-step';
 import { ERROR_WORDS } from './audit-words';
-import type { TimelineStep } from './case-timeline';
 
 export interface RunGroup {
   /** The id of the run, or null for what happened before the first one. */

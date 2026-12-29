@@ -11,11 +11,12 @@ import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { TabList } from '@/shared/ui/tab-list';
 import { unbroken } from '@/shared/ui/unbroken';
 
-import type { TimelineStep } from '../case-timeline';
-import { groupByRun } from '../run-groups';
-import { stepAddress, stepIn } from '../step-address';
+import type { TimelineStep } from '../models/timeline-step';
+import { actorWords } from '../utils/actor-words';
+import { groupByRun } from '../utils/run-groups';
+import { stepAddress, stepIn } from '../utils/step-address';
 import { ReplayedView, type Summarized } from './replayed-view';
-import { RunSteps, actorWords } from './run-steps';
+import { RunSteps } from './run-steps';
 
 const TABS = [
   { key: 'steps', label: 'Steps' },
