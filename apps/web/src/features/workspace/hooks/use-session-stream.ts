@@ -9,10 +9,10 @@ import { actionKeys } from '@/entities/session';
 import { ApiContractError, ApiError } from '@/shared/api-client';
 import { openEventSource } from '@/shared/sse/open-event-source';
 
-import { trackRunEvents } from './api/run-events';
-import { snapshotQuery, workspaceKeys } from './api/session-reads';
-import { createSessionStream, type SessionStreamDeps } from './api/session-stream';
-import { trackSurfaceOrigin } from './api/surface-origin';
+import { trackRunEvents } from '../api/run-events';
+import { snapshotQuery, workspaceKeys } from '../api/session-reads';
+import { createSessionStream, type SessionStreamDeps } from '../api/session-stream';
+import { trackSurfaceOrigin } from '../api/surface-origin';
 
 const classify: SessionStreamDeps['classify'] = (error) => {
   if (error instanceof ApiContractError) return 'unavailable';

@@ -11,10 +11,10 @@ import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { Notice } from '@/shared/ui/notice';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
+import type { CommandNotice } from '../hooks/use-workspace-commands';
 import type { Connection } from '../models/connection';
 import { awaitingUserWord } from '../utils/awaiting-user-word';
 import { describeOutcome, toneOf } from '../utils/explain-command';
-import type { CommandNotice } from '../use-workspace-commands';
 
 type RunState = NonNullable<SessionState['run']>['status'];
 

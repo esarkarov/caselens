@@ -4,7 +4,7 @@ import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { sessionId } from './fake-event-source';
+import { sessionId } from '../testing/fake-event-source';
 import { useRendererHost } from './use-renderer-host';
 
 const datasetId = newId('dataset');

@@ -6,8 +6,8 @@ import { Button } from '@/shared/ui/button';
 import { Modal, ModalCancel } from '@/shared/ui/modal';
 import { unbroken } from '@/shared/ui/unbroken';
 
-import { showPassage } from '../passages';
-import type { PendingApproval } from '../use-workspace-commands';
+import type { PendingApproval } from '../hooks/use-workspace-commands';
+import { showPassage } from '../utils/passages';
 import { PassageLink } from './passage-link';
 
 export interface ApproveDialogProps {

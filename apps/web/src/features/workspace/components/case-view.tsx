@@ -8,8 +8,8 @@ import { caseViewRegistry } from '@/entities/session';
 import { SURFACE_CAPTIONS, type Author } from '@/entities/session/rules';
 import { Button } from '@/shared/ui/button';
 
+import type { RunCommands } from '../hooks/use-run-commands';
 import { isActiveRun } from '../utils/run-status';
-import type { RunCommands } from '../use-run-commands';
 
 /** The shape of a view that is on its way; it does not move, with or without reduced motion. */
 const StillBars = () => (

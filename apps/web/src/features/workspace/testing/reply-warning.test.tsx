@@ -16,8 +16,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { StoredRejectionsContext, actionKeys, caseViewRegistry } from '@/entities/session';
 
-import { FakeEventSource, caseRecord, sessionId, snapshot } from '../fake-event-source';
-import { Investigation } from './investigation';
+import { Investigation } from '../components/investigation';
+import { FakeEventSource, caseRecord, sessionId, snapshot } from './fake-event-source';
 
 const WARNING =
   'Check the reply in this view before you send it. It was written before this decision and may still promise this action.';

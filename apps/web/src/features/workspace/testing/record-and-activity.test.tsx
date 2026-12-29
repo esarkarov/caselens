@@ -11,6 +11,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { Investigation } from '../components/investigation';
 import {
   FakeEventSource,
   caseRecord,
@@ -18,8 +19,7 @@ import {
   runId,
   sessionId,
   snapshot,
-} from '../fake-event-source';
-import { Investigation } from './investigation';
+} from './fake-event-source';
 
 type Tool = Extract<ServerEvent, { type: 'tool.started' }>['payload']['tool'];
 

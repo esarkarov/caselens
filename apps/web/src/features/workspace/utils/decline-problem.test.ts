@@ -7,8 +7,8 @@ import {
 } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
+import { sessionId } from '../testing/fake-event-source';
 import { cardChanged, conflictProblem, isStored } from './decline-problem';
-import { sessionId } from '../fake-event-source';
 
 const offer = {
   actionId: 'issueRefund',

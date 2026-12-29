@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 
-import { passageAnchor } from '../passages';
+import { passageAnchor } from '../utils/passages';
 
 export interface PassageLinkProps {
   readonly elementId: string;

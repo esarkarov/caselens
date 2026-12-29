@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sessionActionsQuery } from '@/entities/session';
 
-import { sessionId, snapshot } from './fake-event-source';
+import { sessionId, snapshot } from '../testing/fake-event-source';
 import { useWorkspaceCommands } from './use-workspace-commands';
 
 type Answer = readonly [number, unknown];

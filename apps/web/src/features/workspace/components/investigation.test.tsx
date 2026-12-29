@@ -14,7 +14,7 @@ import {
   runId,
   sessionId,
   snapshot,
-} from '../fake-event-source';
+} from '../testing/fake-event-source';
 import { Investigation } from './investigation';
 
 interface Sent {

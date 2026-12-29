@@ -9,8 +9,8 @@ import { describe, expect, it } from 'vitest';
 
 import { SURFACE_CAPTIONS } from '@/entities/session/rules';
 
+import { FakeEventSource, events, runId, snapshot } from '../testing/fake-event-source';
 import { awaitingUserWord } from '../utils/awaiting-user-word';
-import { FakeEventSource, events, runId, snapshot } from '../fake-event-source';
 import { trackSurfaceOrigin } from './surface-origin';
 
 const view = (text: string, rev = 0): Surface => ({

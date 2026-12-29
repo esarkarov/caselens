@@ -21,17 +21,17 @@ import {
   sameOffer,
 } from '@/entities/session/rules';
 
-import { errorOutcome } from './api/command-error';
-import { declineProblem } from './api/decline-error';
-import { sendCommand, type SendCommandPorts } from './api/send-command';
-import { declineProposal, requestAction, sendInteraction } from './api/session-commands';
-import { snapshotQuery } from './api/session-reads';
-import type { OfferBlock, Outcome } from './models/command-outcome';
-import type { Pending } from './models/pending-request';
-import { cardChanged, isStored, type DeclineProblem } from './utils/decline-problem';
-import { isTerminal, settlesOffer } from './utils/explain-command';
-import { NOT_ACCEPTED, refusalOf } from './utils/offer-refusal';
-import { rejectionEnd, type PendingRejection } from './utils/rejection-end';
+import { errorOutcome } from '../api/command-error';
+import { declineProblem } from '../api/decline-error';
+import { sendCommand, type SendCommandPorts } from '../api/send-command';
+import { declineProposal, requestAction, sendInteraction } from '../api/session-commands';
+import { snapshotQuery } from '../api/session-reads';
+import type { OfferBlock, Outcome } from '../models/command-outcome';
+import type { Pending } from '../models/pending-request';
+import { cardChanged, isStored, type DeclineProblem } from '../utils/decline-problem';
+import { isTerminal, settlesOffer } from '../utils/explain-command';
+import { NOT_ACCEPTED, refusalOf } from '../utils/offer-refusal';
+import { rejectionEnd, type PendingRejection } from '../utils/rejection-end';
 
 /** An approve waiting for the person's confirmation; nothing was sent for it. */
 export interface PendingApproval {

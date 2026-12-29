@@ -7,7 +7,7 @@ import { Button } from '@/shared/ui/button';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
 import { Modal, ModalCancel } from '@/shared/ui/modal';
 
-import { hasUnsentReply } from '../passages';
+import { hasUnsentReply } from '../utils/passages';
 
 export interface QuestionFormProps {
   /** A run works or is being started: the question can be typed but not sent. */

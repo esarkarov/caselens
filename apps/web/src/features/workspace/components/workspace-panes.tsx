@@ -5,7 +5,7 @@ import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } fr
 import { cn } from '@/shared/ui/cn';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 
-import { usePaneLayout } from '../use-pane-layout';
+import { usePaneLayout } from '../hooks/use-pane-layout';
 
 type Pane = 'case' | 'record' | 'activity';
 

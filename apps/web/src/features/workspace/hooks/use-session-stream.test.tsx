@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SessionBoundary } from '@/features/auth';
 
-import { FakeEventSource, events, sessionId, snapshot } from './fake-event-source';
-import { workspaceKeys } from './api/session-reads';
+import { workspaceKeys } from '../api/session-reads';
+import { FakeEventSource, events, sessionId, snapshot } from '../testing/fake-event-source';
 import { useSessionStream } from './use-session-stream';
 
 // The clearing ends with a document load, which jsdom does not do.

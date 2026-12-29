@@ -12,15 +12,15 @@ import {
 import { authorsBySeq, awaitsNextRun } from '@/entities/session/rules';
 import { useUnsentWarning } from '@/features/auth';
 
+import { useDoubtedReplies } from '../hooks/use-doubted-replies';
+import { useRendererHost } from '../hooks/use-renderer-host';
+import { useRunCommands } from '../hooks/use-run-commands';
 import { useSessionActions } from '../hooks/use-session-actions';
-import { showPassage } from '../passages';
+import { useSessionStream } from '../hooks/use-session-stream';
+import { useWorkspaceCommands } from '../hooks/use-workspace-commands';
+import { showPassage } from '../utils/passages';
 import { warningIds } from '../utils/reading-order';
 import { isActiveRun } from '../utils/run-status';
-import { useDoubtedReplies } from '../use-doubted-replies';
-import { useRendererHost } from '../use-renderer-host';
-import { useRunCommands } from '../use-run-commands';
-import { useSessionStream } from '../use-session-stream';
-import { useWorkspaceCommands } from '../use-workspace-commands';
 import { ActivityPane } from './activity-pane';
 import { ApproveDialog } from './approve-dialog';
 import { CaseHeader } from './case-header';

@@ -58,6 +58,7 @@ const FINISHED_SLICES = [
   'features/policies',
   'features/settings',
   'features/usage',
+  'features/workspace',
 ];
 
 const RESPONSIBILITY_FOLDERS = new Set([

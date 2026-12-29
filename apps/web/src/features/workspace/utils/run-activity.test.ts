@@ -1,7 +1,7 @@
 import type { ServerEvent } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { runId } from '../fake-event-source';
+import { runId } from '../testing/fake-event-source';
 import { lookupsOf, viewChangeOf } from './run-activity';
 
 const numbered = (list: readonly ServerEvent[]) =>

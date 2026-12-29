@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Outcome } from '../models/command-outcome';
 import type { Pending } from '../models/pending-request';
-import { sessionId, snapshot } from '../fake-event-source';
+import { sessionId, snapshot } from '../testing/fake-event-source';
 import { sendCommand, type SendCommandPorts } from './send-command';
 
 const body: ActionRequest = {
