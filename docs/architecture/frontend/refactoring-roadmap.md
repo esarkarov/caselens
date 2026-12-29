@@ -22,7 +22,7 @@ Bring `apps/web/src` to the [approved architecture](architecture-decision.md) an
 
 ### Finished slices
 
-`shared/`; the entities `case`, `person`, `policy` and `session`; the features `approvals`, `audit`, `auth`, `cases`, `navigation`, `policies`, `settings`, `usage` and `workspace`. `FINISHED_SLICES` in `tests/repo/src/web-conventions.test.ts` checks the roots of the entities and features. Each batch adds its own.
+`shared/`; the entities `case`, `person`, `policy` and `session`; the features `approvals`, `audit`, `auth`, `cases`, `home`, `navigation`, `policies`, `settings`, `usage` and `workspace`. `FINISHED_SLICES` in `tests/repo/src/web-conventions.test.ts` checks the roots of the entities and features. Each batch adds its own.
 
 ### What stays from the old plan
 
