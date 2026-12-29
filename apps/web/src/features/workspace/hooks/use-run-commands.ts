@@ -6,6 +6,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useRef } from 'react';
 
 import {
+  ApiContractError,
   ApiError,
   isRequestNotVerified,
   tooManyRequestsWait,
@@ -18,6 +19,9 @@ import { cancelRun, retryRun, startRun } from '../api/runs';
 import { describeRunCap } from '../utils/explain-run-cap';
 
 type RunCommand = 'start' | 'retry' | 'cancel';
+
+const NO_ANSWER_NOT_KNOWN =
+  'No answer from the server, so the result is not known. Check the case before you try again.';
 
 const describe = (error: unknown, command: RunCommand): string => {
   const cap = runCapReached(error);
@@ -41,8 +45,11 @@ const describe = (error: unknown, command: RunCommand): string => {
   if (isRequestNotVerified(error)) {
     return 'Not done: this page is out of date. Reload the page, then try again.';
   }
-  if (error instanceof ApiError && error.status >= 500) return SERVER_ERROR_NOT_KNOWN;
-  return 'That did not work. Try again.';
+  if (error instanceof ApiError) {
+    return error.status >= 500 ? SERVER_ERROR_NOT_KNOWN : 'That did not work. Try again.';
+  }
+  // An answer that breaks the contract came after the server had accepted the command.
+  return error instanceof ApiContractError ? SERVER_ERROR_NOT_KNOWN : NO_ANSWER_NOT_KNOWN;
 };
 
 /**

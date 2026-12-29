@@ -43,7 +43,8 @@ const runOf = (id: string): Run => ({
 
 const sent: string[] = [];
 const messageIds: string[] = [];
-let answers: (Answer | Promise<Answer>)[] = [];
+const NO_ANSWER = 'no answer';
+let answers: (Answer | Promise<Answer> | typeof NO_ANSWER)[] = [];
 
 function setup(first: Run = runOf(runId)) {
   const client = new QueryClient();
@@ -89,7 +90,7 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (request: Request) => {
-      let answer: Answer | Promise<Answer> = refused(401, 'unauthenticated');
+      let answer: (typeof answers)[number] = refused(401, 'unauthenticated');
       if (request.method === 'POST') {
         const { pathname } = new URL(request.url);
         sent.push(pathname);
@@ -98,6 +99,7 @@ beforeEach(() => {
           messageIds.push(StartRunRequest.parse(await request.json()).clientMsgId);
         }
       }
+      if (answer === NO_ANSWER) throw new TypeError('Failed to fetch');
       const [status, body] = await answer;
       return new Response(JSON.stringify(body), {
         status,
@@ -250,6 +252,46 @@ describe('the run of a command', () => {
 });
 
 describe('the words of a failure', () => {
+  it.each(COMMANDS)('say that no answer to a %s leaves the result open', async (_n, command) => {
+    const { result, give } = setup();
+    answers = [NO_ANSWER];
+
+    await give(command);
+
+    await waitFor(() => {
+      expect(result.current.failure).toBe(
+        'No answer from the server, so the result is not known. Check the case before you try again.',
+      );
+    });
+  });
+
+  it.each(COMMANDS)(
+    'do not call a %s failed when only its answer is broken',
+    async (_n, command) => {
+      const { result, give } = setup();
+      answers = [[200, { run: null }]];
+
+      await give(command);
+
+      await waitFor(() => {
+        expect(result.current.failure).toBe(
+          'The server had an error, so the result is not known. Check the case before you try again.',
+        );
+      });
+    },
+  );
+
+  it.each(COMMANDS)('claim no open result after a refused %s', async (_name, command) => {
+    const { result, give } = setup();
+    answers = [refused(400, 'validation_failed')];
+
+    await give(command);
+
+    await waitFor(() => {
+      expect(result.current.failure).toBe('That did not work. Try again.');
+    });
+  });
+
   it.each(COMMANDS)('go once another command follows a failed %s', async (_name, command) => {
     const { result, give } = setup();
     answers = [refused(409, 'conflict'), refused(401, 'unauthenticated'), accepted];
