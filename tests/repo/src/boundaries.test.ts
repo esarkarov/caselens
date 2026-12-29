@@ -10,6 +10,7 @@ import {
   LINT_CLEAN,
   LINT_VIOLATIONS,
   REPO_ROOT,
+  TRANSPORT_PASSED_IN,
   VIOLATIONS,
   createFixtureRepo,
   runChecker,
@@ -144,6 +145,8 @@ describe('check:boundaries on a fixture monorepo', () => {
     ['to', 'web-pure-folders', 'hooks', 'hook'],
     ['to', 'web-api-no-ui', 'radix-ui', 'radix'],
     ['from', 'web-api-transport-passed-in', 'session-stream', 'stream-session'],
+    ['from', 'web-api-transport-passed-in', 'run-events', 'events-run'],
+    ['from', 'web-api-transport-passed-in', 'surface-origin', 'origin-surface'],
   ] as const)('notices a wrong name in "%s" of %s: %s as %s', async (side, name, right, wrong) => {
     const rule = (await folderRules()).find((candidate) => candidate.name === name);
     if (rule === undefined) throw new Error(`${name} does not exist`);
@@ -156,16 +159,10 @@ describe('check:boundaries on a fixture monorepo', () => {
 });
 
 describe('the files that web-api-transport-passed-in names', () => {
-  it.each(['send-command.ts', 'session-stream.ts'])(
-    'keeps %s in its old place or in the place of the rule',
-    (file) => {
-      const workspace = path.join(REPO_ROOT, 'apps/web/src/features/workspace');
-      const places = ['application', 'api'].filter((folder) =>
-        existsSync(path.join(workspace, folder, file)),
-      );
-      expect(places).toHaveLength(1);
-    },
-  );
+  it.each(TRANSPORT_PASSED_IN)('keeps %s in the place of the rule', (file) => {
+    const api = path.join(REPO_ROOT, 'apps/web/src/features/workspace/api');
+    expect(existsSync(path.join(api, file))).toBe(true);
+  });
 });
 
 describe('the lint limits of the web folders', () => {

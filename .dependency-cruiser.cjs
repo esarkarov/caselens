@@ -62,14 +62,18 @@ const FEATURE_EDGES = {
 
 const WEB_FEATURE = `${WEB}features/[^/]+/`;
 const WEB_SLICE = `${WEB}(features|entities)/[^/]+/`;
-const WEB_HOOK = `${WEB}.*/use-[^/]+\\.ts$`;
-const WEB_IMPURE_SHARED = `${WEB}shared/(ui|api-client|sse)/`;
+/** Nothing or one capability folder. dependency-cruiser refuses `([^/]+/)?` as an unsafe pattern. */
+const CAPABILITY = '([^/]+/|)';
 
-/** Modules at the root of a slice that are not an entry, a hook, a query file or a test double. */
-const WEB_PLAIN_MODULE = {
-  path: `${WEB_SLICE}[^/]+\\.ts$`,
-  pathNot: [TEST_FILES, `${WEB_SLICE}(index|use-[^/]+|[^/]*queries|fake-[^/]+)\\.ts$`],
-};
+/** @param {string} names responsibility folders of a slice, also inside a capability folder */
+const sliceFolder = (names) => `${WEB_SLICE}${CAPABILITY}(${names})/`;
+
+/** What pure code of the web app never reaches, beside React and Radix UI. */
+const WEB_NOT_PURE = [
+  npm('next|@tanstack/[^/]+|axios'),
+  `${WEB}shared/(ui|api-client|sse|hooks)/`,
+  sliceFolder('api|hooks|components|testing'),
+];
 
 const webFeatureEdgeRules = [
   ...Object.entries(FEATURE_EDGES).map(([from, allowed]) => ({
@@ -94,8 +98,8 @@ const webFeatureEdgeRules = [
   },
 ];
 
-/** A rule with "reachable" also follows indirect and type-only imports (ADR 0015). */
-const webLayerRules = [
+/** A rule with "reachable" also follows indirect and type-only imports. */
+const webEntityRules = [
   {
     name: 'web-entities-direction',
     comment: 'Web imports flow app -> features -> entities -> shared.',
@@ -122,126 +126,17 @@ const webLayerRules = [
   },
   {
     name: 'web-entity-rules-pure',
-    comment: "An entity's rules.ts reaches no UI, query or transport code.",
+    comment:
+      "An entity's rules.ts reaches no UI, query or transport code, no hook and no test double.",
     severity: 'error',
     from: { path: `${WEB}entities/[^/]+/rules\\.ts$` },
-    to: {
-      path: [npm('react|react-dom|next|radix-ui|@tanstack/[^/]+|axios'), WEB_IMPURE_SHARED],
-      reachable: true,
-    },
-  },
-  {
-    name: 'web-rules-use-entity-rules',
-    comment:
-      'Domain, application and plain modules of a feature use only the rules.ts of an entity: its index.ts reaches React and TanStack Query.',
-    severity: 'error',
-    from: {
-      path: [`${WEB_FEATURE}(domain|application)/`, `${WEB_FEATURE}[^/]+\\.ts$`],
-      pathNot: WEB_PLAIN_MODULE.pathNot,
-    },
-    to: { path: `${WEB}entities/[^/]+/`, pathNot: `${WEB}entities/[^/]+/rules\\.ts$` },
-  },
-  {
-    name: 'web-domain-pure',
-    comment: 'domain/ reaches no UI, query or transport code, no hook and no other layer.',
-    severity: 'error',
-    from: { path: `${WEB_SLICE}domain/`, pathNot: TEST_FILES },
-    to: {
-      path: [
-        npm('react|react-dom|next|radix-ui|@tanstack/[^/]+|axios'),
-        WEB_IMPURE_SHARED,
-        `${WEB_SLICE}(application|infrastructure|components)/`,
-        WEB_HOOK,
-      ],
-      reachable: true,
-    },
-  },
-  {
-    name: 'web-application-ports',
-    comment:
-      'application/ takes transport as arguments. React is in the two rules below, because the types of the renderer reach it.',
-    severity: 'error',
-    from: { path: `${WEB_SLICE}application/`, pathNot: TEST_FILES },
-    to: {
-      path: [
-        npm('next|@tanstack/[^/]+|axios'),
-        WEB_IMPURE_SHARED,
-        `${WEB}.*\\.tsx$`,
-        `${WEB_SLICE}(infrastructure|components)/`,
-        WEB_HOOK,
-      ],
-      reachable: true,
-    },
-  },
-  {
-    name: 'web-application-no-react',
-    comment: 'application/ is plain TypeScript.',
-    severity: 'error',
-    from: { path: `${WEB_SLICE}application/`, pathNot: TEST_FILES },
-    to: { path: npm('react|react-dom|radix-ui') },
-  },
-  {
-    name: 'web-application-renderer-types',
-    comment: 'application/ may import @caselens/renderer for types only.',
-    severity: 'error',
-    from: { path: `${WEB_SLICE}application/`, pathNot: TEST_FILES },
-    to: { path: '^packages/renderer/', dependencyTypesNot: ['type-only'] },
-  },
-  {
-    name: 'web-infrastructure-direction',
-    comment: 'infrastructure/ imports domain and transport; never UI, hooks or application code.',
-    severity: 'error',
-    from: { path: `${WEB_SLICE}infrastructure/`, pathNot: TEST_FILES },
-    to: {
-      path: [
-        npm('react|react-dom|next|radix-ui'),
-        `${WEB}shared/ui/`,
-        `${WEB_SLICE}(application|components)/`,
-        WEB_HOOK,
-      ],
-    },
-  },
-  {
-    name: 'web-components-no-application',
-    comment:
-      'components/ never imports application/, types included; it uses the hooks, which reach application/, so only direct imports count.',
-    severity: 'error',
-    from: { path: `${WEB_SLICE}components/`, pathNot: TEST_FILES },
-    to: { path: `${WEB_SLICE}application/` },
-  },
-  {
-    name: 'web-plain-module-no-ui',
-    comment: 'A plain module of a slice imports no React, TanStack Query, shared/ui or component.',
-    severity: 'error',
-    from: WEB_PLAIN_MODULE,
-    to: {
-      path: [
-        npm('react|react-dom|radix-ui|@tanstack/[^/]+'),
-        `${WEB}shared/ui/`,
-        `${WEB_SLICE}components/`,
-      ],
-    },
+    to: { path: [npm('react|react-dom|radix-ui'), ...WEB_NOT_PURE], reachable: true },
   },
 ];
-
-/** Nothing or one capability folder. dependency-cruiser refuses `([^/]+/)?` as an unsafe pattern. */
-const CAPABILITY = '([^/]+/|)';
-
-/** @param {string} names responsibility folders of a slice, also inside a capability folder */
-const sliceFolder = (names) => `${WEB_SLICE}${CAPABILITY}(${names})/`;
 
 const WEB_TESTING = `${WEB}(.+/|)testing/`;
 const WEB_SURFACE_AT = `${WEB}features/audit/utils/surface-at\\.ts$`;
 const WEB_SESSION_BOUNDARY = `${WEB}features/auth/components/session-boundary\\.tsx$`;
-
-const WEB_NOT_PURE = [
-  npm('next|@tanstack/[^/]+|axios'),
-  `${WEB}shared/(ui|api-client|sse|hooks)/`,
-  sliceFolder('api|hooks|components|testing'),
-  // The old places, until the workspace batches have emptied them.
-  `${WEB_FEATURE}(application|infrastructure)/`,
-  WEB_HOOK,
-];
 
 /** The files in api/ that hold query options or read an error. */
 const WEB_API_FOR_COMPONENTS = [
@@ -336,7 +231,6 @@ const webFolderRules = [
         npm('react|react-dom|next|radix-ui'),
         `${WEB}shared/(ui|hooks)/`,
         sliceFolder('hooks|components'),
-        WEB_HOOK,
       ],
     },
   },
@@ -350,14 +244,17 @@ const webFolderRules = [
   {
     name: 'web-api-transport-passed-in',
     comment:
-      'Sending a command and running the session stream get their transport as an argument; types are allowed.',
+      'Sending a command, running the session stream, applying its events and tracking the origin of a surface get their transport as an argument: no request, no stream, no index.ts of a slice. Types are allowed.',
     severity: 'error',
-    from: { path: `${WEB}features/workspace/api/(send-command|session-stream)\\.ts$` },
+    from: {
+      path: `${WEB}features/workspace/api/(send-command|session-stream|run-events|surface-origin)\\.ts$`,
+    },
     to: {
       path: [
         npm('axios|@tanstack/[^/]+'),
         `${WEB}shared/(api-client|sse)/`,
         `${WEB_FEATURE}${CAPABILITY}api/`,
+        `${WEB_FEATURE}index\\.ts$`,
         `${WEB}entities/[^/]+/`,
       ],
       pathNot: `${WEB}entities/[^/]+/rules\\.ts$`,
@@ -414,7 +311,7 @@ module.exports = {
   forbidden: [
     ...workspaceGraphRules,
     ...webFeatureEdgeRules,
-    ...webLayerRules,
+    ...webEntityRules,
     ...webFolderRules,
     {
       name: 'config-is-tooling-only',

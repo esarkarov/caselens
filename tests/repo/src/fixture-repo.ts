@@ -111,8 +111,7 @@ const SHARED_HOOK = `${FAKE_WEB}/shared/hooks/width-context.ts`;
 
 /**
  * What the responsibility folders of ADR 0016 may import. Each exemption of a rule has a file here:
- * a wrong name in an exemption makes the clean fixture fail. The files in hooks/ have no `use-` name,
- * or the older pattern for hooks would hide a wrong folder name.
+ * a wrong name in an exemption makes the clean fixture fail.
  */
 const CLEAN_WEB_FOLDERS: Files = {
   [SHARED_SSE]: importing([SHARED_CLIENT], [RENDERER]),
@@ -178,7 +177,7 @@ const CLEAN_WEB_FOLDERS: Files = {
     RENDERER,
     `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
   ]),
-  // The violations replace these two files by ones that import values.
+  // The violations replace these four files by ones that import values.
   [`${FAKE_WORKSPACE}/api/send-command.ts`]: importing(
     [`${FAKE_SESSION}/rules.ts`, `${FAKE_WORKSPACE}/utils/explain.ts`],
     [
@@ -191,6 +190,11 @@ const CLEAN_WEB_FOLDERS: Files = {
   [`${FAKE_WORKSPACE}/api/session-stream.ts`]: importing(
     [`${FAKE_WORKSPACE}/utils/explain.ts`],
     [RENDERER, SHARED_SSE, `${FAKE_WORKSPACE}/api/session-reads.ts`],
+  ),
+  [`${FAKE_WORKSPACE}/api/run-events.ts`]: importing([], [CONTRACTS, RENDERER, SHARED_SSE]),
+  [`${FAKE_WORKSPACE}/api/surface-origin.ts`]: importing(
+    [],
+    [RENDERER, `${FAKE_WEB}/features/navigation/index.ts`],
   ),
   [`${FAKE_WORKSPACE}/api/send-command.test.ts`]: importing([
     SHARED_CLIENT,
@@ -287,25 +291,13 @@ export const CLEAN_FILES: Files = {
     "import { ApiContractError } from '@/shared/api-client/contract-error';\n\nexport const Providers = ApiContractError;\n",
   'apps/web/src/shared/ui/button.tsx': 'export const Button = 1;\n',
   'apps/web/src/features/cases/index.ts':
-    "import { casesQuery } from './queries';\n\nexport const CaseList = casesQuery;\n",
-  'apps/web/src/features/cases/queries.ts':
+    "import { casesQuery } from './api/cases';\n\nexport const CaseList = casesQuery;\n",
+  'apps/web/src/features/cases/api/cases.ts':
     "import { client } from '@/shared/api-client';\n\nexport const casesQuery = client;\n",
   'apps/web/src/features/approvals/index.ts':
     "import { Button } from '@/shared/ui/button';\n\nexport const approvals = Button;\n",
   'apps/web/src/features/navigation/index.ts':
     "import { approvals } from '@/features/approvals';\n\nexport const navigation = approvals;\n",
-  'apps/web/src/features/workspace/domain/outcome.ts':
-    "import { sameOffer } from '@/entities/session/rules';\n\nexport const outcome = sameOffer;\n",
-  'apps/web/src/features/workspace/application/stream.ts':
-    "import type { view } from '@caselens/renderer';\n\nimport { sameOffer } from '@/entities/session/rules';\n\nimport { outcome } from '../domain/outcome';\n\nexport type View = typeof view;\nexport const stream = [sameOffer, outcome];\n",
-  'apps/web/src/features/workspace/infrastructure/queries.ts':
-    "import { sessionQuery } from '@/entities/session';\n\nimport { outcome } from '../domain/outcome';\n\nexport const commands = [sessionQuery, outcome];\n",
-  'apps/web/src/features/workspace/use-commands.ts':
-    "import { useMemo } from 'react';\n\nimport { stream } from './application/stream';\nimport { commands } from './infrastructure/queries';\n\nexport const useCommands = [useMemo, stream, commands];\n",
-  'apps/web/src/features/workspace/components/panel.tsx':
-    "import { useCommands } from '../use-commands';\n\nexport const Panel = useCommands;\n",
-  'apps/web/src/features/workspace/components/panel.test.tsx':
-    "import { stream } from '../application/stream';\n\nexport const x = stream;\n",
   'apps/web/src/entities/session/utils/offer.ts':
     "import { Marker } from '@caselens/contracts';\n\nexport const sameOffer = Marker;\n",
   'apps/web/src/entities/session/rules.ts': "export { sameOffer } from './utils/offer';\n",
@@ -315,8 +307,6 @@ export const CLEAN_FILES: Files = {
     "import { createElement } from 'react';\n\nimport { sameOffer } from '../utils/offer';\n\nexport const RejectedProposal = [createElement, sameOffer];\n",
   'apps/web/src/entities/session/index.ts':
     "export { RejectedProposal } from './components/rejected-proposal';\nexport { sessionQuery } from './api/session';\n",
-  'apps/web/src/shared/hooks/use-width.ts':
-    "import { useMemo } from 'react';\n\nexport const useWidth = useMemo;\n",
   'apps/web/src/shared/api-client/contract-error.ts':
     'export class ApiContractError extends Error {}\n',
   'apps/web/src/shared/api-client/index.ts':
@@ -609,15 +599,15 @@ export const VIOLATIONS = [
   },
   {
     rule: 'web-feature-isolation',
-    file: 'apps/web/src/features/approvals/reaches-into-cases.ts',
+    file: 'apps/web/src/features/approvals/components/reaches-into-cases.tsx',
     source:
-      "import { casesQuery } from '@/features/cases/queries';\n\nexport const x = casesQuery;\n",
+      "import { casesQuery } from '@/features/cases/api/cases';\n\nexport const x = casesQuery;\n",
   },
   {
     rule: 'web-feature-public-entry',
     file: 'apps/web/src/app/(app)/cases/reaches-into-feature.tsx',
     source:
-      "import { casesQuery } from '@/features/cases/queries';\n\nexport const x = casesQuery;\n",
+      "import { casesQuery } from '@/features/cases/api/cases';\n\nexport const x = casesQuery;\n",
   },
   {
     rule: 'web-shared-no-app-or-features',
@@ -637,7 +627,7 @@ export const VIOLATIONS = [
   },
   {
     rule: 'web-feature-edges:auth',
-    file: 'apps/web/src/features/auth/uses-approvals.ts',
+    file: 'apps/web/src/features/auth/hooks/uses-approvals.ts',
     source: "import { approvals } from '@/features/approvals';\n\nexport const x = approvals;\n",
   },
   {
@@ -647,12 +637,12 @@ export const VIOLATIONS = [
   },
   {
     rule: 'web-entities-direction',
-    file: 'apps/web/src/entities/person/uses-feature.ts',
+    file: 'apps/web/src/entities/person/api/uses-feature.ts',
     source: "import { CaseList } from '@/features/cases';\n\nexport const x = CaseList;\n",
   },
   {
     rule: 'web-entity-isolation',
-    file: 'apps/web/src/entities/person/uses-session.ts',
+    file: 'apps/web/src/entities/person/utils/uses-session.ts',
     source:
       "import { sameOffer } from '@/entities/session/rules';\n\nexport const x = sameOffer;\n",
   },
@@ -663,81 +653,8 @@ export const VIOLATIONS = [
       "import { sessionQuery } from '@/entities/session/api/session';\n\nexport const x = sessionQuery;\n",
   },
   {
-    rule: 'web-entity-rules-pure',
-    file: 'apps/web/src/entities/policy/rules.ts',
-    source: "export { PolicyBadge } from './components/policy-badge';\n",
-  },
-  {
-    rule: 'web-rules-use-entity-rules',
-    file: 'apps/web/src/features/workspace/domain/uses-entity-index.ts',
-    source:
-      "import type { sessionQuery } from '@/entities/session';\n\nexport type X = typeof sessionQuery;\n",
-  },
-  {
-    rule: 'web-domain-pure',
-    file: 'apps/web/src/features/workspace/domain/uses-entity-index.ts',
-    source: null,
-  },
-  {
-    rule: 'web-rules-use-entity-rules',
-    file: 'apps/web/src/features/workspace/application/uses-entity-index.ts',
-    source:
-      "import { sessionQuery } from '@/entities/session';\n\nexport const x = sessionQuery;\n",
-  },
-  {
-    rule: 'web-rules-use-entity-rules',
-    file: 'apps/web/src/features/audit/case-timeline.ts',
-    source:
-      "import { sessionQuery } from '@/entities/session';\n\nexport const x = sessionQuery;\n",
-  },
-  {
-    rule: 'web-domain-pure',
-    file: 'apps/web/src/features/workspace/domain/uses-shared-hook.ts',
-    source: "import { useWidth } from '@/shared/hooks/use-width';\n\nexport const x = useWidth;\n",
-  },
-  {
-    rule: 'web-domain-pure',
-    file: 'apps/web/src/features/workspace/domain/types-renderer.ts',
-    source: "import type { view } from '@caselens/renderer';\n\nexport type X = typeof view;\n",
-  },
-  {
-    rule: 'web-application-ports',
-    file: 'apps/web/src/features/workspace/application/uses-infrastructure.ts',
-    source: "import { commands } from '../infrastructure/queries';\n\nexport const x = commands;\n",
-  },
-  {
-    rule: 'web-application-ports',
-    file: 'apps/web/src/features/workspace/application/uses-shared-hook.ts',
-    source: "import { useWidth } from '@/shared/hooks/use-width';\n\nexport const x = useWidth;\n",
-  },
-  {
-    rule: 'web-application-no-react',
-    file: 'apps/web/src/features/workspace/application/uses-react.ts',
-    source: "import { createElement } from 'react';\n\nexport const x = createElement;\n",
-  },
-  {
-    rule: 'web-application-renderer-types',
-    file: 'apps/web/src/features/workspace/application/uses-renderer.ts',
-    source: "import { view } from '@caselens/renderer';\n\nexport const x = view;\n",
-  },
-  {
-    rule: 'web-infrastructure-direction',
-    file: 'apps/web/src/features/workspace/infrastructure/uses-application.ts',
-    source: "import { stream } from '../application/stream';\n\nexport const x = stream;\n",
-  },
-  {
-    rule: 'web-components-no-application',
-    file: 'apps/web/src/features/workspace/components/uses-application.tsx',
-    source: "import type { View } from '../application/stream';\n\nexport type X = View;\n",
-  },
-  {
-    rule: 'web-plain-module-no-ui',
-    file: 'apps/web/src/features/audit/types-shared-ui.ts',
-    source: "import type { Button } from '@/shared/ui/button';\n\nexport type X = typeof Button;\n",
-  },
-  {
     rule: 'web-features-no-app',
-    file: 'apps/web/src/features/cases/uses-app.ts',
+    file: 'apps/web/src/features/cases/components/uses-app.tsx',
     source: "import { page } from '@/app/(app)/cases/page';\n\nexport const x = page;\n",
   },
   {
@@ -798,9 +715,6 @@ const FEATURE_NOT_PURE = [
   `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
   `${FAKE_WORKSPACE}/components/status.tsx`,
   `${FAKE_WORKSPACE}/testing/fake-source.ts`,
-  `${FAKE_WORKSPACE}/application/stream.ts`,
-  `${FAKE_WORKSPACE}/infrastructure/queries.ts`,
-  `${FAKE_WORKSPACE}/use-commands.ts`,
 ];
 const ENTITY_NOT_PURE = [
   `${FAKE_SESSION}/api/session.ts`,
@@ -824,6 +738,14 @@ const plant = (
   targets: readonly string[],
 ): FolderViolation[] => files.map((file) => ({ rule, file, targets }));
 
+/** The files in api/ of workspace that send and open nothing themselves. */
+export const TRANSPORT_PASSED_IN = [
+  'send-command.ts',
+  'session-stream.ts',
+  'run-events.ts',
+  'surface-origin.ts',
+];
+
 /** The violations of the responsibility folders. Each names the import that the rule must report. */
 export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
   ...PURE_FOLDERS.flatMap((folder) => [
@@ -839,7 +761,7 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
   {
     rule: 'web-pure-folders',
     file: `${FAKE_WORKSPACE}/utils/indirect.ts`,
-    targets: [`${FAKE_WORKSPACE}/bridge.ts`],
+    targets: [`${FAKE_WORKSPACE}/utils/bridge.ts`],
     reported: [fakePackage('react')],
   },
   {
@@ -848,6 +770,17 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
     targets: [RENDERER],
     reported: [fakePackage('react')],
     typeOnly: true,
+  },
+  ...plant(
+    'web-entity-rules-pure',
+    [`${FAKE_WEB}/entities/case/rules.ts`],
+    [...REACT_PACKAGES, ...FEATURE_NOT_PURE, ...ENTITY_NOT_PURE],
+  ),
+  {
+    rule: 'web-entity-rules-pure',
+    file: `${FAKE_WEB}/entities/policy/rules.ts`,
+    targets: [`${FAKE_WEB}/entities/policy/utils/bridge.ts`],
+    reported: [fakePackage('react')],
   },
   ...plant(
     'web-surface-at-pure',
@@ -878,7 +811,6 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
       SHARED_HOOK,
       `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
       `${FAKE_WORKSPACE}/components/status.tsx`,
-      `${FAKE_WORKSPACE}/use-commands.ts`,
       `${FAKE_SESSION}/hooks/session-context.ts`,
     ],
   ),
@@ -889,12 +821,13 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
   ),
   ...plant(
     'web-api-transport-passed-in',
-    [`${FAKE_WORKSPACE}/api/send-command.ts`, `${FAKE_WORKSPACE}/api/session-stream.ts`],
+    TRANSPORT_PASSED_IN.map((file) => `${FAKE_WORKSPACE}/api/${file}`),
     [
       ...DATA_PACKAGES,
       SHARED_CLIENT,
       SHARED_SSE,
       `${FAKE_WORKSPACE}/api/runs.ts`,
+      `${FAKE_WEB}/features/navigation/index.ts`,
       `${FAKE_SESSION}/index.ts`,
     ],
   ),
@@ -920,7 +853,7 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
   ...plant(
     'web-no-testing-in-production',
     [
-      `${FAKE_WORKSPACE}/planted.ts`,
+      `${FAKE_WORKSPACE}/index.ts`,
       ...inFeature('components', 'tsx'),
       `${FAKE_SESSION}/hooks/planted.ts`,
       `${FAKE_WEB}/app/(app)/cases/planted.tsx`,
@@ -1017,12 +950,11 @@ export const LINT_CLEAN: readonly { file: string; source: string }[] = [
 ];
 
 const VIOLATION_SUPPORT_FILES: Files = {
-  [`${FAKE_WORKSPACE}/bridge.ts`]: importing([fakePackage('react')]),
+  [`${FAKE_WORKSPACE}/utils/bridge.ts`]: importing([fakePackage('react')]),
+  [`${FAKE_WEB}/entities/policy/utils/bridge.ts`]: importing([fakePackage('react')]),
   // The layout guard must follow `@/` imports: Providers now reaches Axios through the alias.
   'apps/web/src/app/providers.tsx':
     "import { ApiContractError } from '@/shared/api-client';\n\nexport const Providers = ApiContractError;\n",
-  'apps/web/src/entities/policy/components/policy-badge.tsx':
-    "import { createElement } from 'react';\n\nexport const PolicyBadge = createElement;\n",
   'packages/catalog/src/cycle-b.ts':
     "import { a } from './cycle-a';\n\nexport const b = (): unknown => a;\n",
   'packages/config/vitest/index.ts': 'export const preset = {};\n',

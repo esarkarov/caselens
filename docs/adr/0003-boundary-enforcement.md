@@ -90,3 +90,23 @@ The rules for the folders of [ADR 0016](0016-web-responsibility-folders.md) exis
 - **A rule that matches nothing passes without a message.** So `tests/repo` requires a planted violation for every web rule, and for every folder and package that a rule of this amendment names in `path`. A wrong name in `pathNot` makes a rule stricter, and the clean fixture fails.
 - Test files are exempt from all of these import rules.
 - **Limit:** most of these rules match no file of today; each starts with the batch that moves the first file into its folder. `schemas/` and `config/` have no rule, and no file yet.
+
+## Amendment (2026-12-29): the rules for the old web layers are removed
+
+By the owner. No file is left in `domain/`, `application/`, `infrastructure/` or beside the entry of a slice, so the rules marked temporary on 2026-12-28 end, with their planted violations:
+
+| Removed                                                    | What covers the same code                                                                                               |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `web-domain-pure`                                          | `web-pure-folders`                                                                                                      |
+| `web-application-ports`                                    | `web-api-transport-passed-in` for the four files that were there and are now in `api/`; `web-pure-folders` for the rest |
+| `web-application-no-react`, `web-infrastructure-direction` | `web-api-no-ui`                                                                                                         |
+| `web-application-renderer-types`                           | `web-api-renderer-types`                                                                                                |
+| `web-components-no-application`                            | `web-components-api`                                                                                                    |
+| `web-plain-module-no-ui`                                   | `web-pure-folders`, `web-api-no-ui`, and `web-entity-rules-pure` for `rules.ts`                                         |
+| `web-rules-use-entity-rules`                               | `web-pure-use-entity-rules`, and `web-api-transport-passed-in` for the four files                                       |
+
+- **Two rules are stricter, so that nothing is lost.** `web-entity-rules-pure` also refuses `api/`, `hooks/`, `components/` and `testing/` of a slice and `shared/hooks`. `web-api-transport-passed-in` also covers `run-events.ts` and `surface-origin.ts`, and also refuses the `index.ts` of a feature.
+- **The pattern for `use-*.ts` outside `hooks/` ends** in `web-pure-folders`, `web-shared-pure-folders`, `web-surface-at-pure` and `web-api-no-ui`. It covered hooks at the root of a slice, where no file may stand now.
+- **The root check covers every folder** in `features/` and `entities/` without a list, so a new slice is checked from its first file. It refuses `domain/`, `application/` and `infrastructure/` at any depth of a slice.
+- **What is looser than the old rules:** `web-api-transport-passed-in` allows types and counts direct imports only, as decided on 2026-12-28. The files it covers may import values only from places that have a pure rule of their own, or from `schemas/` and `config/`.
+- **Limit:** `schemas/` and `config/` have no rule, and still no file.

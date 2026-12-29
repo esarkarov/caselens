@@ -44,24 +44,6 @@ function listFiles(dir: string): string[] {
     );
 }
 
-/** The slices whose files all have their folder (ADR 0016). Each batch of the migration adds its own. */
-const FINISHED_SLICES = [
-  'entities/case',
-  'entities/person',
-  'entities/policy',
-  'entities/session',
-  'features/approvals',
-  'features/audit',
-  'features/auth',
-  'features/cases',
-  'features/home',
-  'features/navigation',
-  'features/policies',
-  'features/settings',
-  'features/usage',
-  'features/workspace',
-];
-
 const RESPONSIBILITY_FOLDERS = new Set([
   'api',
   'components',
@@ -74,31 +56,62 @@ const RESPONSIBILITY_FOLDERS = new Set([
   'utils',
 ]);
 
+/** The layers that ADR 0016 replaced. They are refused at any depth of a slice. */
+const REPLACED_LAYERS = new Set(['application', 'domain', 'infrastructure']);
+
 /** What the owner approved at the root of one slice, beside `index.ts` and `README.md`. */
 const ROOT_FILE_EXCEPTIONS: Readonly<Record<string, readonly string[]>> = {
   'entities/session': ['rules.ts'],
 };
 
-/** @param files POSIX paths under src/ */
-function sliceRootErrors(slice: string, files: readonly string[]): string[] {
+/** @param own POSIX paths inside the slice */
+function sliceErrors(slice: string, own: readonly string[]): string[] {
   const rootFiles = ['index.ts', 'README.md', ...(ROOT_FILE_EXCEPTIONS[slice] ?? [])];
-  const own = files
-    .filter((file) => file.startsWith(`${slice}/`))
-    .map((file) => file.slice(slice.length + 1));
-  if (!own.includes('index.ts')) return [`${slice}: has no index.ts`];
-  return own.flatMap((file) => {
+  const errors = own.flatMap((file) => {
     const [first = '', ...rest] = file.split('/');
     if (rest.length === 0) {
       return rootFiles.includes(first) ? [] : [`${slice}: "${first}" stands at the root`];
     }
-    return RESPONSIBILITY_FOLDERS.has(first) ? [] : [`${slice}: "${first}/" is no approved folder`];
+    if (!RESPONSIBILITY_FOLDERS.has(first)) return [`${slice}: "${first}/" is no approved folder`];
+    return rest
+      .slice(0, -1)
+      .filter((folder) => REPLACED_LAYERS.has(folder))
+      .map((folder) => `${slice}: "${folder}/" is no approved folder`);
   });
+  return own.includes('index.ts') ? errors : [`${slice}: has no index.ts`, ...errors];
 }
 
-describe('the root of a finished slice', () => {
+/**
+ * Every folder in features/ and entities/ is a slice, so a new one is checked from its first file.
+ *
+ * @param files POSIX paths under src/
+ */
+function slicesOf(files: readonly string[]): Map<string, string[]> {
+  const slices = new Map<string, string[]>();
+  for (const file of files) {
+    const [level = '', name = '', ...rest] = file.split('/');
+    if ((level !== 'features' && level !== 'entities') || rest.length === 0) continue;
+    const slice = `${level}/${name}`;
+    slices.set(slice, [...(slices.get(slice) ?? []), rest.join('/')]);
+  }
+  return slices;
+}
+
+/** @param files POSIX paths under src/ */
+function structureErrors(files: readonly string[]): string[] {
+  const loose = files.filter((file) => /^(?:features|entities)\/[^/]+$/.test(file));
+  return [
+    ...loose.map((file) => `"${file}" stands outside a slice`),
+    ...[...slicesOf(files)].flatMap(([slice, own]) => sliceErrors(slice, own)),
+  ];
+}
+
+describe('the structure of every feature and entity', () => {
   it('holds only the approved files and folders', () => {
     const files = listFiles(WEB_SRC);
-    expect(FINISHED_SLICES.flatMap((slice) => sliceRootErrors(slice, files))).toEqual([]);
+    const slices = [...slicesOf(files).keys()];
+    expect(slices).toEqual(expect.arrayContaining(['entities/session', 'features/workspace']));
+    expect(structureErrors(files)).toEqual([]);
   });
 
   it('accepts the approved files and folders', () => {
@@ -108,9 +121,12 @@ describe('the root of a finished slice', () => {
       'entities/session/README.md',
       'entities/session/utils/offer.ts',
       'entities/session/utils/offer.test.ts',
-      'features/cases/queries.ts',
+      'features/cases/index.ts',
+      'features/cases/components/rows/row.tsx',
+      'app/page.tsx',
+      'shared/ui/button.tsx',
     ];
-    expect(sliceRootErrors('entities/session', files)).toEqual([]);
+    expect(structureErrors(files)).toEqual([]);
   });
 
   it.each([
@@ -119,14 +135,25 @@ describe('the root of a finished slice', () => {
     ['rules.ts', '"rules.ts" stands at the root'],
     ['util/money.ts', '"util/" is no approved folder'],
     ['domain/money.ts', '"domain/" is no approved folder'],
-  ])('rejects %s', (file, error) => {
-    const files = ['features/cases/index.ts', `features/cases/${file}`];
-    expect(sliceRootErrors('features/cases', files)).toEqual([`features/cases: ${error}`]);
+    ['application/send.ts', '"application/" is no approved folder'],
+    ['infrastructure/queries.ts', '"infrastructure/" is no approved folder'],
+    ['utils/domain/money.ts', '"domain/" is no approved folder'],
+  ])('rejects %s in a feature and in an entity', (file, error) => {
+    for (const slice of ['features/new-feature', 'entities/new-entity']) {
+      const files = [`${slice}/index.ts`, `${slice}/${file}`];
+      expect(structureErrors(files)).toEqual([`${slice}: ${error}`]);
+    }
   });
 
-  it('rejects a slice that does not exist', () => {
-    expect(sliceRootErrors('features/case', ['features/cases/index.ts'])).toEqual([
-      'features/case: has no index.ts',
+  it('rejects a slice without an entry', () => {
+    expect(structureErrors(['features/new-feature/components/screen.tsx'])).toEqual([
+      'features/new-feature: has no index.ts',
+    ]);
+  });
+
+  it('rejects a file outside a slice', () => {
+    expect(structureErrors(['features/money.ts'])).toEqual([
+      '"features/money.ts" stands outside a slice',
     ]);
   });
 });
@@ -148,7 +175,7 @@ describe('apps/web/src naming and depth', () => {
     'app/docs/[...slug]/page.tsx',
     'app/docs/[[...slug]]/page.tsx',
     'features/cases/components/case-list.test.tsx',
-    'features/cases/use-case-filters.ts',
+    'features/cases/hooks/use-case-filters.ts',
     'features/cases/README.md',
     'app/globals.css',
     'app/(app)/cases/[caseId]/edit/page.tsx',
@@ -159,7 +186,7 @@ describe('apps/web/src naming and depth', () => {
 
   it.each([
     ['features/cases/components/CaseList.tsx', 'not kebab-case'],
-    ['features/cases/case_list.ts', 'not kebab-case'],
+    ['features/cases/utils/case_list.ts', 'not kebab-case'],
     ['features/caseList/index.ts', 'not kebab-case'],
     ['app/(App)/page.tsx', 'not kebab-case'],
     ['app/(app)/cases/[caseId]/edit/history/page.tsx', 'exceeds 4'],
