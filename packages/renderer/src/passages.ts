@@ -4,7 +4,7 @@ import type { Element, JsonValue, Surface } from '@caselens/contracts';
 /**
  * Element ids come from the model. They are safe characters and unique in a view, but one may equal
  * an id of the page around it, so an anchor never is the bare id. The web app builds the same
- * anchor in `features/workspace/passages.ts`.
+ * anchor in `features/workspace/utils/passages.ts`.
  */
 export const passageAnchor = (elementId: string): string => `passage-${elementId}`;
 

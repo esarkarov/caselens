@@ -2,15 +2,15 @@
 
 The investigation workspace: run controls, live activity, the agent-built case view and the session's actions ([ADR 0012](../../../../../docs/adr/0012-browser-session-stream.md), [ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md)).
 
-**The structure below is the code of today, not the target.** The old layers are gone ([ADR 0016](../../../../../docs/adr/0016-web-responsibility-folders.md)); hooks, `passages.ts` and the test double still stand at the root. A new file follows the [folder standard](../../../../../docs/architecture/frontend/folder-and-coding-standard.md), and an existing one moves only in an approved batch.
+Every file has a folder for its responsibility ([ADR 0016](../../../../../docs/adr/0016-web-responsibility-folders.md), [folder standard](../../../../../docs/architecture/frontend/folder-and-coding-standard.md)). Only `index.ts` and this file stand at the root.
 
-Where code stands today:
+The folders:
 
 - `models/` — types only: the outcome of a command, a request that waits for its answer, a reached run cap and the state of the connection.
-- `utils/` — rules and the words that follow from them, pure code. A rule here is for display and workflow only: the server decides permissions, limits, money and execution.
+- `utils/` — rules and the words that follow from them, pure code, and `passages.ts`, which reaches into the page once. A rule here is for display and workflow only: the server decides permissions, limits, money and execution.
 - `api/` — communication with the server, without React: requests, query keys and options, the event stream and what follows it, the sending of a command, and the mapping of a failed request to an outcome. `send-command.ts` and `session-stream.ts` take their transport as arguments.
-- `hooks/` — `use-session-actions.ts`.
-- The root — the `use-*.ts` hooks, which join these folders to React, `passages.ts` (the DOM) and the test double.
+- `hooks/` — what needs React: the live session, the commands of the case view and of a run, the actions read, the renderer host, the doubted replies and the pane layout.
+- `testing/` — the test double for `EventSource`, the tests of the whole screen and the test of the formats.
 - `components/` — the screen. It uses hooks, `models/`, `utils/` and the query options of `api/session-reads.ts`, never a request.
 
 No folder has an `index.ts`: import the file itself.
@@ -18,19 +18,19 @@ No folder has an `index.ts`: import the file itself.
 What the files do:
 
 - `api/session-stream.ts` — the connection state machine (no React): open, close, backoff, resync from the snapshot. It reports every applied event to `onEvent`.
-- `use-session-stream.ts` — binds it, the renderer's sequencer and surface store, and the snapshot query to React. `action.result` and `approval.updated` refresh the actions read.
-- `use-workspace-commands.ts` — what the case view dispatches. `action` routes go to `POST /sessions/:id/actions` with `{idempotencyKey, surfaceId, elementId, args, surfaceRev}` read from the stored surface; `agent` routes go to `POST /sessions/:id/interactions` with the renderer's `Interaction`. A click gets a new idempotency key (`crypto.randomUUID()`), the same key while it is retried after no answer, and a new one after any answer. After every answer `describeAction` gets a new identity, so the cards forget what they said themselves and ask for the effect again, and focus moves to the answer. The view is not mounted again: an edited reply keeps its text (M12c).
-- `api/send-command.ts` — sends one request of `use-workspace-commands.ts` and returns its outcome. After a `409` it reads the session once and never sends again. The request itself is `models/pending-request.ts`; its keys are made in the hook.
+- `hooks/use-session-stream.ts` — binds it, the renderer's sequencer and surface store, and the snapshot query to React. `action.result` and `approval.updated` refresh the actions read.
+- `hooks/use-workspace-commands.ts` — what the case view dispatches. `action` routes go to `POST /sessions/:id/actions` with `{idempotencyKey, surfaceId, elementId, args, surfaceRev}` read from the stored surface; `agent` routes go to `POST /sessions/:id/interactions` with the renderer's `Interaction`. A click gets a new idempotency key (`crypto.randomUUID()`), the same key while it is retried after no answer, and a new one after any answer. After every answer `describeAction` gets a new identity, so the cards forget what they said themselves and ask for the effect again, and focus moves to the answer. The view is not mounted again: an edited reply keeps its text (M12c).
+- `api/send-command.ts` — sends one request of `hooks/use-workspace-commands.ts` and returns its outcome. After a `409` it reads the session once and never sends again. The request itself is `models/pending-request.ts`; its keys are made in the hook.
 - `models/command-outcome.ts` — every outcome of a command; `utils/explain-command.ts` puts each in plain words and says what a `409` means after a fresh read. `api/command-error.ts` maps a failed request to one of these outcomes. Only `executed` is shown as done; `202` is in progress; `403 action_denied` gives the denial reason; a `409` is explained from a fresh read (stale card, already requested, closed case, reused key). An offer the server denied, refused or lists as blocked is not sent again, and its card gets the reason instead of an effect summary, so it cannot be approved.
 - `entities/session/utils/offer.ts` — which action a card on the stored surface offers, and when two offers are the same.
 - `utils/offer-refusal.ts` — the words why the server would not take an offer now ("Already done on …", "Already requested: …", "Not available: …"). The card and "Server check" both use it, so they never disagree (M13c).
-- `use-renderer-host.ts` — the renderer host: dataset pages, policy clauses (read through `@/entities/policy`) and the commands above. `describeAction` returns the server-written summary of an offer that is not blocked, `{ unavailable }` with the reason of one that is, or null without a view. It gets a new identity when a reason changes in the actions read, so an open card follows a request that settles.
+- `hooks/use-renderer-host.ts` — the renderer host: dataset pages, policy clauses (read through `@/entities/policy`) and the commands above. `describeAction` returns the server-written summary of an offer that is not blocked, `{ unavailable }` with the reason of one that is, or null without a view. It gets a new identity when a reason changes in the actions read, so an open card follows a request that settles.
 - `entities/session/api/session.ts` — the session, actions and dataset page reads with their keys, and `readLogPage`, one page of the log. The replay uses them too.
 - `hooks/use-session-actions.ts` — the actions read, polled every 5 seconds only while a request is `executing` or `pending_approval`.
 - `api/session-commands.ts` — the action, interaction and rejection requests.
 - `api/session-reads.ts` — the snapshot and log queries with their keys. `api/runs.ts` — the requests that start, cancel and retry a run.
 - `components/` — the case workspace, run controls, run activity and the actions panel: the session's offers and requests as the server records them, with server-written summaries, statuses and reasons. Nothing on the agent's surface feeds it.
-- `fake-event-source.ts` — the test double for `EventSource`.
+- `testing/fake-event-source.ts` — the test double for `EventSource`.
 
 The model never emits React or HTML: only validated catalog data reaches the renderer. Server and model text is rendered as text; links go through the renderer's `safeHref`, and the web app allows no external link host.
 
@@ -46,7 +46,7 @@ A server that is unavailable (UI milestone M0): a `503` with the API's own error
 
 Error reasons and a `500` (UI milestone M9): when that `503` carries `reason: 'prices_not_set'`, a run start or retry says "Not started: runs are paused until an operator sets the model prices. Nothing was sent to the model." and an agent card says "Not sent: …" (the `prices_not_set` outcome, kept for Retry). A cancel or an action never says it. A `500` on any command is the `server_error` outcome, "The server had an error, so the result is not known. Check the case before you try again.", also kept for Retry with the same key.
 
-Who made the case view (UI milestone M9b): `entities/session/constants/surface-captions.ts` holds the captions, `utils/awaiting-user-word.ts` the run word for `awaiting_user`, and `api/surface-origin.ts` `trackSurfaceOrigin`, which wraps the surface store and the sequencer so that a new view shows under `unknown` until its origin is applied. `use-session-stream.ts` returns `surfaceOrigin`; the case view shows the caption above it, and the run controls name an `awaiting_user` run after the view on screen ("Ready for you to review", "Finished without the AI model" or "Finished"). The replay takes `SURFACE_CAPTIONS` from `@/entities/session/rules`.
+Who made the case view (UI milestone M9b): `entities/session/constants/surface-captions.ts` holds the captions, `utils/awaiting-user-word.ts` the run word for `awaiting_user`, and `api/surface-origin.ts` `trackSurfaceOrigin`, which wraps the surface store and the sequencer so that a new view shows under `unknown` until its origin is applied. `hooks/use-session-stream.ts` returns `surfaceOrigin`; the case view shows the caption above it, and the run controls name an `awaiting_user` run after the view on screen ("Ready for you to review", "Finished without the AI model" or "Finished"). The replay takes `SURFACE_CAPTIONS` from `@/entities/session/rules`.
 
 The workspace links to the case's log and replay, which the `audit` feature owns. What both features use of a session is in `entities/session`: queries and components through `@/entities/session`, rules through `@/entities/session/rules`. `index.ts` exports only `CaseWorkspace`. The policy clause read is in `@/entities/policy`.
 
@@ -55,25 +55,25 @@ Application shell (UI milestone M11): the case page is `main#content` in the she
 Panes (UI milestone M12a; replaces the run controls, run activity and single column described above):
 
 - `components/case-workspace.tsx` loads the case and its session and draws the header; `components/investigation.tsx` is the live part: `session-status.tsx` (the header's run word, trouble with the updates, the result of an action, "Try again" for the server check) and the panes.
-- `components/workspace-panes.tsx` draws each pane once and hides it with CSS only; `use-pane-layout.ts` measures which tab roles fit. Nothing is unmounted by a tab, a resize or the sidebar.
+- `components/workspace-panes.tsx` draws each pane once and hides it with CSS only; `hooks/use-pane-layout.ts` measures which tab roles fit. Nothing is unmounted by a tab, a resize or the sidebar.
 - `components/record-pane.tsx` is "From the server, not the agent.": `actions-panel.tsx` (server check and requests), the case's facts, what the agent read, and `refund-limits.tsx`. `utils/order-currency.ts` says when the order's currency is known.
 - `components/activity-pane.tsx` has the question form, the latest run with its reply once, and the earlier runs. Tool names, phase ids and error codes are only in "Technical details". `utils/bold-marks.ts` leaves out paired `**` in the agent's sentences, for display only: the stored text and the case log stay exact, and there is no markdown renderer (M13c).
 - `components/case-view.tsx` has the states of the case view: none yet, being built, present, and ended without one.
-- `entities/session/utils/message-author.ts` decides who wrote a sentence from the log, never from its words; the `audit` feature uses it too. `api/run-events.ts` keeps the latest run's events, and `utils/run-activity.ts` puts lookups into words. `use-run-commands.ts` starts, retries and cancels a run, and sends each command once for two fast clicks.
+- `entities/session/utils/message-author.ts` decides who wrote a sentence from the log, never from its words; the `audit` feature uses it too. `api/run-events.ts` keeps the latest run's events, and `utils/run-activity.ts` puts lookups into words. `hooks/use-run-commands.ts` starts, retries and cancels a run, and sends each command once for two fast clicks.
 - `api/session-stream.ts`: when no run is active, the end of a stream is not reported as trouble.
 
 Decisions (UI milestone M12b):
 
 - `components/case-header.tsx` is the header: reference and subject, type, status, run word, "Log and replay", the result of an action, and `components/reading-line.tsx`, which leads to the warnings and to every decision still open.
-- `utils/reading-order.ts` finds warnings (a `Text` with tone `warning`) and the reading order in the surface document. `passages.ts` moves the view and the focus to a passage. `components/passage-link.tsx` is the link in marker colours.
-- `components/approve-dialog.tsx`: Approve in a card asks first. `use-workspace-commands.ts` holds the waiting approval (`approving`) and sends it only if the view still has the same revision and offer. Cancel sends nothing and lets the cards ask for their effect again without a new mount.
+- `utils/reading-order.ts` finds warnings (a `Text` with tone `warning`) and the reading order in the surface document. `utils/passages.ts` moves the view and the focus to a passage. `components/passage-link.tsx` is the link in marker colours.
+- `components/approve-dialog.tsx`: Approve in a card asks first. `hooks/use-workspace-commands.ts` holds the waiting approval (`approving`) and sends it only if the view still has the same revision and offer. Cancel sends nothing and lets the cards ask for their effect again without a new mount.
 - `utils/explain-command.ts` names the action in every answer, with the server's summary: "Done: Refund 6.00 USD on order ORD-8F3A21."
-- `use-renderer-host.ts` keeps the data loaders when only the commands are new; otherwise every table would load again.
+- `hooks/use-renderer-host.ts` keeps the data loaders when only the commands are new; otherwise every table would load again.
 - `api/session-stream.ts`: a run counts as active from the moment the server accepted the command that starts it; its snapshot read ends after 10 seconds; "Updates paused" stays until an event or a complete snapshot arrives.
 
 Corrections (UI milestone M12c):
 
-- `components/question-form.tsx` asks "Start a new run?" first when a reply has unsent changes (`hasUnsentReply` in `passages.ts`, which reads the renderer's mark).
+- `components/question-form.tsx` asks "Start a new run?" first when a reply has unsent changes (`hasUnsentReply` in `utils/passages.ts`, which reads the renderer's mark).
 - `components/actions-panel.tsx` lists the proposals in the order of the view; those that are not on the screen come last. It takes nothing else from the view.
 - `components/case-header.tsx` puts the status under the title when the two do not fit on one line.
 - Server texts in the reading line, the record pane and dialogs go through `shared/ui/unbroken.tsx`.
@@ -81,7 +81,7 @@ Corrections (UI milestone M12c):
 Words and dates (UI milestone M13):
 
 - The texts of the activity pane go through `unbroken()` too.
-- `formats.test.tsx` holds the renderer's dates and amounts to those of `shared/utils/utc-time.ts` and `money.ts`.
+- `testing/formats.test.tsx` holds the renderer's dates and amounts to those of `shared/utils/utc-time.ts` and `money.ts`.
 
 What the agent read (UI milestone M13b):
 
@@ -90,7 +90,7 @@ What the agent read (UI milestone M13b):
 Reject and cut text (UI milestone M14):
 
 - A card shows neither Approve nor Reject while `describeAction` returns `{ unavailable }`, for every reason. A waiting request is rejected with "Reject this request" under Requests in the Record pane.
-- `use-workspace-commands.ts`: a Reject clicked just before the card learns that its action was already requested opens no dialog and sends nothing. The notice gives the reason of `utils/offer-refusal.ts` and, for a waiting request, leads to the Record pane.
+- `hooks/use-workspace-commands.ts`: a Reject clicked just before the card learns that its action was already requested opens no dialog and sends nothing. The notice gives the reason of `utils/offer-refusal.ts` and, for a waiting request, leads to the Record pane.
 - `components/approve-dialog.tsx`: when the card lost its buttons while the dialog was open, Cancel leads to the card.
 - `utils/rejection-end.ts` says what became of a request while its reason was being typed; the dialog then keeps the text to copy. A reason that the server did not take stays under the notice (`session-status.tsx`) until the next command.
 - `utils/run-activity.ts` gives each note of a lookup apart, and `record-pane.tsx` marks the one about the customer's own words.
@@ -105,5 +105,5 @@ Rejected proposals (B113, 2026-12-27; replaces "sends `{ actionId, reason }` thr
 A reply written before a rejection (2026-12-27):
 
 - `utils/reply-doubt.ts` finds a reply that can still be sent beside a proposal that was rejected, or beside a request from this view that an approver rejected, that expired or that the requester withdrew. It never reads the reply's words.
-- `use-doubted-replies.ts` asks the session's log which came first, the reply or the decision, and reads it only when both exist. When the log cannot be read, a proposal that the view shows as rejected keeps its warning and a request gets none.
+- `hooks/use-doubted-replies.ts` asks the session's log which came first, the reply or the decision, and reads it only when both exist. When the log cannot be read, a proposal that the view shows as rejected keeps its warning and a request gets none.
 - `entities/session/components/reply-warning.tsx` is the marked sentence under the decision. It counts in "Read first" and blocks nothing. Only `components/investigation.tsx` gives it something to say, so the replay stays without it.

@@ -67,7 +67,7 @@ Tones: `danger` → `bad`, `success` → `ok`, `info` and `neutral` → ink on p
 - **State of a card (M12c).** Typed text lives in the component, so the host must not mount the view again to show an answer. A new identity of `describeAction` tells the cards that there is an answer: they forget what they said about their own request (`components/use-sent.ts`) and load the effect again. A changed reply draft has the attribute `data-unsent-reply`, which the web reads.
 - **Unbroken numbers (M12c, `components/unbroken.tsx`).** Pass a text from a view, a dataset or the server through `unbroken()`: a short word with a hyphen and a digit stays on one line, with the same characters.
 - **Tabs** keep hidden panels mounted. **DataTable** shows a pager only for more than one page. **KeyValueList** puts key and value on one line where they fit.
-- **Formats (M13, `format.ts`).** "20 Nov 2026", "13 Nov 2026, 08:10 UTC" and "6.00 USD", as in the web; `apps/web/src/features/workspace/formats.test.tsx` holds the two together. A value that is not an ISO date or time of a real day shows as it is.
+- **Formats (M13, `format.ts`).** "20 Nov 2026", "13 Nov 2026, 08:10 UTC" and "6.00 USD", as in the web; `apps/web/src/features/workspace/testing/formats.test.tsx` holds the two together. A value that is not an ISO date or time of a real day shows as it is.
 
 ## Tests
 

@@ -32,7 +32,7 @@ Planning tests for a change, reproducing a bug, or a slow, flaky or implementati
 
 ## CaseLens conventions
 
-- Web: stub `fetch`, fake `EventSource` with `features/workspace/fake-event-source.ts`. MSW is not used.
+- Web: stub `fetch`, fake `EventSource` with `features/workspace/testing/fake-event-source.ts`. MSW is not used.
 - API unit tests need no database. Integration suites need `pnpm db:up` and share one database, so scope sweeps and deletes to your tenant.
 - The agent is tested with the fake runner or the scripted models of `@caselens/agent`, never a live provider.
 - Isolation, locking and constraint rules are proven against PostgreSQL.

@@ -42,4 +42,4 @@ A batch that moves a file also moves its protection: the dependency rule, its pl
 
 ## Tests
 
-Colocated `*.test.ts(x)` with Testing Library. Stub `fetch`; fake `EventSource` with `features/workspace/fake-event-source.ts`; MSW is not used. End-to-end tests live in `tests/e2e`.
+Colocated `*.test.ts(x)` with Testing Library. Stub `fetch`; fake `EventSource` with `features/workspace/testing/fake-event-source.ts`; MSW is not used. End-to-end tests live in `tests/e2e`.

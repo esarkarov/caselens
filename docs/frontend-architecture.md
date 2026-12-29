@@ -6,7 +6,7 @@ How code is imported, rendered and tested in the web app, and how its screens be
 
 Imports flow one way: **`app` → `features` → `entities` → `shared`**. Nothing imports a level above it.
 
-**Outside the finished slices that the [roadmap](architecture/frontend/refactoring-roadmap.md#finished-slices) names, the code still has the structure from before ADR 0016:** hooks and plain modules at the root of `workspace`. File paths in this guide name today's places. A file moves only in an approved batch of the [roadmap](architecture/frontend/refactoring-roadmap.md), and an old place is no example for a new file.
+**Every feature and entity has the structure of ADR 0016** ([finished slices](architecture/frontend/refactoring-roadmap.md#finished-slices)). A file moves only in an approved batch of the [roadmap](architecture/frontend/refactoring-roadmap.md).
 
 **Authority.** The server alone decides permissions, limits, money and execution. A web rule is for display and workflow.
 
@@ -56,7 +56,7 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 ## Tests
 
 - Behaviour-oriented tests with Testing Library, colocated with the code. Shared setup lives in `apps/web/vitest.setup.ts`.
-- `user-event` is available; MSW is not used. Tests stub `fetch`, and `EventSource` with `features/workspace/fake-event-source.ts`.
+- `user-event` is available; MSW is not used. Tests stub `fetch`, and `EventSource` with `features/workspace/testing/fake-event-source.ts`.
 - End-to-end tests stay in `tests/e2e`. The run tests drive a production build (`next start`); the smoke tests use `next dev`.
 
 ## What enforces what
@@ -99,11 +99,11 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 | kebab-case names; at most 4 folders, route groups not counted                                           | `tests/repo/src/web-conventions.test.ts` (`pnpm test`)                                 |
 | A fake case's catalog version matches the catalog                                                       | `tsc` (`typeof CATALOG_VERSION`)                                                       |
 
-**Temporary rules.** `web-domain-pure`, `web-application-*`, `web-infrastructure-direction`, `web-components-no-application`, `web-plain-module-no-ui` and `web-rules-use-entity-rules` protect the old structure until a batch replaces them ([ADR 0003](adr/0003-boundary-enforcement.md), amendments of 2026-12-28). They are no reason to keep the old folders. The rules for the new folders exist beside them, but most match no file until a batch moves one there. "Reaches" includes indirect and type-only imports.
+**Temporary rules.** `web-domain-pure`, `web-application-*`, `web-infrastructure-direction`, `web-components-no-application`, `web-plain-module-no-ui` and `web-rules-use-entity-rules` protect the old structure until a batch replaces them ([ADR 0003](adr/0003-boundary-enforcement.md), amendments of 2026-12-28). They are no reason to keep the old folders. No file is left in those folders; batch 11 removes these rules. "Reaches" includes indirect and type-only imports.
 
 The dependency-cruiser rules are tested against a generated fixture in `tests/repo/src/boundaries.test.ts`, where every web violation is written with `@/`. Because dependency-cruiser resolves `@/*` for every cruised file, a package that borrowed the alias would land in `apps/web` and fail its workspace-graph rule; the fixture covers that case too.
 
-Not enforced by a tool: that a hook which still stands at the root of a slice never imports `components/`, that a component calls no request function which stands in the same file as its query options (`decideApproval`), the order of import groups, the `'use client'` placement, and the naming of types and constants.
+Not enforced by a tool: that a component calls no request function which stands in the same file as its query options (`decideApproval`), the order of import groups, the `'use client'` placement, and the naming of types and constants.
 
 ## Session, times and wide tables (added 2026-12-24, UI milestone M0)
 
@@ -146,7 +146,7 @@ Not enforced by a tool: that a hook which still stands at the root of a slice ne
 
 ## Workspace panes (added 2026-12-25, UI milestone M12a)
 
-- **CSS draws, script names.** `one-pane`, `two-panes` and `three-panes` in `globals.css` are variants on the `workspace` container (780 and 1200 px). They place and hide the panes, so the first painted frame is right without script. `use-pane-layout.ts` measures the same element with a `ResizeObserver` and only decides which tab roles fit; it repeats the two widths, and the e2e layout test fails when they part.
+- **CSS draws, script names.** `one-pane`, `two-panes` and `three-panes` in `globals.css` are variants on the `workspace` container (780 and 1200 px). They place and hide the panes, so the first painted frame is right without script. `hooks/use-pane-layout.ts` measures the same element with a `ResizeObserver` and only decides which tab roles fit; it repeats the two widths, and the e2e layout test fails when they part.
 - **Hidden, not unmounted.** `components/workspace-panes.tsx` renders each pane once in every layout. A new pane follows the same rule: no `condition ? pane : null` on the layout or the tab.
 - **One way for the page to scroll.** The document scrolls with the case view. The side panes are sticky, at most as tall as the window, and focusable, so the keyboard can scroll them. On a phone the tabs are sticky below the top bar, and `scroll-padding-top` on `html` covers both.
 - **Loading.** `case-workspace.tsx` draws the same panes while the case loads, so nothing shifts. The panes mount again once when it has loaded; the chosen tab is kept. A failed background read keeps the page, except a `403` or `404`.
@@ -156,17 +156,17 @@ Not enforced by a tool: that a hook which still stands at the root of a slice ne
 
 ## Decisions in the case view (added 2026-12-25, UI milestone M12b)
 
-- **The way to a passage.** `features/workspace/passages.ts` knows the renderer's anchor (`passage-<element id>`) and its DOM event `caselens:show-passage`; `utils/reading-order.ts` finds the warnings and the reading order in the surface document the web already holds. Neither name is exported by the renderer; `passages.test.tsx` renders a view and fails when the two part. `investigation.tsx` opens the Case tab before it sends the event.
+- **The way to a passage.** `features/workspace/utils/passages.ts` knows the renderer's anchor (`passage-<element id>`) and its DOM event `caselens:show-passage`; `utils/reading-order.ts` finds the warnings and the reading order in the surface document the web already holds. Neither name is exported by the renderer; `passages.test.tsx` renders a view and fails when the two part. `investigation.tsx` opens the Case tab before it sends the event.
 - **What sticks to the top** is known to the web only: `workspace-panes.tsx` sets `--passage-offset`, and the renderer uses it as the scroll margin of a passage.
-- **The host's loaders keep their identity.** A renderer component loads again when its loader is a new function. `use-renderer-host.ts` therefore builds `loadDatasetPage` and `resolvePolicyClause` apart from the commands, whose identity changes after a cancelled approval. Before that, a cancelled dialog reloaded every table and moved the page.
+- **The host's loaders keep their identity.** A renderer component loads again when its loader is a new function. `hooks/use-renderer-host.ts` therefore builds `loadDatasetPage` and `resolvePolicyClause` apart from the commands, whose identity changes after a cancelled approval. Before that, a cancelled dialog reloaded every table and moved the page.
 - **"Not sent" without a renderer export.** A new identity of `describeAction` makes the cards ask for their effect again, which also lets a card be decided again after Cancel. Nothing is mounted again, so every draft keeps its text, and a card keeps the effect it shows until the new answer arrives. Since M12c the same signal follows every answer from the server; there is no new mount any more, so never put a `key` that changes with an answer on `SurfaceRenderer`.
-- **Unsent changes (M12c).** `hasUnsentReply` in `passages.ts` reads the attribute `data-unsent-reply` that the renderer sets on a changed draft; `question-form.tsx` asks before it starts a run then.
+- **Unsent changes (M12c).** `hasUnsentReply` in `utils/passages.ts` reads the attribute `data-unsent-reply` that the renderer sets on a changed draft; `question-form.tsx` asks before it starts a run then.
 - **Numbers on one line (M12c).** `shared/ui/unbroken.tsx` keeps a short order number or date together in the reading line, the record pane and dialogs. The renderer has the same rule for the case view; `passages.test.tsx` compares them. Such a text is split over elements, so a test reads it with `toHaveTextContent` or an accessible name, not `getByText`.
 - **Marker colours:** `passage-link.tsx` is the fourth file allowed to use them.
 
 ## One format for dates and amounts (added 2026-12-26, UI milestone M13)
 
-- **The renderer formats as the web does.** This replaces the sentence about the renderer under "One time format" above. It keeps its own code (`packages/renderer/src/format.ts`) and imports nothing from the web. `features/workspace/formats.test.tsx` draws shared examples and compares them with `utc-time.ts` and `money.ts` in two process time zones; change a format on both sides, or that test fails.
+- **The renderer formats as the web does.** This replaces the sentence about the renderer under "One time format" above. It keeps its own code (`packages/renderer/src/format.ts`) and imports nothing from the web. `features/workspace/testing/formats.test.tsx` draws shared examples and compares them with `utc-time.ts` and `money.ts` in two process time zones; change a format on both sides, or that test fails.
 - **Codes become words in the API,** where the rows of a dataset are served. A screen does not translate them again.
 - **Numbers on one line, two more places.** The result notice and the texts of the activity pane go through `unbroken()`. `Notice` therefore wraps its text in one element, so that the icon and the text stay two items of the row.
 - **Native date fields** keep the browser's own format.

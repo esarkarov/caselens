@@ -249,7 +249,7 @@ PostgreSQL ── NOTIFY after commit → events gateway → SSE → sequencer �
 Illustrative; the exact names are Gate A and Phase 6 decisions.
 
 ```text
-ApprovalCard click (renderer) → host.dispatch(interaction route 'action')           features/workspace/use-renderer-host.ts
+ApprovalCard click (renderer) → host.dispatch(interaction route 'action')           features/workspace/hooks/use-renderer-host.ts
   ↓ useExecuteAction → apiSend('POST', /sessions/:id/actions, { idempotencyKey, surfaceId, elementId, args, surfaceRev })
 actionsRoutes  parseInput(SessionParams, ActionRequest), principalOf                features/actions/routes.ts
   ↓ actions.execute(principal, request)                                              features/actions/service.ts
