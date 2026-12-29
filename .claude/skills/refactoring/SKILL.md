@@ -26,8 +26,8 @@ Code works but is hard to change, duplicated or in the wrong place. If behaviour
 
 - Exports of `contracts`, `catalog` and `renderer` are frozen: nothing is removed, renamed or narrowed ([ADR 0008](../../../docs/adr/0008-generative-ui-runtime.md#additive-exports-review-step)).
 - Committed migrations are never edited, and a catalog snapshot is never regenerated to make a refactor pass.
-- In `apps/web/src`, move no file without the owner's approved migration matrix and batch ([roadmap](../../../docs/architecture/frontend/refactoring-roadmap.md)).
-- A batch that moves a file also moves its protection: the rule in `.dependency-cruiser.cjs` or ESLint, its planted violation and every `tests/repo` test that reads the file by path. Prove the rule still fires. A rule that no longer matches gives no error, and no file may lose a rule without the owner's approval.
+- In `apps/web/src`, move no file without the owner's approval ([rules for a move](../../../docs/architecture/frontend/refactoring-roadmap.md)).
+- A change that moves a file also moves its protection: the rule in `.dependency-cruiser.cjs` or ESLint, its planted violation and every `tests/repo` test that reads the file by path. Prove the rule still fires. A rule that no longer matches gives no error, and no file may lose a rule without the owner's approval.
 - Move files with ordinary file operations; Git writes belong to the owner, and the commit plan lists both paths.
 
 ## Common mistakes

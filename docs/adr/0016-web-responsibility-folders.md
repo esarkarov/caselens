@@ -47,3 +47,12 @@ By the owner, after accepting the audit of commit `20df912`. The [standard](../a
 - **The import table** of the standard is corrected and also covers entities and `shared/`.
 
 No tool enforces these points yet. The rules come in a batch of their own, before the first file moves.
+
+## Amendment (2026-12-29): the migration is finished
+
+By the owner. Every feature, every entity and `shared/` has the structure of this record. "The code still has the old structure", "Enforcement follows in the batches" and "No tool checks today" under _Consequences_, and the last paragraph of the amendment of 2026-12-28, no longer describe the code.
+
+- **Enforced now:** the import rules for the folders, and a test of the root of every folder in `features/` and `entities/` that needs no list ([ADR 0003](0003-boundary-enforcement.md#amendment-2026-12-29-the-rules-for-the-old-web-layers-are-removed)). The rules for `domain/`, `application/` and `infrastructure/` are removed, and these folder names are refused.
+- **Stays:** a file moves only with the owner's approval, and its protection moves with it. Another folder name needs the owner's approval.
+- **Not enforced by a tool:** what `schemas/` and `config/` import, the folder names in `shared/`, and whether a file stands in the right one of the approved folders.
+- **Open:** the later steps that change code, each with its own approval ([roadmap](../architecture/frontend/refactoring-roadmap.md)).

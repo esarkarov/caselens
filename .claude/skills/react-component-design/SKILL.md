@@ -24,7 +24,7 @@ A new component or hook, a component that grew too many props, shared UI, forms,
 
 ## CaseLens conventions
 
-- Kebab-case files and PascalCase component exports. In the web app components go in the feature's `components/`, and hooks, query hooks included, in `hooks/` as `use-<x>.ts` ([standard](../../../docs/architecture/frontend/folder-and-coding-standard.md)). Older hooks still stand at feature roots; don't copy that, and don't move them outside an approved batch.
+- Kebab-case files and PascalCase component exports. In the web app components go in the feature's `components/`, and hooks, query hooks included, in `hooks/` as `use-<x>.ts` ([standard](../../../docs/architecture/frontend/folder-and-coding-standard.md)).
 - No shared component or hook before a second consumer. A feature's own folder needs one real file.
 - Atomic Design only in `shared/ui/`, and only where it adds clarity.
 - No blanket `memo`, `useMemo` or `useCallback`.

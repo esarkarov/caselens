@@ -2,7 +2,7 @@
 
 **Status:** Approved by the owner, 28 December 2026. Recorded in [ADR 0016](../../adr/0016-web-responsibility-folders.md).
 **Supersedes:** the feature-internal layers `domain/`, `application/` and `infrastructure/` of [ADR 0015](../../adr/0015-frontend-layers.md).
-**Today:** the migration is in progress; the roadmap names the [finished slices](refactoring-roadmap.md#finished-slices). This document describes the target; the [roadmap](refactoring-roadmap.md) says how the code gets there.
+**Today:** the code has this structure since 29 December 2026 ([roadmap](refactoring-roadmap.md)).
 
 ## 1. Summary
 
@@ -39,9 +39,9 @@ Imports flow `app` → `features` → `entities` → `shared`; a level may skip 
 
 ## 4. Features
 
-These rules hold in every feature: `approvals`, `audit`, `auth`, `cases`, `navigation`, `policies`, `settings`, `usage` and `workspace`.
+These rules hold in every feature: `approvals`, `audit`, `auth`, `cases`, `home`, `navigation`, `policies`, `settings`, `usage` and `workspace`, and in every new one.
 
-1. Every feature is audited file by file and gets its own target structure.
+1. Every feature gets the folders that its own files need.
 2. Every source file belongs to a folder that names its responsibility:
 
    ```text
@@ -68,7 +68,7 @@ A new folder name needs the owner's approval. `domain/`, `application/`, `infras
 
 ### Vertical slices inside a feature
 
-A feature with several cohesive workflows may group them in capability folders, each with the responsibility folders it needs. For `workspace` the audit shows at least two target trees, one with capability folders and one without, with their advantages, and recommends one. The owner chooses. The two schemes are never mixed for the same files.
+A feature with several cohesive workflows may group them in capability folders, each with the responsibility folders it needs. No feature has them today: for `workspace` the owner chose the tree without capability folders. A new one needs the owner's approval. The two schemes are never mixed for the same files.
 
 ### Depth
 
@@ -76,7 +76,7 @@ At most four folders count inside `src/`; route groups don't count. A capability
 
 ## 5. Entities
 
-`case`, `person`, `policy` and `session` stay. The audit checks the owner, the contents and the consumers of each.
+There are four: `case`, `person`, `policy` and `session`.
 
 - The folder rules of section 4 apply to entities too. Only `index.ts`, `README.md` and, where it exists, `rules.ts` stay at the root.
 - `rules.ts` is a second public entry with pure code only. Only `session` has one. An entity gets one only for a real dependency boundary, and the two entries never export the same name.
@@ -87,9 +87,9 @@ At most four folders count inside `src/`; route groups don't count. A capability
 
 ## 6. Shared code
 
-The possible categories are `api-client/`, `config/`, `constants/`, `hooks/`, `sse/`, `ui/` and `utils/`. A category exists only when real files justify it.
+The possible categories are `api-client/`, `config/`, `constants/`, `hooks/`, `models/`, `sse/`, `ui/` and `utils/`. A category exists only when real files justify it.
 
-`lib/` is a catch-all and is not renamed as a whole. The audit proposes a home for **every** file in `shared/`, the providers and the theme included, and the owner approves it. Business words, rules and calculations of a feature don't move to `shared/` because they are pure or used twice; ownership decides.
+There is no `lib/`: it is a catch-all. Business words, rules and calculations of a feature don't move to `shared/` because they are pure or used twice; ownership decides.
 
 ## 7. Atomic Design
 
@@ -97,7 +97,7 @@ The possible categories are `api-client/`, `config/`, `constants/`, `hooks/`, `s
 - `atoms/` may hold small independent primitives such as Button, Input, Badge and Label. `molecules/` may hold reusable compositions such as FormField or SearchInput. `organisms/` needs a genuine, reusable, complex composition.
 - Not every shared component has to be sorted. `shared/ui/` may stay flat where that is clearer.
 - No component moves or gets a new name only to match these terms, and no feature component becomes shared UI for that reason. `ApprovalCard` and `CaseHeader` stay in their features.
-- The audit lists every shared component with a recommendation and a reason.
+- Today `shared/ui/` is flat.
 
 ## 8. Separation of concerns
 
@@ -107,7 +107,7 @@ The possible categories are `api-client/`, `config/`, `constants/`, `hooks/`, `s
 - Models describe application, view and state types. Schemas validate untrusted input. Constants hold stable named values.
 - Utils are cohesive, pure helper functions and short browser functions. They hold no connection, timer, stored state or request flow. `utils/` is not the default for a file that fits nowhere else.
 
-The audit proposes a place for `send-command.ts`, `session-end.ts` and similar files one by one, with a reason, and the owner approves each.
+`send-command.ts` and `session-end.ts` manage communication with the server, so they are in `api/`. When a file fits nowhere or in two places, the owner decides.
 
 These are responsibilities, not one file per function. Extract a module when it has its own responsibility, several consumers, independent test value or a separate reason to change.
 
@@ -144,15 +144,14 @@ The server alone decides permissions, limits, money and execution. A web rule gu
 
 ## 14. Forms
 
-React Hook Form and Zod are approved for the usage range, the audit filters and sign-in. This is a later step after the folder migration, with its own approval for the packages. The schemas then go into `schemas/`.
+React Hook Form and Zod are approved for the usage range, the audit filters and sign-in. This is a later step, with its own approval for the packages. The schemas then go into `schemas/`.
 
 ## 15. Tests and enforcement
 
 - Structural work keeps every existing assertion. Large tests are not split or deleted to be shorter.
 - A test stays beside its file. Test doubles, helpers that several tests use and feature-wide tests go in `testing/`. Production code never imports from `testing/`.
-- **A batch that moves a file also moves its protection.** The dependency rule, its planted violation and every test that reads the file by path change in the same batch. No file may lose a rule without the owner's approval.
-- **From the first batch on, a check enforces that a finished feature has only approved files at its root.** It covers the finished features and grows with each batch.
-- The rules for `domain/`, `application/` and `infrastructure/` in `.dependency-cruiser.cjs` are temporary protection and no reason to keep those folders. The batch that empties such a folder replaces its rule.
+- **A change that moves a file also moves its protection.** The dependency rule, its planted violation and every test that reads the file by path change with it. No file may lose a rule without the owner's approval.
+- **A test checks the root of every feature and entity,** a new one from its first file, and refuses `domain/`, `application/` and `infrastructure/`.
 
 ## 16. Not part of this decision
 

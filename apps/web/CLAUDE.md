@@ -10,7 +10,7 @@ Read these before any frontend work. Folders, responsibilities and names: [web a
 
 ### Where a file goes
 
-**The migration to the folders below is in progress; the [roadmap](../../docs/architecture/frontend/refactoring-roadmap.md) names the finished slices.** Move no file until the owner has approved the audit, the migration matrix and the batch that contains it. The place of an old file is not an example for a new one.
+Every feature and entity has the folders below. A file moves only with the owner's approval ([rules for a move](../../docs/architecture/frontend/refactoring-roadmap.md)).
 
 - `components/`: React components.
 - `hooks/`: code that needs React, query and mutation hooks included.
@@ -22,15 +22,15 @@ Read these before any frontend work. Folders, responsibilities and names: [web a
 - `config/`: actual configuration.
 - `testing/`: test doubles, helpers that several tests use, feature-wide tests. Production code never imports it. A normal test stays beside its file.
 
-No feature stays flat: only `index.ts`, `README.md` and files the owner approved by name stay at its root. Entities follow the same rules, with `index.ts` and `rules.ts` at the root. One real file is enough for a folder; create no empty one. Another folder name, or a file that fits nowhere, needs the owner's decision.
+No feature stays flat: only `index.ts`, `README.md` and files the owner approved by name stay at its root. Entities follow the same rules, with `index.ts` and `rules.ts` at the root. One real file is enough for a folder; create no empty one. `tests/repo/src/web-conventions.test.ts` checks every folder in `features/` and `entities/`, a new one included. Another folder name, or a file that fits nowhere, needs the owner's decision.
 
-A batch that moves a file also moves its protection: the dependency rule, its planted violation and every test that reads the file by path.
+A change that moves a file also moves its protection: the dependency rule, its planted violation and every test that reads the file by path.
 
 ### Other rules
 
 - Imports flow `app` → `features` → `entities` → `shared`. `entities/` holds `person`, `policy`, `case` and `session`; only `session` has a `rules.ts`.
 - Reach a feature through `@/features/<name>`, and an entity through `@/entities/<name>` or, for pure code, `@/entities/<name>/rules`. There are no other barrels. Imports between features are a list that only shrinks; a new one needs the owner's approval.
-- Until a batch replaces them, the boundary rules for plain modules at a feature root and for the old layers of `workspace` (`domain/`, `application/`, `infrastructure/`) still apply. They are temporary: add no such layer anywhere.
+- There are no layers `domain/`, `application/` or `infrastructure/`; the same test refuses them.
 - The server alone decides permissions, limits, money and execution. A web rule is for display and workflow.
 - Use `@/` for anything that leaves the folder, never `../../`.
 - Files in the root-layout chain import the specific file, so Axios and Zod stay out of it.

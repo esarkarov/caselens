@@ -27,8 +27,8 @@ A new or moved package, feature or folder; a new dependency edge or public expor
 - Principles: [architecture principles](../../../docs/claude-code/architecture-principles.md).
 - A modular monolith: one web app, one API, one database ([ADR 0001](../../../docs/adr/0001-monorepo-layout.md)).
 - A feature is used only through its `index.ts`; packages only through their public entry.
-- Web: imports flow `app` → `features` → `entities` → `shared`, and every file has a folder for its responsibility ([web architecture](../../../docs/architecture/frontend/README.md)). The [roadmap](../../../docs/architecture/frontend/refactoring-roadmap.md#finished-slices) names the finished slices; judge a proposal against the target.
-- A web file moves only with the approved migration matrix, and its boundary rule, planted violation and path-reading tests move with it.
+- Web: imports flow `app` → `features` → `entities` → `shared`, and every file has a folder for its responsibility ([web architecture](../../../docs/architecture/frontend/README.md)). Judge a proposal against it.
+- A web file moves only with the owner's approval, and its boundary rule, planted violation and path-reading tests move with it.
 - The server executes only what a human approved; the agent has no tool that acts.
 
 ## Common mistakes

@@ -1,7 +1,7 @@
 # Web folder and coding standard
 
 **Status:** Approved by the owner, 28 December 2026. It turns the [architecture decision](architecture-decision.md) into working rules.
-**Today:** the migration is in progress; the roadmap names the [finished slices](refactoring-roadmap.md#finished-slices). A file moves only in an approved batch of the [roadmap](refactoring-roadmap.md). The current place of a file is not a reason to keep it there.
+**Today:** the code follows this standard. A file moves only with the owner's approval ([rules for a move](refactoring-roadmap.md#3-rules-for-a-later-move)).
 
 ## 1. Core rule
 
@@ -9,25 +9,25 @@ Organise by **ownership first**, **responsibility second**, and **workflow cohes
 
 ## 2. Where does a file go?
 
-| The file                                                                             | Folder                                                    |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------- |
-| Renders UI                                                                           | `components/`                                             |
-| Needs React and is no component: a query, mutation, state or browser hook            | `hooks/`                                                  |
-| Manages communication with the server: requests, streams, query keys, `queryOptions` | `api/`                                                    |
-| Describes application, view or state types                                           | `models/`                                                 |
-| Validates untrusted input at run time                                                | `schemas/`                                                |
-| Holds stable named values                                                            | `constants/`                                              |
-| Is a cohesive, pure helper function or a short browser function                      | `utils/`                                                  |
-| Holds actual configuration                                                           | `config/`                                                 |
-| Is a test double, a helper that several tests use, or a feature-wide test            | `testing/`                                                |
-| Tests one file                                                                       | Beside that file                                          |
-| Fits none of these, or two of them                                                   | Ask. The audit proposes a place and the owner approves it |
+| The file                                                                             | Folder                 |
+| ------------------------------------------------------------------------------------ | ---------------------- |
+| Renders UI                                                                           | `components/`          |
+| Needs React and is no component: a query, mutation, state or browser hook            | `hooks/`               |
+| Manages communication with the server: requests, streams, query keys, `queryOptions` | `api/`                 |
+| Describes application, view or state types                                           | `models/`              |
+| Validates untrusted input at run time                                                | `schemas/`             |
+| Holds stable named values                                                            | `constants/`           |
+| Is a cohesive, pure helper function or a short browser function                      | `utils/`               |
+| Holds actual configuration                                                           | `config/`              |
+| Is a test double, a helper that several tests use, or a feature-wide test            | `testing/`             |
+| Tests one file                                                                       | Beside that file       |
+| Fits none of these, or two of them                                                   | Ask. The owner decides |
 
 The names in this table are the approved ones. Another folder name needs the owner's approval.
 
 ## 3. Folders of a feature
 
-A folder exists because a real file belongs in it. One file is enough. There are no empty folders and no folders for symmetry. The root of a feature holds only `index.ts`, `README.md` and files the owner approved by name. No two files of one feature have the same name, tests not counted: the model keeps the name, and the other file says what it does (`models/command-outcome.ts`, `utils/explain-command.ts`).
+A new feature is a folder `features/<name>/` with `index.ts`, `README.md` and the folders below that its files need; its routes are in `app/`. A folder exists because a real file belongs in it. One file is enough. There are no empty folders and no folders for symmetry. The root of a feature holds only `index.ts`, `README.md` and files the owner approved by name. No two files of one feature have the same name, tests not counted: the model keeps the name, and the other file says what it does (`models/command-outcome.ts`, `utils/explain-command.ts`).
 
 Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-security-policy.ts` and their tests.
 
@@ -69,7 +69,7 @@ Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-
 - **An approved feature** is one of the five imports between features ([ADR 0015](../../adr/0015-frontend-layers.md)). The list only shrinks.
 - **Exceptions, each for one file.** `features/auth/components/session-boundary.tsx` ends a session, so it uses the session functions of its `api/` and closes the streams of `shared/sse`; its own `/me` request goes in a later step. `features/audit/utils/surface-at.ts` uses `createSurfaceStore` of `@caselens/renderer`, a package that also reaches React.
 
-The tables state the target. The migration matrix proposes the dependency rules that check it; at least the `utils/`, `models/`, `constants/` and `api/` rows get one.
+The rules that check these tables are listed in the [guide](../../frontend-architecture.md#what-enforces-what). `schemas/` and `config/` have no rule, because no slice has such a folder yet; the first one brings its rule.
 
 ### `components/`
 
@@ -83,7 +83,7 @@ Query hooks (`use-session-actions.ts`), mutation hooks (`use-role-change.ts`), h
 
 - A **request function** calls the server through `shared/api-client`.
 - **Query keys and `queryOptions`** stand with the request they describe.
-- A **connection** that is managed without React belongs here too, also when the transport is passed in. The session stream is the example.
+- A **connection** that is managed without React belongs here too, also when the transport is passed in. The session stream is the example. In `workspace`, `send-command.ts`, `session-stream.ts`, `run-events.ts` and `surface-origin.ts` import no request function, no stream function and no `index.ts` of a feature or entity; types are allowed.
 - The **hook** that uses them is in `hooks/`.
 - No second wrapper around the same endpoint without a reason.
 
@@ -123,7 +123,7 @@ Depth: at most four folders inside `src/`, route groups not counted. `features/w
 
 ## 6. Shared code
 
-The possible folders are `api-client/`, `config/`, `constants/`, `hooks/`, `models/`, `sse/`, `ui/` and `utils/`, each only for real files. The old `shared/lib/` is gone. The query client and `Providers` go to `app/providers.tsx`, the state of the theme to `shared/ui/theme-provider.tsx`, and the rules of its cookie to `shared/utils/theme.ts`. `shared/` imports no feature, entity or `app/` code. Code moves to `shared/` for a real second consumer and a shared owner, not because it is pure.
+The possible folders are `api-client/`, `config/`, `constants/`, `hooks/`, `models/`, `sse/`, `ui/` and `utils/`, each only for real files. The query client and `Providers` are in `app/providers.tsx`, the state of the theme in `shared/ui/theme-provider.tsx`, and the rules of its cookie in `shared/utils/theme.ts`. `shared/` imports no feature, entity or `app/` code. Code moves to `shared/` for a real second consumer and a shared owner, not because it is pure.
 
 ## 7. Shared UI
 
@@ -190,7 +190,7 @@ Shared UI owns visual and accessibility mechanics, not CaseLens words or rules. 
 - Keep every assertion and its intent. Don't delete or split a large test to make it shorter.
 - Test requests, query keys, query hooks, helpers and critical workflows at the level that fits each.
 - Keep the safety cases: idempotency, double submission, conflicts, retries, uncertain outcomes, server refusals and typed reasons.
-- When a file moves, its test moves with it, and so does every rule and repository test that protects it ([roadmap](refactoring-roadmap.md#3-rules-for-every-batch)).
+- When a file moves, its test moves with it, and so does every rule and repository test that protects it ([rules for a move](refactoring-roadmap.md#3-rules-for-a-later-move)).
 
 ## 15. When to create a file
 

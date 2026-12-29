@@ -36,7 +36,7 @@ Replaced on 2026-12-28 by the [web architecture decision](frontend/architecture-
 
 ### 3.2 Inside a feature
 
-Replaced on 2026-12-28 by the [folder and coding standard](frontend/folder-and-coding-standard.md#3-folders-of-a-feature). The code still has the earlier structure until the approved batches move it.
+Replaced on 2026-12-28 by the [folder and coding standard](frontend/folder-and-coding-standard.md#3-folders-of-a-feature). The code has that structure since 2026-12-29.
 
 ### 3.3 Frontend decisions
 

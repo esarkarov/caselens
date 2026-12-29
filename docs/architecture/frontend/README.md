@@ -2,7 +2,7 @@
 
 **Status:** Approved by the owner, 28 December 2026. This folder is the source of truth for folders, responsibilities and file names in `apps/web/src`.
 
-**The migration is in progress.** The [roadmap](refactoring-roadmap.md#finished-slices) names the finished slices; the rest of the code still has the old structure. These documents describe the target. No file moves before the owner has approved the audit, the file-level migration matrix and the batch that contains the file.
+**The code has this structure.** The migration ended on 29 December 2026 ([roadmap](refactoring-roadmap.md)). A file still moves only with the owner's approval.
 
 ## Documents
 
@@ -10,7 +10,7 @@
 | ------------------------------------------------------------- | ---------------------------------------------------------------- |
 | [Architecture decision](architecture-decision.md)             | What was chosen, what was rejected and why                       |
 | [Folder and coding standard](folder-and-coding-standard.md)   | Where a file goes, what each folder may import, naming, testing  |
-| [Refactoring roadmap](refactoring-roadmap.md)                 | The order of work, the approvals and the rules for a batch       |
+| [Refactoring roadmap](refactoring-roadmap.md)                 | What was done, the rules for a later move and what comes next    |
 | [ADR 0016](../../adr/0016-web-responsibility-folders.md)      | The dated record and what it supersedes                          |
 | [Frontend architecture guide](../../frontend-architecture.md) | Imports, client and server components, performance and behaviour |
 
@@ -23,14 +23,12 @@
 
 Security rules, the page policy, the API and package boundaries, Gate A and every decision that is not about web folders and layers stay in force. If two of these documents disagree, report it and stop; don't choose one silently.
 
-## Target and today
+## The structure and what checks it
 
-| Subject      | Target                                                                 | Code on 28 December 2026                                                              |
-| ------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Feature root | Only `index.ts`, `README.md` and files the owner approved by name      | The target                                                                            |
-| Folders      | One folder per responsibility, in every feature and entity             | The target                                                                            |
-| Entities     | The same folder rules, with `index.ts` and `rules.ts` at the root      | The target                                                                            |
-| `shared/`    | A home for every file, proposed by the audit and approved by the owner | The target: `api-client/`, `constants/`, `hooks/`, `models/`, `sse/`, `ui/`, `utils/` |
-| Enforcement  | Rules for the new folders, and a root check for finished features      | Rules for the old and the new folders; the root check covers every slice              |
-
-The current place of a file is not a reason to keep it there.
+| Subject      | Structure                                                                          | Check                                                                   |
+| ------------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Feature root | Only `index.ts`, `README.md` and files the owner approved by name                  | `tests/repo/src/web-conventions.test.ts`, for every feature             |
+| Folders      | One folder per responsibility, in every feature and entity                         | The same test                                                           |
+| Entities     | The same folder rules, with `index.ts` and, for `session`, `rules.ts` at the root  | The same test                                                           |
+| `shared/`    | `api-client/`, `constants/`, `hooks/`, `models/`, `sse/`, `ui/`, `utils/`          | Import rules only; no test checks the folder names                      |
+| Imports      | The tables of the [standard](folder-and-coding-standard.md#3-folders-of-a-feature) | [What enforces what](../../frontend-architecture.md#what-enforces-what) |

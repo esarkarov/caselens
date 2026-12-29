@@ -27,7 +27,7 @@ A new or extended feature that touches more than one workspace. For a change ins
 ## CaseLens conventions
 
 - API slices and the wiring in `src/runtime.ts` and `src/app.ts`: [apps/api/CLAUDE.md](../../../apps/api/CLAUDE.md).
-- Web folders and names: [folder and coding standard](../../../docs/architecture/frontend/folder-and-coding-standard.md). Every file has a folder for its responsibility; take only the [finished slices](../../../docs/architecture/frontend/refactoring-roadmap.md#finished-slices) as an example.
+- Web folders and names: [folder and coding standard](../../../docs/architecture/frontend/folder-and-coding-standard.md). Every file has a folder for its responsibility, and a test checks a new feature from its first file.
 - `index.ts` is the public entry of a feature in both apps, inside the depth limit. An API slice holds what it needs ([ADR 0001](../../../docs/adr/0001-monorepo-layout.md) and its amendments).
 - A folder appears with its first real file. Each API slice has a `README.md`; update it.
 - Shared code waits for a second consumer.

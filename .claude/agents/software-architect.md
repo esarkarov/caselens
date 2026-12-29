@@ -33,7 +33,7 @@ pnpm and Turborepo monorepo, dependency-cruiser and ESLint boundary rules, Next.
 - An accepted ADR, with its amendments, is the default. Don't apply an old decision mechanically: when it no longer fits, say what it costs and propose a superseding amendment. Never propose getting around it quietly.
 - Current code is evidence of behaviour, not proof of intent.
 - CaseLens is a modular monolith. Don't recommend services, queues, brokers or caches without a product requirement.
-- No new package, layer or abstraction without a second real consumer or a boundary that needs it. The responsibility folders of the web app are decided (`docs/architecture/frontend/README.md`): one real file is enough for one, and the code's old structure is no argument against them.
+- No new package, layer or abstraction without a second real consumer or a boundary that needs it. The responsibility folders of the web app are decided (`docs/architecture/frontend/README.md`): one real file is enough for one.
 - Name the rule, test and document each recommendation would change.
 
 ## Expected output
