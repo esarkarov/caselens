@@ -65,7 +65,7 @@ export function useRunCommands(
 
   /**
    * One request at a time for each command: two fast clicks come before `isPending` is drawn. The
-   * promise ends the wait, because `reset` drops the callbacks given to `mutateAsync`.
+   * promise ends the wait.
    */
   const sendOnce = (command: RunCommand, send: () => Promise<unknown>) => {
     if (underway.current.has(command)) return;
@@ -76,23 +76,25 @@ export function useRunCommands(
     send().then(release, release);
   };
 
+  /** Clears the last answers. A command that still waits is left alone: `reset` loses its answer. */
   const reset = () => {
-    start.reset();
-    cancel.reset();
-    retry.reset();
+    if (!underway.current.has('start')) start.reset();
+    if (!underway.current.has('cancel')) cancel.reset();
+    if (!underway.current.has('retry')) retry.reset();
   };
+
+  const failures = new Set([
+    ...(cancel.error ? [describe(cancel.error, 'cancel')] : []),
+    ...(retry.error ? [describe(retry.error, 'retry')] : []),
+    ...(start.error ? [describe(start.error, 'start')] : []),
+  ]);
 
   return {
     starting: start.isPending,
     cancelling: cancel.isPending,
     retrying: retry.isPending,
-    failure: cancel.error
-      ? describe(cancel.error, 'cancel')
-      : retry.error
-        ? describe(retry.error, 'retry')
-        : start.error
-          ? describe(start.error, 'start')
-          : null,
+    /** Two commands can fail together when one was pressed while the other waited. */
+    failure: failures.size === 0 ? null : [...failures].join(' '),
 
     start: (content: string, onStarted: () => void) => {
       sendOnce('start', () => {

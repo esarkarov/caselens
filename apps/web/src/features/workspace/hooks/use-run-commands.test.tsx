@@ -1,4 +1,4 @@
-import { newId } from '@caselens/contracts';
+import { StartRunRequest, newId } from '@caselens/contracts';
 import type { SessionState } from '@caselens/renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -42,7 +42,8 @@ const runOf = (id: string): Run => ({
 });
 
 const sent: string[] = [];
-let answers: Answer[] = [];
+const messageIds: string[] = [];
+let answers: (Answer | Promise<Answer>)[] = [];
 
 function setup(first: Run = runOf(runId)) {
   const client = new QueryClient();
@@ -83,22 +84,25 @@ const COMMANDS = [
 
 beforeEach(() => {
   sent.length = 0;
+  messageIds.length = 0;
   answers = [];
   vi.stubGlobal(
     'fetch',
-    vi.fn((request: Request) => {
-      let answer = refused(401, 'unauthenticated');
+    vi.fn(async (request: Request) => {
+      let answer: Answer | Promise<Answer> = refused(401, 'unauthenticated');
       if (request.method === 'POST') {
-        sent.push(new URL(request.url).pathname);
+        const { pathname } = new URL(request.url);
+        sent.push(pathname);
         answer = answers.shift() ?? refused(500, 'internal_error');
+        if (pathname.endsWith('/messages')) {
+          messageIds.push(StartRunRequest.parse(await request.json()).clientMsgId);
+        }
       }
-      const [status, body] = answer;
-      return Promise.resolve(
-        new Response(JSON.stringify(body), {
-          status,
-          headers: { 'content-type': 'application/json' },
-        }),
-      );
+      const [status, body] = await answer;
+      return new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
     }),
   );
 });
@@ -128,6 +132,93 @@ describe('whether the server accepted a run', () => {
     await give(command);
 
     expect(onCommand.mock.calls).toEqual([[false]]);
+  });
+});
+
+describe('a command that still waits when another one is pressed', () => {
+  /** Leaves `waiting` without an answer, gives `pressed` and lets that one end first. */
+  const overtake = async (
+    waiting: (commands: RunCommands) => void,
+    pressed: (commands: RunCommands) => void,
+    pressedAnswer: Answer,
+  ) => {
+    const late = Promise.withResolvers<Answer>();
+    const hook = setup();
+    answers = [late.promise, pressedAnswer];
+    act(() => {
+      waiting(hook.result.current);
+    });
+    await waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+    await hook.give(pressed);
+    return { ...hook, answerLate: late.resolve };
+  };
+
+  const PAIRS = [
+    ['start', 'cancel', ask, cancel, true],
+    ['start', 'retry', ask, retry, true],
+    ['retry', 'cancel', retry, cancel, true],
+    ['retry', 'start', retry, ask, true],
+    ['cancel', 'start', cancel, ask, false],
+    ['cancel', 'retry', cancel, retry, false],
+  ] as const;
+
+  it.each(PAIRS)('is still reported: %s, then %s', async (_w, _p, waiting, pressed, runStarted) => {
+    const { onCommand, answerLate } = await overtake(waiting, pressed, accepted);
+
+    answerLate(accepted);
+
+    await waitFor(() => {
+      expect(onCommand).toHaveBeenCalledTimes(2);
+    });
+    expect(onCommand).toHaveBeenLastCalledWith(runStarted);
+  });
+
+  it.each(PAIRS)('still says why it failed: %s, then %s', async (_w, _p, waiting, pressed) => {
+    const { result, answerLate } = await overtake(waiting, pressed, accepted);
+
+    answerLate(refused(409, 'conflict'));
+
+    await waitFor(() => {
+      expect(result.current.failure).toBe('The run changed in the meantime.');
+    });
+  });
+
+  it.each(PAIRS)(
+    'hides no failure when both fail: %s, then %s',
+    async (_w, _p, waiting, pressed) => {
+      const { result, answerLate } = await overtake(
+        waiting,
+        pressed,
+        refused(401, 'unauthenticated'),
+      );
+
+      answerLate(refused(409, 'conflict'));
+
+      await waitFor(() => {
+        expect(result.current.failure).toContain('The run changed in the meantime.');
+      });
+      expect(result.current.failure).toContain('You are signed out.');
+    },
+  );
+
+  it('is a new question the next time, once the server accepted it', async () => {
+    const onStarted = vi.fn<() => void>();
+    const askAndClear = (commands: RunCommands) => {
+      commands.start('Why?', onStarted);
+    };
+    const { give, answerLate } = await overtake(askAndClear, cancel, accepted);
+
+    answerLate(accepted);
+    await waitFor(() => {
+      expect(onStarted).toHaveBeenCalledTimes(1);
+    });
+    answers = [accepted];
+    await give(askAndClear);
+
+    expect(messageIds).toHaveLength(2);
+    expect(messageIds[1]).not.toBe(messageIds[0]);
   });
 });
 
