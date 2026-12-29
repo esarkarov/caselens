@@ -9,11 +9,11 @@ test('next dev adds only its own needs to the page policy', async ({ page }) => 
   );
 });
 
-test('placeholder page identifies CaseLens', async ({ page }) => {
+test('homepage identifies CaseLens', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle('CaseLens');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Agentic case resolution for support teams',
+    'An agent investigates the case. A person decides it.',
   );
 });
 
@@ -27,10 +27,35 @@ test('liveness endpoint is reachable through the web origin', async ({ request }
   expect(response.headers()['x-request-id']).toBe('e2e-smoke');
 });
 
-test('placeholder page has no detectable accessibility violations', async ({ page }) => {
-  await page.goto('/');
+test('homepage passes axe in both themes, fits 320 px, asks the API nothing and leads to sign-in', async ({
+  page,
+  context,
+}) => {
+  const apiRequests: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) {
+      apiRequests.push(request.url());
+    }
+  });
 
-  const results = await new AxeBuilder({ page }).analyze();
+  for (const theme of ['light', 'dark']) {
+    await context.addCookies([{ name: 'cl-theme', value: theme, domain: '127.0.0.1', path: '/' }]);
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations, theme).toEqual([]);
+  }
 
-  expect(results.violations).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.reload({ waitUntil: 'networkidle' });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBe(0);
+  expect(apiRequests).toEqual([]);
+
+  await page.getByRole('main').getByRole('link', { name: 'Open the case list' }).first().click();
+  await expect(page).toHaveURL(/\/sign-in(\?|$)/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
 });
