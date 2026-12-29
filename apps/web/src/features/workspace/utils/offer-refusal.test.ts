@@ -1,8 +1,8 @@
-import { newId, type ActionRecord, type ActionStatus } from '@caselens/contracts';
+import { newId, type ActionOffer, type ActionRecord, type ActionStatus } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { sessionId } from '../testing/fake-event-source';
-import { refusalOf } from './offer-refusal';
+import { allRefusals, refusalOf } from './offer-refusal';
 
 const SUMMARY = 'Refund 6.00 USD on order ORD-8F3A21';
 const action = {
@@ -77,5 +77,33 @@ describe('why the server would not take an offer', () => {
     expect(refusalOf(offer(null), [], true)).toBe(
       'Not available: the server already answered this proposal.',
     );
+  });
+});
+
+describe('every refusal of a read', () => {
+  const listed = (blocked: ActionOffer['blocked']): ActionOffer => ({
+    ...offer(blocked),
+    elementId: 'refund',
+    requiredRole: null,
+    blocked,
+  });
+  const refusals = (offers: ActionOffer[], actions: ActionRecord[]) =>
+    allRefusals({ surfaceRev: 3, offers, actions });
+
+  it('is one text in the order of the offers, without the offers it would take', () => {
+    const offers = [listed('case_closed'), listed(null), listed('already_requested')];
+
+    expect(refusals(offers, [record('executing')])).toBe(
+      `Not available: the case is closed.\nAlready approved: ${SUMMARY}. It is being carried out.`,
+    );
+    expect(refusals([listed(null)], [])).toBe('');
+  });
+
+  it('changes only when a refusal does', () => {
+    const offers = [listed('already_requested')];
+    const waiting = refusals(offers, [record('pending_approval')]);
+
+    expect(refusals(offers, [record('pending_approval')])).toBe(waiting);
+    expect(refusals(offers, [record('executed')])).not.toBe(waiting);
   });
 });

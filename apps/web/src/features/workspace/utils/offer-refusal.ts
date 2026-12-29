@@ -1,4 +1,9 @@
-import type { ActionOffer, ActionRecord, ActionStatus } from '@caselens/contracts';
+import type {
+  ActionOffer,
+  ActionRecord,
+  ActionStatus,
+  SessionActionsResponse,
+} from '@caselens/contracts';
 
 import { sameOffer } from '@/entities/session/rules';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
@@ -56,3 +61,7 @@ export function refusalOf(
   );
   return requestedWords(request?.summary ?? offer.summary, request);
 }
+
+/** Every refusal of the last read as one text, so that a read that changes none renders nothing. */
+export const allRefusals = ({ offers, actions }: SessionActionsResponse): string =>
+  offers.flatMap((offer) => refusalOf(offer, actions) ?? []).join('\n');

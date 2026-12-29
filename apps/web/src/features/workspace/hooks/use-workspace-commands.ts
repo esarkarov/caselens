@@ -1,25 +1,12 @@
 'use client';
 
-import type {
-  ActionRecord,
-  ActionRef,
-  ActionRequest,
-  Interaction,
-  SessionActionsResponse,
-  Surface,
-} from '@caselens/contracts';
+import type { ActionRecord, ActionRef, Interaction, Surface } from '@caselens/contracts';
 import type { SurfaceStore } from '@caselens/renderer';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { actionKeys, sessionActionsQuery } from '@/entities/session';
-import {
-  canonicalJson,
-  offerAt,
-  offerKeyOf,
-  rejectionOf,
-  sameOffer,
-} from '@/entities/session/rules';
+import { offerAt, offerKeyOf, rejectionOf, sameOffer } from '@/entities/session/rules';
 
 import { errorOutcome } from '../api/command-error';
 import { declineProblem } from '../api/decline-error';
@@ -29,9 +16,10 @@ import { snapshotQuery } from '../api/session-reads';
 import type { OfferBlock, Outcome } from '../models/command-outcome';
 import type { Pending } from '../models/pending-request';
 import { cardChanged, isStored, type DeclineProblem } from '../utils/decline-problem';
-import { isTerminal, settlesOffer } from '../utils/explain-command';
-import { NOT_ACCEPTED, refusalOf } from '../utils/offer-refusal';
+import { isTerminal, settlesOffer, startsRun } from '../utils/explain-command';
+import { allRefusals, NOT_ACCEPTED, refusalOf } from '../utils/offer-refusal';
 import { rejectionEnd, type PendingRejection } from '../utils/rejection-end';
+import { rationaleOf, reasonOf, sameInteraction, sameRequest } from '../utils/request-content';
 
 /** An approve waiting for the person's confirmation; nothing was sent for it. */
 export interface PendingApproval {
@@ -62,44 +50,6 @@ interface Decline {
 const NOT_DECLINED: Decline = { sending: false, sent: null, problem: null };
 
 const NONE_ANSWERED: ReadonlySet<string> = new Set();
-
-/** Every refusal of the last read as one text, so that a read that changes none renders nothing. */
-const allRefusals = ({ offers, actions }: SessionActionsResponse): string =>
-  offers.flatMap((offer) => refusalOf(offer, actions) ?? []).join('\n');
-
-/** After these answers a run that the server accepted is on its way. */
-const startsRun = (outcome: Outcome): boolean =>
-  outcome.kind === 'agent_started' || outcome.kind === 'reject_recorded';
-
-/** The reason a person typed for a reject, or null for any other request. */
-const reasonOf = (request: Pending): string | null => {
-  if (request.route !== 'agent' || request.interaction.event !== 'reject') return null;
-  const { payload } = request.interaction;
-  return payload !== null &&
-    typeof payload === 'object' &&
-    'reason' in payload &&
-    typeof payload.reason === 'string'
-    ? payload.reason
-    : null;
-};
-
-const rationaleOf = (surface: Surface, elementId: string): string | null => {
-  const rationale = surface.elements[elementId]?.props['rationale'];
-  return typeof rationale === 'string' ? rationale : null;
-};
-
-const sameRequest = (a: Omit<ActionRequest, 'idempotencyKey'>, b: ActionRequest): boolean =>
-  a.surfaceId === b.surfaceId &&
-  a.elementId === b.elementId &&
-  a.surfaceRev === b.surfaceRev &&
-  canonicalJson(a.args) === canonicalJson(b.args);
-
-const sameInteraction = (a: Interaction, b: Interaction): boolean =>
-  a.surfaceId === b.surfaceId &&
-  a.rev === b.rev &&
-  a.elementId === b.elementId &&
-  a.event === b.event &&
-  canonicalJson(a.payload) === canonicalJson(b.payload);
 
 /**
  * Sends what the case view dispatches and says honestly what the server answered.

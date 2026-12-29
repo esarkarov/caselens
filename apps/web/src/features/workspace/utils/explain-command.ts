@@ -138,6 +138,10 @@ export const settlesOffer = (outcome: Outcome): boolean =>
   outcome.kind === 'changed' ||
   outcome.kind === 'forbidden';
 
+/** After these answers a run that the server accepted is on its way. */
+export const startsRun = (outcome: Outcome): boolean =>
+  outcome.kind === 'agent_started' || outcome.kind === 'reject_recorded';
+
 export function recordOutcome(record: ActionRecord): Outcome {
   switch (record.status) {
     case 'executed':

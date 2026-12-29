@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Outcome } from '../models/command-outcome';
-import { describeOutcome, isTerminal, settlesOffer, toneOf } from './explain-command';
+import { describeOutcome, isTerminal, settlesOffer, startsRun, toneOf } from './explain-command';
 
 type Kind = Outcome['kind'];
 
@@ -75,6 +75,12 @@ describe('a proposal on screen', () => {
       'not_executed',
       'taken',
     ]);
+  });
+});
+
+describe('a run on its way', () => {
+  it('follows only an answer with which the server accepted one', () => {
+    expect(kindsWhere(startsRun)).toEqual(['agent_started', 'reject_recorded']);
   });
 });
 
