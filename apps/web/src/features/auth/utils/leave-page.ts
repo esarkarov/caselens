@@ -1,4 +1,4 @@
-import type { SessionEndReason } from './session-end';
+import type { SessionEndReason } from '../models/session-end-reason';
 import { signInAfter } from './sign-in-reason';
 
 /**

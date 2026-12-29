@@ -9,8 +9,8 @@ import { cn } from '@/shared/ui/cn';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 
-import { useSignIn } from '../queries';
-import { signInProblem } from '../sign-in-problem';
+import { signInProblem } from '../api/sign-in-problem';
+import { useSignIn } from '../hooks/use-sign-in';
 
 /** Hidden on every visit, a page that the browser kept and brings back included. */
 function usePasswordShown() {

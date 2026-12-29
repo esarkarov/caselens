@@ -11,7 +11,7 @@ import { workspaceKeys } from './infrastructure/queries';
 import { useSessionStream } from './use-session-stream';
 
 // The clearing ends with a document load, which jsdom does not do.
-vi.mock('@/features/auth/leave-page', () => ({ leavePage: vi.fn() }));
+vi.mock('@/features/auth/utils/leave-page', () => ({ leavePage: vi.fn() }));
 
 const surface = {
   schemaVersion: 1,

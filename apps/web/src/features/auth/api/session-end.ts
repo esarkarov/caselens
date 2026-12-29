@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 
-export type SessionEndReason = 'signed_out' | 'ended' | 'user_changed';
+import type { SessionEndReason } from '../models/session-end-reason';
 
 export interface SessionEndDeps {
   readonly client: QueryClient;

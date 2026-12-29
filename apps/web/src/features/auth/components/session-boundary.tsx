@@ -2,7 +2,7 @@
 
 import { MeResponse } from '@caselens/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 
 import { useMe } from '@/entities/person';
@@ -10,40 +10,12 @@ import { apiGet, isUnauthenticated } from '@/shared/api-client';
 import { closeEventSources } from '@/shared/sse/open-event-source';
 import { PRODUCT_TITLE } from '@/shared/utils/document-title';
 
-import { leavePage } from '../leave-page';
-import { authKeys, isSignIn } from '../queries';
-import { announceSignOut, onSignOutElsewhere } from '../session-channel';
-import { createSessionEnd, type SessionEndReason } from '../session-end';
-
-export interface SessionControl {
-  /** The server confirmed the sign-out: tell the other tabs, once, and clear this one. */
-  readonly signedOut: () => void;
-  /**
-   * A request answered `401`. While a sign-out waits for its answer this confirms it: the page
-   * leaves before a late answer could still tell the other tabs.
-   */
-  readonly lost: (reason: 'ended' | 'signed_out') => void;
-  /** Marks text the person has not sent until the returned function is called. */
-  readonly holdUnsent: () => () => void;
-  readonly hasUnsent: () => boolean;
-}
-
-const OUTSIDE: SessionControl = {
-  signedOut: () => undefined,
-  lost: () => undefined,
-  holdUnsent: () => () => undefined,
-  hasUnsent: () => false,
-};
-
-const SessionContext = createContext<SessionControl>(OUTSIDE);
-
-export const useSessionControl = (): SessionControl => useContext(SessionContext);
-
-/** While `unsent` is true, a sign-out asks first. */
-export function useUnsentWarning(unsent: boolean): void {
-  const { holdUnsent } = useSessionControl();
-  useEffect(() => (unsent ? holdUnsent() : undefined), [unsent, holdUnsent]);
-}
+import { authKeys, isSignIn } from '../api/auth';
+import { announceSignOut, onSignOutElsewhere } from '../api/session-channel';
+import { createSessionEnd } from '../api/session-end';
+import { SessionContext, type SessionControl } from '../hooks/use-session-control';
+import type { SessionEndReason } from '../models/session-end-reason';
+import { leavePage } from '../utils/leave-page';
 
 type View =
   | { readonly kind: 'shown' }

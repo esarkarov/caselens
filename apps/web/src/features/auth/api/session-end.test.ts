@@ -1,7 +1,8 @@
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createSessionEnd, type SessionEndReason } from './session-end';
+import type { SessionEndReason } from '../models/session-end-reason';
+import { createSessionEnd } from './session-end';
 
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

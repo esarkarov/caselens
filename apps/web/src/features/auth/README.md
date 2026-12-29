@@ -3,17 +3,17 @@
 Sign-in.
 
 - `components/sign-in-form.tsx` — posts to `/api/v1/auth/sign-in/email` through `shared/api-client`. The web app has no Better Auth client.
-- `queries.ts` — the sign-in mutation; a successful sign-in clears the query cache.
+- `api/auth.ts` — the sign-in and sign-out requests and their keys. `hooks/use-sign-in.ts` — the sign-in mutation; a successful sign-in clears the query cache.
 
 A `429` (P7-S2) shows "Too many sign-in attempts. Nothing was checked." with the wait, in the same words for every email, so it does not say whether an account exists.
 
 Sign-out and the end of a session (UI milestone M0, 2026-12-24):
 
-- `components/sign-out.tsx` — posts `/api/v1/auth/sign-out` through `shared/api-client`; a `2xx` or `401` is signed out. Until the server confirms it nothing is cleared, and a failure says "Not signed out: …". With unsent text it asks first, "Stay" before "Sign out".
-- `components/session-boundary.tsx` — wraps the `(app)` layout and runs the clearing for a confirmed sign-out, a `401` from any query or mutation (not sign-in's), another tab's sign-out and a page restored from the back-forward cache. `useUnsentWarning(unsent)` marks text the person has not sent.
-- `session-end.ts` — the one clearing, once: close the streams, cancel queries, clear and keep empty the caches, replace the page, then load the sign-in page. `leave-page.ts` does the last step.
-- `session-channel.ts` — the BroadcastChannel `caselens-auth`; its only message is `signed-out`.
-- `sign-in-reason.ts` and `components/sign-in-notice.tsx` — `/sign-in?reason=ended` or `signed-out`, read from a fixed list; any other value shows nothing.
+- `components/sign-out.tsx` — posts `/api/v1/auth/sign-out` through `hooks/use-sign-out.ts`; a `2xx` or `401` is signed out. Until the server confirms it nothing is cleared, and a failure says "Not signed out: …". With unsent text it asks first, "Stay" before "Sign out".
+- `components/session-boundary.tsx` — wraps the `(app)` layout and runs the clearing for a confirmed sign-out, a `401` from any query or mutation (not sign-in's), another tab's sign-out and a page restored from the back-forward cache. `hooks/use-session-control.ts` holds its context. `useUnsentWarning(unsent)` (`hooks/use-unsent-warning.ts`) marks text the person has not sent.
+- `api/session-end.ts` — the one clearing, once: close the streams, cancel queries, clear and keep empty the caches, replace the page, then load the sign-in page. `utils/leave-page.ts` does the last step.
+- `api/session-channel.ts` — the BroadcastChannel `caselens-auth`; its only message is `signed-out`.
+- `utils/sign-in-reason.ts` and `components/sign-in-notice.tsx` — `/sign-in?reason=ended` or `signed-out`, read from a fixed list; any other value shows nothing.
 
 The account menu (UI milestone M11, 2026-12-25):
 
@@ -25,6 +25,6 @@ A `401` while a sign-out waits for its answer (B92, 2026-12-25): it confirms the
 
 Sign-in and the person's name (UI milestone M15, 2026-12-27; replaces the words of the `429` and the name of the account button above):
 
-- `sign-in-problem.ts` — why a sign-in failed, only as far as the answer proves it: a wrong email or password (Better Auth's code), an address that is not accepted (the exact refusal of the API's origin check), too many attempts with the wait, a `5xx`, no network, or "Sign-in failed. Try again.". It has to match the words of `requireAllowedOrigin` in `apps/api/src/platform/http`.
+- `api/sign-in-problem.ts` — why a sign-in failed, only as far as the answer proves it: a wrong email or password (Better Auth's code), an address that is not accepted (the exact refusal of the API's origin check), too many attempts with the wait, a `5xx`, no network, or "Sign-in failed. Try again.". It has to match the words of `requireAllowedOrigin` in `apps/api/src/platform/http`.
 - `components/sign-in-form.tsx` — the message stands above the fields. After a wrong password the email stays, the password is cleared and takes the focus, and both fields are marked alike; any other message takes the focus itself. While it signs in, the button says so and nothing is sent twice. "Show password" starts hidden, also when the browser brings the page back.
 - `components/account-menu.tsx` — the person's own name from `/me` with the role below it, and the role alone without a name. The button is named "Account: <name>, <role>"; a long name is cut on the screen only.

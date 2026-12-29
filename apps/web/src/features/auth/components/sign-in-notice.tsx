@@ -1,4 +1,4 @@
-import { signInNotice } from '../sign-in-reason';
+import { signInNotice } from '../utils/sign-in-reason';
 
 /** Why the person is here, from a fixed list; an unknown value shows nothing and is never printed. */
 export function SignInNotice({ reason }: Readonly<{ reason: unknown }>) {

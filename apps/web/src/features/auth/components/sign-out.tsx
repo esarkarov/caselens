@@ -6,8 +6,8 @@ import { isRequestNotVerified } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
 import { Modal, ModalCancel } from '@/shared/ui/modal';
 
-import { useSignOut } from '../queries';
-import { useSessionControl } from './session-boundary';
+import { useSessionControl } from '../hooks/use-session-control';
+import { useSignOut } from '../hooks/use-sign-out';
 
 const problemOf = (error: unknown): string =>
   isRequestNotVerified(error)

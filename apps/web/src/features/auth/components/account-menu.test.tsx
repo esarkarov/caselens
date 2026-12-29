@@ -7,15 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@/shared/ui/theme-provider';
 import type { ExplicitTheme } from '@/shared/utils/theme';
 
-import { leavePage } from '../leave-page';
-import type * as SessionChannel from '../session-channel';
-import { announceSignOut } from '../session-channel';
+import type * as SessionChannel from '../api/session-channel';
+import { announceSignOut } from '../api/session-channel';
+import { useUnsentWarning } from '../hooks/use-unsent-warning';
+import { leavePage } from '../utils/leave-page';
 import { AccountMenu } from './account-menu';
-import { SessionBoundary, useUnsentWarning } from './session-boundary';
+import { SessionBoundary } from './session-boundary';
 import { SignOutProvider } from './sign-out';
 
-vi.mock('../leave-page', () => ({ leavePage: vi.fn() }));
-vi.mock('../session-channel', async (original) => ({
+vi.mock('../utils/leave-page', () => ({ leavePage: vi.fn() }));
+vi.mock('../api/session-channel', async (original) => ({
   ...(await original<typeof SessionChannel>()),
   announceSignOut: vi.fn(),
 }));

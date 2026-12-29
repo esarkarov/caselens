@@ -5,13 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiGet, apiSend } from '@/shared/api-client';
 import { openEventSource } from '@/shared/sse/open-event-source';
 
-import { leavePage } from '../leave-page';
-import { useSignIn } from '../queries';
-import { announceSignOut } from '../session-channel';
+import { announceSignOut } from '../api/session-channel';
+import { useSignIn } from '../hooks/use-sign-in';
+import { leavePage } from '../utils/leave-page';
 import { SessionBoundary } from './session-boundary';
 import { SignOutProvider, useSignOutRequest } from './sign-out';
 
-vi.mock('../leave-page', () => ({ leavePage: vi.fn() }));
+vi.mock('../utils/leave-page', () => ({ leavePage: vi.fn() }));
 const left = vi.mocked(leavePage);
 
 const organizationId = globalThis.crypto.randomUUID();

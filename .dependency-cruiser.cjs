@@ -68,12 +68,7 @@ const WEB_IMPURE_SHARED = `${WEB}shared/(ui|api-client|sse)/`;
 /** Modules at the root of a slice that are not an entry, a hook, a query file or a test double. */
 const WEB_PLAIN_MODULE = {
   path: `${WEB_SLICE}[^/]+\\.ts$`,
-  pathNot: [
-    TEST_FILES,
-    `${WEB_SLICE}(index|use-[^/]+|[^/]*queries|fake-[^/]+)\\.ts$`,
-    // Exception without an end date: a rule about the Query client.
-    `${WEB}features/auth/session-end\\.ts$`,
-  ],
+  pathNot: [TEST_FILES, `${WEB_SLICE}(index|use-[^/]+|[^/]*queries|fake-[^/]+)\\.ts$`],
 };
 
 const webFeatureEdgeRules = [
