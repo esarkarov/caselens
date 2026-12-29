@@ -1,1 +1,1 @@
-export type SessionEndReason = 'signed_out' | 'ended' | 'user_changed';
+export type SessionEndReason = 'signed_out' | 'ended' | 'not_signed_in' | 'user_changed';

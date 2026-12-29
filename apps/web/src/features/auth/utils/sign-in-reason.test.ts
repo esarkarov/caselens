@@ -31,4 +31,8 @@ describe('sign-in reasons', () => {
       expect(signInNotice(value)).not.toBeNull();
     }
   });
+
+  it('gives no reason when nobody was signed in', () => {
+    expect(signInAfter('not_signed_in')).toBe('/sign-in');
+  });
 });

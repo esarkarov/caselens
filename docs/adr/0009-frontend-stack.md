@@ -245,3 +245,12 @@ This changes one case of "Who calls it" in the M0 status note above ("a `401` fr
 [ADR 0016](0016-web-responsibility-folders.md) supersedes the amendment of 2026-12-03 "splitting a feature's queries": keys, options, hooks and mutations no longer share `queries.ts` or `<resource>-queries.ts` files at the feature root. Request functions, query keys and `queryOptions` go in `api/`, query and mutation hooks in `hooks/`.
 
 One key factory for each resource, imports from other features through `index.ts`, the stack, data fetching in the browser and the ban on Server Actions and route handlers stay. The code still has the old files until an approved batch moves them.
+
+## Status note (2026-12-29): a `401` before anyone was signed in
+
+This changes one case of the notes of 2026-12-24 (M0) and 2026-12-25 (B92): "a `401` without a waiting sign-out … says that the session ended". Decided by the owner. The rest of those notes stands.
+
+- **Rule.** A `401` says that the session ended only when the loaded page had a confirmed signed-in person: a successful answer to one of its requests. Without one, the plain `/sign-in` opens with no `reason` and no message. Before, a new visitor read "You are signed out.".
+- **Unchanged.** The clearing runs in full in every case. So do sign-out, a session that ends during work, a changed user and a sign-out in another tab.
+- **Limit.** A reload, a new tab, or Back after a sign-out loads a new page, which has no confirmed person, so it opens the plain page too. Telling them apart would need something stored in the browser.
+- **Where.** `SessionBoundary`, reason `not_signed_in`. Tests: `session-boundary.test.tsx` and `tests/e2e/src/smoke.spec.ts`.

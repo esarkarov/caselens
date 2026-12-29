@@ -6,8 +6,10 @@ const NOTICES: ReadonlyMap<string, string> = new Map([
   ['signed-out', 'You are signed out.'],
 ]);
 
-export const signInAfter = (reason: 'ended' | 'signed_out'): string =>
-  `${SIGN_IN_PATH}?reason=${reason === 'ended' ? 'ended' : 'signed-out'}`;
+export const signInAfter = (reason: 'ended' | 'signed_out' | 'not_signed_in'): string =>
+  reason === 'not_signed_in'
+    ? SIGN_IN_PATH
+    : `${SIGN_IN_PATH}?reason=${reason === 'ended' ? 'ended' : 'signed-out'}`;
 
 export const signInNotice = (value: unknown): string | null =>
   typeof value === 'string' ? (NOTICES.get(value) ?? null) : null;

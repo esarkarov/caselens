@@ -104,8 +104,10 @@ function SignOutButton() {
   );
 }
 
-function show(children = <CaseData />) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function show(
+  children = <CaseData />,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   render(
     <QueryClientProvider client={client}>
       <SessionBoundary>{children}</SessionBoundary>
@@ -172,15 +174,29 @@ describe('SessionBoundary', () => {
     expect(left.mock.calls).toEqual([['ended']]);
   });
 
-  it('says only that the person is signed out when this page never had a signed-in answer', async () => {
+  it('says nothing about a session when nobody was signed in here, and clears all the same', async () => {
     server.me = () => refused(401, 'unauthenticated');
     server.other = () => refused(401, 'unauthenticated');
-    show();
+    const client = show();
 
     await waitFor(() => {
-      expect(left.mock.calls).toEqual([['signed_out']]);
+      expect(left.mock.calls).toEqual([['not_signed_in']]);
     });
-    expect(screen.getByRole('status')).toHaveTextContent('You are signed out.');
+    expect(screen.getByRole('status')).toHaveTextContent(/^Opening the sign-in page…$/);
+    expect(client.getQueryCache().getAll()).toEqual([]);
+  });
+
+  it('says the session ended when the person was confirmed before they left the app and came back', async () => {
+    server.me = () => refused(401, 'unauthenticated');
+    server.other = () => refused(401, 'unauthenticated');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['navigation', 'me'], me(userId));
+    show(<CaseData />, client);
+
+    await waitFor(() => {
+      expect(left.mock.calls).toEqual([['ended']]);
+    });
+    expect(client.getQueryCache().getAll()).toEqual([]);
   });
 
   it('clears once when several requests answer 401 together', async () => {
@@ -418,6 +434,22 @@ describe('SessionBoundary', () => {
         expect(left.mock.calls).toEqual([['ended']]);
       });
       expect(screen.queryByText('HG-1001: a customer')).toBeNull();
+    });
+
+    it('says nothing about a session when nobody was confirmed before the page was left', async () => {
+      server.me = () => 'no answer';
+      server.other = () => 'no answer';
+      show();
+      await waitFor(() => {
+        expect(server.requests).toHaveLength(2);
+      });
+      server.me = () => refused(401, 'unauthenticated');
+
+      pageShow(true);
+
+      await waitFor(() => {
+        expect(left.mock.calls).toEqual([['not_signed_in']]);
+      });
     });
 
     it('clears and loads the page again when someone else is signed in now', async () => {

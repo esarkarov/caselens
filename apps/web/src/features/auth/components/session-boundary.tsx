@@ -26,6 +26,7 @@ type View =
 const ENDED_WORDS: Readonly<Record<SessionEndReason, string>> = {
   signed_out: 'You are signed out. Opening the sign-in page…',
   ended: 'Your session ended. Opening the sign-in page…',
+  not_signed_in: 'Opening the sign-in page…',
   user_changed: 'Someone else is signed in now. Loading the page again…',
 };
 
@@ -49,10 +50,15 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
   const [view, setView] = useState<View>({ kind: 'shown' });
   const [{ session, control, known }] = useState(() => {
     const unsent = new Set<symbol>();
-    const user: { id: string | null; remember: (userId: string) => void } = {
+    let confirmed = false;
+    const user: { id: string | null; confirm: () => void; remember: (userId: string) => void } = {
       id: null,
+      confirm: () => {
+        confirmed = true;
+      },
       remember: (userId) => {
         user.id = userId;
+        confirmed = true;
       },
     };
     const ending = createSessionEnd({
@@ -73,9 +79,9 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
         told = true;
         ending.end('signed_out');
       },
-      lost: (reason) => {
+      lost: () => {
         if (client.isMutating({ mutationKey: authKeys.signOut() }) > 0) value.signedOut();
-        else ending.end(reason);
+        else ending.end(confirmed ? 'ended' : 'not_signed_in');
       },
       holdUnsent: () => {
         const held = Symbol('unsent');
@@ -90,19 +96,15 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
   });
 
   useEffect(() => {
-    let answered = false;
-    const lost = () => {
-      control.lost(answered ? 'ended' : 'signed_out');
-    };
     const stopQueries = client.getQueryCache().subscribe((event) => {
       if (event.type !== 'updated') return;
-      if (event.action.type === 'success') answered = true;
-      if (event.action.type === 'error' && isUnauthenticated(event.action.error)) lost();
+      if (event.action.type === 'success') known.confirm();
+      if (event.action.type === 'error' && isUnauthenticated(event.action.error)) control.lost();
     });
     const stopMutations = client.getMutationCache().subscribe((event) => {
       if (event.type !== 'updated' || event.action.type !== 'error') return;
       if (isSignIn(event.mutation.options.mutationKey)) return;
-      if (isUnauthenticated(event.action.error)) lost();
+      if (isUnauthenticated(event.action.error)) control.lost();
     });
     const stopListening = onSignOutElsewhere(() => {
       session.end('signed_out');
@@ -112,7 +114,7 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
       stopMutations();
       stopListening();
     };
-  }, [client, control, session]);
+  }, [client, control, known, session]);
 
   useEffect(() => {
     const settle = (next: View) => {
@@ -127,7 +129,7 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
         if (answer.principal.userId === known.id) settle({ kind: 'shown' });
         else session.end('user_changed');
       } catch (error) {
-        if (isUnauthenticated(error)) control.lost('ended');
+        if (isUnauthenticated(error)) control.lost();
         else settle({ kind: 'unverified' });
       }
     };

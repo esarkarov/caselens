@@ -23,6 +23,8 @@ The account menu (UI milestone M11, 2026-12-25):
 
 A `401` while a sign-out waits for its answer (B92, 2026-12-25): it confirms the sign-out, whichever request got it. `session-boundary.tsx` owns the message to the other tabs, so it is sent once, before the page leaves; a late sign-out answer adds nothing. Without a waiting sign-out, or after one that failed, a `401` means that the session ended and no other tab is told.
 
+A `401` before anyone was confirmed (2026-12-29): the page never had a signed-in answer, so there is no session to speak of. The clearing runs as always, and the plain `/sign-in` opens without a message. "Confirmed" lasts as long as the loaded page: a reload or a new tab starts without it, because nothing about the person is stored in the browser.
+
 Sign-in and the person's name (UI milestone M15, 2026-12-27; replaces the words of the `429` and the name of the account button above):
 
 - `api/sign-in-problem.ts` — why a sign-in failed, only as far as the answer proves it: a wrong email or password (Better Auth's code), an address that is not accepted (the exact refusal of the API's origin check), too many attempts with the wait, a `5xx`, no network, or "Sign-in failed. Try again.". It has to match the words of `requireAllowedOrigin` in `apps/api/src/platform/http`.

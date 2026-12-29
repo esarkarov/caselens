@@ -153,13 +153,16 @@ describe('useSessionStream', () => {
     );
     renderHook(() => useSessionStream(sessionId, snapshot(2, 'gathering')), { wrapper });
     const [source] = FakeEventSource.instances;
+    act(() => {
+      client.setQueryData(workspaceKeys.snapshot(sessionId), snapshot(2, 'gathering'));
+    });
     server.status = 401;
 
     act(() => {
       source?.fail();
     });
 
-    expect(await screen.findByRole('status')).toHaveTextContent('You are signed out.');
+    expect(await screen.findByRole('status')).toHaveTextContent('Your session ended.');
     expect(FakeEventSource.instances.every((opened) => opened.readyState === 2)).toBe(true);
     expect(client.getQueryCache().getAll()).toEqual([]);
   });

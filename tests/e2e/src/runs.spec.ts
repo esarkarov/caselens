@@ -515,7 +515,7 @@ test('Back after signing out shows no case data, and a page restored from the ca
   await signOut(page);
   await expect(page).toHaveURL(/\/sign-in\?reason=signed-out$/);
   await page.goBack();
-  await expect(page).toHaveURL(/\/sign-in\?reason=(ended|signed-out)$/);
+  await expect(page).toHaveURL(/\/sign-in(\?reason=(ended|signed-out))?$/);
   await expect(investigation(page)).toHaveCount(0);
   await expect(page.getByRole('link', { name: new RegExp(`^${CASES.happy}:`) })).toHaveCount(0);
 });
