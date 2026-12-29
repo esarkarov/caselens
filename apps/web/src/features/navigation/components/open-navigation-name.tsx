@@ -3,7 +3,7 @@
 import { useMe } from '@/entities/person';
 import { useWaitingCount } from '@/features/approvals';
 
-import { linksFor } from '../links';
+import { linksFor } from '../utils/links';
 import { CountMarker } from './count-marker';
 
 const NAME = 'Open navigation';

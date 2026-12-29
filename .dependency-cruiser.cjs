@@ -71,8 +71,7 @@ const WEB_PLAIN_MODULE = {
   pathNot: [
     TEST_FILES,
     `${WEB_SLICE}(index|use-[^/]+|[^/]*queries|fake-[^/]+)\\.ts$`,
-    // Exceptions without an end date: the shell's React contexts, and a rule about the Query client.
-    `${WEB}features/navigation/shell-context\\.ts$`,
+    // Exception without an end date: a rule about the Query client.
     `${WEB}features/auth/session-end\\.ts$`,
   ],
 };

@@ -3,7 +3,7 @@
 import { Tooltip } from 'radix-ui';
 import { useState, type ReactNode } from 'react';
 
-import { useShellPlace } from '../shell-context';
+import { useShellPlace } from '../hooks/use-shell-place';
 
 /**
  * In the rail, shows a control's name on hover and on focus; Escape closes it. The name itself is

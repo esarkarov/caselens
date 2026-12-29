@@ -16,9 +16,9 @@ import { usePathname } from 'next/navigation';
 import { useWaitingCount } from '@/features/approvals';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 
-import { linksFor, type NavigationLink } from '../links';
-import { isCurrent } from '../page-name';
-import { useShellPlace } from '../shell-context';
+import { useShellPlace } from '../hooks/use-shell-place';
+import { linksFor, type NavigationLink } from '../utils/links';
+import { isCurrent } from '../utils/page-name';
 import { CountMarker } from './count-marker';
 import { RailTooltip } from './rail-tooltip';
 

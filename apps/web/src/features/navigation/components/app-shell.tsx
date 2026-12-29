@@ -8,10 +8,11 @@ import { useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/shared/ui/cn';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 
-import { pageName } from '../page-name';
-import { PageReferenceContext, ShellPlaceContext, type ShellPlace } from '../shell-context';
-import { sidebarCookie, type SidebarChoice } from '../sidebar-choice';
-import { useViewport, type Viewport } from '../use-viewport';
+import { PageReferenceContext } from '../hooks/use-page-reference';
+import { ShellPlaceContext, type ShellPlace } from '../hooks/use-shell-place';
+import { useViewport, type Viewport } from '../hooks/use-viewport';
+import { pageName } from '../utils/page-name';
+import { sidebarCookie, type SidebarChoice } from '../utils/sidebar-choice';
 import { CollapseControl } from './collapse-control';
 import { OpenNavigationName } from './open-navigation-name';
 import { SidebarContent } from './sidebar-content';

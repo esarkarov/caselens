@@ -5,8 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { usePageReference } from '../shell-context';
-import type { SidebarChoice } from '../sidebar-choice';
+import { usePageReference } from '../hooks/use-page-reference';
+import type { SidebarChoice } from '../utils/sidebar-choice';
 import { AppShell } from './app-shell';
 
 const route = { pathname: '/cases' };
