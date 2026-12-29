@@ -24,13 +24,14 @@ import {
 import { sendCommand, type SendCommandPorts } from './application/send-command';
 import { declineProposal, requestAction } from './infrastructure/action-queries';
 import { errorOutcome } from './infrastructure/command-error';
-import { isTerminal, settlesOffer, type OfferBlock, type Outcome } from './domain/command-outcome';
+import type { OfferBlock, Outcome } from './models/command-outcome';
+import { isTerminal, settlesOffer } from './utils/explain-command';
 import { declineProblem } from './infrastructure/decline-error';
-import { cardChanged, isStored, type DeclineProblem } from './domain/decline-problem';
-import { NOT_ACCEPTED, refusalOf } from './domain/offer-refusal';
+import { cardChanged, isStored, type DeclineProblem } from './utils/decline-problem';
+import { NOT_ACCEPTED, refusalOf } from './utils/offer-refusal';
 import { sendInteraction, snapshotQuery } from './infrastructure/queries';
-import type { Pending } from './domain/pending-request';
-import { rejectionEnd, type PendingRejection } from './domain/rejection-end';
+import type { Pending } from './models/pending-request';
+import { rejectionEnd, type PendingRejection } from './utils/rejection-end';
 
 /** An approve waiting for the person's confirmation; nothing was sent for it. */
 export interface PendingApproval {

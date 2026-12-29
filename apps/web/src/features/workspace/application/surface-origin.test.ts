@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SURFACE_CAPTIONS } from '@/entities/session/rules';
 
-import { awaitingUserWord } from '../domain/awaiting-user-word';
+import { awaitingUserWord } from '../utils/awaiting-user-word';
 import { FakeEventSource, events, runId, snapshot } from '../fake-event-source';
 import { trackSurfaceOrigin } from './surface-origin';
 

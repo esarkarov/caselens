@@ -1,6 +1,6 @@
 import { ApiError } from '@/shared/api-client';
 
-import type { RunCap, RunCapReached } from '../domain/run-cap';
+import type { RunCap, RunCapReached } from '../models/run-cap';
 
 /** The API's words for a reached cap (ADR 0014, D9); they name the cap and never its amount. */
 const CAP_MESSAGES: Readonly<Record<string, RunCap>> = {

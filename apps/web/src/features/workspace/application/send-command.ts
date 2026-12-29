@@ -6,14 +6,14 @@ import type {
   SessionSnapshot,
 } from '@caselens/contracts';
 
+import type { Outcome } from '../models/command-outcome';
+import type { Pending } from '../models/pending-request';
 import {
   actionConflict,
   interactionConflict,
   recordOutcome,
   rejectOutcome,
-  type Outcome,
-} from '../domain/command-outcome';
-import type { Pending } from '../domain/pending-request';
+} from '../utils/explain-command';
 
 export interface SendCommandPorts {
   readonly requestAction: (body: ActionRequest) => Promise<ActionResponse>;

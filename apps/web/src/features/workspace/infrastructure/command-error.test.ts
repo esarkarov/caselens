@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiContractError, ApiError } from '@/shared/api-client';
 
 import { errorOutcome } from './command-error';
-import type { Outcome } from '../domain/command-outcome';
+import type { Outcome } from '../models/command-outcome';
 
 type Mapped = Outcome | 'conflict';
 

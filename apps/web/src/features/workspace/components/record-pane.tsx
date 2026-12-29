@@ -9,8 +9,8 @@ import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '@/shared/constants/case-word
 import { unbroken } from '@/shared/ui/unbroken';
 
 import { useSessionActions } from '../infrastructure/action-queries';
-import { orderCurrency } from '../domain/order-currency';
-import { lookupsOf } from '../domain/run-activity';
+import { orderCurrency } from '../utils/order-currency';
+import { lookupsOf } from '../utils/run-activity';
 import { ActionsPanel } from './actions-panel';
 import { PartHeading } from './part-heading';
 import { RefundLimits } from './refund-limits';

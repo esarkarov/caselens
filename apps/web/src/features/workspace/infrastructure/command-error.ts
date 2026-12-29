@@ -8,7 +8,7 @@ import {
   unavailableOf,
 } from '@/shared/api-client';
 
-import type { Outcome } from '../domain/command-outcome';
+import type { Outcome } from '../models/command-outcome';
 import { runCapReached } from './run-cap-answer';
 
 function denialReasonOf(error: ApiError): DenialReason | null {

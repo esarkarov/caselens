@@ -12,7 +12,7 @@ import {
 import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/constants/result-not-known';
 
 import { useCancelRun, useRetryRun, useStartRun } from './infrastructure/queries';
-import { describeRunCap } from './domain/run-cap';
+import { describeRunCap } from './utils/explain-run-cap';
 import { runCapReached } from './infrastructure/run-cap-answer';
 
 type RunCommand = 'start' | 'retry' | 'cancel';

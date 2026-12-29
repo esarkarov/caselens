@@ -3,7 +3,7 @@ import { createSessionSequencer, createSurfaceStore } from '@caselens/renderer';
 import { describe, expect, it } from 'vitest';
 
 import { FakeEventSource, events, runId, snapshot } from '../fake-event-source';
-import { lookupName, lookupsOf, viewChangeOf, type Lookup } from '../domain/run-activity';
+import { lookupName, lookupsOf, viewChangeOf, type Lookup } from '../utils/run-activity';
 import { trackRunEvents } from './run-events';
 
 type Tool = Extract<ServerEvent, { type: 'tool.started' }>['payload']['tool'];

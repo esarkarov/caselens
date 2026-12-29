@@ -16,8 +16,8 @@ import { unbroken } from '@/shared/ui/unbroken';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
 import { useSessionActions } from '../infrastructure/action-queries';
-import { refusalOf } from '../domain/offer-refusal';
-import { readingOrder } from '../domain/reading-order';
+import { refusalOf } from '../utils/offer-refusal';
+import { readingOrder } from '../utils/reading-order';
 import { PartHeading } from './part-heading';
 
 const STATUS_WORDS: Readonly<Record<ActionStatus, string>> = {

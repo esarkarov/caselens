@@ -10,9 +10,9 @@ import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { unbroken } from '@/shared/ui/unbroken';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
-import { withoutBoldMarks } from '../domain/bold-marks';
-import { viewChangeOf } from '../domain/run-activity';
-import { isActiveRun } from '../domain/run-status';
+import { withoutBoldMarks } from '../utils/bold-marks';
+import { viewChangeOf } from '../utils/run-activity';
+import { isActiveRun } from '../utils/run-status';
 import type { RunCommands } from '../use-run-commands';
 import { PartHeading } from './part-heading';
 import { QuestionForm } from './question-form';

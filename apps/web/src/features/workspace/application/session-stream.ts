@@ -1,8 +1,8 @@
 import type { ServerEvent, SessionSnapshot } from '@caselens/contracts';
 import type { EventSourceLike, SessionSequencer } from '@caselens/renderer';
 
-import type { Connection } from '../domain/connection';
-import { isActiveRun } from '../domain/run-status';
+import type { Connection } from '../models/connection';
+import { isActiveRun } from '../utils/run-status';
 
 export interface StreamStatus {
   readonly connection: Connection;

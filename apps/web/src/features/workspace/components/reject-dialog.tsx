@@ -2,7 +2,7 @@
 
 import { ReasonDialog } from '@/shared/ui/reason-dialog';
 
-import type { PendingRejection } from '../domain/rejection-end';
+import type { PendingRejection } from '../utils/rejection-end';
 
 export interface RejectDialogProps {
   readonly rejection: PendingRejection | null;

@@ -3,7 +3,8 @@ import type { ActionOffer, ActionRecord, ActionStatus } from '@caselens/contract
 import { sameOffer } from '@/entities/session/rules';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
-import { BLOCK_WORDS, type OfferBlock } from './command-outcome';
+import type { OfferBlock } from '../models/command-outcome';
+import { BLOCK_WORDS } from './explain-command';
 
 /** The server did not accept the action, and nothing more is known. */
 export const NOT_ACCEPTED = 'Not available. The server did not accept this action.';

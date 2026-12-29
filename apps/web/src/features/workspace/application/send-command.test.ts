@@ -8,8 +8,8 @@ import {
 } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
-import type { Outcome } from '../domain/command-outcome';
-import type { Pending } from '../domain/pending-request';
+import type { Outcome } from '../models/command-outcome';
+import type { Pending } from '../models/pending-request';
 import { sessionId, snapshot } from '../fake-event-source';
 import { sendCommand, type SendCommandPorts } from './send-command';
 

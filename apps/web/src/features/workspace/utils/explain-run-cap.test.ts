@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { ApiError } from '@/shared/api-client';
 
-import { describeRunCap } from '../domain/run-cap';
-import { runCapReached } from './run-cap-answer';
+import { describeRunCap } from './explain-run-cap';
+import { runCapReached } from '../infrastructure/run-cap-answer';
 
 const DAILY =
   'Your organization has reached its daily limit of agent runs. Runs can start again after midnight UTC.';

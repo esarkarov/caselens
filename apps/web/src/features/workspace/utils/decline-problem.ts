@@ -2,7 +2,7 @@ import type { ActionRef, Interaction, SessionActionsResponse } from '@caselens/c
 
 import { rejectionOf, sameOffer } from '@/entities/session/rules';
 
-import type { OfferBlock } from './command-outcome';
+import type { OfferBlock } from '../models/command-outcome';
 
 /** Why a rejection was not stored, for the dialog that still holds its reason. */
 export interface DeclineProblem {
