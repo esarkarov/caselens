@@ -5,10 +5,10 @@ import { usePathname } from 'next/navigation';
 import { Dialog } from 'radix-ui';
 import { useRef, useState, type ReactNode } from 'react';
 
+import { PageReferenceContext } from '@/shared/hooks/use-page-reference';
 import { cn } from '@/shared/ui/cn';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 
-import { PageReferenceContext } from '../hooks/use-page-reference';
 import { ShellPlaceContext, type ShellPlace } from '../hooks/use-shell-place';
 import { useViewport, type Viewport } from '../hooks/use-viewport';
 import { pageName } from '../utils/page-name';

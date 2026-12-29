@@ -49,3 +49,11 @@ By the owner. [ADR 0016](0016-web-responsibility-folders.md) supersedes:
 - **The list of ports as a standing convention.** A port or adapter is a case-by-case decision of the owner. The tests that pass a transport in stay.
 
 These stay: the import direction, the four entities and their isolation, the two entries of `session`, the five imports between features, no `views` or `widgets`, no role suffix, and the authority of the server.
+
+## Amendment (2026-12-30): three imports between features
+
+By the owner. `audit` and `workspace` no longer import `navigation`, so the list goes from 5 to 3: `workspace` to `auth`, `auth` to `navigation`, `navigation` to `approvals`. `audit` has no entry any more and imports no feature.
+
+- **`CaseBreadcrumb`** is in `entities/case`: it draws the way to a case, and two features show it.
+- **`usePageReference` and its context** are in `shared/hooks/`. The reference itself stays in `AppShell`, which gives the setter to the context.
+- **Enforcement:** `FEATURE_EDGES` in `.dependency-cruiser.cjs`, with a planted violation for each of the two imports in `tests/repo`.

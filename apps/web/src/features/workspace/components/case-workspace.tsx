@@ -5,8 +5,8 @@ import { useState } from 'react';
 
 import { useCase } from '@/entities/case';
 import { sessionQuery } from '@/entities/session';
-import { usePageReference } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
+import { usePageReference } from '@/shared/hooks/use-page-reference';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { snapshotQuery } from '../api/session-reads';

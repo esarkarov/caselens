@@ -54,7 +54,7 @@ Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-
 | `sse/`                  | `shared/api-client`, types of `@caselens/renderer`                                                                                   | React, TanStack Query, other shared folders |
 | `models/`, `constants/` | Contract types                                                                                                                       | React, TanStack Query, transport code       |
 | `utils/`                | Contracts, other shared utils                                                                                                        | React, TanStack Query, transport code       |
-| `hooks/`                | React                                                                                                                                | `shared/ui`, transport code                 |
+| `hooks/`                | React, `shared/utils`                                                                                                                | `shared/ui`, transport code                 |
 | `ui/`                   | `shared/ui`, `shared/models`, `shared/utils`; React, Next.js and the UI libraries; from `shared/api-client` only what reads an error | A request function, `shared/sse`            |
 
 | Query client, providers, theme                  | Home                           | May import                                                                                                                                                         | Never imports                             |
@@ -66,7 +66,7 @@ Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-
 - **Libraries.** Components and hooks use React and the hooks of TanStack Query; components also Next.js, Radix UI and icons.
 - **Reading an error is not a request.** A component may use `ApiError`, `isUnauthenticated`, `isRequestNotVerified` and the feature's own functions that read an error, such as `isRefused` and `signInProblem`.
 - **Transport code** is Axios, `shared/api-client`, `shared/sse` and the feature's `api/`.
-- **An approved feature** is one of the five imports between features ([ADR 0015](../../adr/0015-frontend-layers.md)). The list only shrinks.
+- **An approved feature** is one of the three imports between features ([ADR 0015](../../adr/0015-frontend-layers.md)). The list only shrinks.
 - **Exceptions, each for one file.** `features/auth/components/session-boundary.tsx` ends a session, so it uses the session functions of its `api/` and closes the streams of `shared/sse`; its own `/me` request goes in a later step. `features/audit/utils/surface-at.ts` uses `createSurfaceStore` of `@caselens/renderer`, a package that also reaches React.
 
 The rules that check these tables are listed in the [guide](../../frontend-architecture.md#what-enforces-what). `schemas/` and `config/` have no rule, because no slice has such a folder yet; the first one brings its rule.

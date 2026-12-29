@@ -5,10 +5,10 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useMemo, useRef } from 'react';
 
-import { useCase } from '@/entities/case';
+import { CaseBreadcrumb, useCase } from '@/entities/case';
 import { sessionActionsQuery, sessionQuery } from '@/entities/session';
-import { CaseBreadcrumb, usePageReference } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
+import { usePageReference } from '@/shared/hooks/use-page-reference';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { PAGE_FRAME } from '@/shared/ui/page-frame';

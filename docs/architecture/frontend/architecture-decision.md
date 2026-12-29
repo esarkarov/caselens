@@ -35,7 +35,7 @@ Imports flow `app` → `features` → `entities` → `shared`; a level may skip 
 
 - `app/` integrates the framework and composes features. Business code belongs in `features/`.
 - `shared/` is no dumping ground.
-- Imports between features are the five that exist today: `workspace` to `auth` and `navigation`, `audit` to `navigation`, `auth` to `navigation`, `navigation` to `approvals`. The list may only get shorter. For a real need, first ask whether the code is an entity, a shared capability or composition for `app/`. Don't create an entity only to pass a boundary rule.
+- Imports between features are the three that exist today: `workspace` to `auth`, `auth` to `navigation`, `navigation` to `approvals`. The list may only get shorter. For a real need, first ask whether the code is an entity, a shared capability or composition for `app/`. Don't create an entity only to pass a boundary rule.
 
 ## 4. Features
 

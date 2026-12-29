@@ -54,10 +54,9 @@ const WEB_NO_ROUTE_HANDLERS_COMMENT =
  * import is gone; a new one needs the owner's approval.
  */
 const FEATURE_EDGES = {
-  audit: ['navigation'],
   auth: ['navigation'],
   navigation: ['approvals'],
-  workspace: ['auth', 'navigation'],
+  workspace: ['auth'],
 };
 
 const WEB_FEATURE = `${WEB}features/[^/]+/`;

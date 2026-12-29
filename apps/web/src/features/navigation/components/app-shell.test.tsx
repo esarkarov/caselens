@@ -5,7 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { usePageReference } from '../hooks/use-page-reference';
+import { usePageReference } from '@/shared/hooks/use-page-reference';
+
 import type { SidebarChoice } from '../utils/sidebar-choice';
 import { AppShell } from './app-shell';
 

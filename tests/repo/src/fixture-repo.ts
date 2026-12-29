@@ -192,10 +192,7 @@ const CLEAN_WEB_FOLDERS: Files = {
     [RENDERER, SHARED_SSE, `${FAKE_WORKSPACE}/api/session-reads.ts`],
   ),
   [`${FAKE_WORKSPACE}/api/run-events.ts`]: importing([], [CONTRACTS, RENDERER, SHARED_SSE]),
-  [`${FAKE_WORKSPACE}/api/surface-origin.ts`]: importing(
-    [],
-    [RENDERER, `${FAKE_WEB}/features/navigation/index.ts`],
-  ),
+  [`${FAKE_WORKSPACE}/api/surface-origin.ts`]: importing([], [RENDERER, `${FAKE_AUTH}/index.ts`]),
   [`${FAKE_WORKSPACE}/api/send-command.test.ts`]: importing([
     SHARED_CLIENT,
     `${FAKE_WORKSPACE}/api/session-reads.ts`,
@@ -246,6 +243,7 @@ const CLEAN_WEB_FOLDERS: Files = {
   [`${FAKE_WEB}/features/usage/components/report.tsx`]: importing([
     `${FAKE_WEB}/features/usage/api/usage.ts`,
   ]),
+  [`${FAKE_AUTH}/index.ts`]: importing([`${FAKE_AUTH}/components/sign-in-form.tsx`]),
   [`${FAKE_AUTH}/api/sign-in-problem.ts`]: importing([SHARED_CLIENT]),
   [`${FAKE_AUTH}/components/sign-in-form.tsx`]: importing([`${FAKE_AUTH}/api/sign-in-problem.ts`]),
   [`${FAKE_AUTH}/api/auth.ts`]: importing([SHARED_CLIENT]),
@@ -631,6 +629,16 @@ export const VIOLATIONS = [
     source: "import { approvals } from '@/features/approvals';\n\nexport const x = approvals;\n",
   },
   {
+    rule: 'web-feature-edges:workspace',
+    file: 'apps/web/src/features/workspace/components/uses-navigation.tsx',
+    source: "import { navigation } from '@/features/navigation';\n\nexport const x = navigation;\n",
+  },
+  {
+    rule: 'web-feature-edges',
+    file: 'apps/web/src/features/audit/components/uses-navigation.tsx',
+    source: "import { navigation } from '@/features/navigation';\n\nexport const x = navigation;\n",
+  },
+  {
     rule: 'web-feature-edges',
     file: 'apps/web/src/features/reports/index.ts',
     source: "import { approvals } from '@/features/approvals';\n\nexport const x = approvals;\n",
@@ -827,7 +835,7 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
       SHARED_CLIENT,
       SHARED_SSE,
       `${FAKE_WORKSPACE}/api/runs.ts`,
-      `${FAKE_WEB}/features/navigation/index.ts`,
+      `${FAKE_AUTH}/index.ts`,
       `${FAKE_SESSION}/index.ts`,
     ],
   ),

@@ -4,7 +4,7 @@ import type { Case } from '@caselens/contracts';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { CaseBreadcrumb } from '@/features/navigation';
+import { CaseBreadcrumb } from '@/entities/case';
 import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '@/shared/constants/case-words';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { unbroken } from '@/shared/ui/unbroken';
