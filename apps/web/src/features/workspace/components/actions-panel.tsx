@@ -15,7 +15,7 @@ import { Button } from '@/shared/ui/button';
 import { unbroken } from '@/shared/ui/unbroken';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
-import { useSessionActions } from '../infrastructure/action-queries';
+import { useSessionActions } from '../hooks/use-session-actions';
 import { refusalOf } from '../utils/offer-refusal';
 import { readingOrder } from '../utils/reading-order';
 import { PartHeading } from './part-heading';

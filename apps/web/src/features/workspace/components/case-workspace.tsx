@@ -9,7 +9,7 @@ import { usePageReference } from '@/features/navigation';
 import { ApiError } from '@/shared/api-client';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
-import { snapshotQuery } from '../infrastructure/queries';
+import { snapshotQuery } from '../api/session-reads';
 import { CaseHeader } from './case-header';
 import { CaseViewLoading } from './case-view';
 import { Investigation } from './investigation';

@@ -1,6 +1,8 @@
 'use client';
 
+import type { StartRunRequest } from '@caselens/contracts';
 import type { SessionState } from '@caselens/renderer';
+import { useMutation } from '@tanstack/react-query';
 import { useRef } from 'react';
 
 import {
@@ -11,9 +13,9 @@ import {
 } from '@/shared/api-client';
 import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/constants/result-not-known';
 
-import { useCancelRun, useRetryRun, useStartRun } from './infrastructure/queries';
+import { runCapReached } from './api/run-cap-answer';
+import { cancelRun, retryRun, startRun } from './api/runs';
 import { describeRunCap } from './utils/explain-run-cap';
-import { runCapReached } from './infrastructure/run-cap-answer';
 
 type RunCommand = 'start' | 'retry' | 'cancel';
 
@@ -53,9 +55,11 @@ export function useRunCommands(
   run: SessionState['run'],
   onCommand: (runStarted: boolean) => void,
 ) {
-  const start = useStartRun(sessionId);
-  const cancel = useCancelRun();
-  const retry = useRetryRun();
+  const start = useMutation({
+    mutationFn: (body: StartRunRequest) => startRun(sessionId, body),
+  });
+  const cancel = useMutation({ mutationFn: (runId: string) => cancelRun(runId) });
+  const retry = useMutation({ mutationFn: (runId: string) => retryRun(runId) });
   const underway = useRef(new Set<RunCommand>());
   const submission = useRef<{ content: string; clientMsgId: string } | null>(null);
 

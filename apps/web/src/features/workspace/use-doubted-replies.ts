@@ -4,7 +4,7 @@ import type { SessionActionsResponse, Surface } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
-import { sessionLogQuery } from './infrastructure/queries';
+import { sessionLogQuery } from './api/session-reads';
 import { replyDoubt, writtenBefore } from './utils/reply-doubt';
 
 /**

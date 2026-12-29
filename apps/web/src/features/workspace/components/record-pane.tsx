@@ -8,7 +8,7 @@ import type { Author } from '@/entities/session/rules';
 import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '@/shared/constants/case-words';
 import { unbroken } from '@/shared/ui/unbroken';
 
-import { useSessionActions } from '../infrastructure/action-queries';
+import { useSessionActions } from '../hooks/use-session-actions';
 import { orderCurrency } from '../utils/order-currency';
 import { lookupsOf } from '../utils/run-activity';
 import { ActionsPanel } from './actions-panel';

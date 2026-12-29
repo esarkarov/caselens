@@ -1,16 +1,8 @@
-import {
-  RunResponse,
-  SessionSnapshot,
-  StartRunResponse,
-  type Interaction,
-  type LogEntry,
-  type LogResponse,
-  type StartRunRequest,
-} from '@caselens/contracts';
-import { queryOptions, useMutation } from '@tanstack/react-query';
+import { SessionSnapshot, type LogEntry, type LogResponse } from '@caselens/contracts';
+import { queryOptions } from '@tanstack/react-query';
 
 import { readLogPage } from '@/entities/session';
-import { apiGet, apiSend } from '@/shared/api-client';
+import { apiGet } from '@/shared/api-client';
 
 export const workspaceKeys = {
   snapshot: (sessionId: string) => ['workspace', 'snapshot', sessionId] as const,
@@ -46,35 +38,4 @@ export const sessionLogQuery = (sessionId: string, rev: number, decided: readonl
     queryKey: workspaceKeys.log(sessionId, rev, decided),
     queryFn: ({ signal }) => readLog(sessionId, signal),
     staleTime: Infinity,
-  });
-
-export const useStartRun = (sessionId: string) =>
-  useMutation({
-    mutationFn: (body: StartRunRequest) =>
-      apiSend(
-        'POST',
-        `/sessions/${encodeURIComponent(sessionId)}/messages`,
-        body,
-        StartRunResponse,
-      ),
-  });
-
-export const sendInteraction = (sessionId: string, interaction: Interaction) =>
-  apiSend(
-    'POST',
-    `/sessions/${encodeURIComponent(sessionId)}/interactions`,
-    interaction,
-    StartRunResponse,
-  );
-
-export const useCancelRun = () =>
-  useMutation({
-    mutationFn: (runId: string) =>
-      apiSend('POST', `/runs/${encodeURIComponent(runId)}/cancel`, undefined, RunResponse),
-  });
-
-export const useRetryRun = () =>
-  useMutation({
-    mutationFn: (runId: string) =>
-      apiSend('POST', `/runs/${encodeURIComponent(runId)}/retry`, undefined, RunResponse),
   });

@@ -233,7 +233,7 @@ Every new rule travels with a violation in the fixture monorepo of `tests/repo/s
 
 ```text
 QuestionForm (features/workspace/components/question-form.tsx)
-  ↓ useRunCommands → useStartRun → apiSend('POST', /sessions/:id/messages, body, StartRunResponse)   features/workspace/infrastructure/queries.ts
+  ↓ useRunCommands → startRun → apiSend('POST', /sessions/:id/messages, body, StartRunResponse)      features/workspace/api/runs.ts
   ↓ contracts StartRunRequest / StartRunResponse                                       packages/contracts/src/sessions.ts
 runsRoutes  parseInput(SessionParams), parseInput(StartRunRequest), principalOf       features/runs/routes.ts
   ↓ sessions.getVisibleSession(principal, id)       visibility → 404 if foreign or hidden

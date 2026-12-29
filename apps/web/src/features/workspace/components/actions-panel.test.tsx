@@ -17,8 +17,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionActionsQuery } from '@/entities/session';
 import { DENIAL_WORDS } from '@/shared/constants/action-words';
 
-import { POLL_INTERVAL_MS } from '../infrastructure/action-queries';
 import { FakeEventSource, caseRecord, sessionId, snapshot } from '../fake-event-source';
+import { POLL_INTERVAL_MS } from '../hooks/use-session-actions';
 import { ActionsPanel } from './actions-panel';
 import { Investigation } from './investigation';
 

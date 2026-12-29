@@ -12,7 +12,7 @@ import {
 import { authorsBySeq, awaitsNextRun } from '@/entities/session/rules';
 import { useUnsentWarning } from '@/features/auth';
 
-import { useSessionActions } from '../infrastructure/action-queries';
+import { useSessionActions } from '../hooks/use-session-actions';
 import { showPassage } from '../passages';
 import { warningIds } from '../utils/reading-order';
 import { isActiveRun } from '../utils/run-status';

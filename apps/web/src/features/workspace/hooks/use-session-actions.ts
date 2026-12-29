@@ -1,14 +1,7 @@
-import {
-  ActionResponse,
-  type ActionRequest,
-  type ActionStatus,
-  type Interaction,
-  type SessionActionsResponse,
-} from '@caselens/contracts';
+import type { ActionStatus, SessionActionsResponse } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
 
 import { sessionActionsQuery } from '@/entities/session';
-import { apiSend } from '@/shared/api-client';
 
 export const POLL_INTERVAL_MS = 5000;
 export const OPEN_PROPOSAL_INTERVAL_MS = 15_000;
@@ -32,14 +25,3 @@ export const useSessionActions = (sessionId: string) =>
     ...sessionActionsQuery(sessionId),
     refetchInterval: (query) => pollInterval(query.state.data),
   });
-
-export const declineProposal = (sessionId: string, interaction: Interaction) =>
-  apiSend(
-    'POST',
-    `/sessions/${encodeURIComponent(sessionId)}/actions/decline`,
-    interaction,
-    ActionResponse,
-  );
-
-export const requestAction = (sessionId: string, body: ActionRequest) =>
-  apiSend('POST', `/sessions/${encodeURIComponent(sessionId)}/actions`, body, ActionResponse);
