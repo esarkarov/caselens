@@ -1,6 +1,6 @@
 'use client';
 
-import type { CurrencyCode, Role } from '@caselens/contracts';
+import { ROLES, type CurrencyCode } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
 
 import { policiesQuery } from '@/entities/policy';
@@ -9,8 +9,6 @@ import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { formatMinor } from '@/shared/utils/money';
 
 import { PartHeading } from './part-heading';
-
-const ROLES: readonly Role[] = ['tier1', 'tier2', 'manager', 'admin'];
 
 const isRefused = (error: unknown): boolean => error instanceof ApiError && error.status === 403;
 
