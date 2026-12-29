@@ -421,7 +421,7 @@ Found in M13:
 
 UI milestone M13b, what a lookup shows the agent ([ADR 0008 amendment](../adr/0008-generative-ui-runtime.md#amendment-2026-12-26-gate-a-a-1-what-a-lookup-shows-the-agent-ui-milestone-m13b), [ADR 0010 amendment](../adr/0010-agent-integration.md#amendment-2026-12-26-what-a-lookup-shows-the-agent-m13b-a-1)).
 
-- **B97, closed.** The owner approved A-1 with the two proposed limits, and with a policy clause that is never cut and 4,000 characters for the customer's message. Evidence: `agent-preview.test.ts` (each limit at, below and above its value), `preview-fields.test.ts`, `run-events.test.ts`, `sdk-runs.int.test.ts` ("what a lookup gives the model"), `decisions.workspace.spec.ts` ("the record pane says which rows the agent saw…"). Mutation proofs: the oldest 20 rows, the wrong order, today's limit used for an old event, the total replaced by the preview's length, and a case row that can be left out each turn a named test red. A budget for input tokens is not part of it.
+- **B97, closed.** The owner approved A-1 with the two proposed limits, and with a policy clause that is never cut and 4,000 characters for the customer's message. Evidence: `agent-preview.test.ts` (each limit at, below and above its value), `preview-fields.test.ts`, `run-activity.test.ts`, `sdk-runs.int.test.ts` ("what a lookup gives the model"), `decisions.workspace.spec.ts` ("the record pane says which rows the agent saw…"). Mutation proofs: the oldest 20 rows, the wrong order, today's limit used for an old event, the total replaced by the preview's length, and a case row that can be left out each turn a named test red. A budget for input tokens is not part of it.
 
 Found in M13b:
 
@@ -429,7 +429,7 @@ Found in M13b:
 
 ## Closed after M13b (2026-12-26)
 
-- **B100, closed.** The owner approved the proposal ([ADR 0010 amendment](../adr/0010-agent-integration.md#amendment-2026-12-26-the-case-subject-has-the-limit-of-the-customers-message-b100)). Evidence: `prompts.test.ts` ("the subject in the case message"), `agent-preview.test.ts` ("the subject of the case"), `run-events.test.ts`, `sdk-runs.int.test.ts` ("is a cut subject in the case message and in the lookup…"). The limit removed in either place turns a named test red.
+- **B100, closed.** The owner approved the proposal ([ADR 0010 amendment](../adr/0010-agent-integration.md#amendment-2026-12-26-the-case-subject-has-the-limit-of-the-customers-message-b100)). Evidence: `prompts.test.ts` ("the subject in the case message"), `agent-preview.test.ts` ("the subject of the case"), `run-activity.test.ts`, `sdk-runs.int.test.ts` ("is a cut subject in the case message and in the lookup…"). The limit removed in either place turns a named test red.
 
 New:
 
