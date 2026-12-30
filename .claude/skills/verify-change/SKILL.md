@@ -23,7 +23,7 @@ Take the highest level that any part of the change reaches.
 
 Never run `db:migrate`, `db:seed` or `db:reset` against the owner's development database. If a check needs migrations, use your own temporary database, or leave it to CI.
 
-Related specs only: `pnpm test:integration <file>`, and `pnpm --filter @caselens/e2e exec playwright test <file> --no-deps` (without `--no-deps`, the projects it depends on run too).
+Related specs only: `pnpm test:integration <file>`, and `pnpm --filter @caselens/e2e exec playwright test <file> --no-deps --workers=1` (without `--no-deps`, the projects it depends on run too). The [e2e README](../../../tests/e2e/README.md) has the rule for `--no-deps`.
 
 ## Full CI order
 
