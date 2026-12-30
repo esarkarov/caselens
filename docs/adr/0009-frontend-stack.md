@@ -265,3 +265,14 @@ Decided by the owner. This supersedes two rows of _Deferred and optional_: `reac
 - **Sign-in.** The fields are uncontrolled, so what the browser filled in before React was ready stays and is sent; the old form emptied it. They have no `name`, so a form sent before that moment puts nothing in the address. One submit sends one request, also after two at once, and the next try is possible after every result.
 - **Audit filters.** A date above the year 9999 is refused with a visible reason. Before, Apply failed without one.
 - **Enforcement.** The import rules in [ADR 0003](0003-boundary-enforcement.md), the tests beside the three forms, `tests/e2e/src/pages.shell.spec.ts` and `records.shell.spec.ts`.
+
+## Amendment (2026-12-30): Storybook (UI milestone M17a)
+
+Decided by the owner. This supersedes one entry of _Deferred and optional_: Storybook.
+
+- **Why.** Some components and states have no screen in the app, so no browser check reached them since the development gallery was removed (backlog B83 and B84).
+- **Packages.** `storybook`, `@storybook/nextjs-vite` and `@storybook/addon-a11y` 11.1.0, and `vite` 8.4.0 (the version of Vitest), exact, for development only, in `apps/web`. No other add-on and no hosted service.
+- **What it shows.** The real components with the app's style sheet, fonts and theme attribute. Stories hold invented data and never call the API. Where they stand: the [standard](../architecture/frontend/folder-and-coding-standard.md#stories).
+- **No outside request.** The server listens on `127.0.0.1` only. Telemetry and the update check are off. `disableWhatsNewNotifications` only hides the news and the server still asked storybook.js.org for it, so `.storybook/main.ts` answers that event itself, through Storybook's `experimental_serverChannel`. Check this again with every Storybook upgrade.
+- **The product.** No story is in the Next.js build, and the files of every route are the same, byte for byte. The page policy is unchanged.
+- **Check.** `pnpm test:stories` builds Storybook and opens every story in both themes, in the browser job of the CI. There is no comparison of pictures.

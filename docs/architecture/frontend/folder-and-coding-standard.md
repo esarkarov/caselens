@@ -199,6 +199,17 @@ Shared UI owns visual and accessibility mechanics, not CaseLens words or rules. 
 - Keep the safety cases: idempotency, double submission, conflicts, retries, uncertain outcomes, server refusals and typed reasons.
 - When a file moves, its test moves with it, and so does every rule and repository test that protects it ([rules for a move](refactoring-roadmap.md#3-rules-for-a-later-move)).
 
+### Stories
+
+A story, `<component>.stories.tsx`, shows one component in its states, in Storybook.
+
+- It stands beside its component, in `shared/ui/` or in `components/` of a slice, never at the root of a slice. Stories of catalog components and the Foundations page are in `apps/web/.storybook/stories/`.
+- Every component in `shared/ui/` and every catalog component has a story. Others get one where a state is hard to reach in the app.
+- It follows the rules of a test file and imports only its own feature, entities and `shared/`. Production code never imports a story, `.storybook/` or a Storybook package.
+- Its data is invented, with `.example` addresses. It never calls the API, reads a cookie or needs a session: data of a query goes into a query client by hand.
+- It uses only classes that the product already has, and inline styles for the rest: Tailwind also reads the stories, so a new class would reach the product's style sheet.
+- No component changes only to make a story possible.
+
 ## 15. When to create a file
 
 Create a file for its own responsibility or reason to change, for several consumers, for useful independent tests, where mixed responsibilities make a module hard to understand, or to isolate a runtime boundary. Keep a small private helper or type beside its only consumer. Don't create a file that only re-exports or forwards.

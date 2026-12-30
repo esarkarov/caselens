@@ -81,6 +81,10 @@ Imports flow one way: **`app` → `features` → `entities` → `shared`**. Noth
 | `hooks/` never imports `components/` or `shared/ui`                                                  | `web-hooks-no-components`                                                              |
 | `components/` imports only query options and error readers from `api/`, and never `shared/sse`       | `web-components-api`; for `session-boundary.tsx` `web-session-boundary-api`            |
 | Production code never imports `testing/`                                                             | `web-no-testing-in-production`                                                         |
+| Production code never imports a story, `.storybook/` or a Storybook package                          | `web-no-stories-in-production`                                                         |
+| A story of a feature imports no other feature                                                        | `web-story-own-feature`                                                                |
+| Every shared and every catalog component has a story, and a story stands beside its component        | `tests/repo/src/stories.test.ts`                                                       |
+| Every story passes axe, the font scan and 320 px in both themes, with no error and no outside call   | `pnpm test:stories` (`tests/e2e/stories/stories.spec.ts`)                              |
 | `api/` uses no hook of TanStack Query                                                                | ESLint block `caselens/web-api-folder`                                                 |
 | `hooks/` and `components/` don't call `apiGet`, `apiSend` or `apiFetch`                              | ESLint block `caselens/web-hooks-and-components`                                       |
 | Every feature and entity, a new one too, holds only approved files and folders at its root           | `tests/repo/src/web-conventions.test.ts`                                               |

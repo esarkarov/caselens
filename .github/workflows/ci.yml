@@ -121,7 +121,7 @@ jobs:
     name: E2E smoke (Chromium)
     needs: verify
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
@@ -165,6 +165,9 @@ jobs:
 
       - name: Run end-to-end smoke tests
         run: pnpm test:e2e
+
+      - name: Build Storybook and check every story in both themes
+        run: pnpm test:stories
 
       - name: Upload Playwright report, traces and screenshots
         if: failure()

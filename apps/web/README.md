@@ -23,7 +23,11 @@ May import `@caselens/renderer`, `@caselens/contracts`, and `@caselens/catalog` 
 
 `globals.css` adds `@source` for `packages/renderer/src` so that Tailwind generates the renderer's classes.
 
-Scripts: `pnpm dev` (`http://127.0.0.1:3000`, the address that the API accepts with `.env.example`; `localhost` can load a page but not sign in), `pnpm build`, `pnpm start`, `pnpm test`, `pnpm typecheck` (`next typegen && tsc`), `pnpm lint`.
+Scripts: `pnpm dev` (`http://127.0.0.1:3000`, the address that the API accepts with `.env.example`; `localhost` can load a page but not sign in), `pnpm build`, `pnpm start`, `pnpm test`, `pnpm typecheck` (`next typegen && tsc`), `pnpm lint`, `pnpm storybook` (`http://127.0.0.1:6006`), `pnpm storybook:build`.
+
+## Storybook (M17a)
+
+`.storybook/` holds the configuration, the stories of the catalog components and the Foundations page; every other story stands beside its component ([standard](../../docs/architecture/frontend/folder-and-coding-standard.md#stories)). `.storybook/catalog-view.tsx` draws a view through the renderer's public API from invented rows. The toolbar switches the theme as the app does, with `data-theme` on `<html>`. `storybook.lock` is written by Storybook alone, which asks to have it committed. Nothing leaves the computer; why `main.ts` answers one event itself is in [ADR 0009](../../docs/adr/0009-frontend-stack.md#amendment-2026-12-30-storybook-ui-milestone-m17a).
 
 ## Design system and fonts (M10)
 

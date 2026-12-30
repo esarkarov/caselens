@@ -510,3 +510,14 @@ New:
 
 - **B122, Low (P7-S7; contract field, Gate A):** the usage answer has no cost when one run lacks it, and does not say how many do, so the page can only say "at least one". The query already counts the runs with a cost. **Cost to close:** an optional count of runs without a cost on each row and on the totals.
 - **B123, Low (contract field, Gate A):** an audit entry has the id of its case and not its number, so the page offers "Log and replay" and "Only this case" without naming the case. **Cost to close:** an optional case reference on `AuditEntry`, left out for `admin`, who sees no case content.
+
+## Closed in M17a (2026-12-30)
+
+Storybook ([ADR 0009 amendment](../adr/0009-frontend-stack.md#amendment-2026-12-30-storybook-ui-milestone-m17a)). `pnpm test:stories` opens every story in both themes, with axe (contrast included), the font scan and a check for special figures.
+
+- **B83:** Card, Grid, Metric, FilterBar, Tabs and the fallbacks each have stories. So do the Badge and Text tones and the small Text; the DataTable with `selectable`, `pageSize` and number, money and badge columns; every kind of KeyValueList value, with the baselines measured; the Timeline by pages; the Form with every kind of field, description and help; `visibleWhen`; and the disabled Approve with "Effect summary unavailable".
+- **B84:** `RequestProblem`, `Notice` in the problem tone, and `Button` with `quiet` and with `disabledReason` have stories.
+
+New:
+
+- **B124, Low (renderer):** one very long word, without a space or hyphen, in the description of a catalog `Card` makes the page wider than a phone (measured at 320 px, with a word of 140 letters). The title has the same classes for it and was not measured. `Card` lacks the `wrap-break-word` that other components have. No fake scenario shows it. **Cost to close:** one class on two elements in `packages/renderer/src/components/layout.tsx` and a story with such a word.

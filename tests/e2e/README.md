@@ -24,8 +24,10 @@ Playwright tests (Chromium only) that drive the **running** web and API. They ne
 - Approvals (UI milestone M14): `src/approvals.shell.spec.ts` runs in the `policy` project: a reject with the keyboard only, with the focus after Escape, after a missing reason and after the decision; the tabs with arrow keys, reload and Back; axe in both themes on every tab and on the dialog with its error; no sideways scroll and every date on one line with its "UTC" at 390 px, 320 px and 200 % zoom (a 640 px window with a device scale of 2). In `src/journeys.spec.ts` a promoted requester now sees no Approve, so the test sends the decision itself and still expects `self_approval` and its audit row.
 - Audit, replay, settings and usage (UI milestone M16): `src/records.shell.spec.ts` runs in the `policy` project: each page with the keyboard only, with reload and Back; axe in both themes; no sideways scroll. `src/invented-usage.ts` answers the usage read with a week of invented days, because every run of the e2e database is of today. To run specs of `journeys` and `policy` together with `--no-deps`, add `--workers=1`: both reset the same database.
 - `src/smoke.spec.ts`: the homepage renders; `/api/v1/healthz` answers through the web origin (Next.js rewrite) with the propagated `x-request-id`; the homepage has no axe violation in either theme, does not scroll sideways at 320 px and sends no request to the API, and its first action takes a signed-out visitor to sign-in, without a message about a session.
+- Stories (UI milestone M17a): `stories/stories.spec.ts` has its own configuration, `playwright.stories.config.ts`, and needs no API and no database. It builds Storybook, serves the files on :6007 and opens every story in both themes. It fails on a story that does not finish, an axe finding of any impact, a font or figure that we do not ship, an unexpected fallback, an error in the console, a request to another address or to `/api`, and a page wider than 320 px. Two tags change what it expects: `fallback` and `reported-error`.
 
 ```sh
 pnpm e2e:install-browsers   # once per machine / CI runner: downloads Chromium
 pnpm test:e2e
+pnpm test:stories
 ```

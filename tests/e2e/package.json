@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test:e2e": "playwright test",
+    "test:stories": "playwright test --config playwright.stories.config.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "clean": "node -e \"const fs=process.getBuiltinModule('node:fs');for(const d of ['.turbo','playwright-report','test-results'])fs.rmSync(d,{recursive:true,force:true})\""

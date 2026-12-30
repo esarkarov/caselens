@@ -107,6 +107,8 @@ Hooks, commit messages and secret scanning are described in the [development gui
 | `pnpm test` / `test:watch` / `test:coverage` | Vitest per package via Turborepo / all projects in watch mode / with v8 coverage (no thresholds yet)       |
 | `pnpm test:integration`                      | API integration suites against PostgreSQL (`caselens_test`, created and migrated automatically)            |
 | `pnpm test:e2e`                              | Playwright: smoke on dev servers (reused locally), run tests on a production build with their own database |
+| `pnpm storybook` / `storybook:build`         | Component stories on `http://127.0.0.1:6006` / the same as files in `apps/web/storybook-static`            |
+| `pnpm test:stories`                          | Playwright: builds Storybook and checks every story in both themes (no API, no database)                   |
 | `pnpm e2e:install-browsers`                  | Downloads Chromium for Playwright (add `--with-deps` on Linux CI)                                          |
 | `pnpm format` / `format:check`               | Prettier write / check                                                                                     |
 | `pnpm check:boundaries`                      | Architecture rules (dependency-cruiser + env-access ESLint rule)                                           |

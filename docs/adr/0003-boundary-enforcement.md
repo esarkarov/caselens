@@ -120,3 +120,11 @@ By the owner, with the first files in `schemas/` ([ADR 0009](0009-frontend-stack
 - `web-zod-only-in-schemas`: nothing else in `apps/web/src` imports Zod, tests included.
 - `web-form-library` and `web-schema-resolver-types`: only `components/` and `hooks/` use React Hook Form. `shared/utils/schema-resolver.ts` takes types only. Tests are exempt from the first.
 - `web-no-form-devtools`: `react-hook-form/devtools` is refused everywhere, because it shows typed values, passwords included.
+
+## Amendment (2026-12-30): rules for stories
+
+By the owner, with Storybook ([ADR 0009](0009-frontend-stack.md)).
+
+- `web-no-stories-in-production`: only a story and `.storybook/` import a story, `.storybook/` or a Storybook package. Tests are not exempt.
+- `web-story-own-feature`: a story imports no other feature, also where its feature may.
+- `web-components-api`, `web-no-testing-in-production` and the ESLint block for hooks and components treat a story as a test file.
