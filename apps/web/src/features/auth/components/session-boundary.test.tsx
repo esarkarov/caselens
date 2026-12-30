@@ -1,4 +1,10 @@
-import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  onlineManager,
+  useMutation,
+  useQuery,
+} from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -379,7 +385,7 @@ describe('SessionBoundary', () => {
   });
 
   it('clears when another tab signed out, without a request of its own', async () => {
-    show();
+    const client = show();
     await caseShown();
     const before = server.requests.length;
 
@@ -389,6 +395,7 @@ describe('SessionBoundary', () => {
       expect(left.mock.calls).toEqual([['signed_out']]);
     });
     expect(screen.queryByText('HG-1001: a customer')).toBeNull();
+    expect(client.getQueryCache().getAll()).toEqual([]);
     expect(server.requests).toHaveLength(before);
   });
 
@@ -423,8 +430,63 @@ describe('SessionBoundary', () => {
       expect(left).not.toHaveBeenCalled();
     });
 
-    it('clears when the session has ended', async () => {
+    it.each([
+      ['the same person', () => [200, me(userId)] as const, 'shown'],
+      ['no answer', () => 'no answer' as const, 'hidden'],
+      ['a 503', () => refused(503, 'service_unavailable'), 'hidden'],
+    ])(
+      'asks once, at once, and leaves the cache as it was: %s',
+      async (_, answer: () => Answer, then) => {
+        const client = show(
+          <CaseData />,
+          new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } }),
+        );
+        await caseShown();
+        await waitFor(() => {
+          expect(client.getQueryData(['navigation', 'me'])).toBeDefined();
+        });
+        const cached = () =>
+          client
+            .getQueryCache()
+            .getAll()
+            .map(({ queryKey, state }) => ({ queryKey, state }));
+        const before = cached();
+        server.requests = [];
+        server.me = answer;
+
+        pageShow(true);
+
+        expect(server.requests).toEqual(['GET /api/v1/me']);
+        await waitFor(() => {
+          expect(screen.queryByText('Checking your session…')).toBeNull();
+        });
+        if (then === 'shown') expect(screen.getByText('HG-1001: a customer')).toBeVisible();
+        else expect(screen.getByText('HG-1001: a customer')).not.toBeVisible();
+        expect(server.requests).toEqual(['GET /api/v1/me']);
+        expect(cached()).toEqual(before);
+      },
+    );
+
+    it('says that it could not check when the browser is offline, and does not wait', async () => {
       show();
+      await caseShown();
+      server.me = () => 'no answer';
+      onlineManager.setOnline(false);
+      try {
+        pageShow(true);
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          'Could not check your session. Reload the page.',
+        );
+      } finally {
+        act(() => {
+          onlineManager.setOnline(true);
+        });
+      }
+    });
+
+    it('clears when the session has ended', async () => {
+      const client = show();
       await caseShown();
       server.me = () => refused(401, 'unauthenticated');
 
@@ -434,6 +496,7 @@ describe('SessionBoundary', () => {
         expect(left.mock.calls).toEqual([['ended']]);
       });
       expect(screen.queryByText('HG-1001: a customer')).toBeNull();
+      expect(client.getQueryCache().getAll()).toEqual([]);
     });
 
     it('says nothing about a session when nobody was confirmed before the page was left', async () => {
@@ -453,7 +516,7 @@ describe('SessionBoundary', () => {
     });
 
     it('clears and loads the page again when someone else is signed in now', async () => {
-      show();
+      const client = show();
       await caseShown();
       await waitFor(() => {
         expect(server.requests).toContain('GET /api/v1/me');
@@ -466,6 +529,7 @@ describe('SessionBoundary', () => {
         expect(left.mock.calls).toEqual([['user_changed']]);
       });
       expect(screen.queryByText('HG-1001: a customer')).toBeNull();
+      expect(client.getQueryCache().getAll()).toEqual([]);
     });
 
     it.each([
