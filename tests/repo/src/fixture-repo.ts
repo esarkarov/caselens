@@ -909,6 +909,11 @@ export const LINT_VIOLATIONS: readonly { file: string; source: string; message: 
         "import { apiFetch } from '@/shared/api-client/index';\n",
       ].map((source) => ({ file, source, message: REQUEST_LIMIT })),
     ),
+  {
+    file: `${FAKE_AUTH}/components/session-boundary.tsx`,
+    source: "import { apiGet } from '@/shared/api-client';\n",
+    message: REQUEST_LIMIT,
+  },
   // A later block replaces the options of an earlier one, so the older limits must be repeated.
   ...['api', 'hooks', 'components'].flatMap((folder) => [
     {
@@ -951,10 +956,6 @@ export const LINT_CLEAN: readonly { file: string; source: string }[] = [
       source: "import { apiGet } from '@/shared/api-client';\n",
     },
   ]),
-  {
-    file: `${FAKE_AUTH}/components/session-boundary.tsx`,
-    source: "import { apiGet } from '@/shared/api-client';\n",
-  },
 ];
 
 const VIOLATION_SUPPORT_FILES: Files = {

@@ -1,12 +1,11 @@
 'use client';
 
-import { MeResponse } from '@caselens/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 
-import { useMe } from '@/entities/person';
-import { apiGet, isUnauthenticated } from '@/shared/api-client';
+import { readMe, useMe } from '@/entities/person';
+import { isUnauthenticated } from '@/shared/api-client';
 import { closeEventSources } from '@/shared/sse/open-event-source';
 import { PRODUCT_TITLE } from '@/shared/utils/document-title';
 
@@ -125,7 +124,7 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
         settle({ kind: 'checking' });
       });
       try {
-        const answer = await apiGet('/me', MeResponse);
+        const answer = await readMe();
         if (answer.principal.userId === known.id) settle({ kind: 'shown' });
         else session.end('user_changed');
       } catch (error) {

@@ -181,11 +181,7 @@ export function createRepoConfig({ rootDir }) {
     {
       name: 'caselens/web-hooks-and-components',
       files: ['apps/web/src/{features,entities}/**/{hooks,components}/**/*.{ts,tsx}'],
-      ignores: [
-        ...WEB_TEST_FILES,
-        // It asks for /me itself until its request moves (step 5 of batch 12).
-        'apps/web/src/features/auth/components/session-boundary.tsx',
-      ],
+      ignores: WEB_TEST_FILES,
       rules: webImportLimits({
         group: ['@/shared/api-client'],
         importNames: ['apiFetch', 'apiGet', 'apiSend'],

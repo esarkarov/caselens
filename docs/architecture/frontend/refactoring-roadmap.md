@@ -37,13 +37,13 @@ Every feature and every entity in `apps/web/src`, and `shared/`, has the [approv
 
 A dependency rule whose pattern matches no file passes. These rules and tests name single files, so a move or a new name has to change them:
 
-| Rule or test                                                                         | Names                                                                                   | A stale name                                                        |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `web-api-transport-passed-in`                                                        | `send-command`, `session-stream`, `run-events` and `surface-origin` in `workspace/api/` | Fails: a test in `boundaries.test.ts` keeps the four files in place |
-| `web-surface-at-pure`, `web-surface-at-no-react`                                     | `audit/utils/surface-at.ts`                                                             | The file falls under `web-pure-folders`, which reports the renderer |
-| `web-session-boundary-api`, and the exception in `caselens/web-hooks-and-components` | `auth/components/session-boundary.tsx`                                                  | The file falls under `web-components-api`, which reports it         |
-| `web-components-api`                                                                 | The five files in `api/` that hold query options or read an error                       | Reported at the component that imports the file                     |
-| `role-permissions.test.ts`, `marker-colour.test.ts` in `tests/repo/src`              | Web files by path                                                                       | Fails                                                               |
+| Rule or test                                                            | Names                                                                                   | A stale name                                                        |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `web-api-transport-passed-in`                                           | `send-command`, `session-stream`, `run-events` and `surface-origin` in `workspace/api/` | Fails: a test in `boundaries.test.ts` keeps the four files in place |
+| `web-surface-at-pure`, `web-surface-at-no-react`                        | `audit/utils/surface-at.ts`                                                             | The file falls under `web-pure-folders`, which reports the renderer |
+| `web-session-boundary-api`                                              | `auth/components/session-boundary.tsx`                                                  | The file falls under `web-components-api`, which reports it         |
+| `web-components-api`                                                    | The five files in `api/` that hold query options or read an error                       | Reported at the component that imports the file                     |
+| `role-permissions.test.ts`, `marker-colour.test.ts` in `tests/repo/src` | Web files by path                                                                       | Fails                                                               |
 
 ## 4. Stop and ask
 
