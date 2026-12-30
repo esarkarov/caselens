@@ -95,9 +95,11 @@ export function useWorkspaceCommands(
   const run = useCallback(
     async (start: () => Promise<SentCommand | null>) => {
       setSending(true);
-      setUnsentReason(null);
       try {
-        const sent = await start();
+        const started = start();
+        // Without a new key nothing goes out, and an earlier reason stays to be copied.
+        if (service.busy) setUnsentReason(null);
+        const sent = await started;
         if (sent !== null) report(sent);
       } catch (error) {
         // Without a result nothing else reads the actions again or unlocks the cards.

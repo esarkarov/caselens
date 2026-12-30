@@ -537,6 +537,30 @@ describe('an unexpected failure', () => {
     expect(sent[2]).not.toBe(sent[0]);
   });
 
+  it('of a new key leaves the typed reason of an earlier reject to be copied', async () => {
+    const { result, dispatch, rejectInPanel } = setup();
+    answers = [() => refused(409, 'conflict')];
+    readAnswer = () => refused(500, 'internal_error');
+    await rejectInPanel('Wrong order', 1);
+    expect(result.current.rejecting.rejection).toBeNull();
+    expect(result.current.unsentReason).toBe('Wrong order');
+    const click = sendReply();
+    const broken = vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementationOnce(() => {
+      throw BROKEN;
+    });
+
+    const errors = await unhandledDuring(() => {
+      act(() => {
+        dispatch(click);
+      });
+    });
+
+    expect(broken).toHaveBeenCalledTimes(1);
+    expect(errors).toEqual([BROKEN]);
+    expect(posted('/actions')).toEqual([]);
+    expect(result.current.unsentReason).toBe('Wrong order');
+  });
+
   it.each([
     ['an action', sendReply, failed, keys],
     ['an agent card', askAgent, started, eventIds],
