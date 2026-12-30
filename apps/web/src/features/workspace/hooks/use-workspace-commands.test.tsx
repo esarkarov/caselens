@@ -160,6 +160,28 @@ function setup() {
   return { result, rerender, store, commanded, run, settled, dispatch, rejectInPanel };
 }
 
+const BROKEN = new Error('Broken');
+
+/** What reaches the page as an unhandled rejection. Vitest's own listener would end the run. */
+async function unhandledDuring(work: () => void | Promise<void>): Promise<readonly unknown[]> {
+  const others = process.listeners('unhandledRejection');
+  const seen: unknown[] = [];
+  process.removeAllListeners('unhandledRejection');
+  process.on('unhandledRejection', (reason) => {
+    seen.push(reason);
+  });
+  try {
+    await work();
+    await new Promise((resolve) => {
+      setTimeout(resolve);
+    });
+  } finally {
+    process.removeAllListeners('unhandledRejection');
+    for (const listener of others) process.on('unhandledRejection', listener);
+  }
+  return seen;
+}
+
 beforeEach(() => {
   requests.length = 0;
   answers = [];
@@ -490,12 +512,14 @@ describe('an unexpected failure', () => {
       throw new Error('No key');
     });
 
-    act(() => {
-      try {
-        dispatch(changed);
-      } catch {
-        // This test is about what follows, not about how the error comes out.
-      }
+    await unhandledDuring(() => {
+      act(() => {
+        try {
+          dispatch(changed);
+        } catch {
+          // This test is about what follows, not about how the error comes out.
+        }
+      });
     });
 
     expect(broken).toHaveBeenCalledTimes(1);
@@ -534,6 +558,75 @@ describe('an unexpected failure', () => {
       expect(new Set(ids()).size).toBe(1);
     },
   );
+});
+
+describe('after an unexpected error', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('is free, keeps the key and does not hide the error', async () => {
+    const { result, commanded, run, dispatch } = setup();
+    answers = [NO_ANSWER, failed];
+    commanded.mockImplementationOnce(() => {
+      throw BROKEN;
+    });
+
+    const errors = await unhandledDuring(async () => {
+      act(() => {
+        dispatch(sendReply());
+      });
+      await waitFor(() => {
+        expect(result.current.retryable).toBe(true);
+      });
+    });
+
+    expect(errors).toEqual([BROKEN]);
+    expect(result.current.sending).toBe(false);
+    await run(() => {
+      result.current.retry();
+    }, 1);
+    expect(keys()).toHaveLength(2);
+    expect(new Set(keys()).size).toBe(1);
+  });
+
+  it('keeps the dialog of a decline, its reason and its id', async () => {
+    const { result, store, settled, dispatch } = setup();
+    const declined = (): Answer => [200, { action: record('rejected') }];
+    answers = [
+      () => {
+        vi.spyOn(store, 'get').mockImplementationOnce(() => {
+          throw BROKEN;
+        });
+        return declined();
+      },
+      declined,
+    ];
+    const confirm = () => {
+      act(() => {
+        result.current.rejecting.confirmReject('Wrong order');
+      });
+    };
+    act(() => {
+      dispatch(interaction({ elementId: 'refund', event: 'reject', route: 'agent' }));
+    });
+
+    const errors = await unhandledDuring(async () => {
+      confirm();
+      await waitFor(() => {
+        expect(posted('/actions/decline')).toHaveLength(1);
+        expect(result.current.rejecting.sending).toBe(false);
+      });
+    });
+
+    expect(errors).toEqual([BROKEN]);
+    expect(result.current.rejecting.rejection).not.toBeNull();
+    confirm();
+    await settled(1);
+    const ids = posted('/actions/decline').map(({ body }) => Interaction.parse(body).clientEventId);
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe(ids[0]);
+  });
 });
 
 describe('the identity of the commands', () => {

@@ -3,24 +3,22 @@
 import type { ActionRecord, ActionRef, Interaction, Surface } from '@caselens/contracts';
 import type { SurfaceStore } from '@caselens/renderer';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { actionKeys, sessionActionsQuery } from '@/entities/session';
 import { offerAt, offerKeyOf, rejectionOf, sameOffer } from '@/entities/session/rules';
 
-import { errorOutcome } from '../api/command-error';
-import { declineProblem } from '../api/decline-error';
-import { sendCommand, type SendCommandPorts } from '../api/send-command';
-import { declineProposal, requestAction, sendInteraction } from '../api/session-commands';
-import { snapshotQuery } from '../api/session-reads';
+import type { CommandDraft } from '../models/command-draft';
+import type { CommandNotice } from '../models/command-notice';
 import type { OfferBlock, Outcome } from '../models/command-outcome';
-import type { Pending } from '../models/pending-request';
-import { cardChanged, isStored, type DeclineProblem } from '../utils/decline-problem';
-import { isTerminal, settlesOffer, startsRun } from '../utils/explain-command';
+import { createWorkspaceCommandService } from '../services/create-workspace-command-service';
+import type { DeclineResult, SentCommand } from '../services/workspace-command-service';
+import { cardChanged, type DeclineProblem } from '../utils/decline-problem';
+import { isTerminal, startsRun } from '../utils/explain-command';
 import { listedOffer } from '../utils/listed-offer';
 import { allRefusals, NOT_ACCEPTED, refusalOf } from '../utils/offer-refusal';
 import { rejectionEnd, type PendingRejection } from '../utils/rejection-end';
-import { rationaleOf, reasonOf, sameInteraction, sameRequest } from '../utils/request-content';
+import { rationaleOf, reasonOf } from '../utils/request-content';
 
 /** An approve waiting for the person's confirmation; nothing was sent for it. */
 export interface PendingApproval {
@@ -33,13 +31,6 @@ export interface PendingApproval {
   readonly reason: string | null;
 }
 
-export interface CommandNotice {
-  /** Grows with every notice, so the same outcome twice is still announced. */
-  readonly id: number;
-  readonly outcome: Outcome;
-  readonly summary: string | null;
-}
-
 /** The rejection of a proposal whose dialog stays open until the server has stored it. */
 interface Decline {
   readonly sending: boolean;
@@ -49,8 +40,6 @@ interface Decline {
 }
 
 const NOT_DECLINED: Decline = { sending: false, sent: null, problem: null };
-
-const NONE_ANSWERED: ReadonlySet<string> = new Set();
 
 /**
  * Sends what the case view dispatches and says honestly what the server answered.
@@ -63,6 +52,7 @@ export function useWorkspaceCommands(
   commanded: (runStarted?: boolean) => void,
 ) {
   const client = useQueryClient();
+  const [service] = useState(() => createWorkspaceCommandService(client, sessionId, store));
   const [notice, setNotice] = useState<CommandNotice | null>(null);
   const [retryable, setRetryable] = useState(false);
   const [sending, setSending] = useState(false);
@@ -71,11 +61,8 @@ export function useWorkspaceCommands(
   const [unsentReason, setUnsentReason] = useState<string | null>(null);
   const [approval, setApproval] = useState<PendingApproval | null>(null);
   const [described, setDescribed] = useState({ attempt: 0, failed: false });
-  const pending = useRef<Pending | null>(null);
-  const answered = useRef(NONE_ANSWERED);
-  /** The same set for rendering; the ref answers a click that comes before the next render. */
-  const [answeredOffers, setAnsweredOffers] = useState(NONE_ANSWERED);
-  const busy = useRef(false);
+  /** A copy for rendering; the service answers a click that comes before the next render. */
+  const [answeredOffers, setAnsweredOffers] = useState(service.answered);
 
   const announce = useCallback((outcome: Outcome, summary: string | null = null) => {
     setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, outcome, summary }));
@@ -83,44 +70,52 @@ export function useWorkspaceCommands(
     setDescribed((now) => ({ ...now, attempt: now.attempt + 1 }));
   }, []);
 
+  const describeAgain = useCallback(() => {
+    void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
+    setDescribed((now) => ({ attempt: now.attempt + 1, failed: false }));
+  }, [client, sessionId]);
+
   const freshActions = useCallback(
     () => client.query({ ...sessionActionsQuery(sessionId), staleTime: 0 }),
     [client, sessionId],
   );
 
-  const ports = useMemo<SendCommandPorts>(
-    () => ({
-      requestAction: (body) => requestAction(sessionId, body),
-      sendInteraction: (interaction) => sendInteraction(sessionId, interaction),
-      readActions: freshActions,
-      readSnapshot: () => client.query({ ...snapshotQuery(sessionId), staleTime: 0 }),
-      errorOutcome,
-    }),
-    [client, freshActions, sessionId],
-  );
-
-  const send = useCallback(
-    async (request: Pending) => {
-      busy.current = true;
-      setSending(true);
-      pending.current = request;
-      setUnsentReason(null);
-      const outcome = await sendCommand(ports, request);
-      if (isTerminal(outcome)) pending.current = null;
+  const report = useCallback(
+    ({ request, outcome }: SentCommand) => {
       const rejected = request.route === 'agent' && outcome.kind === 'reject_recorded';
       if (!rejected && isTerminal(outcome)) setUnsentReason(reasonOf(request));
-      if ((settlesOffer(outcome) || rejected) && request.offerKey !== null) {
-        answered.current = new Set([...answered.current, request.offerKey]);
-        setAnsweredOffers(answered.current);
-      }
-      setRetryable(pending.current !== null);
+      setAnsweredOffers(service.answered);
       void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
       commanded(startsRun(outcome));
       announce(outcome, request.summary);
-      busy.current = false;
-      setSending(false);
     },
-    [announce, client, commanded, ports, sessionId],
+    [announce, client, commanded, service, sessionId],
+  );
+
+  const run = useCallback(
+    async (start: () => Promise<SentCommand | null>) => {
+      setSending(true);
+      setUnsentReason(null);
+      try {
+        const sent = await start();
+        if (sent !== null) report(sent);
+      } catch (error) {
+        // Without a result nothing else reads the actions again or unlocks the cards.
+        describeAgain();
+        throw error;
+      } finally {
+        setRetryable(service.canRetry);
+        setSending(false);
+      }
+    },
+    [describeAgain, report, service],
+  );
+
+  const send = useCallback(
+    (draft: CommandDraft) => {
+      if (!service.busy) void run(() => service.send(draft));
+    },
+    [run, service],
   );
 
   /** The server-written summary the last read lists for exactly this offer of the card, if any. */
@@ -135,12 +130,12 @@ export function useWorkspaceCommands(
   /** A block the last read of the session's actions shows for this card, if it still applies. */
   const knownBlock = useCallback(
     (elementId: string, offer: ActionRef, offerKey: string): OfferBlock | null => {
-      if (answered.current.has(offerKey)) return 'answered';
+      if (service.answered.has(offerKey)) return 'answered';
       const known = client.getQueryData(sessionActionsQuery(sessionId).queryKey);
       if (known?.surfaceRev !== store.get()?.rev) return null;
       return listedOffer(known, elementId, offer)?.blocked ?? null;
     },
-    [client, sessionId, store],
+    [client, service, sessionId, store],
   );
 
   /** Why the card's action takes no reject here: it was requested before, whatever became of it. */
@@ -168,23 +163,17 @@ export function useWorkspaceCommands(
     announce({ kind: 'stale' });
   }, [announce, client, commanded, sessionId]);
 
-  /** Sends the offer on the stored surface, with the key of an earlier try of the same request. */
+  /** Sends the offer on the stored surface. */
   const sendAction = useCallback(
     (surface: Surface, elementId: string, offer: ActionRef, summary: string | null) => {
-      const draft = {
-        surfaceId: surface.surfaceId,
-        elementId,
-        args: offer.args,
-        surfaceRev: surface.rev,
-      };
-      const previous = pending.current;
-      const idempotencyKey =
-        previous?.route === 'action' && sameRequest(draft, previous.body)
-          ? previous.body.idempotencyKey
-          : globalThis.crypto.randomUUID();
-      void send({
+      send({
         route: 'action',
-        body: { idempotencyKey, ...draft },
+        body: {
+          surfaceId: surface.surfaceId,
+          elementId,
+          args: offer.args,
+          surfaceRev: surface.rev,
+        },
         offerKey: offerKeyOf(surface, offer),
         summary,
       });
@@ -195,7 +184,7 @@ export function useWorkspaceCommands(
   const dispatch = useCallback(
     (interaction: Interaction) => {
       if (interaction.route === 'data') return;
-      if (busy.current) {
+      if (service.busy) {
         announce({ kind: 'busy' });
         return;
       }
@@ -225,17 +214,7 @@ export function useWorkspaceCommands(
       }
 
       if (interaction.route === 'agent') {
-        const previous = pending.current;
-        const retried =
-          previous?.route === 'agent' && sameInteraction(previous.interaction, interaction);
-        void send({
-          route: 'agent',
-          interaction: retried
-            ? { ...interaction, clientEventId: previous.interaction.clientEventId }
-            : interaction,
-          offerKey: null,
-          summary: null,
-        });
+        send({ route: 'agent', interaction, offerKey: null, summary: null });
         return;
       }
 
@@ -266,11 +245,21 @@ export function useWorkspaceCommands(
         reason: rationaleOf(surface, elementId),
       });
     },
-    [announce, knownBlock, knownRequest, knownSummary, refuseChanged, send, sendAction, store],
+    [
+      announce,
+      knownBlock,
+      knownRequest,
+      knownSummary,
+      refuseChanged,
+      send,
+      sendAction,
+      service,
+      store,
+    ],
   );
 
   const confirmApprove = useCallback(() => {
-    if (approval === null || busy.current) return;
+    if (approval === null || service.busy) return;
     setApproval(null);
     const surface = store.get();
     const offer = offerAt(surface, approval.elementId);
@@ -284,7 +273,7 @@ export function useWorkspaceCommands(
       return;
     }
     sendAction(surface, approval.elementId, offer, approval.summary);
-  }, [approval, refuseChanged, sendAction, store]);
+  }, [approval, refuseChanged, sendAction, service, store]);
 
   const cancelApprove = useCallback(() => {
     setApproval(null);
@@ -295,7 +284,7 @@ export function useWorkspaceCommands(
   /** The actions panel's reject of a request waiting for approval, sent as its card's event. */
   const requestReject = useCallback(
     (record: ActionRecord) => {
-      if (busy.current) {
+      if (service.busy) {
         announce({ kind: 'busy' });
         return;
       }
@@ -325,39 +314,35 @@ export function useWorkspaceCommands(
         summary: record.summary,
       });
     },
-    [announce, refuseChanged, store],
+    [announce, refuseChanged, service, store],
   );
 
   /** Stores the rejection of a proposal nobody requested; the dialog keeps the reason until then. */
   const sendDecline = useCallback(
     async ({ offer, summary }: PendingRejection, interaction: Interaction, reason: string) => {
-      busy.current = true;
       const sent = { interaction, reason };
       setDecline({ sending: true, sent, problem: null });
-      let problem: DeclineProblem | null = null;
+      let result: DeclineResult | null;
       try {
-        await declineProposal(sessionId, interaction);
+        result = await service.decline({ interaction, offer, reason });
       } catch (error) {
-        const fresh = await freshActions().catch(() => null);
-        if (fresh === null || !isStored(interaction, offer, reason, fresh)) {
-          problem = declineProblem(error, interaction, offer, fresh);
-        }
+        // The result is not known: the dialog keeps the reason, and the same request can go again.
+        setDecline({ sending: false, sent, problem: null });
+        void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
+        throw error;
       }
-      busy.current = false;
+      if (result === null) return;
+      const { problem } = result;
       setDecline(problem === null ? NOT_DECLINED : { sending: false, sent, problem });
       void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
       commanded();
       if (problem !== null) return;
-      const surface = store.get();
-      if (surface !== null) {
-        answered.current = new Set([...answered.current, offerKeyOf(surface, offer)]);
-        setAnsweredOffers(answered.current);
-      }
+      setAnsweredOffers(service.answered);
       setRejection(null);
       setUnsentReason(null);
       announce({ kind: 'proposal_rejected' }, summary);
     },
-    [announce, client, commanded, freshActions, sessionId, store],
+    [announce, client, commanded, service, sessionId],
   );
 
   const confirmDecline = useCallback(
@@ -388,7 +373,7 @@ export function useWorkspaceCommands(
 
   const confirmReject = useCallback(
     (reason: string) => {
-      if (rejection === null || busy.current) return;
+      if (rejection === null || service.busy) return;
       if (rejection.source === 'card') {
         confirmDecline(rejection, reason);
         return;
@@ -406,23 +391,17 @@ export function useWorkspaceCommands(
         refuseChanged();
         return;
       }
-      const interaction: Interaction = {
-        ...rejection.interaction,
-        payload: { actionId: offer.actionId, reason: reason.trim() },
-      };
-      const previous = pending.current;
-      const retried =
-        previous?.route === 'agent' && sameInteraction(previous.interaction, interaction);
-      void send({
+      send({
         route: 'agent',
-        interaction: retried
-          ? { ...interaction, clientEventId: previous.interaction.clientEventId }
-          : interaction,
+        interaction: {
+          ...rejection.interaction,
+          payload: { actionId: offer.actionId, reason: reason.trim() },
+        },
         offerKey: offerKeyOf(surface, offer),
         summary: rejection.summary,
       });
     },
-    [announce, confirmDecline, refuseChanged, rejection, send, store],
+    [announce, confirmDecline, refuseChanged, rejection, send, service, store],
   );
 
   // A request can settle, and another person can decide the proposal, while a reason is typed.
@@ -446,7 +425,9 @@ export function useWorkspaceCommands(
     setRejection(null);
     setDecline(NOT_DECLINED);
     if (decline.sent !== null) {
-      announce({ kind: problem?.unknown === true ? 'result_not_known' : 'reject_not_stored' });
+      // No problem means an unexpected error, so the result is not known either.
+      const known = problem !== null && !problem.unknown;
+      announce({ kind: known ? 'reject_not_stored' : 'result_not_known' });
       return;
     }
     // The card already shows its own "sent" text; a new look and the notice say otherwise. A
@@ -455,9 +436,8 @@ export function useWorkspaceCommands(
   }, [announce, decline, problem, rejectEnded, rejection]);
 
   const retry = useCallback(() => {
-    const request = pending.current;
-    if (request !== null && !busy.current) void send(request);
-  }, [send]);
+    if (!service.busy && service.canRetry) void run(() => service.retry());
+  }, [run, service]);
 
   /** The server-written summary of an offer the card may still send, or why it may not. */
   const describeAction = useCallback(
@@ -468,11 +448,11 @@ export function useWorkspaceCommands(
       if (actions.surfaceRev !== surface.rev) actions = await freshActions();
       const offer = actions.offers.find((candidate) => sameOffer(candidate, action));
       if (offer === undefined) return { unavailable: NOT_ACCEPTED };
-      const isAnswered = answered.current.has(offerKeyOf(surface, action));
+      const isAnswered = service.answered.has(offerKeyOf(surface, action));
       const unavailable = refusalOf(offer, actions.actions, isAnswered);
       return unavailable === null ? offer.summary : { unavailable };
     },
-    [client, freshActions, sessionId, store],
+    [client, freshActions, service, sessionId, store],
   );
 
   // A request can settle while the page is open: the cards then look again, like "Server check".
@@ -504,11 +484,6 @@ export function useWorkspaceCommands(
     }),
     [dispatch, describeAction, attempt],
   );
-
-  const describeAgain = useCallback(() => {
-    void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
-    setDescribed((now) => ({ attempt: now.attempt + 1, failed: false }));
-  }, [client, sessionId]);
 
   const rejecting = useMemo(
     () => ({
