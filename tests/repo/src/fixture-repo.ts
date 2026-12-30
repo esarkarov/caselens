@@ -119,6 +119,8 @@ const FORM_LIBRARY = fakePackage('react-hook-form');
 const STORYBOOK = fakePackage('@storybook/nextjs-vite');
 const FEATURE_SCHEMA = `${FAKE_WORKSPACE}/schemas/range.ts`;
 const ENTITY_SCHEMA = `${FAKE_SESSION}/schemas/stored.ts`;
+const SERVICE = `${FAKE_WORKSPACE}/services/command-service.ts`;
+const SERVICE_FACTORY = `${FAKE_WORKSPACE}/services/create-command-service.ts`;
 
 /**
  * What the responsibility folders of ADR 0016 may import. Each exemption of a rule has a file here:
@@ -225,6 +227,35 @@ const CLEAN_WEB_FOLDERS: Files = {
     `${FAKE_WORKSPACE}/api/session-reads.ts`,
   ]),
 
+  [SERVICE]: importing(
+    [
+      CONTRACTS,
+      `${FAKE_SESSION}/rules.ts`,
+      `${FAKE_WORKSPACE}/api/send-command.ts`,
+      `${FAKE_WORKSPACE}/utils/explain.ts`,
+    ],
+    [...DATA_PACKAGES, SHARED_CLIENT, RENDERER, `${FAKE_WORKSPACE}/api/runs.ts`],
+  ),
+  [SERVICE_FACTORY]: importing(
+    [
+      SERVICE,
+      `${FAKE_SESSION}/index.ts`,
+      `${FAKE_WORKSPACE}/api/runs.ts`,
+      `${FAKE_WORKSPACE}/api/session-reads.ts`,
+    ],
+    [fakePackage('@tanstack/react-query'), RENDERER],
+  ),
+  [`${FAKE_WORKSPACE}/services/command-service.test.ts`]: importing([
+    ...DATA_PACKAGES,
+    fakePackage('react'),
+    SERVICE,
+    SHARED_UI,
+    SHARED_CLIENT,
+    `${FAKE_SESSION}/index.ts`,
+    `${FAKE_WORKSPACE}/api/runs.ts`,
+    `${FAKE_WORKSPACE}/testing/fake-source.ts`,
+  ]),
+
   [`${FAKE_WORKSPACE}/hooks/pane-context.ts`]: importing([
     fakePackage('react'),
     fakePackage('@tanstack/react-query'),
@@ -235,6 +266,7 @@ const CLEAN_WEB_FOLDERS: Files = {
     SHARED_SSE,
     `${FAKE_WORKSPACE}/api/session-reads.ts`,
     `${FAKE_WORKSPACE}/api/session-stream.ts`,
+    SERVICE_FACTORY,
   ]),
   [`${FAKE_WORKSPACE}/hooks/pane-context.test.tsx`]: importing([
     SHARED_UI,
@@ -814,6 +846,7 @@ const FEATURE_NOT_PURE = [
   `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
   `${FAKE_WORKSPACE}/components/status.tsx`,
   `${FAKE_WORKSPACE}/testing/fake-source.ts`,
+  SERVICE,
 ];
 const ENTITY_NOT_PURE = [
   `${FAKE_SESSION}/api/session.ts`,
@@ -974,6 +1007,33 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
       `${FAKE_SESSION}/index.ts`,
     ],
   ),
+  ...plant('web-services-no-ui', inFeature('services'), [
+    ...UI_PACKAGES,
+    SHARED_UI,
+    SHARED_HOOK,
+    SHARED_SSE,
+    `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
+    `${FAKE_WORKSPACE}/components/status.tsx`,
+    `${FAKE_SESSION}/hooks/session-context.ts`,
+    `${FAKE_SESSION}/components/rejected-proposal.tsx`,
+  ]),
+  ...plant('web-services-transport-passed-in', inFeature('services'), [
+    ...DATA_PACKAGES,
+    SHARED_CLIENT,
+    `${FAKE_WORKSPACE}/api/runs.ts`,
+    `${FAKE_AUTH}/index.ts`,
+    `${FAKE_SESSION}/index.ts`,
+  ]),
+  ...plant(
+    'web-components-no-services',
+    [
+      ...inFeature('api'),
+      ...inFeature('components', 'tsx'),
+      `${FAKE_SESSION}/api/planted.ts`,
+      `${FAKE_SESSION}/components/planted.tsx`,
+    ],
+    [SERVICE],
+  ),
   ...plant(
     'web-hooks-no-components',
     [...inFeature('hooks'), `${FAKE_SESSION}/hooks/planted.ts`],
@@ -1035,7 +1095,7 @@ export const LINT_VIOLATIONS: readonly { file: string; source: string; message: 
       "import * as query from '@tanstack/react-query';\n",
     ].map((source) => ({ file, source, message: QUERY_HOOK_LIMIT })),
   ),
-  ...['hooks', 'components']
+  ...['hooks', 'components', 'services']
     .flatMap(lintFiles)
     .flatMap((file) =>
       [
@@ -1050,7 +1110,7 @@ export const LINT_VIOLATIONS: readonly { file: string; source: string; message: 
     message: REQUEST_LIMIT,
   },
   // A later block replaces the options of an earlier one, so the older limits must be repeated.
-  ...['api', 'hooks', 'components'].flatMap((folder) => [
+  ...['api', 'hooks', 'components', 'services'].flatMap((folder) => [
     {
       file: `${FAKE_WORKSPACE}/${folder}/planted.ts`,
       source: "import { env } from 'node:process';\n",
@@ -1078,7 +1138,7 @@ export const LINT_CLEAN: readonly { file: string; source: string }[] = [
     file: `${FAKE_WORKSPACE}/api/planted.test.ts`,
     source: "import { useQuery } from '@tanstack/react-query';\n",
   },
-  ...['hooks', 'components'].flatMap((folder) => [
+  ...['hooks', 'components', 'services'].flatMap((folder) => [
     {
       file: `${FAKE_WORKSPACE}/${folder}/planted.ts`,
       source: [

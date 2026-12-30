@@ -143,6 +143,10 @@ describe('check:boundaries on a fixture monorepo', () => {
   it.each([
     ['from', 'web-pure-folders', 'utils', 'util'],
     ['to', 'web-pure-folders', 'hooks', 'hook'],
+    ['to', 'web-pure-folders', 'services', 'service'],
+    ['from', 'web-services-no-ui', 'services', 'service'],
+    ['from', 'web-services-transport-passed-in', 'services', 'service'],
+    ['to', 'web-components-no-services', 'services', 'service'],
     ['to', 'web-api-no-ui', 'radix-ui', 'radix'],
     ['from', 'web-api-transport-passed-in', 'session-stream', 'stream-session'],
     ['from', 'web-api-transport-passed-in', 'run-events', 'events-run'],

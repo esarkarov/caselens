@@ -35,7 +35,7 @@ const WEB_API_QUERY_MESSAGE =
   'api/ uses queryOptions, infiniteQueryOptions and types of TanStack Query; a query or mutation hook goes in hooks/ (ADR 0016).';
 
 const WEB_REQUEST_MESSAGE =
-  'A hook or component sends no request itself: the request function goes in api/ (ADR 0016).';
+  'A hook, component or service sends no request itself: the request function goes in api/ (ADR 0016).';
 
 /** A story follows the rules of a test file. */
 const WEB_TEST_FILES = ['**/*.{test,stories}.{ts,tsx}'];
@@ -182,7 +182,7 @@ export function createRepoConfig({ rootDir }) {
     },
     {
       name: 'caselens/web-hooks-and-components',
-      files: ['apps/web/src/{features,entities}/**/{hooks,components}/**/*.{ts,tsx}'],
+      files: ['apps/web/src/{features,entities}/**/{hooks,components,services}/**/*.{ts,tsx}'],
       ignores: WEB_TEST_FILES,
       rules: webImportLimits({
         group: ['@/shared/api-client'],

@@ -56,6 +56,9 @@ const RESPONSIBILITY_FOLDERS = new Set([
   'utils',
 ]);
 
+/** Only a feature owns a workflow with guarded state; an entity does not. */
+const FEATURE_FOLDERS = new Set([...RESPONSIBILITY_FOLDERS, 'services']);
+
 /** The layers that ADR 0016 replaced. They are refused at any depth of a slice. */
 const REPLACED_LAYERS = new Set(['application', 'domain', 'infrastructure']);
 
@@ -67,12 +70,13 @@ const ROOT_FILE_EXCEPTIONS: Readonly<Record<string, readonly string[]>> = {
 /** @param own POSIX paths inside the slice */
 function sliceErrors(slice: string, own: readonly string[]): string[] {
   const rootFiles = ['index.ts', 'README.md', ...(ROOT_FILE_EXCEPTIONS[slice] ?? [])];
+  const folders = slice.startsWith('features/') ? FEATURE_FOLDERS : RESPONSIBILITY_FOLDERS;
   const errors = own.flatMap((file) => {
     const [first = '', ...rest] = file.split('/');
     if (rest.length === 0) {
       return rootFiles.includes(first) ? [] : [`${slice}: "${first}" stands at the root`];
     }
-    if (!RESPONSIBILITY_FOLDERS.has(first)) return [`${slice}: "${first}/" is no approved folder`];
+    if (!folders.has(first)) return [`${slice}: "${first}/" is no approved folder`];
     return rest
       .slice(0, -1)
       .filter((folder) => REPLACED_LAYERS.has(folder))
@@ -123,6 +127,8 @@ describe('the structure of every feature and entity', () => {
       'entities/session/utils/offer.test.ts',
       'features/cases/index.ts',
       'features/cases/components/rows/row.tsx',
+      'features/workspace/index.ts',
+      'features/workspace/services/workspace-command-service.ts',
       'app/page.tsx',
       'shared/ui/button.tsx',
     ];
@@ -138,11 +144,18 @@ describe('the structure of every feature and entity', () => {
     ['application/send.ts', '"application/" is no approved folder'],
     ['infrastructure/queries.ts', '"infrastructure/" is no approved folder'],
     ['utils/domain/money.ts', '"domain/" is no approved folder'],
+    ['service/send.ts', '"service/" is no approved folder'],
   ])('rejects %s in a feature and in an entity', (file, error) => {
     for (const slice of ['features/new-feature', 'entities/new-entity']) {
       const files = [`${slice}/index.ts`, `${slice}/${file}`];
       expect(structureErrors(files)).toEqual([`${slice}: ${error}`]);
     }
+  });
+
+  it('rejects services/ in an entity', () => {
+    expect(
+      structureErrors(['entities/session/index.ts', 'entities/session/services/send.ts']),
+    ).toEqual(['entities/session: "services/" is no approved folder']);
   });
 
   it('rejects a slice without an entry', () => {

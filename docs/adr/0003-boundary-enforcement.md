@@ -132,3 +132,13 @@ By the owner, with Storybook ([ADR 0009](0009-frontend-stack.md)).
 ## Amendment (2026-12-30): the decision of an approval gets its transport passed in
 
 By the owner. `web-api-transport-passed-in` also covers `features/approvals/api/send-decision.ts`. It gets its requests, its error reader and the clock as arguments. `hooks/use-approval-decision.ts` supplies the real ones. The rule stays the same for the four files of `workspace`.
+
+## Amendment (2026-12-30): rules for `services/`
+
+By the owner, with the first service ([ADR 0016](0016-web-responsibility-folders.md)).
+
+- `web-services-no-ui`: `services/` reaches no React, Next.js, Radix UI, hook, component, `shared/ui`, `shared/hooks` or `shared/sse`.
+- `web-services-transport-passed-in`: only `create-*.ts` connects a service to requests. Types are allowed. `api/send-command.ts` of `workspace` may be imported, because its own rule keeps it free of transport.
+- `web-components-no-services`: neither `components/` nor `api/` imports `services/`.
+- The pure folders and an entity's `rules.ts` do not reach `services/` either. The ESLint block `caselens/web-hooks-and-components` also covers `services/`.
+- Each rule has planted violations and a clean fixture. Test files are exempt.

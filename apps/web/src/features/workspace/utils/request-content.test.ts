@@ -1,8 +1,17 @@
 import type { ActionRequest, Interaction, Surface } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
+import type { CommandDraft } from '../models/command-draft';
+import type { Outcome } from '../models/command-outcome';
 import type { Pending } from '../models/pending-request';
-import { rationaleOf, reasonOf, sameInteraction, sameRequest } from './request-content';
+import {
+  answeredKey,
+  rationaleOf,
+  reasonOf,
+  sameInteraction,
+  sameRequest,
+  withEarlierId,
+} from './request-content';
 
 const request: ActionRequest = {
   idempotencyKey: globalThis.crypto.randomUUID(),
@@ -57,6 +66,67 @@ describe('sameInteraction', () => {
     ['view', { surfaceId: 'other-view' }],
   ])('is another interaction with another %s', (_what, change) => {
     expect(sameInteraction({ ...interaction, ...change }, interaction)).toBe(false);
+  });
+});
+
+describe('withEarlierId', () => {
+  const { idempotencyKey, ...body } = request;
+  const action = (change: Partial<typeof body> = {}): CommandDraft => ({
+    route: 'action',
+    body: { ...body, ...change },
+    offerKey: 'refund',
+    summary: null,
+  });
+  const agent = (change: Partial<Interaction> = {}): Extract<Pending, { route: 'agent' }> => ({
+    route: 'agent',
+    interaction: { ...interaction, clientEventId: globalThis.crypto.randomUUID(), ...change },
+    offerKey: null,
+    summary: null,
+  });
+  const earlierAction: Pending = {
+    route: 'action',
+    body: request,
+    offerKey: 'refund',
+    summary: null,
+  };
+  const newId = () => 'new';
+
+  it('keeps the key of the same action, and makes a new one for any other', () => {
+    const keyAfter = (draft: CommandDraft, previous: Pending | null) => {
+      const next = withEarlierId(draft, previous, newId);
+      return next.route === 'action' ? next.body.idempotencyKey : null;
+    };
+
+    expect(keyAfter(action(), earlierAction)).toBe(idempotencyKey);
+    expect(keyAfter(action({ surfaceRev: 4 }), earlierAction)).toBe('new');
+    expect(keyAfter(action(), agent())).toBe('new');
+    expect(keyAfter(action(), null)).toBe('new');
+  });
+
+  it('keeps the event id of the same interaction, and the own one of any other', () => {
+    const earlier = agent();
+    const same = agent();
+    const other = agent({ rev: 4 });
+
+    expect(withEarlierId(same, earlier, newId)).toEqual(earlier);
+    for (const previous of [earlier, earlierAction, null]) {
+      expect(withEarlierId(other, previous, newId)).toEqual(other);
+    }
+  });
+});
+
+describe('answeredKey', () => {
+  const action: Pending = { route: 'action', body: request, offerKey: 'refund', summary: null };
+  const agent: Pending = { route: 'agent', interaction, offerKey: 'refund', summary: null };
+
+  it.each<[string, Pending, Outcome, string | null]>([
+    ['an outcome that settles the offer', action, { kind: 'forbidden' }, 'refund'],
+    ['a stored reject of a request', agent, { kind: 'reject_recorded' }, 'refund'],
+    ['a card without an offer', { ...agent, offerKey: null }, { kind: 'gone' }, null],
+    ['an outcome that settles nothing', action, { kind: 'executed' }, null],
+    ['an unknown result', action, { kind: 'unreached' }, null],
+  ])('for %s', (_what, sent, outcome, key) => {
+    expect(answeredKey(sent, outcome)).toBe(key);
   });
 });
 

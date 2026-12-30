@@ -51,6 +51,7 @@ These rules hold in every feature: `approvals`, `audit`, `auth`, `cases`, `home`
    ├── components/   React components of the feature
    ├── hooks/        React hooks, query and mutation hooks included
    ├── api/          communication with the server, query keys and query options
+   ├── services/     a workflow with guarded state, without React; not in an entity
    ├── models/       application, view and state types
    ├── schemas/      runtime validation
    ├── constants/    stable named values

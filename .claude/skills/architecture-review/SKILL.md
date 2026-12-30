@@ -34,7 +34,7 @@ A new or moved package, feature or folder; a new dependency edge or public expor
 ## Common mistakes
 
 - Judging from a guide without opening the code it describes.
-- Adding a layer (`services/`, `managers/`, a repository interface) with one implementation and one caller, or `domain/`, `application/` or `infrastructure/` in the web app.
+- Adding a layer (`services/`, `managers/`, a repository interface) with one implementation and one caller, or `domain/`, `application/` or `infrastructure/` in the web app. In the web app, `services/` only by its [criterion](../../../docs/architecture/frontend/folder-and-coding-standard.md#services).
 - Recommending queues, brokers, caches or services the product doesn't ask for.
 - Treating an old decision as untouchable, or stepping around it. Propose superseding it and say what it costs.
 - Loosening a boundary rule so that code passes.

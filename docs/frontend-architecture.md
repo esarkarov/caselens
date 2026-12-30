@@ -79,6 +79,9 @@ Imports flow one way: **`app` → `features` → `entities` → `shared`**. Noth
 | `api/` imports no React, Next.js, Radix UI, hook or component, and only types of the renderer        | `web-api-no-ui`, `web-api-renderer-types`                                              |
 | `send-command`, `session-stream`, `run-events` and `surface-origin` get their transport passed in    | `web-api-transport-passed-in`                                                          |
 | `send-decision` of `approvals` gets its transport passed in                                          | `web-api-transport-passed-in`                                                          |
+| `services/` reaches no React, UI, hook, component or stream                                          | `web-services-no-ui`                                                                   |
+| Only `create-*.ts` in `services/` connects a service to requests                                     | `web-services-transport-passed-in`                                                     |
+| `components/` and `api/` never import `services/`                                                    | `web-components-no-services`                                                           |
 | `hooks/` never imports `components/` or `shared/ui`                                                  | `web-hooks-no-components`                                                              |
 | `components/` imports only query options and error readers from `api/`, and never `shared/sse`       | `web-components-api`; for `session-boundary.tsx` `web-session-boundary-api`            |
 | Production code never imports `testing/`                                                             | `web-no-testing-in-production`                                                         |
@@ -87,7 +90,7 @@ Imports flow one way: **`app` → `features` → `entities` → `shared`**. Noth
 | Every shared and every catalog component has a story, and a story stands beside its component        | `tests/repo/src/stories.test.ts`                                                       |
 | Every story passes axe, the font scan and 320 px in both themes, with no error and no outside call   | `pnpm test:stories` (`tests/e2e/stories/stories.spec.ts`)                              |
 | `api/` uses no hook of TanStack Query                                                                | ESLint block `caselens/web-api-folder`                                                 |
-| `hooks/` and `components/` don't call `apiGet`, `apiSend` or `apiFetch`                              | ESLint block `caselens/web-hooks-and-components`                                       |
+| `hooks/`, `components/` and `services/` don't call `apiGet`, `apiSend` or `apiFetch`                 | ESLint block `caselens/web-hooks-and-components`                                       |
 | Every feature and entity, a new one too, holds only approved files and folders at its root           | `tests/repo/src/web-conventions.test.ts`                                               |
 | A path in a mock or a dynamic import leads to a file                                                 | `tests/repo/src/web-mock-paths.test.ts`                                                |
 | A feature never imports `app`                                                                        | `web-features-no-app`                                                                  |

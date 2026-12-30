@@ -40,7 +40,7 @@ Ask from the top. The first "yes" decides.
 
 If a function would only forward a call, don't write it. If two answers fit, the owner decides.
 
-There is no service, repository or mapper folder today. Each comes with its first real file and the owner's approval, together with its import rules.
+A service stands in `services/` of its feature. There is no repository or mapper folder today. Each comes with its first real file and the owner's approval, together with its import rules.
 
 | Code                                                | Answer                                      |
 | --------------------------------------------------- | ------------------------------------------- |
@@ -48,6 +48,7 @@ There is no service, repository or mapper folder today. Each comes with its firs
 | `caseAuditQuery` in `audit/api/audit`               | 2: one source, also when it has pages       |
 | `createSessionStream` in `workspace/api`            | 3: a connection with state                  |
 | `sendCommand`, `sendDecision`                       | 4a: a function with ports                   |
+| `WorkspaceCommandService`                           | 4b: a service                               |
 | `useApprovals`                                      | 7: a query with polling, so added behaviour |
 | `standingOf`, `usageByDay`, `formatMinor`           | 8: a rule, a calculation, a format          |
 | `UsageRangeForm` with its schema                    | 1 and 9: a component and a schema           |

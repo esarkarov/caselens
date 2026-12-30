@@ -75,7 +75,7 @@ const sliceFolder = (names) => `${WEB_SLICE}${CAPABILITY}(${names})/`;
 const WEB_NOT_PURE = [
   npm('next|@tanstack/[^/]+|axios'),
   `${WEB}shared/(ui|api-client|sse|hooks)/`,
-  sliceFolder('api|hooks|components|testing'),
+  sliceFolder('api|hooks|components|testing|services'),
 ];
 
 const webFeatureEdgeRules = [
@@ -141,6 +141,10 @@ const WEB_TESTING = `${WEB}(.+/|)testing/`;
 const WEB_SCHEMA_RESOLVER = `${WEB}shared/utils/schema-resolver\\.ts$`;
 const WEB_SURFACE_AT = `${WEB}features/audit/utils/surface-at\\.ts$`;
 const WEB_SESSION_BOUNDARY = `${WEB}features/auth/components/session-boundary\\.tsx$`;
+
+const WEB_SERVICES = `${WEB_FEATURE}${CAPABILITY}services/`;
+/** The only files that connect a service to requests. */
+const WEB_SERVICE_FACTORY = `${WEB_SERVICES}create-[^/]+\\.ts$`;
 
 /** The files in api/ that hold query options or read an error. */
 const WEB_API_FOR_COMPONENTS = [
@@ -315,6 +319,47 @@ const webFolderRules = [
       pathNot: `${WEB}entities/[^/]+/rules\\.ts$`,
       dependencyTypesNot: ['type-only'],
     },
+  },
+  {
+    name: 'web-services-no-ui',
+    comment: 'services/ knows no React, no UI, no hook, no component and no stream.',
+    severity: 'error',
+    from: { path: WEB_SERVICES, pathNot: TEST_FILES },
+    to: {
+      path: [
+        npm('react|react-dom|next|radix-ui'),
+        `${WEB}shared/(ui|hooks|sse)/`,
+        sliceFolder('hooks|components'),
+      ],
+    },
+  },
+  {
+    name: 'web-services-transport-passed-in',
+    comment:
+      'A service gets its requests through its constructor. Only create-*.ts connects it to api/. send-command.ts has the same limit itself. Types are allowed.',
+    severity: 'error',
+    from: { path: WEB_SERVICES, pathNot: [TEST_FILES, WEB_SERVICE_FACTORY] },
+    to: {
+      path: [
+        npm('axios|@tanstack/[^/]+'),
+        `${WEB}shared/api-client/`,
+        `${WEB_FEATURE}${CAPABILITY}api/`,
+        `${WEB_FEATURE}index\\.ts$`,
+        `${WEB}entities/[^/]+/`,
+      ],
+      pathNot: [
+        `${WEB}entities/[^/]+/rules\\.ts$`,
+        `${WEB}features/workspace/api/send-command\\.ts$`,
+      ],
+      dependencyTypesNot: ['type-only'],
+    },
+  },
+  {
+    name: 'web-components-no-services',
+    comment: 'A component reaches a service only through a hook, and api/ never reaches one.',
+    severity: 'error',
+    from: { path: sliceFolder('components|api'), pathNot: TEST_FILES },
+    to: { path: WEB_SERVICES },
   },
   {
     name: 'web-hooks-no-components',

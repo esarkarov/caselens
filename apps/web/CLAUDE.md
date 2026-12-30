@@ -15,6 +15,7 @@ Every feature and entity has the folders below. A file moves only with the owner
 - `components/`: React components.
 - `hooks/`: code that needs React, query and mutation hooks included.
 - `api/`: communication with the server: request functions, streams, query keys, `queryOptions`. No hook, no component, nothing directly from React.
+- `services/`: a workflow of several operations that share guarded state, without React, and the factory `create-*.ts` that connects it to the requests. Features only, and only by its [criterion](../../docs/architecture/frontend/folder-and-coding-standard.md#services).
 - `models/`: application, view and state types. Wire types stay in contracts.
 - `schemas/`: runtime validation.
 - `constants/`: stable named values.

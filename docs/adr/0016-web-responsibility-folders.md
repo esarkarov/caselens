@@ -64,3 +64,7 @@ By the owner. `docs/architecture/frontend/engineering-standard.md` says what one
 ## Amendment (2026-12-30): `interface` for props
 
 By the owner. A named object shape, props included, is an `interface`. A union is a `type`. Small props may stay inline. This closes "The conflict between `interface` and `type` for props stays open" under _Consequences_.
+
+## Amendment (2026-12-30): `services/` in a feature
+
+By the owner. A feature may have a folder `services/`. It holds a workflow of several operations that share guarded state, without React, and the factory that connects it to the requests. An entity has no such folder. A service gets its requests through its constructor, and no service stands around a single function. The first one is `features/workspace/services/workspace-command-service.ts`. This adds one name to the list in the decision above. Every other new name still needs the owner's approval.

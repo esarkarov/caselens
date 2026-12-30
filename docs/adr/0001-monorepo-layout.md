@@ -59,3 +59,7 @@ A feature holds what it needs. `index.ts` stays its public entry. `components/`,
 - **Of the first amendment of 2026-12-28:** the folders `domain/`, `application/` and `infrastructure/`, and that the other features stay flat.
 
 `index.ts` as the public entry, `entities/`, `rules.ts`, the depth limit of 4 folders, route groups, "a folder appears with its first real file" and everything about the API stay. The web code still has the old structure and moves only in approved batches.
+
+## Amendment (2026-12-30): the name `services` in the web app
+
+For `apps/web/src` only, `services` is now a folder name of a feature ([ADR 0016](0016-web-responsibility-folders.md)). This changes "`utils`, `helpers`, `types` and `services` are not such names" for the web app. It stays for the API and the packages.

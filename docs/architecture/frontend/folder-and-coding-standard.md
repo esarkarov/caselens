@@ -14,6 +14,7 @@ Organise by **ownership first**, **responsibility second**, and **workflow cohes
 | Renders UI                                                                           | `components/`          |
 | Needs React and is no component: a query, mutation, state or browser hook            | `hooks/`               |
 | Manages communication with the server: requests, streams, query keys, `queryOptions` | `api/`                 |
+| Coordinates a workflow of several operations that share guarded state                | `services/`            |
 | Describes application, view or state types                                           | `models/`              |
 | Validates untrusted input at run time                                                | `schemas/`             |
 | Holds stable named values                                                            | `constants/`           |
@@ -31,16 +32,17 @@ A new feature is a folder `features/<name>/` with `index.ts`, `README.md` and th
 
 Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-security-policy.ts` and their tests.
 
-| Folder        | May import                                                                                                                                                                                                                      | Never imports                                                                    |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `components/` | The feature's components, hooks, models, schemas, constants, utils and query options; entities; the `index.ts` of an approved feature; contracts, `@caselens/renderer`; `shared/`                                               | A request function, `shared/sse`                                                 |
-| `hooks/`      | Everything of the feature except components; entities; contracts, `@caselens/renderer`; `shared/`                                                                                                                               | `components/`, `shared/ui`, `apiGet` and `apiSend`                               |
-| `api/`        | The feature's api, models, constants and utils, types of its schemas; entities; contracts, types of `@caselens/renderer`; `shared/api-client`, `shared/sse`; `queryOptions`, `infiniteQueryOptions` and types of TanStack Query | Hooks, components, `shared/ui`, `shared/hooks`, and anything directly from React |
-| `models/`     | Contract types, other models                                                                                                                                                                                                    | React, TanStack Query, transport code                                            |
-| `schemas/`    | Zod, contracts, and the feature's constants, models, pure utils and other schemas                                                                                                                                               | React, React Hook Form, TanStack Query, transport code, `shared/`                |
-| `constants/`  | Contract types, models                                                                                                                                                                                                          | React, TanStack Query, transport code                                            |
-| `utils/`      | The feature's models, constants and utils, types of its schemas; an entity's `rules.ts`; contracts; `shared/constants`, `shared/models`, `shared/utils`                                                                         | React, TanStack Query, transport code                                            |
-| `testing/`    | What the tests need                                                                                                                                                                                                             | Nothing is excluded, but production code never imports `testing/`                |
+| Folder        | May import                                                                                                                                                                                                                      | Never imports                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `components/` | The feature's components, hooks, models, schemas, constants, utils and query options; entities; the `index.ts` of an approved feature; contracts, `@caselens/renderer`; `shared/`                                               | A request function, `services/`, `shared/sse`                                                                            |
+| `hooks/`      | Everything of the feature except components; entities; contracts, `@caselens/renderer`; `shared/`                                                                                                                               | `components/`, `shared/ui`, `apiGet` and `apiSend`                                                                       |
+| `api/`        | The feature's api, models, constants and utils, types of its schemas; entities; contracts, types of `@caselens/renderer`; `shared/api-client`, `shared/sse`; `queryOptions`, `infiniteQueryOptions` and types of TanStack Query | Hooks, components, `services/`, `shared/ui`, `shared/hooks`, and anything directly from React                            |
+| `services/`   | The feature's models, constants, utils and `api/send-command.ts`; an entity's `rules.ts`; contracts; types from everywhere else. Only `create-<service>.ts` also imports request functions, query options and error readers     | React, Next.js, TanStack Query values, hooks, components, `shared/ui`, `shared/hooks`, `shared/sse`, `shared/api-client` |
+| `models/`     | Contract types, other models                                                                                                                                                                                                    | React, TanStack Query, transport code, `services/`                                                                       |
+| `schemas/`    | Zod, contracts, and the feature's constants, models, pure utils and other schemas                                                                                                                                               | React, React Hook Form, TanStack Query, transport code, `services/`, `shared/`                                           |
+| `constants/`  | Contract types, models                                                                                                                                                                                                          | React, TanStack Query, transport code, `services/`                                                                       |
+| `utils/`      | The feature's models, constants and utils, types of its schemas; an entity's `rules.ts`; contracts; `shared/constants`, `shared/models`, `shared/utils`                                                                         | React, TanStack Query, transport code, `services/`                                                                       |
+| `testing/`    | What the tests need                                                                                                                                                                                                             | Nothing is excluded, but production code never imports `testing/`                                                        |
 
 | In an entity | May import                                         | Never imports                         |
 | ------------ | -------------------------------------------------- | ------------------------------------- |
@@ -88,6 +90,15 @@ Query hooks (`use-session-actions.ts`), mutation hooks (`use-role-change.ts`), h
 - A **connection** that is managed without React belongs here too, also when the transport is passed in. The session stream is the example. In `workspace`, `send-command.ts`, `session-stream.ts`, `run-events.ts` and `surface-origin.ts`, and in `approvals`, `send-decision.ts` import no request function, no stream function and no `index.ts` of a feature or entity; types are allowed.
 - A component uses the options directly; a **hook** that adds behaviour to them is in `hooks/`.
 - No second wrapper around the same endpoint without a reason.
+
+### `services/`
+
+A workflow of several operations that share guarded state, without React. Allowed only where the [engineering standard](engineering-standard.md#5-functions-and-classes) asks for a service. `workspace/services/workspace-command-service.ts` is the example.
+
+- The service gets its requests, its error readers and its clock or ids through its constructor.
+- The factory `create-<service>.ts` stands beside it and connects it to the real requests. A hook calls the factory; components and `api/` never import a service.
+- No service around one function.
+- Entities have none.
 
 ### `models/`
 
@@ -138,16 +149,18 @@ The possible folders are `api-client/`, `config/`, `constants/`, `hooks/`, `mode
 
 ## 8. Naming
 
-| Item                | Rule                                                     | Example                                       |
-| ------------------- | -------------------------------------------------------- | --------------------------------------------- |
-| Folder and file     | kebab-case                                               | `reading-order.ts`                            |
-| Component           | kebab-case file, PascalCase export                       | `approval-card.tsx`, `ApprovalCard`           |
-| Hook                | `use-` file, camelCase export                            | `use-session-actions.ts`, `useSessionActions` |
-| File in `api/`      | The resource or capability                               | `api/session.ts`                              |
-| Model, schema, util | What it describes, checks or does                        | `models/pending-request.ts`                   |
-| Test                | Beside the file, `.test.ts` or `.test.tsx`               | `decline-problem.test.ts`                     |
-| Type                | PascalCase, no `I` prefix and no redundant `Type` suffix | `PendingRequest`                              |
-| Dynamic segment     | `[camelCase]`                                            | `[caseId]`                                    |
+| Item                 | Rule                                                     | Example                                                   |
+| -------------------- | -------------------------------------------------------- | --------------------------------------------------------- |
+| Folder and file      | kebab-case                                               | `reading-order.ts`                                        |
+| Component            | kebab-case file, PascalCase export                       | `approval-card.tsx`, `ApprovalCard`                       |
+| Hook                 | `use-` file, camelCase export                            | `use-session-actions.ts`, `useSessionActions`             |
+| File in `api/`       | The resource or capability                               | `api/session.ts`                                          |
+| Model, schema, util  | What it describes, checks or does                        | `models/pending-request.ts`                               |
+| Service              | `-service` file, PascalCase class                        | `workspace-command-service.ts`, `WorkspaceCommandService` |
+| Factory of a service | `create-` file, camelCase export                         | `create-workspace-command-service.ts`                     |
+| Test                 | Beside the file, `.test.ts` or `.test.tsx`               | `decline-problem.test.ts`                                 |
+| Type                 | PascalCase, no `I` prefix and no redundant `Type` suffix | `PendingRequest`                                          |
+| Dynamic segment      | `[camelCase]`                                            | `[caseId]`                                                |
 
 The folder shows the role, so a file name has no role suffix. A suffix needs a reason. Fixed constants keep the casing the repository uses. Avoid catch-all files such as `helpers.ts`, `common.ts`, `misc.ts`, `types.ts` and `constants.ts` that mix responsibilities.
 
@@ -156,7 +169,7 @@ The folder shows the role, so a file name has no role suffix. A suffix needs a r
 - Strict settings, no `any`. Untrusted data is `unknown` until it is narrowed or parsed.
 - Wire types are the inferred types of `@caselens/contracts`.
 - Type-only imports where only a type is used.
-- No interface around a single implementation or a function used once.
+- No interface around a single implementation or a function used once. An interface for the dependencies of a workflow is allowed, because its tests pass another implementation.
 - A named object shape, props included, is an `interface`. A union is a `type`. Small props may stay inline.
 
 ## 10. Next.js
