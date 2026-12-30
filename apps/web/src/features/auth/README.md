@@ -3,6 +3,7 @@
 Sign-in.
 
 - `components/sign-in-form.tsx` — posts to `/api/v1/auth/sign-in/email` through `shared/api-client`. The web app has no Better Auth client.
+- `schemas/credentials.ts` — the two fields, as they were typed. It has no rule of its own: the browser and the server check them.
 - `api/auth.ts` — the sign-in and sign-out requests and their keys. `hooks/use-sign-in.ts` — the sign-in mutation; a successful sign-in clears the query cache.
 
 A `429` (P7-S2) shows "Too many sign-in attempts. Nothing was checked." with the wait, in the same words for every email, so it does not say whether an account exists.
@@ -28,5 +29,5 @@ A `401` before anyone was confirmed (2026-12-29): the page never had a signed-in
 Sign-in and the person's name (UI milestone M15, 2026-12-27; replaces the words of the `429` and the name of the account button above):
 
 - `api/sign-in-problem.ts` — why a sign-in failed, only as far as the answer proves it: a wrong email or password (Better Auth's code), an address that is not accepted (the exact refusal of the API's origin check), too many attempts with the wait, a `5xx`, no network, or "Sign-in failed. Try again.". It has to match the words of `requireAllowedOrigin` in `apps/api/src/platform/http`.
-- `components/sign-in-form.tsx` — the message stands above the fields. After a wrong password the email stays, the password is cleared and takes the focus, and both fields are marked alike; any other message takes the focus itself. While it signs in, the button says so and nothing is sent twice. "Show password" starts hidden, also when the browser brings the page back.
+- `components/sign-in-form.tsx` — the message stands above the fields. After a wrong password the email stays, the password is cleared and takes the focus, and both fields are marked alike; any other message takes the focus itself. While it signs in, the button says so and nothing is sent twice, not even after two submits at once. The fields are uncontrolled, so what a password manager filled in before React was ready stays and is sent. They have no `name`, so a form sent before that moment puts nothing in the address. "Show password" starts hidden, also when the browser brings the page back.
 - `components/account-menu.tsx` — the person's own name from `/me` with the role below it, and the role alone without a name. The button is named "Account: <name>, <role>"; a long name is cut on the screen only.

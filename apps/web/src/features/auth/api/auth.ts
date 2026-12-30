@@ -2,10 +2,7 @@ import type { MutationKey } from '@tanstack/react-query';
 
 import { apiSend, isUnauthenticated } from '@/shared/api-client';
 
-export interface Credentials {
-  readonly email: string;
-  readonly password: string;
-}
+import type { Credentials } from '../schemas/credentials';
 
 export const authKeys = {
   signIn: () => ['auth', 'sign-in'] as const,

@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { act } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SignInForm } from './sign-in-form';
@@ -237,6 +239,88 @@ describe('SignInForm', () => {
     });
     await user.click(submitButton());
     expect(sent).toHaveLength(1);
+  });
+
+  it('sends one request for two submits at once, and lets the person try again', async () => {
+    server.status = 500;
+    const { user } = show();
+    await user.type(screen.getByLabelText('Email'), 'manager@harbor.example');
+    await user.type(screen.getByLabelText('Password'), PASSWORD);
+    const form = screen.getByLabelText<HTMLInputElement>('Password').form;
+    const submitTwice = () => {
+      act(() => {
+        for (let count = 0; count < 2; count += 1) {
+          form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        }
+      });
+    };
+
+    submitTwice();
+    await screen.findByRole('alert');
+    expect(sent).toHaveLength(1);
+
+    submitTwice();
+    await waitFor(() => {
+      expect(sent).toHaveLength(2);
+    });
+    await screen.findByRole('button', { name: 'Sign in' });
+    expect(sent).toHaveLength(2);
+  });
+
+  it('keeps and sends what the browser filled in before React was ready', async () => {
+    const tree = (
+      <QueryClientProvider client={new QueryClient()}>
+        <SignInForm />
+      </QueryClientProvider>
+    );
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(tree);
+    document.body.append(container);
+    const email = screen.getByLabelText<HTMLInputElement>('Email');
+    const password = screen.getByLabelText<HTMLInputElement>('Password');
+    email.value = 'manager@harbor.example';
+    password.value = PASSWORD;
+
+    render(tree, { container, hydrate: true });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(email).toHaveValue('manager@harbor.example');
+    expect(password).toHaveValue(PASSWORD);
+
+    await user.click(submitButton());
+    await waitFor(() => {
+      expect(sent.map(({ body }) => body)).toEqual([
+        JSON.stringify({ email: 'manager@harbor.example', password: PASSWORD }),
+      ]);
+    });
+  });
+
+  it('leaves an empty field and a bad address to the browser, and sends nothing', async () => {
+    const { user } = show();
+    const email = screen.getByLabelText('Email');
+    const password = screen.getByLabelText('Password');
+    expect(email).toBeRequired();
+    expect(password).toBeRequired();
+
+    await user.click(submitButton());
+    await user.type(email, 'no-address');
+    await user.type(password, PASSWORD);
+    await user.click(submitButton());
+
+    expect(email).toBeInvalid();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it('gives the fields no name, so a form sent before React is ready holds no password', async () => {
+    const { user } = show();
+    const password = screen.getByLabelText<HTMLInputElement>('Password');
+    await user.type(password, PASSWORD);
+
+    expect(screen.getByLabelText('Email')).not.toHaveAttribute('name');
+    expect(password).not.toHaveAttribute('name');
+    expect(password.form).not.toBeNull();
+    expect([...new FormData(password.form ?? undefined)]).toEqual([]);
   });
 
   describe('the password button', () => {

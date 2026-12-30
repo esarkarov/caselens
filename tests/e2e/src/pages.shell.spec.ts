@@ -100,6 +100,76 @@ test('a person signs in with the keyboard alone, after a wrong password', async 
   await page.context().close();
 });
 
+/**
+ * Opens sign-in while every script waits, and fills both fields as a password manager does before
+ * React is ready. `load` lets the scripts through.
+ */
+async function fillBeforeReact(page: Page): Promise<{ readonly load: () => void }> {
+  const held = Promise.withResolvers<undefined>();
+  await page.route('**/_next/static/**/*.js*', async (route) => {
+    await held.promise;
+    await route.continue();
+  });
+  await page.goto('/sign-in', { waitUntil: 'commit' });
+  await page.getByLabel('Email').fill(USERS.tier2.email);
+  await page.getByLabel('Password').fill(SEED_PASSWORD);
+  return {
+    load: () => {
+      held.resolve(undefined);
+    },
+  };
+}
+
+// The two tests compare inside the test, so that a failure prints no password.
+test('sign-in keeps and sends what was filled in before the scripts came', async ({ browser }) => {
+  const page = await openPage(browser);
+  const { load } = await fillBeforeReact(page);
+  const bothKept = async () =>
+    (await page.getByLabel('Email').inputValue()) === USERS.tier2.email &&
+    (await page.getByLabel('Password').inputValue()) === SEED_PASSWORD;
+  expect(await bothKept()).toBe(true);
+
+  load();
+  // The button does something only once React is ready, and it draws the form again.
+  await expect(async () => {
+    await button(page, 'Show password').click({ timeout: 1_000 });
+    await expect(button(page, 'Hide password')).toBeVisible({ timeout: 200 });
+  }).toPass({ timeout: 15_000 });
+  expect(await bothKept(), 'both fields are as they were filled').toBe(true);
+
+  const request = page.waitForRequest((sent) => sent.url().endsWith('/sign-in/email'));
+  await button(page, 'Sign in').click();
+  const body = (await request).postDataJSON() as { email?: string; password?: string };
+  expect(body.email === USERS.tier2.email, 'the request has the email').toBe(true);
+  expect(body.password === SEED_PASSWORD, 'the request has the password').toBe(true);
+  await expect(page.getByRole('heading', { level: 1, name: 'Cases' })).toBeVisible();
+  await page.context().close();
+});
+
+test('sign-in sent before the scripts came puts nothing in the address', async ({ browser }) => {
+  const page = await openPage(browser);
+  const addresses: string[] = [];
+  page.on('request', (sent) => addresses.push(sent.url()));
+  const { load } = await fillBeforeReact(page);
+
+  const again = page.waitForRequest((sent) => sent.isNavigationRequest());
+  await button(page, 'Sign in').click();
+  expect((await again).method()).toBe('GET');
+  load();
+  await expect(page.getByLabel('Email')).toHaveValue('');
+
+  const documents = addresses.filter((address) => new URL(address).pathname === '/sign-in');
+  expect(documents.length).toBeGreaterThan(1);
+  expect(documents.map((address) => new URL(address).search === '')).not.toContain(false);
+  const holds = (text: string) =>
+    addresses.some(
+      (address) => address.includes(text) || address.includes(encodeURIComponent(text)),
+    );
+  expect(holds(SEED_PASSWORD), 'the password is in an address').toBe(false);
+  expect(holds(USERS.tier2.email), 'the email is in an address').toBe(false);
+  await page.context().close();
+});
+
 test('sign-in from an address that is not accepted names that address, and nobody is signed in', async ({
   browser,
 }) => {

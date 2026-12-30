@@ -2,15 +2,18 @@
 
 import { CircleAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type SubmitEvent } from 'react';
+import { useForm, type UseFormRegisterReturn } from 'react-hook-form';
 
 import { Button } from '@/shared/ui/button';
 import { cn } from '@/shared/ui/cn';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
+import { schemaResolver } from '@/shared/utils/schema-resolver';
 
 import { signInProblem } from '../api/sign-in-problem';
 import { useSignIn } from '../hooks/use-sign-in';
+import { Credentials } from '../schemas/credentials';
 
 /** Hidden on every visit, a page that the browser kept and brings back included. */
 function usePasswordShown() {
@@ -27,11 +30,28 @@ function usePasswordShown() {
   return [shown, setShown] as const;
 }
 
+/**
+ * A field without its `name`: a form that is sent before React is ready would otherwise put the
+ * password in the address. The fields are uncontrolled, so what the browser filled in before that
+ * moment stays: React Hook Form reads such a field and does not write its default into it.
+ */
+const withoutName = ({ name, ref, onChange }: UseFormRegisterReturn) => ({
+  ref,
+  onChange: (event: ChangeEvent<HTMLInputElement>) => {
+    void onChange({ target: { name, value: event.target.value }, type: event.type });
+  },
+});
+
 export function SignInForm() {
   const router = useRouter();
   const signIn = useSignIn();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const { register, handleSubmit, setValue } = useForm<Credentials>({
+    defaultValues: { email: '', password: '' },
+    resolver: schemaResolver(Credentials),
+  });
+  const password = withoutName(register('password'));
+  // Set at once: `busy` follows only with the next render, too late for a second submit.
+  const sending = useRef(false);
   const [shown, setShown] = usePasswordShown();
   const emailId = useId();
   const passwordId = useId();
@@ -52,18 +72,21 @@ export function SignInForm() {
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (busy) return;
-    signIn.mutate(
-      { email, password },
-      {
+    if (busy || sending.current) return;
+    sending.current = true;
+    void handleSubmit((credentials) => {
+      signIn.mutate(credentials, {
         onSuccess: () => {
           router.push('/cases');
         },
         onError: (reason) => {
-          if (signInProblem(reason, '').about === 'credentials') setPassword('');
+          if (signInProblem(reason, '').about === 'credentials') setValue('password', '');
         },
-      },
-    );
+        onSettled: () => {
+          sending.current = false;
+        },
+      });
+    })(event);
   };
 
   const fieldState = wrongFields ? { 'aria-invalid': true, 'aria-describedby': problemId } : {};
@@ -95,10 +118,7 @@ export function SignInForm() {
           type="email"
           autoComplete="username"
           required
-          value={email}
-          onChange={(event) => {
-            setEmail(event.target.value);
-          }}
+          {...withoutName(register('email'))}
           {...fieldState}
         />
       </div>
@@ -107,7 +127,10 @@ export function SignInForm() {
           Password
         </label>
         <input
-          ref={passwordField}
+          ref={(input) => {
+            password.ref(input);
+            passwordField.current = input;
+          }}
           id={passwordId}
           className={cn(FIELD, 'min-h-11')}
           type={shown ? 'text' : 'password'}
@@ -115,10 +138,7 @@ export function SignInForm() {
           autoCapitalize="none"
           spellCheck={false}
           required
-          value={password}
-          onChange={(event) => {
-            setPassword(event.target.value);
-          }}
+          onChange={password.onChange}
           {...fieldState}
         />
         <button
