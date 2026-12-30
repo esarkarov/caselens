@@ -254,3 +254,14 @@ This changes one case of the notes of 2026-12-24 (M0) and 2026-12-25 (B92): "a `
 - **Unchanged.** The clearing runs in full in every case. So do sign-out, a session that ends during work, a changed user and a sign-out in another tab.
 - **Limit.** A reload, a new tab, or Back after a sign-out loads a new page, which has no confirmed person, so it opens the plain page too. Telling them apart would need something stored in the browser.
 - **Where.** `SessionBoundary`, reason `not_signed_in`. Tests: `session-boundary.test.tsx` and `tests/e2e/src/smoke.spec.ts`.
+
+## Amendment (2026-12-30): React Hook Form and a direct Zod in the web app
+
+Decided by the owner. This supersedes two rows of _Deferred and optional_: `react-hook-form`, and `zod` as a direct web dependency.
+
+- **Where.** The usage range, the audit filters and sign-in. Every rule of a form stands once, in a schema in the feature's `schemas/`. Other forms stay as they are.
+- **Packages.** `react-hook-form` 7.94.0 and `zod` 4.6.7 in `apps/web`, exact; one copy of Zod for all packages. The resolver is our own (`shared/utils/schema-resolver.ts`), so `@hookform/resolvers` is not a dependency.
+- **Cost.** 12.9 to 13.1 KB gzip on the first load of each of the three pages (`/sign-in` 257.4 to 270.3, `/usage` 316.0 to 329.0, `/audit` 320.0 to 333.1, polyfills included). `/cases` grows by 0.4 KB and `/` by nothing. Zod was already loaded there through contracts.
+- **Sign-in.** The fields are uncontrolled, so what the browser filled in before React was ready stays and is sent; the old form emptied it. They have no `name`, so a form sent before that moment puts nothing in the address. One submit sends one request, also after two at once, and the next try is possible after every result.
+- **Audit filters.** A date above the year 9999 is refused with a visible reason. Before, Apply failed without one.
+- **Enforcement.** The import rules in [ADR 0003](0003-boundary-enforcement.md), the tests beside the three forms, `tests/e2e/src/pages.shell.spec.ts` and `records.shell.spec.ts`.

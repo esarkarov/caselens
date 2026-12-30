@@ -110,3 +110,13 @@ By the owner. No file is left in `domain/`, `application/`, `infrastructure/` or
 - **The root check covers every folder** in `features/` and `entities/` without a list, so a new slice is checked from its first file. It refuses `domain/`, `application/` and `infrastructure/` at any depth of a slice.
 - **What is looser than the old rules:** `web-api-transport-passed-in` allows types and counts direct imports only, as decided on 2026-12-28. The files it covers may import values only from places that have a pure rule of their own, or from `schemas/` and `config/`.
 - **Limit:** `schemas/` and `config/` have no rule, and still no file.
+
+## Amendment (2026-12-30): rules for `schemas/` and the form library
+
+By the owner, with the first files in `schemas/` ([ADR 0009](0009-frontend-stack.md)). The limits above and the one in [ADR 0016](0016-web-responsibility-folders.md) now hold for `config/` only.
+
+- `web-schemas-imports`: `schemas/` imports only Zod, contracts, and the models, constants, pure utils and other schemas of its slice.
+- `web-schemas-types-only`: `utils/` and `api/` take only types from `schemas/`.
+- `web-zod-only-in-schemas`: nothing else in `apps/web/src` imports Zod, tests included.
+- `web-form-library` and `web-schema-resolver-types`: only `components/` and `hooks/` use React Hook Form. `shared/utils/schema-resolver.ts` takes types only. Tests are exempt from the first.
+- `web-no-form-devtools`: `react-hook-form/devtools` is refused everywhere, because it shows typed values, passwords included.

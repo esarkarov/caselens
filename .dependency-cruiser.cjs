@@ -134,6 +134,7 @@ const webEntityRules = [
 ];
 
 const WEB_TESTING = `${WEB}(.+/|)testing/`;
+const WEB_SCHEMA_RESOLVER = `${WEB}shared/utils/schema-resolver\\.ts$`;
 const WEB_SURFACE_AT = `${WEB}features/audit/utils/surface-at\\.ts$`;
 const WEB_SESSION_BOUNDARY = `${WEB}features/auth/components/session-boundary\\.tsx$`;
 
@@ -209,6 +210,56 @@ const webFolderRules = [
     severity: 'error',
     from: { path: sliceFolder('constants'), pathNot: TEST_FILES },
     to: { path: '^packages/contracts/', dependencyTypesNot: ['type-only'] },
+  },
+  {
+    name: 'web-schemas-imports',
+    comment:
+      'schemas/ imports only Zod, contracts, and the models, constants, pure utils and other schemas of its slice.',
+    severity: 'error',
+    from: { path: sliceFolder('schemas'), pathNot: TEST_FILES },
+    to: {
+      pathNot: [npm('zod'), '^packages/contracts/', sliceFolder('models|constants|utils|schemas')],
+    },
+  },
+  {
+    name: 'web-schemas-types-only',
+    comment: 'utils/ and api/ take only types from schemas/; components and hooks run the schema.',
+    severity: 'error',
+    from: { path: sliceFolder('utils|api'), pathNot: TEST_FILES },
+    to: { path: sliceFolder('schemas'), dependencyTypesNot: ['type-only'] },
+  },
+  {
+    name: 'web-zod-only-in-schemas',
+    comment:
+      'In apps/web, only schemas/ imports Zod. Contract schemas come from @caselens/contracts.',
+    severity: 'error',
+    from: { path: WEB, pathNot: sliceFolder('schemas') },
+    to: { path: npm('zod') },
+  },
+  {
+    name: 'web-form-library',
+    comment:
+      'Only components/ and hooks/ of a slice use React Hook Form; schema-resolver.ts takes its types.',
+    severity: 'error',
+    from: {
+      path: WEB,
+      pathNot: [sliceFolder('components|hooks'), TEST_FILES, WEB_SCHEMA_RESOLVER],
+    },
+    to: { path: npm('react-hook-form') },
+  },
+  {
+    name: 'web-schema-resolver-types',
+    comment: 'schema-resolver.ts imports React Hook Form for types only.',
+    severity: 'error',
+    from: { path: WEB_SCHEMA_RESOLVER },
+    to: { path: npm('react-hook-form'), dependencyTypesNot: ['type-only'] },
+  },
+  {
+    name: 'web-no-form-devtools',
+    comment: 'The development tool of React Hook Form shows typed values, passwords included.',
+    severity: 'error',
+    from: { path: WEB },
+    to: { path: 'react-hook-form/.*devtools' },
   },
   {
     name: 'web-pure-use-entity-rules',

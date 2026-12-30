@@ -31,16 +31,16 @@ A new feature is a folder `features/<name>/` with `index.ts`, `README.md` and th
 
 Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-security-policy.ts` and their tests.
 
-| Folder        | May import                                                                                                                                                                                                | Never imports                                                                    |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `components/` | The feature's components, hooks, models, constants, utils and query options; entities; the `index.ts` of an approved feature; contracts, `@caselens/renderer`; `shared/`                                  | A request function, `shared/sse`                                                 |
-| `hooks/`      | Everything of the feature except components; entities; contracts, `@caselens/renderer`; `shared/`                                                                                                         | `components/`, `shared/ui`, `apiGet` and `apiSend`                               |
-| `api/`        | The feature's api, models, constants and utils; entities; contracts, types of `@caselens/renderer`; `shared/api-client`, `shared/sse`; `queryOptions`, `infiniteQueryOptions` and types of TanStack Query | Hooks, components, `shared/ui`, `shared/hooks`, and anything directly from React |
-| `models/`     | Contract types, other models                                                                                                                                                                              | React, TanStack Query, transport code                                            |
-| `schemas/`    | Zod, contracts, constants, models                                                                                                                                                                         | React, TanStack Query, transport code                                            |
-| `constants/`  | Contract types, models                                                                                                                                                                                    | React, TanStack Query, transport code                                            |
-| `utils/`      | The feature's models, constants and utils; an entity's `rules.ts`; contracts; `shared/constants`, `shared/models`, `shared/utils`                                                                         | React, TanStack Query, transport code                                            |
-| `testing/`    | What the tests need                                                                                                                                                                                       | Nothing is excluded, but production code never imports `testing/`                |
+| Folder        | May import                                                                                                                                                                                                                      | Never imports                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `components/` | The feature's components, hooks, models, schemas, constants, utils and query options; entities; the `index.ts` of an approved feature; contracts, `@caselens/renderer`; `shared/`                                               | A request function, `shared/sse`                                                 |
+| `hooks/`      | Everything of the feature except components; entities; contracts, `@caselens/renderer`; `shared/`                                                                                                                               | `components/`, `shared/ui`, `apiGet` and `apiSend`                               |
+| `api/`        | The feature's api, models, constants and utils, types of its schemas; entities; contracts, types of `@caselens/renderer`; `shared/api-client`, `shared/sse`; `queryOptions`, `infiniteQueryOptions` and types of TanStack Query | Hooks, components, `shared/ui`, `shared/hooks`, and anything directly from React |
+| `models/`     | Contract types, other models                                                                                                                                                                                                    | React, TanStack Query, transport code                                            |
+| `schemas/`    | Zod, contracts, and the feature's constants, models, pure utils and other schemas                                                                                                                                               | React, React Hook Form, TanStack Query, transport code, `shared/`                |
+| `constants/`  | Contract types, models                                                                                                                                                                                                          | React, TanStack Query, transport code                                            |
+| `utils/`      | The feature's models, constants and utils, types of its schemas; an entity's `rules.ts`; contracts; `shared/constants`, `shared/models`, `shared/utils`                                                                         | React, TanStack Query, transport code                                            |
+| `testing/`    | What the tests need                                                                                                                                                                                                             | Nothing is excluded, but production code never imports `testing/`                |
 
 | In an entity | May import                                         | Never imports                         |
 | ------------ | -------------------------------------------------- | ------------------------------------- |
@@ -63,13 +63,13 @@ Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-
 | The state of the theme                          | `shared/ui/theme-provider.tsx` | React; `shared/utils/theme`                                                                                                                                        | What the `ui/` row above excludes         |
 | The rules of the theme cookie                   | `shared/utils/theme.ts`        | What the `utils/` row above allows                                                                                                                                 | What the `utils/` row above excludes      |
 
-- **Libraries.** Components and hooks use React and the hooks of TanStack Query; components also Next.js, Radix UI and icons.
+- **Libraries.** Components and hooks use React and the hooks of TanStack Query; components also Next.js, Radix UI and icons. Only components and hooks use React Hook Form, and only `schemas/` uses Zod.
 - **Reading an error is not a request.** A component may use `ApiError`, `isUnauthenticated`, `isRequestNotVerified` and the feature's own functions that read an error, such as `isRefused` and `signInProblem`.
 - **Transport code** is Axios, `shared/api-client`, `shared/sse` and the feature's `api/`.
 - **An approved feature** is one of the three imports between features ([ADR 0015](../../adr/0015-frontend-layers.md)). The list only shrinks.
-- **Exceptions, each for one file.** `features/auth/components/session-boundary.tsx` ends a session, so it uses the session functions of its `api/` and closes the streams of `shared/sse`. `features/audit/utils/surface-at.ts` uses `createSurfaceStore` of `@caselens/renderer`, a package that also reaches React.
+- **Exceptions, each for one file.** `shared/utils/schema-resolver.ts` takes types, and only types, from React Hook Form. `features/auth/components/session-boundary.tsx` ends a session, so it uses the session functions of its `api/` and closes the streams of `shared/sse`. `features/audit/utils/surface-at.ts` uses `createSurfaceStore` of `@caselens/renderer`, a package that also reaches React.
 
-The rules that check these tables are listed in the [guide](../../frontend-architecture.md#what-enforces-what). `schemas/` and `config/` have no rule, because no slice has such a folder yet; the first one brings its rule.
+The rules that check these tables are listed in the [guide](../../frontend-architecture.md#what-enforces-what). `config/` has no rule, because no slice has such a folder yet; the first one brings its rule.
 
 ### `components/`
 
@@ -95,7 +95,12 @@ Application types, UI models, derived representations and local state shapes. Wi
 
 ### `schemas/`
 
-Runtime validation for forms, untrusted input and parsing boundaries. A plain type needs no schema. Zod is not a direct dependency of the web app today; adding it needs approval.
+Runtime validation for forms, untrusted input and parsing boundaries. A plain type needs no schema.
+
+- **A form** has one schema. It holds every rule of the form with its message, and gives what the form sends. No component or helper repeats a rule. A test checks each rule at its limit, with the exact message.
+- **The connection** is `schemaResolver(Schema)` of `shared/utils/schema-resolver.ts`. The package `@hookform/resolvers` is not used.
+- **A wrong field** gets `aria-invalid`, the description of its message and the focus.
+- Zod and React Hook Form have the same exact version wherever they stand ([ADR 0009](../../adr/0009-frontend-stack.md)). `react-hook-form/devtools` is refused, because it shows typed values, passwords included.
 
 ### `constants/`
 

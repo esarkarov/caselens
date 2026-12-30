@@ -19,7 +19,7 @@ Imports flow one way: **`app` → `features` → `entities` → `shared`**. Noth
 | Queries   | One query-key factory for each resource. Typed path builders (such as `casePath`) stand with the requests they serve.                                                                                                                                                           |
 | Constants | Add a constant only when it is reused or meaningful. Never copy a constant from contracts or catalog; derive its type instead (`features/audit/testing/fake-case.ts` types its version as `typeof CATALOG_VERSION`).                                                            |
 
-A schema used only by a form needs a separate decision to add `zod` as a direct web dependency (ADR 0009, _Deferred_).
+**Forms.** The usage range, the audit filters and sign-in use React Hook Form with a Zod schema in `schemas/` ([standard](architecture/frontend/folder-and-coding-standard.md#schemas), ADR 0009 amendment of 2026-12-30). The fields are uncontrolled, and a form is checked on submit only. The sign-in fields have no `name`, so that a form sent before React is ready puts nothing in the address.
 
 ## Imports
 
@@ -73,6 +73,9 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 | `utils/`, `models/` and `constants/` reach no UI, query or transport code, no hook and no `testing/` | `web-pure-folders`, `web-shared-pure-folders`; for `surface-at.ts` `web-surface-at-*`  |
 | `models/` and `constants/` import only contract types and each other, as the standard says           | `web-models-imports`, `web-constants-imports`                                          |
 | `utils/`, `models/` and `constants/` of a feature use only an entity's `rules.ts`                    | `web-pure-use-entity-rules`                                                            |
+| `schemas/` imports only Zod, contracts and pure code of its slice                                    | `web-schemas-imports`                                                                  |
+| `utils/` and `api/` take only types from `schemas/`; only `schemas/` imports Zod                     | `web-schemas-types-only`, `web-zod-only-in-schemas`                                    |
+| Only `components/` and `hooks/` use React Hook Form; `schema-resolver.ts` takes its types            | `web-form-library`, `web-schema-resolver-types`, `web-no-form-devtools`                |
 | `api/` imports no React, Next.js, Radix UI, hook or component, and only types of the renderer        | `web-api-no-ui`, `web-api-renderer-types`                                              |
 | `send-command`, `session-stream`, `run-events` and `surface-origin` get their transport passed in    | `web-api-transport-passed-in`                                                          |
 | `hooks/` never imports `components/` or `shared/ui`                                                  | `web-hooks-no-components`                                                              |
@@ -97,7 +100,7 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 
 The dependency-cruiser rules are tested against a generated fixture in `tests/repo/src/boundaries.test.ts`, where every web violation is written with `@/`. Because dependency-cruiser resolves `@/*` for every cruised file, a package that borrowed the alias would land in `apps/web` and fail its workspace-graph rule; the fixture covers that case too.
 
-Not enforced by a tool: what `schemas/` and `config/` import (no such folder exists yet), that a component calls no request function which stands in the same file as its query options (`decideApproval`, `changeMemberRole`), that a query hook adds behaviour ([standard](architecture/frontend/folder-and-coding-standard.md#hooks)), the order of import groups, the `'use client'` placement, and the naming of types and constants.
+Not enforced by a tool: what `config/` imports (no such folder exists yet), that a component calls no request function which stands in the same file as its query options (`decideApproval`, `changeMemberRole`), that a query hook adds behaviour ([standard](architecture/frontend/folder-and-coding-standard.md#hooks)), the order of import groups, the `'use client'` placement, and the naming of types and constants.
 
 ## Session, times and wide tables (added 2026-12-24, UI milestone M0)
 

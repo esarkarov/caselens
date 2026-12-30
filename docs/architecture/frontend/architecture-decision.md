@@ -144,7 +144,7 @@ The server alone decides permissions, limits, money and execution. A web rule gu
 
 ## 14. Forms
 
-React Hook Form and Zod are approved for the usage range, the audit filters and sign-in. This is a later step, with its own approval for the packages. The schemas then go into `schemas/`.
+React Hook Form and Zod are approved for the usage range, the audit filters and sign-in. The three forms use them since 2026-12-30; their schemas are in `schemas/` ([ADR 0009](../../adr/0009-frontend-stack.md)). Another form needs its own reason.
 
 ## 15. Tests and enforcement
 

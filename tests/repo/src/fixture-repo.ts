@@ -45,6 +45,8 @@ const WORKSPACE: Readonly<Record<string, { dir: string; deps: readonly string[] 
       'radix-ui',
       'react',
       'react-dom',
+      'react-hook-form',
+      'zod',
     ],
   },
   '@caselens/api': {
@@ -71,6 +73,7 @@ const FAKE_NPM_MODULES = [
   'radix-ui',
   'react',
   'react-dom',
+  'react-hook-form',
 ];
 
 /** The import specifier of a file or fake package of the fixture. */
@@ -108,6 +111,11 @@ const SHARED_UI = `${FAKE_WEB}/shared/ui/button.tsx`;
 const SHARED_CLIENT = `${FAKE_WEB}/shared/api-client/index.ts`;
 const SHARED_SSE = `${FAKE_WEB}/shared/sse/open-event-source.ts`;
 const SHARED_HOOK = `${FAKE_WEB}/shared/hooks/width-context.ts`;
+const SCHEMA_RESOLVER = `${FAKE_WEB}/shared/utils/schema-resolver.ts`;
+const ZOD = fakePackage('zod');
+const FORM_LIBRARY = fakePackage('react-hook-form');
+const FEATURE_SCHEMA = `${FAKE_WORKSPACE}/schemas/range.ts`;
+const ENTITY_SCHEMA = `${FAKE_SESSION}/schemas/stored.ts`;
 
 /**
  * What the responsibility folders of ADR 0016 may import. Each exemption of a rule has a file here:
@@ -119,6 +127,8 @@ const CLEAN_WEB_FOLDERS: Files = {
   [`${FAKE_WEB}/shared/models/tone.ts`]: importing([], [CONTRACTS]),
   [`${FAKE_WEB}/shared/constants/words.ts`]: importing([], [CONTRACTS]),
   [`${FAKE_WEB}/shared/utils/money.ts`]: importing([CONTRACTS]),
+  [SCHEMA_RESOLVER]: importing([], [FORM_LIBRARY]),
+  [`${FAKE_WEB}/shared/utils/schema-resolver.test.ts`]: importing([SCHEMA_RESOLVER, FORM_LIBRARY]),
   [`${FAKE_WEB}/shared/utils/money.test.ts`]: importing([
     fakePackage('react'),
     SHARED_UI,
@@ -142,6 +152,20 @@ const CLEAN_WEB_FOLDERS: Files = {
     `${FAKE_WORKSPACE}/testing/fake-source.ts`,
     `${FAKE_SESSION}/index.ts`,
   ]),
+  [`${FAKE_WORKSPACE}/utils/day.ts`]: importing([]),
+  [`${FAKE_WORKSPACE}/schemas/day.ts`]: importing([ZOD]),
+  [FEATURE_SCHEMA]: importing(
+    [
+      ZOD,
+      CONTRACTS,
+      `${FAKE_WORKSPACE}/schemas/day.ts`,
+      `${FAKE_WORKSPACE}/utils/day.ts`,
+      `${FAKE_WORKSPACE}/constants/words.ts`,
+    ],
+    [`${FAKE_WORKSPACE}/models/status.ts`],
+  ),
+  [`${FAKE_WORKSPACE}/schemas/range.test.ts`]: importing([FEATURE_SCHEMA, SHARED_UI]),
+  [ENTITY_SCHEMA]: importing([ZOD]),
   [`${FAKE_WORKSPACE}/utils/explain.ts`]: importing(
     [
       CONTRACTS,
@@ -150,7 +174,7 @@ const CLEAN_WEB_FOLDERS: Files = {
       `${FAKE_WEB}/shared/constants/words.ts`,
       `${FAKE_WEB}/shared/utils/money.ts`,
     ],
-    [`${FAKE_WORKSPACE}/models/status.ts`, `${FAKE_WEB}/shared/models/tone.ts`],
+    [`${FAKE_WORKSPACE}/models/status.ts`, `${FAKE_WEB}/shared/models/tone.ts`, FEATURE_SCHEMA],
   ),
   [`${FAKE_WORKSPACE}/utils/explain.test.ts`]: importing([
     fakePackage('react'),
@@ -171,7 +195,7 @@ const CLEAN_WEB_FOLDERS: Files = {
     ],
     [RENDERER],
   ),
-  [`${FAKE_WORKSPACE}/api/runs.ts`]: importing([SHARED_CLIENT]),
+  [`${FAKE_WORKSPACE}/api/runs.ts`]: importing([SHARED_CLIENT], [FEATURE_SCHEMA]),
   [`${FAKE_WORKSPACE}/api/runs.test.ts`]: importing([
     fakePackage('react'),
     RENDERER,
@@ -201,7 +225,9 @@ const CLEAN_WEB_FOLDERS: Files = {
   [`${FAKE_WORKSPACE}/hooks/pane-context.ts`]: importing([
     fakePackage('react'),
     fakePackage('@tanstack/react-query'),
+    FORM_LIBRARY,
     RENDERER,
+    FEATURE_SCHEMA,
     SHARED_HOOK,
     SHARED_SSE,
     `${FAKE_WORKSPACE}/api/session-reads.ts`,
@@ -214,7 +240,10 @@ const CLEAN_WEB_FOLDERS: Files = {
   ]),
   [`${FAKE_WORKSPACE}/components/status.tsx`]: importing([
     ...UI_PACKAGES,
+    FORM_LIBRARY,
     RENDERER,
+    FEATURE_SCHEMA,
+    SCHEMA_RESOLVER,
     SHARED_UI,
     SHARED_CLIENT,
     `${FAKE_WORKSPACE}/api/session-reads.ts`,
@@ -670,6 +699,11 @@ export const VIOLATIONS = [
     source: "import { page } from '@/app/(app)/cases/page';\n\nexport const x = page;\n",
   },
   {
+    rule: 'web-no-form-devtools',
+    file: 'apps/web/src/features/cases/components/shows-form.tsx',
+    source: "import { DevTool } from 'react-hook-form/devtools';\n\nexport const x = DevTool;\n",
+  },
+  {
     rule: 'web-no-route-handlers',
     file: 'apps/web/src/app/api/cases/route.ts',
     source: "import { client } from '@/shared/api-client';\n\nexport const GET = client;\n",
@@ -814,6 +848,49 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
     [...inFeature('constants'), `${FAKE_SESSION}/constants/planted.ts`],
     [CONTRACTS, `${FAKE_WORKSPACE}/utils/explain.ts`, `${FAKE_WEB}/shared/constants/words.ts`],
   ),
+  ...plant(
+    'web-schemas-imports',
+    [...inFeature('schemas'), `${FAKE_SESSION}/schemas/planted.ts`],
+    [
+      ...UI_PACKAGES,
+      ...DATA_PACKAGES,
+      FORM_LIBRARY,
+      RENDERER,
+      SHARED_UI,
+      SHARED_CLIENT,
+      `${FAKE_WEB}/shared/utils/money.ts`,
+      `${FAKE_WORKSPACE}/api/runs.ts`,
+      `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
+      `${FAKE_WORKSPACE}/components/status.tsx`,
+    ],
+  ),
+  ...plant(
+    'web-schemas-types-only',
+    ['utils', 'api'].flatMap((folder) => [
+      ...inFeature(folder),
+      `${FAKE_SESSION}/${folder}/planted.ts`,
+    ]),
+    [FEATURE_SCHEMA, ENTITY_SCHEMA],
+  ),
+  ...plant(
+    'web-zod-only-in-schemas',
+    [
+      ...['utils', 'models', 'api', 'hooks'].flatMap((folder) => inFeature(folder)),
+      ...inFeature('components', 'tsx'),
+      `${FAKE_WEB}/shared/utils/planted.ts`,
+    ],
+    [ZOD],
+  ),
+  ...plant(
+    'web-form-library',
+    [
+      ...['schemas', 'utils', 'models', 'api'].flatMap((folder) => inFeature(folder)),
+      `${FAKE_WEB}/shared/utils/planted.ts`,
+      `${FAKE_WEB}/app/(app)/cases/planted.tsx`,
+    ],
+    [FORM_LIBRARY],
+  ),
+  ...plant('web-schema-resolver-types', [SCHEMA_RESOLVER], [FORM_LIBRARY]),
   ...plant(
     'web-api-no-ui',
     [...inFeature('api'), `${FAKE_SESSION}/api/planted.ts`],
@@ -963,6 +1040,7 @@ export const LINT_CLEAN: readonly { file: string; source: string }[] = [
 ];
 
 const VIOLATION_SUPPORT_FILES: Files = {
+  'node_modules/react-hook-form/devtools.js': 'module.exports = {};\n',
   [`${FAKE_WORKSPACE}/utils/bridge.ts`]: importing([fakePackage('react')]),
   [`${FAKE_WEB}/entities/policy/utils/bridge.ts`]: importing([fakePackage('react')]),
   // The layout guard must follow `@/` imports: Providers now reaches Axios through the alias.

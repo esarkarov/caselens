@@ -18,7 +18,7 @@ Every feature and every entity in `apps/web/src`, and `shared/`, has the [approv
 | 5    | Batches 1 to 10: safety tests, rules for the new folders, then the moves  | Done                              |
 | 6    | Batch 11: the rules for the old folders removed, the documents corrected  | Done on 29 December 2026          |
 | 7    | Batch 12: later steps that change code, not only places                   | Done; step 3 is left on purpose   |
-| 8    | Forms, then M17, Phase 7 and Phase 8                                      | Open; each needs its own approval |
+| 8    | Forms (done 2026-12-30), then M17, Phase 7 and Phase 8                    | Open; each needs its own approval |
 
 ## 3. Rules for a later move
 
