@@ -35,7 +35,7 @@ A change that moves a file also moves its protection: the dependency rule, its p
 - Use `@/` for anything that leaves the folder, never `../../`.
 - Files in the root-layout chain import the specific file, so Axios and Zod stay out of it.
 - Pages and layouts are Server Components. Put `'use client'` on the smallest component that needs it.
-- Server data comes through TanStack Query and `shared/api-client`. Live run state comes from the event stream through the renderer's sequencer. Only `shared/sse` constructs an `EventSource`.
+- Server data comes through TanStack Query and `shared/api-client`. A component calls `useQuery` with the options from `api/`; a query hook exists only if it adds behaviour ([standard](../../docs/architecture/frontend/folder-and-coding-standard.md#hooks)). Live run state comes from the event stream through the renderer's sequencer. Only `shared/sse` constructs an `EventSource`.
 - No route handlers, `app/api/` or Server Actions.
 - Use the types inferred in `@caselens/contracts`. Import `@caselens/catalog` for types only.
 - Shared code only once there is a second consumer.

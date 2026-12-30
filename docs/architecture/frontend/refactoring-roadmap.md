@@ -1,6 +1,6 @@
 # Web refactoring roadmap
 
-**Status:** The folder migration ended on 29 December 2026. The owner approved this roadmap on 28 December 2026 and then each batch.
+**Status:** The folder migration ended on 29 December 2026, and batch 12 on 30 December 2026. The owner approved this roadmap on 28 December 2026 and then each batch.
 **Read it for:** what was done, the rules for a later move, and what comes next. Where a file goes is in the [standard](folder-and-coding-standard.md).
 
 ## 1. Result
@@ -17,7 +17,7 @@ Every feature and every entity in `apps/web/src`, and `shared/`, has the [approv
 | 4    | Target trees and the file-level migration matrix                          | Approved by the owner             |
 | 5    | Batches 1 to 10: safety tests, rules for the new folders, then the moves  | Done                              |
 | 6    | Batch 11: the rules for the old folders removed, the documents corrected  | Done on 29 December 2026          |
-| 7    | Batch 12: later steps that change code, not only places                   | Open; each needs its own approval |
+| 7    | Batch 12: later steps that change code, not only places                   | Done; step 3 is left on purpose   |
 | 8    | Forms, then M17, Phase 7 and Phase 8                                      | Open; each needs its own approval |
 
 ## 3. Rules for a later move
@@ -42,7 +42,7 @@ A dependency rule whose pattern matches no file passes. These rules and tests na
 | `web-api-transport-passed-in`                                           | `send-command`, `session-stream`, `run-events` and `surface-origin` in `workspace/api/` | Fails: a test in `boundaries.test.ts` keeps the four files in place |
 | `web-surface-at-pure`, `web-surface-at-no-react`                        | `audit/utils/surface-at.ts`                                                             | The file falls under `web-pure-folders`, which reports the renderer |
 | `web-session-boundary-api`                                              | `auth/components/session-boundary.tsx`                                                  | The file falls under `web-components-api`, which reports it         |
-| `web-components-api`                                                    | The five files in `api/` that hold query options or read an error                       | Reported at the component that imports the file                     |
+| `web-components-api`                                                    | The six files in `api/` that hold query options or read an error                        | Reported at the component that imports the file                     |
 | `role-permissions.test.ts`, `marker-colour.test.ts` in `tests/repo/src` | Web files by path                                                                       | Fails                                                               |
 
 ## 4. Stop and ask

@@ -77,14 +77,16 @@ One main exported component per file. Small private subcomponents may stay in th
 
 ### `hooks/`
 
-Query hooks (`use-session-actions.ts`), mutation hooks (`use-role-change.ts`), hooks for local state and interaction, subscriptions and browser features that need the React lifecycle. A meaningful hook has its own file. Don't create a file that only forwards a call. A very short query hook is not such a file, because it is the public way to read that data. Splitting a large hook keeps what it returns.
+Query hooks (`use-session-actions.ts`), mutation hooks (`use-role-change.ts`), hooks for local state and interaction, subscriptions and browser features that need the React lifecycle. A meaningful hook has its own file. Don't create a file that only forwards a call. Splitting a large hook keeps what it returns.
+
+**Loading data.** A component calls `useQuery` or `useInfiniteQuery` with the options from `api/`, and sets `enabled` there where it needs it: `useQuery({ ...casesQuery(assignee), enabled })`. A query hook exists only if it adds behaviour, such as polling (`useApprovals`, `useSessionActions`), a combination of queries or a derived value (`useWaitingCount`). An entity exports its options, not a hook around them. Mutations keep their hooks.
 
 ### `api/`
 
 - A **request function** calls the server through `shared/api-client`.
 - **Query keys and `queryOptions`** stand with the request they describe.
 - A **connection** that is managed without React belongs here too, also when the transport is passed in. The session stream is the example. In `workspace`, `send-command.ts`, `session-stream.ts`, `run-events.ts` and `surface-origin.ts` import no request function, no stream function and no `index.ts` of a feature or entity; types are allowed.
-- The **hook** that uses them is in `hooks/`.
+- A component uses the options directly; a **hook** that adds behaviour to them is in `hooks/`.
 - No second wrapper around the same endpoint without a reason.
 
 ### `models/`
@@ -156,7 +158,7 @@ The folder shows the role, so a file name has no role suffix. A suffix needs a r
 Read `apps/web/node_modules/next/dist/docs/` before changing `app/`.
 
 - Routes, layouts, metadata and boundaries are in `app/`; the implementation is in `features/`.
-- Server Components are the default. `'use client'` goes on the smallest component that needs it. Query hooks run only inside a client boundary.
+- Server Components are the default. `'use client'` goes on the smallest component that needs it. `useQuery` and query hooks run only inside a client boundary.
 - A Server Component or root layout never pulls in a client-only module by accident. The root layout never reaches Axios, Zod or contracts.
 - Structural work keeps routes, caching, the proxy, session handling and metadata as they are. It adds no Server Action, route handler or server data fetching.
 

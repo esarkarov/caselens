@@ -18,7 +18,7 @@ Pages, layouts, routing, loading and error states, `next.config.ts`, or a decisi
 1. Read the guide for the feature in `apps/web/node_modules/next/dist/docs/`. It matches the installed version; memory may not.
 2. Keep the page thin: it renders a feature component from `@/features/<name>`.
 3. Decide per component whether it needs state, effects or browser APIs. Only that one gets `'use client'`.
-4. Fetch in the browser with TanStack Query through the feature's query hooks (`hooks/`), its requests (`api/`) and `shared/api-client`.
+4. Fetch in the browser with TanStack Query and `shared/api-client`: the component calls `useQuery` with the options from `api/`, or a query hook that adds behaviour ([standard](../../../docs/architecture/frontend/folder-and-coding-standard.md#hooks)).
 5. Handle loading, empty, error, signed-out and not-found states.
 6. Test behaviour, then run `pnpm --filter @caselens/web build` for routing or config changes.
 

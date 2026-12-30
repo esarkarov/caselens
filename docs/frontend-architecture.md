@@ -97,7 +97,7 @@ A schema used only by a form needs a separate decision to add `zod` as a direct 
 
 The dependency-cruiser rules are tested against a generated fixture in `tests/repo/src/boundaries.test.ts`, where every web violation is written with `@/`. Because dependency-cruiser resolves `@/*` for every cruised file, a package that borrowed the alias would land in `apps/web` and fail its workspace-graph rule; the fixture covers that case too.
 
-Not enforced by a tool: what `schemas/` and `config/` import (no such folder exists yet), that a component calls no request function which stands in the same file as its query options (`decideApproval`), the order of import groups, the `'use client'` placement, and the naming of types and constants.
+Not enforced by a tool: what `schemas/` and `config/` import (no such folder exists yet), that a component calls no request function which stands in the same file as its query options (`decideApproval`, `changeMemberRole`), that a query hook adds behaviour ([standard](architecture/frontend/folder-and-coding-standard.md#hooks)), the order of import groups, the `'use client'` placement, and the naming of types and constants.
 
 ## Session, times and wide tables (added 2026-12-24, UI milestone M0)
 
@@ -182,7 +182,7 @@ Not enforced by a tool: what `schemas/` and `config/` import (no such folder exi
 
 - **The tab is in the address,** `/approvals?status=approved`, so Back and a reload work. `ApprovalQueue` reads it with `useSearchParams` and stands in a `Suspense`.
 - **No Radix Tabs.** It writes `style` attributes into the server's HTML, and the Content-Security-Policy blocks them. `shared/ui/tab-list.tsx` implements the pattern instead (arrow keys, Home, End, one tab stop).
-- **Who is signed in.** `useMe` is in `entities/person`, because `navigation` imports `approvals` for the waiting count. `features/approvals/components/approvals-for-me.tsx` reads it and gives the person to the queue.
+- **Who is signed in.** `meQuery` is in `entities/person`, because `navigation` imports `approvals` for the waiting count. `features/approvals/components/approvals-for-me.tsx` reads it and gives the person to the queue.
 - **A typed reason is not lost.** When a request settles while its reject dialog is open, `ReasonDialog` (`ended`) says what happened and keeps the text to copy. A reason that the server did not take stays on the case page until the next command.
 - **A card that is not available has no buttons.** While `describeAction` returns `{ unavailable }`, the card shows the reason and neither Approve nor Reject, and the reason takes the focus of a button that goes. A failed read keeps the buttons, and the replay keeps them disabled. A waiting request is rejected in the Record pane.
 - **A rejected proposal is a person's decision (B113).** The server replaces the card with a `Text`. `caseViewRegistry` (`entities/session/components/rejected-proposal.tsx`) replaces the renderer's `Text` component and shows such a text with the margin of a person, only when a stored action proves it. The case view and the replay both use it. The dialog stays open until the server has stored the rejection.
