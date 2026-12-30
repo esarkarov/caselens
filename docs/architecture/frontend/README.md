@@ -10,6 +10,7 @@
 | ------------------------------------------------------------- | ---------------------------------------------------------------- |
 | [Architecture decision](architecture-decision.md)             | What was chosen, what was rejected and why                       |
 | [Folder and coding standard](folder-and-coding-standard.md)   | Where a file goes, what each folder may import, naming, testing  |
+| [Engineering standard](engineering-standard.md)               | What one file may be responsible for                             |
 | [Refactoring roadmap](refactoring-roadmap.md)                 | What was done, the rules for a later move and what comes next    |
 | [ADR 0016](../../adr/0016-web-responsibility-folders.md)      | The dated record and what it supersedes                          |
 | [Frontend architecture guide](../../frontend-architecture.md) | Imports, client and server components, performance and behaviour |
@@ -19,7 +20,8 @@
 1. The owner's explicit instructions.
 2. The architecture decision.
 3. The folder and coding standard.
-4. The refactoring roadmap.
+4. The engineering standard.
+5. The refactoring roadmap.
 
 Security rules, the page policy, the API and package boundaries, Gate A and every decision that is not about web folders and layers stay in force. If two of these documents disagree, report it and stop; don't choose one silently.
 

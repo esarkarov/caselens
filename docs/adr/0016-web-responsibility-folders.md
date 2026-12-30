@@ -56,3 +56,11 @@ By the owner. Every feature, every entity and `shared/` has the structure of thi
 - **Stays:** a file moves only with the owner's approval, and its protection moves with it. Another folder name needs the owner's approval.
 - **Not enforced by a tool:** what `schemas/` and `config/` import, the folder names in `shared/`, and whether a file stands in the right one of the approved folders.
 - **Open:** the later steps that change code, each with its own approval ([roadmap](../architecture/frontend/refactoring-roadmap.md)).
+
+## Amendment (2026-12-30): the engineering standard
+
+By the owner. `docs/architecture/frontend/engineering-standard.md` says what one file may be responsible for: when a function, a hook, a service, a mapper or a repository is right. The folder and coding standard still decides where a file stands. If the two disagree about a place, the folder and coding standard wins.
+
+## Amendment (2026-12-30): `interface` for props
+
+By the owner. A named object shape, props included, is an `interface`. A union is a `type`. Small props may stay inline. This closes "The conflict between `interface` and `type` for props stays open" under _Consequences_.

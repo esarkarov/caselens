@@ -25,7 +25,7 @@ Modeling data or state, public package types, runtime boundaries, or a compiler 
 
 - Compiler presets in `packages/config/tsconfig`: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`. Don't relax them.
 - Shared shapes are the inferred types of `@caselens/contracts`, named like their schema. No second interface for one.
-- `type` for props and unions; `interface` for object contracts that get implemented. String-literal unions, never `enum`.
+- `interface` for a named object shape, props included; `type` for unions. Small props may stay inline. String-literal unions, never `enum`.
 - Type-only imports and exports use `import type` and `export type`.
 - Discriminated unions with exhaustive `switch`.
 - No `any`. An assertion or `eslint-disable` needs a stated reason.

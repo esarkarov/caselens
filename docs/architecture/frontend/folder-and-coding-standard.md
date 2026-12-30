@@ -85,13 +85,13 @@ Query hooks (`use-session-actions.ts`), mutation hooks (`use-role-change.ts`), h
 
 - A **request function** calls the server through `shared/api-client`.
 - **Query keys and `queryOptions`** stand with the request they describe.
-- A **connection** that is managed without React belongs here too, also when the transport is passed in. The session stream is the example. In `workspace`, `send-command.ts`, `session-stream.ts`, `run-events.ts` and `surface-origin.ts` import no request function, no stream function and no `index.ts` of a feature or entity; types are allowed.
+- A **connection** that is managed without React belongs here too, also when the transport is passed in. The session stream is the example. In `workspace`, `send-command.ts`, `session-stream.ts`, `run-events.ts` and `surface-origin.ts`, and in `approvals`, `send-decision.ts` import no request function, no stream function and no `index.ts` of a feature or entity; types are allowed.
 - A component uses the options directly; a **hook** that adds behaviour to them is in `hooks/`.
 - No second wrapper around the same endpoint without a reason.
 
 ### `models/`
 
-Application types, UI models, derived representations and local state shapes. Wire shapes come from `@caselens/contracts` and are not copied. A type with one consumer stays in that consumer's file.
+Application types, UI models, derived representations and local state shapes. Wire shapes come from `@caselens/contracts` and are not copied. A type with one consumer stays in that consumer's file. A type that a second file uses for state or a result stands in `models/`. The return type of a hook stays with the hook.
 
 ### `schemas/`
 
@@ -157,6 +157,7 @@ The folder shows the role, so a file name has no role suffix. A suffix needs a r
 - Wire types are the inferred types of `@caselens/contracts`.
 - Type-only imports where only a type is used.
 - No interface around a single implementation or a function used once.
+- A named object shape, props included, is an `interface`. A union is a `type`. Small props may stay inline.
 
 ## 10. Next.js
 
@@ -212,8 +213,4 @@ A story, `<component>.stories.tsx`, shows one component in its states, in Storyb
 
 ## 15. When to create a file
 
-Create a file for its own responsibility or reason to change, for several consumers, for useful independent tests, where mixed responsibilities make a module hard to understand, or to isolate a runtime boundary. Keep a small private helper or type beside its only consumer. Don't create a file that only re-exports or forwards.
-
-## Open point
-
-The guide uses `interface` for props ([naming](../../frontend-architecture.md#naming)); the `typescript-best-practices` skill uses `type`. The owner left both as they are on 28 December 2026.
+Create a file for its own responsibility or reason to change, for several consumers, for useful independent tests, where mixed responsibilities make a module hard to understand, or to isolate a runtime boundary. Keep a small private helper or type beside its only consumer. Don't create a file that only re-exports or forwards. What one file may be responsible for is in the [engineering standard](engineering-standard.md).
