@@ -78,6 +78,7 @@ Imports flow one way: **`app` → `features` → `entities` → `shared`**. Noth
 | Only `components/` and `hooks/` use React Hook Form; `schema-resolver.ts` takes its types            | `web-form-library`, `web-schema-resolver-types`, `web-no-form-devtools`                |
 | `api/` imports no React, Next.js, Radix UI, hook or component, and only types of the renderer        | `web-api-no-ui`, `web-api-renderer-types`                                              |
 | `send-command`, `session-stream`, `run-events` and `surface-origin` get their transport passed in    | `web-api-transport-passed-in`                                                          |
+| `send-decision` of `approvals` gets its transport passed in                                          | `web-api-transport-passed-in`                                                          |
 | `hooks/` never imports `components/` or `shared/ui`                                                  | `web-hooks-no-components`                                                              |
 | `components/` imports only query options and error readers from `api/`, and never `shared/sse`       | `web-components-api`; for `session-boundary.tsx` `web-session-boundary-api`            |
 | Production code never imports `testing/`                                                             | `web-no-testing-in-production`                                                         |

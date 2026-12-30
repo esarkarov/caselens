@@ -204,7 +204,7 @@ const CLEAN_WEB_FOLDERS: Files = {
     RENDERER,
     `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
   ]),
-  // The violations replace these four files by ones that import values.
+  // The violations replace these files and approvals/api/send-decision.ts by ones that import values.
   [`${FAKE_WORKSPACE}/api/send-command.ts`]: importing(
     [`${FAKE_SESSION}/rules.ts`, `${FAKE_WORKSPACE}/utils/explain.ts`],
     [
@@ -278,6 +278,15 @@ const CLEAN_WEB_FOLDERS: Files = {
   ]),
 
   [`${FAKE_WEB}/features/approvals/api/approvals.ts`]: importing([SHARED_CLIENT]),
+  [`${FAKE_WEB}/features/approvals/api/send-decision.ts`]: importing(
+    [],
+    [
+      ...DATA_PACKAGES,
+      SHARED_CLIENT,
+      `${FAKE_SESSION}/index.ts`,
+      `${FAKE_WEB}/features/approvals/api/approvals.ts`,
+    ],
+  ),
   [`${FAKE_WEB}/features/approvals/components/queue.tsx`]: importing([
     `${FAKE_WEB}/features/approvals/api/approvals.ts`,
   ]),
@@ -828,12 +837,13 @@ const plant = (
   targets: readonly string[],
 ): FolderViolation[] => files.map((file) => ({ rule, file, targets }));
 
-/** The files in api/ of workspace that send and open nothing themselves. */
+/** The files in api/ of a feature that send and open nothing themselves. */
 export const TRANSPORT_PASSED_IN = [
-  'send-command.ts',
-  'session-stream.ts',
-  'run-events.ts',
-  'surface-origin.ts',
+  'workspace/api/send-command.ts',
+  'workspace/api/session-stream.ts',
+  'workspace/api/run-events.ts',
+  'workspace/api/surface-origin.ts',
+  'approvals/api/send-decision.ts',
 ];
 
 /** The violations of the responsibility folders. Each names the import that the rule must report. */
@@ -954,7 +964,7 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
   ),
   ...plant(
     'web-api-transport-passed-in',
-    TRANSPORT_PASSED_IN.map((file) => `${FAKE_WORKSPACE}/api/${file}`),
+    TRANSPORT_PASSED_IN.map((file) => `${FAKE_WEB}/features/${file}`),
     [
       ...DATA_PACKAGES,
       SHARED_CLIENT,

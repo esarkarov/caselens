@@ -128,3 +128,7 @@ By the owner, with Storybook ([ADR 0009](0009-frontend-stack.md)).
 - `web-no-stories-in-production`: only a story and `.storybook/` import a story, `.storybook/` or a Storybook package. Tests are not exempt.
 - `web-story-own-feature`: a story imports no other feature, also where its feature may.
 - `web-components-api`, `web-no-testing-in-production` and the ESLint block for hooks and components treat a story as a test file.
+
+## Amendment (2026-12-30): the decision of an approval gets its transport passed in
+
+By the owner. `web-api-transport-passed-in` also covers `features/approvals/api/send-decision.ts`. It gets its requests, its error reader and the clock as arguments. `hooks/use-approval-decision.ts` supplies the real ones. The rule stays the same for the four files of `workspace`.

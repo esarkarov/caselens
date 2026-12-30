@@ -147,6 +147,7 @@ describe('check:boundaries on a fixture monorepo', () => {
     ['from', 'web-api-transport-passed-in', 'session-stream', 'stream-session'],
     ['from', 'web-api-transport-passed-in', 'run-events', 'events-run'],
     ['from', 'web-api-transport-passed-in', 'surface-origin', 'origin-surface'],
+    ['from', 'web-api-transport-passed-in', 'send-decision', 'decision-send'],
   ] as const)('notices a wrong name in "%s" of %s: %s as %s', async (side, name, right, wrong) => {
     const rule = (await folderRules()).find((candidate) => candidate.name === name);
     if (rule === undefined) throw new Error(`${name} does not exist`);
@@ -160,8 +161,8 @@ describe('check:boundaries on a fixture monorepo', () => {
 
 describe('the files that web-api-transport-passed-in names', () => {
   it.each(TRANSPORT_PASSED_IN)('keeps %s in the place of the rule', (file) => {
-    const api = path.join(REPO_ROOT, 'apps/web/src/features/workspace/api');
-    expect(existsSync(path.join(api, file))).toBe(true);
+    const features = path.join(REPO_ROOT, 'apps/web/src/features');
+    expect(existsSync(path.join(features, file))).toBe(true);
   });
 });
 

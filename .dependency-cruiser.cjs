@@ -299,10 +299,10 @@ const webFolderRules = [
   {
     name: 'web-api-transport-passed-in',
     comment:
-      'Sending a command, running the session stream, applying its events and tracking the origin of a surface get their transport as an argument: no request, no stream, no index.ts of a slice. Types are allowed.',
+      'Sending a command or a decision, running the session stream, applying its events and tracking the origin of a surface get their transport as an argument: no request, no stream, no index.ts of a slice. Types are allowed.',
     severity: 'error',
     from: {
-      path: `${WEB}features/workspace/api/(send-command|session-stream|run-events|surface-origin)\\.ts$`,
+      path: `${WEB}features/(workspace/api/(send-command|session-stream|run-events|surface-origin)|approvals/api/send-decision)\\.ts$`,
     },
     to: {
       path: [

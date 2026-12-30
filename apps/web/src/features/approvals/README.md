@@ -3,7 +3,8 @@
 The page where `tier2` and `manager` decide requests above the requester's limit ([ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md)). The UI only submits a decision; the server authorizes it and runs the action.
 
 - `api/approvals.ts` — the query of one status, the decision request, and the two reads that explain a `409`. `hooks/use-approvals.ts` reads the query every 10 seconds while the page is visible.
-- `hooks/use-approval-decision.ts` — sends one decision at a time, announces the answer and reads the queue again.
+- `api/send-decision.ts` — one decision, from the request to its outcome. After a `409` it reads the actions and the case past the cache to say what happened. It gets its requests, the error reader and the clock passed in.
+- `hooks/use-approval-decision.ts` — supplies the real requests, sends one decision at a time, announces the answer and reads the queue again.
 - `models/decision-outcome.ts` — what became of a decision. `api/decision-error.ts` reads it from a failed request, and `utils/explain-decision.ts` has the plain words. Only a record `executed` is shown as run. `describeResult` uses the same words for a decided request.
 - A reason typed for a rejection stays below the answer, read-only, until the next decision, unless the server recorded the rejection. `describeTypedReason` says whether it was not saved or whether that is not known. It is kept in memory only.
 - `utils/refund-request.ts` — the order and amount of a stored refund.
