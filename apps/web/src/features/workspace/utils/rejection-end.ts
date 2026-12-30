@@ -5,8 +5,9 @@ import type {
   SessionActionsResponse,
 } from '@caselens/contracts';
 
-import { rejectionOf, sameOffer } from '@/entities/session/rules';
+import { rejectionOf } from '@/entities/session/rules';
 
+import { listedOffer } from './listed-offer';
 import { refusalOf } from './offer-refusal';
 
 /** A reject waiting for its reason, from the card's event or from the actions panel. */
@@ -34,15 +35,13 @@ export function rejectionEnd(
   { source, requestId, interaction, offer }: PendingRejection,
   known: SessionActionsResponse,
 ): string | null {
-  const { offers, actions } = known;
+  const { actions } = known;
   if (source === 'panel') {
     const status = actions.find(({ id }) => id === requestId)?.status;
     return status === undefined || status === 'pending_approval' ? null : ENDED_WORDS[status];
   }
   const rejected = rejectionOf(interaction.elementId, offer, known);
   if (rejected !== null) return `${rejected.requestedBy.name} already rejected this proposal.`;
-  const listed = offers.find(
-    (candidate) => candidate.elementId === interaction.elementId && sameOffer(candidate, offer),
-  );
+  const listed = listedOffer(known, interaction.elementId, offer);
   return listed?.blocked === 'already_requested' ? refusalOf(listed, actions) : null;
 }

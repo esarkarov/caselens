@@ -1,8 +1,9 @@
 import type { ActionRef, Interaction, SessionActionsResponse } from '@caselens/contracts';
 
-import { rejectionOf, sameOffer } from '@/entities/session/rules';
+import { rejectionOf } from '@/entities/session/rules';
 
 import type { OfferBlock } from '../models/command-outcome';
+import { listedOffer } from './listed-offer';
 
 /** Why a rejection was not stored, for the dialog that still holds its reason. */
 export interface DeclineProblem {
@@ -40,10 +41,8 @@ export function conflictProblem(
 ): DeclineProblem {
   if (fresh === null) return again('The server did not store the rejection. Try again.');
   if (fresh.surfaceRev !== interaction.rev) return cardChanged();
-  const listed = fresh.offers.find(
-    (candidate) => candidate.elementId === interaction.elementId && sameOffer(candidate, offer),
-  );
-  if (listed === undefined) return cardChanged();
+  const listed = listedOffer(fresh, interaction.elementId, offer);
+  if (listed === null) return cardChanged();
   if (listed.blocked === null) return again('The server did not store the rejection. Try again.');
   return final(BLOCKED[listed.blocked] ?? 'This action is no longer available.');
 }

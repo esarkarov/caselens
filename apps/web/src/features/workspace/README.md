@@ -6,7 +6,7 @@ Every file has a folder for its responsibility ([ADR 0016](../../../../../docs/a
 
 The folders:
 
-- `models/` — types only: the outcome of a command, a request that waits for its answer, a reached run cap and the state of the connection.
+- `models/` — types only: the outcome of a command, a request that waits for its answer, the problem of a run command, a reached run cap and the state of the connection.
 - `utils/` — rules and the words that follow from them, pure code, and `passages.ts`, which reaches into the page once. A rule here is for display and workflow only: the server decides permissions, limits, money and execution.
 - `api/` — communication with the server, without React: requests, query keys and options, the event stream and what follows it, the sending of a command, and the mapping of a failed request to an outcome. `send-command.ts` and `session-stream.ts` take their transport as arguments.
 - `hooks/` — what needs React: the live session, the commands of the case view and of a run, the actions read, the renderer host, the doubted replies and the pane layout.
@@ -24,6 +24,8 @@ What the files do:
 - `models/command-outcome.ts` — every outcome of a command; `utils/explain-command.ts` puts each in plain words and says what a `409` means after a fresh read. `api/command-error.ts` maps a failed request to one of these outcomes. Only `executed` is shown as done; `202` is in progress; `403 action_denied` gives the denial reason; a `409` is explained from a fresh read (stale card, already requested, closed case, reused key). An offer the server denied, refused or lists as blocked is not sent again, and its card gets the reason instead of an effect summary, so it cannot be approved.
 - `entities/session/utils/offer.ts` — which action a card on the stored surface offers, and when two offers are the same.
 - `utils/offer-refusal.ts` — the words why the server would not take an offer now ("Already done on …", "Already requested: …", "Not available: …"). The card and "Server check" both use it, so they never disagree (M13c).
+- `utils/listed-offer.ts` — what a read of the actions lists for exactly the offer of a card. The caller checks the revision of the view, where it matters.
+- `models/run-command-problem.ts` — why a start, a retry or a cancel of a run did not go through. `api/run-command-error.ts` reads it from a failed request, and `utils/explain-run-command.ts` has the plain words.
 - `utils/request-content.ts` — what a request holds: the reason typed for a reject, the card's rationale, and when two requests have the same content. `hooks/use-workspace-commands.ts` decides with it whether a key is kept.
 - `hooks/use-renderer-host.ts` — the renderer host: dataset pages, policy clauses (read through `@/entities/policy`) and the commands above. `describeAction` returns the server-written summary of an offer that is not blocked, `{ unavailable }` with the reason of one that is, or null without a view. It gets a new identity when a reason changes in the actions read, so an open card follows a request that settles.
 - `entities/session/api/session.ts` — the session, actions and dataset page reads with their keys, and `readLogPage`, one page of the log. The replay uses them too.

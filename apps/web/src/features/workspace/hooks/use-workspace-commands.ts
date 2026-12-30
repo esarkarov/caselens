@@ -17,6 +17,7 @@ import type { OfferBlock, Outcome } from '../models/command-outcome';
 import type { Pending } from '../models/pending-request';
 import { cardChanged, isStored, type DeclineProblem } from '../utils/decline-problem';
 import { isTerminal, settlesOffer, startsRun } from '../utils/explain-command';
+import { listedOffer } from '../utils/listed-offer';
 import { allRefusals, NOT_ACCEPTED, refusalOf } from '../utils/offer-refusal';
 import { rejectionEnd, type PendingRejection } from '../utils/rejection-end';
 import { rationaleOf, reasonOf, sameInteraction, sameRequest } from '../utils/request-content';
@@ -126,10 +127,7 @@ export function useWorkspaceCommands(
   const knownSummary = useCallback(
     (elementId: string, offer: ActionRef): string | null => {
       const known = client.getQueryData(sessionActionsQuery(sessionId).queryKey);
-      const listed = known?.offers.find(
-        (candidate) => candidate.elementId === elementId && sameOffer(candidate, offer),
-      );
-      return listed?.summary ?? null;
+      return listedOffer(known, elementId, offer)?.summary ?? null;
     },
     [client, sessionId],
   );
@@ -140,10 +138,7 @@ export function useWorkspaceCommands(
       if (answered.current.has(offerKey)) return 'answered';
       const known = client.getQueryData(sessionActionsQuery(sessionId).queryKey);
       if (known?.surfaceRev !== store.get()?.rev) return null;
-      const listed = known?.offers.find(
-        (candidate) => candidate.elementId === elementId && sameOffer(candidate, offer),
-      );
-      return listed?.blocked ?? null;
+      return listedOffer(known, elementId, offer)?.blocked ?? null;
     },
     [client, sessionId, store],
   );
@@ -153,9 +148,7 @@ export function useWorkspaceCommands(
     (elementId: string, offer: ActionRef): Outcome | null => {
       const known = client.getQueryData(sessionActionsQuery(sessionId).queryKey);
       if (known === undefined || known.surfaceRev !== store.get()?.rev) return null;
-      const listed = known.offers.find(
-        (candidate) => candidate.elementId === elementId && sameOffer(candidate, offer),
-      );
+      const listed = listedOffer(known, elementId, offer);
       if (listed?.blocked !== 'already_requested') return null;
       return {
         kind: 'reject_settled',

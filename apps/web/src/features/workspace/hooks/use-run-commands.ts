@@ -5,52 +5,10 @@ import type { SessionState } from '@caselens/renderer';
 import { useMutation } from '@tanstack/react-query';
 import { useRef } from 'react';
 
-import {
-  ApiContractError,
-  ApiError,
-  isRequestNotVerified,
-  tooManyRequestsWait,
-  unavailableOf,
-} from '@/shared/api-client';
-import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/constants/result-not-known';
-
-import { runCapReached } from '../api/run-cap-answer';
+import { runCommandProblem } from '../api/run-command-error';
 import { cancelRun, retryRun, startRun } from '../api/runs';
-import { describeRunCap } from '../utils/explain-run-cap';
-
-type RunCommand = 'start' | 'retry' | 'cancel';
-
-const NO_ANSWER_NOT_KNOWN =
-  'No answer from the server, so the result is not known. Check the case before you try again.';
-
-const describe = (error: unknown, command: RunCommand): string => {
-  const cap = runCapReached(error);
-  if (cap !== null) return describeRunCap(cap);
-  const wait = tooManyRequestsWait(error);
-  if (wait !== null) {
-    return `Not started: too many requests in a short time, so the server did nothing. Try again ${wait}.`;
-  }
-  const unavailable = unavailableOf(error);
-  if (unavailable !== null) {
-    // A run start answers its own 503 before it stores anything; a cancel never raises one.
-    if (unavailable !== 'reported' || command === 'cancel') return RESULT_NOT_KNOWN;
-    return error instanceof ApiError && error.reason === 'prices_not_set'
-      ? 'Not started: runs are paused until an operator sets the model prices. Nothing was sent to the model.'
-      : 'Not started: the server is unavailable right now. Nothing was started. If this continues, ask an administrator.';
-  }
-  if (error instanceof ApiError && error.code === 'conflict') {
-    return 'The run changed in the meantime.';
-  }
-  if (error instanceof ApiError && error.status === 401) return 'You are signed out.';
-  if (isRequestNotVerified(error)) {
-    return 'Not done: this page is out of date. Reload the page, then try again.';
-  }
-  if (error instanceof ApiError) {
-    return error.status >= 500 ? SERVER_ERROR_NOT_KNOWN : 'That did not work. Try again.';
-  }
-  // An answer that breaks the contract came after the server had accepted the command.
-  return error instanceof ApiContractError ? SERVER_ERROR_NOT_KNOWN : NO_ANSWER_NOT_KNOWN;
-};
+import type { RunCommand } from '../models/run-command-problem';
+import { describeRunCommandProblem } from '../utils/explain-run-command';
 
 /**
  * Starts, retries and cancels the session's run, for the panes that offer it.
@@ -90,10 +48,12 @@ export function useRunCommands(
     if (!underway.current.has('retry')) retry.reset();
   };
 
+  const wordsFor = (error: Error | null, command: RunCommand): string[] =>
+    error === null ? [] : [describeRunCommandProblem(runCommandProblem(error, command))];
   const failures = new Set([
-    ...(cancel.error ? [describe(cancel.error, 'cancel')] : []),
-    ...(retry.error ? [describe(retry.error, 'retry')] : []),
-    ...(start.error ? [describe(start.error, 'start')] : []),
+    ...wordsFor(cancel.error, 'cancel'),
+    ...wordsFor(retry.error, 'retry'),
+    ...wordsFor(start.error, 'start'),
   ]);
 
   return {
