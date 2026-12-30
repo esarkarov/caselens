@@ -15,7 +15,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "clean": "node -e \"const fs=process.getBuiltinModule('node:fs');for(const d of ['.next','.turbo','coverage','next-env.d.ts'])fs.rmSync(d,{recursive:true,force:true})\""
+    "storybook": "storybook dev --host 127.0.0.1 --port 6006 --exact-port --ci --disable-telemetry --no-version-updates",
+    "storybook:build": "storybook build --disable-telemetry",
+    "clean": "node -e \"const fs=process.getBuiltinModule('node:fs');for(const d of ['.next','.turbo','coverage','storybook-static','next-env.d.ts'])fs.rmSync(d,{recursive:true,force:true})\""
   },
   "dependencies": {
     "@caselens/catalog": "workspace:*",
@@ -36,6 +38,8 @@
   },
   "devDependencies": {
     "@caselens/config": "workspace:*",
+    "@storybook/addon-a11y": "11.1.0",
+    "@storybook/nextjs-vite": "11.1.0",
     "@tailwindcss/postcss": "4.3.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",
@@ -47,8 +51,10 @@
     "eslint": "10.17.0",
     "jsdom": "31.3.0",
     "postcss": "8.5.35",
+    "storybook": "11.1.0",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
+    "vite": "8.4.0",
     "vitest": "5.1.2"
   }
 }
