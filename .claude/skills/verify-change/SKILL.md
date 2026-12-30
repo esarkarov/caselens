@@ -19,6 +19,7 @@ Take the highest level that any part of the change reaches.
 - Use the Turborepo cache, without `--force`.
 - Skip the baseline run when the tree is clean and CI is green on that commit.
 - Repeat an e2e spec only when a test was flaky.
+- Run `pnpm test:stories` when a story, `.storybook/`, a component with a story, the renderer or the styles change. It needs no Docker.
 
 Never run `db:migrate`, `db:seed` or `db:reset` against the owner's development database. If a check needs migrations, use your own temporary database, or leave it to CI.
 

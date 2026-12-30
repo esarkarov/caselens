@@ -39,6 +39,7 @@ A change that moves a file also moves its protection: the dependency rule, its p
 - No route handlers, `app/api/` or Server Actions.
 - Use the types inferred in `@caselens/contracts`. Import `@caselens/catalog` for types only.
 - Shared code only once there is a second consumer.
+- A story stands beside its component, and a catalog component's story in `.storybook/stories/catalog/`. Every shared or catalog component needs one ([standard](../../docs/architecture/frontend/folder-and-coding-standard.md#stories)).
 
 ## Tests
 
