@@ -6,6 +6,7 @@
   "include": [
     "next-env.d.ts",
     "src",
+    ".storybook/**/*",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     "*.config.ts",

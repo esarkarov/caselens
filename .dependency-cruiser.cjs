@@ -33,8 +33,12 @@ const npm = (names) => `((^|/)node_modules/|^)(${names})(/|$)`;
 
 const TEST_FILES = '\\.test\\.tsx?$';
 
+const STORY_FILES = '\\.stories\\.tsx?$';
+
 /** Web source root; `@/*` in apps/web/tsconfig.json maps here. */
 const WEB = '^apps/web/src/';
+
+const WEB_STORYBOOK = '^apps/web/\\.storybook/';
 
 /** Route handlers: any route.* file under app/, and anything under app/api/ (ADR 0009). */
 const WEB_ROUTE_HANDLERS = [
@@ -324,7 +328,10 @@ const webFolderRules = [
     comment:
       'components/ imports from api/ only the files that hold query options or read an error, and never shared/sse.',
     severity: 'error',
-    from: { path: sliceFolder('components'), pathNot: [TEST_FILES, WEB_SESSION_BOUNDARY] },
+    from: {
+      path: sliceFolder('components'),
+      pathNot: [TEST_FILES, STORY_FILES, WEB_SESSION_BOUNDARY],
+    },
     to: { path: [`${WEB}shared/sse/`, sliceFolder('api')], pathNot: WEB_API_FOR_COMPONENTS },
   },
   {
@@ -340,10 +347,27 @@ const webFolderRules = [
   },
   {
     name: 'web-no-testing-in-production',
-    comment: 'Only tests and testing/ import testing/.',
+    comment: 'Only tests, stories and testing/ import testing/.',
     severity: 'error',
-    from: { path: WEB, pathNot: [TEST_FILES, WEB_TESTING] },
+    from: { path: WEB, pathNot: [TEST_FILES, STORY_FILES, WEB_TESTING] },
     to: { path: WEB_TESTING },
+  },
+];
+
+const webStoryRules = [
+  {
+    name: 'web-no-stories-in-production',
+    comment: 'Only a story and .storybook/ import a story, .storybook/ or a Storybook package.',
+    severity: 'error',
+    from: { pathNot: [STORY_FILES, WEB_STORYBOOK] },
+    to: { path: [STORY_FILES, WEB_STORYBOOK, npm('storybook|@storybook/[^/]+')] },
+  },
+  {
+    name: 'web-story-own-feature',
+    comment: 'A story imports only its own feature, also where the feature itself may import more.',
+    severity: 'error',
+    from: { path: `${WEB}features/([^/]+)/.+${STORY_FILES}` },
+    to: { path: WEB_FEATURE, pathNot: `${WEB}features/$1/` },
   },
 ];
 
@@ -364,6 +388,7 @@ module.exports = {
     ...webFeatureEdgeRules,
     ...webEntityRules,
     ...webFolderRules,
+    ...webStoryRules,
     {
       name: 'config-is-tooling-only',
       comment: 'packages/config holds presets for tooling files; source code never imports it.',
@@ -596,7 +621,7 @@ module.exports = {
   options: {
     doNotFollow: { path: 'node_modules' },
     exclude: {
-      path: '^(apps|packages|tests)/[^/]+/(dist|\\.next|coverage|\\.turbo|playwright-report|test-results)/',
+      path: '^(apps|packages|tests)/[^/]+/(dist|\\.next|storybook-static|coverage|\\.turbo|playwright-report|test-results)/',
     },
     tsPreCompilationDeps: true,
     // Resolves the web app's `@/*` alias (tsconfig `paths`). Relative to the cruise root.

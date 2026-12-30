@@ -39,6 +39,7 @@ const WORKSPACE: Readonly<Record<string, { dir: string; deps: readonly string[] 
       '@caselens/catalog',
       '@caselens/contracts',
       '@caselens/renderer',
+      '@storybook/nextjs-vite',
       '@tanstack/react-query',
       'axios',
       'next',
@@ -61,6 +62,7 @@ export const WEB_TSCONFIG = JSON.stringify({ compilerOptions: { paths: { '@/*': 
 
 const FAKE_NPM_MODULES = [
   '@ai-sdk/anthropic',
+  '@storybook/nextjs-vite',
   '@tanstack/react-query',
   'zod',
   'axios',
@@ -114,6 +116,7 @@ const SHARED_HOOK = `${FAKE_WEB}/shared/hooks/width-context.ts`;
 const SCHEMA_RESOLVER = `${FAKE_WEB}/shared/utils/schema-resolver.ts`;
 const ZOD = fakePackage('zod');
 const FORM_LIBRARY = fakePackage('react-hook-form');
+const STORYBOOK = fakePackage('@storybook/nextjs-vite');
 const FEATURE_SCHEMA = `${FAKE_WORKSPACE}/schemas/range.ts`;
 const ENTITY_SCHEMA = `${FAKE_SESSION}/schemas/stored.ts`;
 
@@ -254,6 +257,20 @@ const CLEAN_WEB_FOLDERS: Files = {
     `${FAKE_WORKSPACE}/api/runs.ts`,
     `${FAKE_WORKSPACE}/testing/fake-source.ts`,
   ]),
+  [`${FAKE_WORKSPACE}/components/status.stories.tsx`]: importing([
+    STORYBOOK,
+    SHARED_SSE,
+    `${FAKE_SESSION}/index.ts`,
+    `${FAKE_WORKSPACE}/api/runs.ts`,
+    `${FAKE_WORKSPACE}/components/status.tsx`,
+    `${FAKE_WORKSPACE}/testing/fake-source.ts`,
+  ]),
+  [`${FAKE_WEB}/shared/ui/button.stories.tsx`]: importing([STORYBOOK, SHARED_UI]).concat(
+    'export const story = x;\n',
+  ),
+  'apps/web/.storybook/catalog-view.tsx': importing([RENDERER]).concat('export const view = x;\n'),
+  'apps/web/.storybook/stories/text.stories.tsx':
+    "import { view } from '../catalog-view';\n\nexport const Text = view;\n",
   [`${FAKE_WORKSPACE}/testing/fake-source.ts`]: importing([SHARED_SSE]),
   [`${FAKE_WORKSPACE}/testing/fake-screen.tsx`]: importing([
     `${FAKE_WORKSPACE}/components/status.tsx`,
@@ -727,6 +744,33 @@ export const VIOLATIONS = [
     rule: 'web-proxy-headers-only',
     file: 'apps/web/src/proxy.ts',
     source: "import { client } from '@/shared/api-client';\n\nexport const proxy = client;\n",
+  },
+  {
+    rule: 'web-no-stories-in-production',
+    file: 'apps/web/src/features/usage/components/uses-story.tsx',
+    source: "import { story } from '@/shared/ui/button.stories';\n\nexport const x = story;\n",
+  },
+  {
+    rule: 'web-no-stories-in-production',
+    file: 'apps/web/src/shared/ui/uses-storybook-folder.ts',
+    source: "import { view } from '../../../.storybook/catalog-view';\n\nexport const x = view;\n",
+  },
+  {
+    rule: 'web-no-stories-in-production',
+    file: 'apps/web/src/shared/ui/uses-storybook.ts',
+    source: "import type * as sb from '@storybook/nextjs-vite';\n\nexport type X = typeof sb;\n",
+  },
+  {
+    // `navigation` itself may import `approvals`.
+    rule: 'web-story-own-feature',
+    file: 'apps/web/src/features/navigation/components/uses-approvals.stories.tsx',
+    source: "import { approvals } from '@/features/approvals';\n\nexport const x = approvals;\n",
+  },
+  {
+    rule: 'web-catalog-type-only',
+    file: 'apps/web/.storybook/stories/uses-catalog.stories.tsx',
+    source:
+      "import { CatalogMarker } from '@caselens/catalog';\n\nexport const x = CatalogMarker;\n",
   },
   {
     rule: 'config-is-tooling-only',

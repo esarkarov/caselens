@@ -37,7 +37,8 @@ const WEB_API_QUERY_MESSAGE =
 const WEB_REQUEST_MESSAGE =
   'A hook or component sends no request itself: the request function goes in api/ (ADR 0016).';
 
-const WEB_TEST_FILES = ['**/*.test.{ts,tsx}'];
+/** A story follows the rules of a test file. */
+const WEB_TEST_FILES = ['**/*.{test,stories}.{ts,tsx}'];
 
 /**
  * Flat config replaces rule options rather than merging them, so every web block takes its import
@@ -88,6 +89,7 @@ export const IGNORES = [
   '**/node_modules/**',
   '**/dist/**',
   '**/.next/**',
+  '**/storybook-static/**',
   '**/coverage/**',
   '**/.turbo/**',
   '**/playwright-report/**',

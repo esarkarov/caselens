@@ -41,6 +41,7 @@
         "!**/node_modules/**",
         "!**/.turbo/**",
         "!**/.next/**",
+        "!**/storybook-static/**",
         "!**/dist/**"
       ]
     },
@@ -55,6 +56,7 @@
         "!**/node_modules/**",
         "!**/.turbo/**",
         "!**/.next/**",
+        "!**/storybook-static/**",
         "!**/dist/**"
       ]
     },

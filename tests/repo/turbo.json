@@ -22,6 +22,8 @@
         "$TURBO_ROOT$/.prettierignore",
         "$TURBO_ROOT$/packages/config/prettier/**",
         "$TURBO_ROOT$/apps/web/src/**",
+        "$TURBO_ROOT$/apps/web/.storybook/**",
+        "$TURBO_ROOT$/packages/catalog/src/__snapshots__/components/**",
         "$TURBO_ROOT$/apps/web/tsconfig.json",
         "$TURBO_ROOT$/packages/renderer/src/**",
         "$TURBO_ROOT$/apps/*/package.json",

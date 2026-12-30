@@ -2,6 +2,7 @@ _tasks/
 pnpm-lock.yaml
 .next/
 dist/
+storybook-static/
 coverage/
 .turbo/
 playwright-report/
