@@ -189,7 +189,7 @@ export function PolicyCitation({ props }: NodeProps<PropsOf<typeof defs.PolicyCi
     <figure
       aria-label="Policy citation"
       aria-busy={clause.status === 'loading'}
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-2 wrap-break-word"
     >
       {clause.status === 'loading' && <p className="text-body text-ink2">Loading policy clause…</p>}
       {clause.status === 'error' && (
