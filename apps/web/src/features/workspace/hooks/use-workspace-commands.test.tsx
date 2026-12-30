@@ -367,6 +367,175 @@ describe('the reason of a reject that did not go through', () => {
   });
 });
 
+describe('the rejection of a proposal', () => {
+  const declined = (): Answer => [200, { action: record('rejected') }];
+  const rejectCard = () => interaction({ elementId: 'refund', event: 'reject', route: 'agent' });
+  const allPosted = () => requests.filter(({ method }) => method === 'POST');
+
+  it('blocks an action, an agent card and the reject of the panel while it waits', async () => {
+    const late = Promise.withResolvers<Answer>();
+    const { result, settled, dispatch } = setup();
+    answers = [() => late.promise, failed, started, started];
+    act(() => {
+      dispatch(rejectCard());
+    });
+    act(() => {
+      result.current.rejecting.confirmReject('Wrong order');
+    });
+
+    for (const [index, command] of [
+      () => {
+        dispatch(sendReply());
+      },
+      () => {
+        dispatch(askAgent());
+      },
+      () => {
+        result.current.rejecting.requestReject(record('pending_approval'));
+      },
+    ].entries()) {
+      act(command);
+      expect(result.current.notice).toMatchObject({ id: index + 1, outcome: { kind: 'busy' } });
+    }
+    expect(result.current.rejecting.rejection?.source).toBe('card');
+    late.resolve(declined());
+    await settled(4);
+
+    expect(result.current.notice?.outcome.kind).toBe('proposal_rejected');
+    expect(allPosted()).toHaveLength(1);
+    expect(posted('/actions/decline')).toHaveLength(1);
+  });
+
+  it('sends one request for two confirmations before React draws again', async () => {
+    const { result, run, dispatch } = setup();
+    answers = [declined, declined];
+    act(() => {
+      dispatch(rejectCard());
+    });
+
+    await run(() => {
+      result.current.rejecting.confirmReject('Wrong order');
+      result.current.rejecting.confirmReject('Wrong order');
+    }, 1);
+
+    expect(allPosted()).toHaveLength(1);
+  });
+
+  it.each([
+    ['an action', sendReply, failed, keys],
+    ['an agent card', askAgent, started, eventIds],
+  ] as const)(
+    'leaves the retry of %s without an answer as it was',
+    async (_what, click, answer, ids) => {
+      const { result, run, dispatch } = setup();
+      answers = [NO_ANSWER, declined, answer];
+      await run(() => {
+        dispatch(click());
+      }, 1);
+      act(() => {
+        dispatch(rejectCard());
+      });
+      await run(() => {
+        result.current.rejecting.confirmReject('Wrong order');
+      }, 2);
+      expect(result.current.notice?.outcome.kind).toBe('proposal_rejected');
+      expect(result.current.retryable).toBe(true);
+
+      await run(() => {
+        result.current.retry();
+      }, 3);
+
+      expect(ids()).toHaveLength(2);
+      expect(new Set(ids()).size).toBe(1);
+    },
+  );
+});
+
+describe('what `commanded` is told of a run', () => {
+  it.each([
+    ['an accepted agent card', askAgent, started, true],
+    ['a refused agent card', askAgent, () => refused(403, 'forbidden'), false],
+    ['an agent card without an answer', askAgent, NO_ANSWER, false],
+    ['an answered action', sendReply, failed, false],
+    ['a refused action', sendReply, () => refused(403, 'forbidden'), false],
+    ['an action without an answer', sendReply, NO_ANSWER, false],
+  ] as const)('after %s: %s', async (_what, click, answer, runStarted) => {
+    const { commanded, run, dispatch } = setup();
+    answers = [answer];
+
+    await run(() => {
+      dispatch(click());
+    }, 1);
+
+    expect(commanded.mock.calls).toEqual([[runStarted]]);
+  });
+});
+
+describe('an unexpected failure', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('of a new key sends nothing, keeps the earlier request, and leaves the next try free', async () => {
+    const { result, store, run, dispatch } = setup();
+    answers = [NO_ANSWER, failed, failed];
+    await run(() => {
+      dispatch(sendReply());
+    }, 1);
+    act(() => {
+      store.replace(view(2, 'Another text.'));
+    });
+    const changed = sendReply();
+    const broken = vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementationOnce(() => {
+      throw new Error('No key');
+    });
+
+    act(() => {
+      try {
+        dispatch(changed);
+      } catch {
+        // This test is about what follows, not about how the error comes out.
+      }
+    });
+
+    expect(broken).toHaveBeenCalledTimes(1);
+    expect(keys()).toHaveLength(1);
+    expect(result.current.retryable).toBe(true);
+    await run(() => {
+      result.current.retry();
+    }, 2);
+    await run(() => {
+      dispatch(changed);
+    }, 3);
+    const sent = keys();
+    expect(sent).toHaveLength(3);
+    expect(sent[1]).toBe(sent[0]);
+    expect(sent[2]).not.toBe(sent[0]);
+  });
+
+  it.each([
+    ['an action', sendReply, failed, keys],
+    ['an agent card', askAgent, started, eventIds],
+  ] as const)(
+    'of the answer to %s, which breaks the contract, keeps the request and its key',
+    async (_what, click, answer, ids) => {
+      const { result, run, dispatch } = setup();
+      answers = [() => [200, { broken: true }], answer];
+      await run(() => {
+        dispatch(click());
+      }, 1);
+      expect(result.current.retryable).toBe(true);
+
+      await run(() => {
+        result.current.retry();
+      }, 2);
+
+      expect(ids()).toHaveLength(2);
+      expect(new Set(ids()).size).toBe(1);
+    },
+  );
+});
+
 describe('the identity of the commands', () => {
   it('stays through a new render, and dispatch stays through an answer', async () => {
     const { result, rerender, run, dispatch } = setup();

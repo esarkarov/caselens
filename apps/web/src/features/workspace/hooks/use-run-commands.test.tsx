@@ -252,6 +252,118 @@ describe('the run of a command', () => {
 });
 
 describe('the words of a failure', () => {
+  const withMessage = (status: number, code: string, message: string): Answer => [
+    status,
+    { error: { code, message, requestId: 'r' } },
+  ];
+  const NOT_KNOWN =
+    'The server is unavailable right now, so the result is not known. Check the case before you try again.';
+  const SERVER_ERROR =
+    'The server had an error, so the result is not known. Check the case before you try again.';
+
+  it.each<[string, Answer | typeof NO_ANSWER, string, string?]>([
+    [
+      'a reached run cap',
+      withMessage(
+        429,
+        'too_many_requests',
+        'Your organization has reached its daily limit of agent runs. Runs can start again after midnight UTC.',
+      ),
+      'Not started: your organization has reached its daily limit of agent runs, so no run was started. Runs can start again after midnight UTC.',
+    ],
+    [
+      'a 429',
+      refused(429, 'too_many_requests'),
+      'Not started: too many requests in a short time, so the server did nothing. Try again in a moment.',
+    ],
+    ['a 503 of a proxy', [503, ''], NOT_KNOWN],
+    [
+      'a 503 without model prices',
+      [
+        503,
+        {
+          error: {
+            code: 'service_unavailable',
+            message: 'Refused',
+            requestId: 'r',
+            reason: 'prices_not_set',
+          },
+        },
+      ],
+      'Not started: runs are paused until an operator sets the model prices. Nothing was sent to the model.',
+      NOT_KNOWN,
+    ],
+    [
+      'a 503 of the API',
+      refused(503, 'service_unavailable'),
+      'Not started: the server is unavailable right now. Nothing was started. If this continues, ask an administrator.',
+      NOT_KNOWN,
+    ],
+    ['a 409', refused(409, 'conflict'), 'The run changed in the meantime.'],
+    ['a 401', refused(401, 'unauthenticated'), 'You are signed out.'],
+    [
+      'a refused CSRF token',
+      withMessage(
+        403,
+        'forbidden',
+        'The request could not be verified. Reload the page and try again.',
+      ),
+      'Not done: this page is out of date. Reload the page, then try again.',
+    ],
+    ['a 500', refused(500, 'internal_error'), SERVER_ERROR],
+    ['a 404', refused(404, 'not_found'), 'That did not work. Try again.'],
+    ['an answer that breaks the contract', [200, { run: null }], SERVER_ERROR],
+    [
+      'no answer',
+      NO_ANSWER,
+      'No answer from the server, so the result is not known. Check the case before you try again.',
+    ],
+  ])(
+    'after %s are the same for each command, or its own',
+    async (_what, answer, words, cancelled = words) => {
+      const { result, give } = setup();
+
+      for (const [name, command] of COMMANDS) {
+        answers = [answer];
+        await give(command);
+        await waitFor(() => {
+          expect(result.current.failure).toBe(name === 'cancel' ? cancelled : words);
+        });
+      }
+    },
+  );
+
+  it.each([
+    [
+      'both, the cancel first, when they differ',
+      refused(401, 'unauthenticated'),
+      'You are signed out. The run changed in the meantime.',
+    ],
+    [
+      'one sentence when they are equal',
+      refused(409, 'conflict'),
+      'The run changed in the meantime.',
+    ],
+  ] as const)('of two commands that fail together are %s', async (_what, second, words) => {
+    const late = Promise.withResolvers<Answer>();
+    const { result, give, onCommand } = setup();
+    answers = [late.promise, second];
+    act(() => {
+      ask(result.current);
+    });
+    await waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+    await give(cancel);
+
+    late.resolve(refused(409, 'conflict'));
+
+    await waitFor(() => {
+      expect(onCommand).toHaveBeenCalledTimes(2);
+      expect(result.current.failure).toBe(words);
+    });
+  });
+
   it.each(COMMANDS)('say that no answer to a %s leaves the result open', async (_n, command) => {
     const { result, give } = setup();
     answers = [NO_ANSWER];
