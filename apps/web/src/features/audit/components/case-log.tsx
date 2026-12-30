@@ -5,7 +5,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useMemo, useRef } from 'react';
 
-import { CaseBreadcrumb, useCase } from '@/entities/case';
+import { CaseBreadcrumb, caseQuery } from '@/entities/case';
 import { sessionActionsQuery, sessionQuery } from '@/entities/session';
 import { ApiError } from '@/shared/api-client';
 import { usePageReference } from '@/shared/hooks/use-page-reference';
@@ -151,7 +151,7 @@ function SessionLog({ sessionId }: Readonly<{ sessionId: string }>) {
 
 /** The log, the replay and the audit entries of one case, open or closed. */
 export function CaseLog({ caseId }: Readonly<{ caseId: string }>) {
-  const found = useCase(caseId);
+  const found = useQuery(caseQuery(caseId));
   const session = useQuery({ ...sessionQuery(caseId), enabled: found.data !== undefined });
   const error = (found.data ? null : found.error) ?? (session.data ? null : session.error);
   const reference = found.data?.externalRef ?? null;

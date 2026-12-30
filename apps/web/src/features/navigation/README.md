@@ -3,7 +3,7 @@
 The signed-in shell's navigation, built from the principal (`GET /api/v1/me`).
 
 - `utils/links.ts` — every route the shell links to, with the roles that can use it. A route is listed only once it exists; each later slice adds its own entry.
-- `useMe`, the `/me` query, is in `@/entities/person`. Signed out, or while `/me` fails, the navigation lists nothing: the page explains its own state.
+- `meQuery`, the `/me` query, is in `@/entities/person`. Signed out, or while `/me` fails, the navigation lists nothing: the page explains its own state.
 
 ## Application shell (UI milestone M11, 2026-12-25)
 

@@ -1,6 +1,8 @@
 'use client';
 
-import { useMe } from '@/entities/person';
+import { useQuery } from '@tanstack/react-query';
+
+import { meQuery } from '@/entities/person';
 import { useWaitingCount } from '@/features/approvals';
 
 import { linksFor } from '../utils/links';
@@ -28,7 +30,7 @@ function NameWithCount({ userId }: Readonly<{ userId: string }>) {
  * shows it for the roles that have the Approvals link.
  */
 export function OpenNavigationName() {
-  const principal = useMe().data?.principal;
+  const principal = useQuery(meQuery()).data?.principal;
   const hasApprovals =
     principal !== undefined && linksFor(principal.role).some(({ href }) => href === '/approvals');
   return hasApprovals ? (

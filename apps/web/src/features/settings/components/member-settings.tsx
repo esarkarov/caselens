@@ -1,9 +1,10 @@
 'use client';
 
 import { ROLES, type Member, type Role } from '@caselens/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState, type ReactNode } from 'react';
 
-import { useMe } from '@/entities/person';
+import { meQuery } from '@/entities/person';
 import { ApiError } from '@/shared/api-client';
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
@@ -16,7 +17,7 @@ import { RequestProblem } from '@/shared/ui/request-problem';
 import { ScrollRegion } from '@/shared/ui/scroll-region';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 
-import { useMembers } from '../hooks/use-members';
+import { membersQuery } from '../api/members';
 import { useRoleChange } from '../hooks/use-role-change';
 import { describeRoleChange, toneOfRoleChange } from '../utils/explain-role-change';
 import { RolePermissionsTable } from './role-permissions-table';
@@ -136,8 +137,8 @@ const MemberCards = ({ members, changeOf }: MemberListProps) => (
 /** The members, their roles and what each role can do; only an administrator gets the list. */
 export function MemberSettings() {
   const Members = useMinWidth('640px') ? MemberTable : MemberCards;
-  const me = useMe();
-  const members = useMembers();
+  const me = useQuery(meQuery());
+  const members = useQuery(membersQuery());
   const { notice, sending, change } = useRoleChange();
   const [asked, setAsked] = useState<Asked | null>(null);
   const headingId = useId();

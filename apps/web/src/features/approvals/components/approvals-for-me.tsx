@@ -1,12 +1,14 @@
 'use client';
 
-import { useMe } from '@/entities/person';
+import { useQuery } from '@tanstack/react-query';
+
+import { meQuery } from '@/entities/person';
 
 import { ApprovalQueue } from './approval-queue';
 
 /** Gives the queue the signed-in person. */
 export function ApprovalsForMe() {
-  const me = useMe();
+  const me = useQuery(meQuery());
   return (
     <ApprovalQueue
       person={me.data?.principal}

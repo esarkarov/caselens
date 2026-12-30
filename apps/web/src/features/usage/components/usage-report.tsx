@@ -4,7 +4,7 @@ import type { Role, UsageQuery, UsageResponse } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 
-import { useMe } from '@/entities/person';
+import { meQuery } from '@/entities/person';
 import { ApiError } from '@/shared/api-client';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
@@ -125,7 +125,7 @@ export function UsageReport() {
 
 function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
   const [query, setQuery] = useState<UsageQuery>(start);
-  const me = useMe();
+  const me = useQuery(meQuery());
   const usage = useQuery(usageQuery(query));
   const status = useRef<HTMLParagraphElement>(null);
   const days = dayRangeOf(query);

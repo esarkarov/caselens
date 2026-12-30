@@ -142,6 +142,7 @@ const WEB_API_FOR_COMPONENTS = [
   `${WEB}features/approvals/api/approvals\\.ts$`,
   `${WEB}features/audit/api/audit\\.ts$`,
   `${WEB}features/auth/api/sign-in-problem\\.ts$`,
+  `${WEB}features/settings/api/members\\.ts$`,
   `${WEB}features/usage/api/usage\\.ts$`,
   `${WEB}features/workspace/api/session-reads\\.ts$`,
 ];

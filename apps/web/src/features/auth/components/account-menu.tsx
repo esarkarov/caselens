@@ -1,10 +1,11 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { Check, ChevronsUpDown, LogOut } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useRef } from 'react';
 
-import { useMe } from '@/entities/person';
+import { meQuery } from '@/entities/person';
 import { RailTooltip, SIDEBAR_ITEM, useShellPlace } from '@/features/navigation';
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { cn } from '@/shared/ui/cn';
@@ -34,7 +35,7 @@ const initialOf = (words: string) =>
  * has no name. In the rail the button shows an initial and keeps its full name.
  */
 export function AccountMenu() {
-  const me = useMe().data;
+  const me = useQuery(meQuery()).data;
   const { choice, choose } = useTheme();
   const { pending, request } = useSignOutRequest();
   const { rail, inDrawer, closeDrawer, drawerButton } = useShellPlace();

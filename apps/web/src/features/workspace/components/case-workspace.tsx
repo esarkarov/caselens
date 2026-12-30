@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { useCase } from '@/entities/case';
+import { caseQuery } from '@/entities/case';
 import { sessionQuery } from '@/entities/session';
 import { ApiError } from '@/shared/api-client';
 import { usePageReference } from '@/shared/hooks/use-page-reference';
@@ -43,7 +43,7 @@ function LoadingPanes({
 
 export function CaseWorkspace({ caseId }: Readonly<{ caseId: string }>) {
   const [firstPanes, setFirstPanes] = useState(FIRST_PANES);
-  const found = useCase(caseId);
+  const found = useQuery(caseQuery(caseId));
   const session = useQuery(sessionQuery(caseId));
   const sessionId = session.data?.session.id;
   const snapshot = useQuery({

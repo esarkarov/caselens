@@ -1,8 +1,9 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
-import { useMe } from '@/entities/person';
+import { meQuery } from '@/entities/person';
 import { Logo } from '@/shared/ui/logo';
 
 import { AppNavigation } from './app-navigation';
@@ -12,7 +13,7 @@ import { AppNavigation } from './app-navigation';
  * keeps its size and lists nothing.
  */
 export function SidebarContent({ foot }: Readonly<{ foot: ReactNode }>) {
-  const me = useMe().data;
+  const me = useQuery(meQuery()).data;
   return (
     <div className="flex min-h-full flex-col gap-0.5 px-3 pt-4.5 pb-3 rail:px-2">
       <p className="flex items-center gap-2.5 px-1.5 pb-1 text-queue-subject font-bold text-navink rail:justify-center rail:px-0">

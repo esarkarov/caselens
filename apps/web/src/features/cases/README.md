@@ -5,7 +5,7 @@ The case queue at `/cases`, which opens a case's workspace.
 - `components/case-list.tsx` — the first page of the cases the server shows the person, in the API's order. `tier2` and `manager` get an "Assigned to me" switch that puts `?assigned=me` in the URL, so a reload, Back or a shared link keeps it. With it on, the list asks `GET /api/v1/cases` with `assignee` set to the signed-in person's id from `/me`; the server narrows the list, and the browser never hides rows itself. A `tier1` agent gets no switch and a sentence saying they already see only their assigned cases, because the server holds them to those. An `admin` gets the server's refusal. The filter waits for `/me` before it asks for cases, and a failed `/me` is explained instead. The line under the title counts the loaded cases by status and says so when the server has more.
 - `components/case-rows.tsx` — the same content twice: a table, or a list below 760 px (`shared/hooks/use-min-width.ts`). One link for each row, on the subject; the row only changes its look under the pointer, so its text can be selected.
 - `components/case-status-label.tsx` — a word and a shape for each status.
-- The reads are in `@/entities/case`: query keys (the list key holds the assignee), `useCases` and `useCase` (used by the workspace header and the case log).
+- The reads are in `@/entities/case`: query keys (the list key holds the assignee), `casesQuery` and `caseQuery` (used by the workspace and the case log).
 
 There is no "Updated" column: that time is the case row's, which nothing in the product changes after it was created. It comes back when a change to the case updates it (backlog B119). An assignee is "You", "Assigned" or "Unassigned", because the API sends no name (backlog B117).
 

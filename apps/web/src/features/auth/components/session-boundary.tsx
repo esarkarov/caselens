@@ -1,10 +1,10 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 
-import { readMe, useMe } from '@/entities/person';
+import { meQuery, readMe } from '@/entities/person';
 import { isUnauthenticated } from '@/shared/api-client';
 import { closeEventSources } from '@/shared/sse/open-event-source';
 import { PRODUCT_TITLE } from '@/shared/utils/document-title';
@@ -33,7 +33,7 @@ const PAGE = 'mx-auto flex max-w-sm flex-col gap-4 px-4 py-16 text-body text-ink
 
 /** Unmounted once the session ends, so its query asks nothing afterwards. */
 function RememberUser({ onUser }: Readonly<{ onUser: (userId: string) => void }>) {
-  const userId = useMe().data?.principal.userId;
+  const userId = useQuery(meQuery()).data?.principal.userId;
   useEffect(() => {
     if (userId !== undefined) onUser(userId);
   }, [userId, onUser]);

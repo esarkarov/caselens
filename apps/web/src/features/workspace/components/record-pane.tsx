@@ -1,9 +1,10 @@
 'use client';
 
 import type { ActionRecord, Case, SequencedEvent, Surface } from '@caselens/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { Fragment, type ReactNode } from 'react';
 
-import { useMe } from '@/entities/person';
+import { meQuery } from '@/entities/person';
 import type { Author } from '@/entities/session/rules';
 import { CASE_STATUS_WORDS, CASE_TYPE_WORDS } from '@/shared/constants/case-words';
 import { unbroken } from '@/shared/ui/unbroken';
@@ -23,7 +24,7 @@ const Fact = ({ label, children }: Readonly<{ label: string; children: ReactNode
 );
 
 function CaseFacts({ caseRecord }: Readonly<{ caseRecord: Case }>) {
-  const userId = useMe().data?.principal.userId;
+  const userId = useQuery(meQuery()).data?.principal.userId;
   const { assigneeUserId, customerRef, orderRef } = caseRecord;
   return (
     <dl className="flex flex-col gap-1">

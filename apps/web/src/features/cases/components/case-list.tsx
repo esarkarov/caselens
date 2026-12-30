@@ -1,11 +1,12 @@
 'use client';
 
 import type { ListCasesResponse } from '@caselens/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
 
-import { useCases } from '@/entities/case';
-import { useMe } from '@/entities/person';
+import { casesQuery } from '@/entities/case';
+import { meQuery } from '@/entities/person';
 import { ApiError } from '@/shared/api-client';
 import { CASE_STATUS_WORDS } from '@/shared/constants/case-words';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
@@ -116,14 +117,14 @@ const isFinal = (error: unknown) =>
  */
 export function CaseList() {
   const asked = useSearchParams().get('assigned') === 'me';
-  const me = useMe();
+  const me = useQuery(meQuery());
   // The loading rows repeat this width in CSS.
   const wide = useMinWidth('760px');
   const principal = me.data?.principal;
   const canNarrow = principal?.role === 'tier2' || principal?.role === 'manager';
   const waitingForMe = asked && principal === undefined;
   const assignee = asked && canNarrow ? principal.userId : null;
-  const cases = useCases(assignee, !waitingForMe);
+  const cases = useQuery({ ...casesQuery(assignee), enabled: !waitingForMe });
 
   const filter = canNarrow ? (
     <AssignedToMeSwitch on={asked} />

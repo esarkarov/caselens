@@ -1,12 +1,12 @@
 'use client';
 
 import type { AuditEntry } from '@caselens/contracts';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useRef } from 'react';
 
-import { useMe } from '@/entities/person';
+import { meQuery } from '@/entities/person';
 import { ApiError } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
@@ -55,7 +55,7 @@ const formFilterOf = ({ type, from, to }: AuditFilter): FormFilter => ({
 
 export function OrganizationAudit() {
   const filter = filterOf(useSearchParams());
-  const me = useMe();
+  const me = useQuery(meQuery());
   const audit = useInfiniteQuery(organizationAuditQuery(filter));
   const status = useRef<HTMLParagraphElement>(null);
 

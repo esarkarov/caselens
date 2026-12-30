@@ -239,6 +239,10 @@ const CLEAN_WEB_FOLDERS: Files = {
   [`${FAKE_WEB}/features/audit/components/log.tsx`]: importing([
     `${FAKE_WEB}/features/audit/api/audit.ts`,
   ]),
+  [`${FAKE_WEB}/features/settings/api/members.ts`]: importing([SHARED_CLIENT]),
+  [`${FAKE_WEB}/features/settings/components/members.tsx`]: importing([
+    `${FAKE_WEB}/features/settings/api/members.ts`,
+  ]),
   [`${FAKE_WEB}/features/usage/api/usage.ts`]: importing([SHARED_CLIENT]),
   [`${FAKE_WEB}/features/usage/components/report.tsx`]: importing([
     `${FAKE_WEB}/features/usage/api/usage.ts`,
