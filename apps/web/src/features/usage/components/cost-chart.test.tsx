@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { usageByDay } from '../utils/usage-cost';
-import { addDays } from '../utils/usage-range';
+import { addDays } from '../utils/utc-day';
 import { CostChart } from './cost-chart';
 
 const FIRST = '2026-12-01';

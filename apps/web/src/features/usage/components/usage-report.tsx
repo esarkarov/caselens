@@ -12,14 +12,10 @@ import { RequestProblem } from '@/shared/ui/request-problem';
 import { formatUtcDate } from '@/shared/utils/utc-time';
 
 import { usageQuery } from '../api/usage';
+import { UsageRange, type DayRange } from '../schemas/day-range';
 import { NOT_COMPLETE, usageByDay } from '../utils/usage-cost';
-import {
-  dayRangeOf,
-  defaultRange,
-  toUsageQuery,
-  utcDay,
-  type DayRange,
-} from '../utils/usage-range';
+import { dayRangeOf, defaultRange } from '../utils/usage-range';
+import { utcDay } from '../utils/utc-day';
 import { CostChart } from './cost-chart';
 import { UsageRangeForm } from './usage-range-form';
 import { SUMS, UsageList, UsageTable, count } from './usage-rows';
@@ -97,11 +93,8 @@ function Rows({ usage }: Readonly<{ usage: UsageResponse }>) {
   );
 }
 
-function startingQuery(today: string): UsageQuery {
-  const checked = toUsageQuery(defaultRange(new Date(`${today}T00:00:00.000Z`)));
-  if (!checked.ok) throw new Error('The default usage range is not valid');
-  return checked.query;
-}
+const startingQuery = (today: string): UsageQuery =>
+  UsageRange.parse(defaultRange(new Date(`${today}T00:00:00.000Z`)));
 
 const subscribeToNothing = () => () => undefined;
 const browserToday = () => utcDay(new Date());

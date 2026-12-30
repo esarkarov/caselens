@@ -7,7 +7,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { addDays } from '../utils/usage-range';
+import { addDays } from '../utils/utc-day';
 import { UsageReport } from './usage-report';
 
 type Answer = readonly [status: number, body: unknown];
@@ -353,6 +353,82 @@ describe('UsageReport', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(problem);
     expect(screen.getByLabelText('First day (UTC)')).toHaveAccessibleDescription(problem);
+    expect(searches).toHaveLength(1);
+  });
+
+  it('keeps one message for both fields until the next submit, and keeps what was typed', async () => {
+    const user = show();
+    await table();
+    const first = screen.getByLabelText('First day (UTC)');
+    const last = screen.getByLabelText('Last day (UTC, included)');
+    const submit = screen.getByRole('button', { name: 'Show usage' });
+
+    fireEvent.change(first, { target: { value: '' } });
+    fireEvent.change(last, { target: { value: '' } });
+    await user.click(submit);
+    expect((await screen.findByRole('alert')).textContent).toBe('Enter both days.');
+    expect(first).toHaveAccessibleDescription('Enter both days.');
+    expect(last).toHaveAccessibleDescription('Enter both days.');
+
+    fireEvent.change(first, { target: { value: '2026-12-05' } });
+    fireEvent.change(last, { target: { value: '2026-12-01' } });
+    expect(screen.getByRole('alert').textContent).toBe('Enter both days.');
+    await user.click(submit);
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toBe(
+        'The last day must be the first day or later.',
+      );
+    });
+    expect(first).toHaveValue('2026-12-05');
+    expect(last).toHaveValue('2026-12-01');
+
+    fireEvent.change(last, { target: { value: '2026-12-06' } });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(searches).toHaveLength(1);
+    await user.click(submit);
+    await waitFor(() => {
+      expect(searches.at(-1)).toEqual({ from: '2026-12-05', to: '2026-12-07' });
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(first).not.toHaveAccessibleDescription();
+  });
+
+  it.each([
+    ['', '', 'First day (UTC)', ['true', 'true']],
+    ['', '2026-12-01', 'First day (UTC)', ['true', null]],
+    ['2026-12-01', '', 'Last day (UTC, included)', [null, 'true']],
+    ['2026-12-10', '2026-12-01', 'Last day (UTC, included)', [null, 'true']],
+    ['2026-01-01', '2026-12-01', 'Last day (UTC, included)', [null, 'true']],
+  ])(
+    'marks what is wrong with "%s" to "%s" and focuses %s',
+    async (from, through, wrong, marks) => {
+      const user = show();
+      await table();
+      const first = screen.getByLabelText('First day (UTC)');
+      const last = screen.getByLabelText('Last day (UTC, included)');
+      const marked = () => [first, last].map((field) => field.getAttribute('aria-invalid'));
+      expect(marked()).toEqual([null, null]);
+
+      fireEvent.change(first, { target: { value: from } });
+      fireEvent.change(last, { target: { value: through } });
+      await user.click(screen.getByRole('button', { name: 'Show usage' }));
+
+      await waitFor(() => {
+        expect(screen.getByLabelText(wrong)).toHaveFocus();
+      });
+      expect(marked()).toEqual(marks);
+    },
+  );
+
+  it('asks nothing again for the days that are already shown', async () => {
+    const user = show();
+    await table();
+
+    await user.dblClick(screen.getByRole('button', { name: 'Show usage' }));
+
+    await waitFor(() => {
+      expect(status()).toHaveFocus();
+    });
     expect(searches).toHaveLength(1);
   });
 

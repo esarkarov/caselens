@@ -1,12 +1,14 @@
 'use client';
 
 import type { UsageQuery } from '@caselens/contracts';
-import { useId, useState, type SyntheticEvent } from 'react';
+import { useId } from 'react';
+import { useForm } from 'react-hook-form';
 
 import { Button } from '@/shared/ui/button';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
+import { schemaResolver } from '@/shared/utils/schema-resolver';
 
-import { toUsageQuery, type DayRange } from '../utils/usage-range';
+import { UsageRange, type DayRange } from '../schemas/day-range';
 
 export interface UsageRangeFormProps {
   readonly initial: DayRange;
@@ -14,26 +16,27 @@ export interface UsageRangeFormProps {
 }
 
 export function UsageRangeForm({ initial, onApply }: UsageRangeFormProps) {
-  const [fields, setFields] = useState<DayRange>(initial);
-  const [problem, setProblem] = useState<string | null>(null);
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<DayRange, unknown, UsageQuery>({
+    defaultValues: initial,
+    resolver: schemaResolver(UsageRange),
+    // A problem stays until the next "Show usage".
+    reValidateMode: 'onSubmit',
+  });
   const id = useId();
-
-  const submit = (event: SyntheticEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const checked = toUsageQuery(fields);
-    if (checked.ok) {
-      setProblem(null);
-      onApply(checked.query);
-    } else {
-      setProblem(checked.problem);
-    }
-  };
+  const problem = (errors.from ?? errors.through)?.message;
+  const describedBy = problem === undefined ? undefined : `${id}-problem`;
 
   return (
     <form
       aria-label="Choose the days"
       noValidate
-      onSubmit={submit}
+      onSubmit={(event) => {
+        void handleSubmit(onApply)(event);
+      }}
       className="flex flex-wrap items-end gap-4 text-body"
     >
       <div className="flex flex-col gap-1">
@@ -44,11 +47,9 @@ export function UsageRangeForm({ initial, onApply }: UsageRangeFormProps) {
           id={`${id}-from`}
           type="date"
           className={FIELD}
-          value={fields.from}
-          aria-describedby={problem === null ? undefined : `${id}-problem`}
-          onChange={(event) => {
-            setFields((current) => ({ ...current, from: event.target.value }));
-          }}
+          aria-invalid={errors.from !== undefined || undefined}
+          aria-describedby={describedBy}
+          {...register('from')}
         />
       </div>
       <div className="flex flex-col gap-1">
@@ -59,15 +60,13 @@ export function UsageRangeForm({ initial, onApply }: UsageRangeFormProps) {
           id={`${id}-through`}
           type="date"
           className={FIELD}
-          value={fields.through}
-          aria-describedby={problem === null ? undefined : `${id}-problem`}
-          onChange={(event) => {
-            setFields((current) => ({ ...current, through: event.target.value }));
-          }}
+          aria-invalid={errors.through !== undefined || undefined}
+          aria-describedby={describedBy}
+          {...register('through')}
         />
       </div>
       <Button type="submit">Show usage</Button>
-      {problem === null ? null : (
+      {problem === undefined ? null : (
         <p id={`${id}-problem`} role="alert" className="basis-full text-bad">
           {problem}
         </p>
