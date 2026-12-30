@@ -2,9 +2,11 @@ import { newId, type AuditEntry, type Role } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { approvedRefund, type FakeCase } from '../testing/fake-case';
+import { AuditFilters } from './audit-filters';
 import { OrganizationAudit } from './organization-audit';
 
 vi.mock('next/navigation', async () => (await import('../testing/fake-address')).fakeNavigation());
@@ -346,6 +348,115 @@ describe('OrganizationAudit', () => {
     expect(screen.getByLabelText('What')).toHaveValue('');
     expect(screen.getByLabelText('From (UTC)')).toHaveValue('');
     expect(await table()).toBeInTheDocument();
+  });
+
+  it('adds no entry to the history for the filters that are already shown', async () => {
+    window.history.replaceState(null, '', '?type=action.executed');
+    const user = show();
+    await table();
+    const before = window.history.length;
+
+    await user.click(screen.getByRole('button', { name: 'Apply filters' }));
+
+    await waitFor(() => {
+      expect(status()).toHaveFocus();
+    });
+    expect(window.history.length).toBe(before);
+    expect(window.location.search).toBe('?type=action.executed');
+    expect(searches).toHaveLength(1);
+  });
+
+  it('leaves out what the server would refuse in an address', async () => {
+    window.history.replaceState(null, '', '?type=&from=yesterday&to=2026-12-15T08:00:00.000Z');
+    show();
+    await table();
+
+    expect(searches).toEqual([{ limit: '25', to: '2026-12-15T08:00:00.000Z' }]);
+    expect(screen.getByLabelText('From (UTC)')).toHaveValue('');
+    expect(screen.getByLabelText('Before (UTC)')).toHaveValue('2026-12-15T08:00');
+  });
+
+  it('keeps a kind it does not know as a choice, and sends whole minutes', async () => {
+    window.history.replaceState(null, '', '?type=case.archived&from=2026-12-14T08:00:30.000Z');
+    const user = show();
+    await table();
+    expect(screen.getByLabelText('What')).toHaveValue('case.archived');
+    expect(screen.getByLabelText('From (UTC)')).toHaveValue('2026-12-14T08:00');
+
+    await user.click(screen.getByRole('button', { name: 'Apply filters' }));
+
+    await waitFor(() => {
+      expect(lastSearch()).toEqual({
+        limit: '25',
+        type: 'case.archived',
+        from: '2026-12-14T08:00:00.000Z',
+      });
+    });
+  });
+
+  it('clears what was typed but never applied', async () => {
+    const user = show();
+    await table();
+    await user.selectOptions(screen.getByLabelText('What'), 'Action executed');
+    fireEvent.change(screen.getByLabelText('From (UTC)'), {
+      target: { value: '2026-12-14T08:00' },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByLabelText('What')).toHaveValue('');
+    expect(screen.getByLabelText('From (UTC)')).toHaveValue('');
+
+    await user.click(screen.getByRole('button', { name: 'Apply filters' }));
+    await waitFor(() => {
+      expect(status()).toHaveFocus();
+    });
+    expect(window.location.search).toBe('');
+    expect(searches).toHaveLength(1);
+  });
+
+  it('refuses a year above 9999 with a reason, in the browser and in the schema', async () => {
+    const user = show();
+    await table();
+    const from = screen.getByLabelText<HTMLInputElement>('From (UTC)');
+    const before = screen.getByLabelText<HTMLInputElement>('Before (UTC)');
+    fireEvent.change(before, { target: { value: '10000-01-01T00:00' } });
+    expect([from.max, before.max]).toEqual(['9999-12-31T23:59', '9999-12-31T23:59']);
+    expect(before.form).not.toBeNull();
+
+    // As if the browser had not checked `max`.
+    fireEvent.submit(before.form ?? document.body);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Enter a date up to the year 9999.',
+    );
+    await waitFor(() => {
+      expect(before).toHaveFocus();
+    });
+    expect(before).toHaveAttribute('aria-invalid', 'true');
+    expect(before).toHaveAccessibleDescription('Enter a date up to the year 9999.');
+    expect(before).toHaveValue('10000-01-01T00:00');
+    expect(from).not.toHaveAttribute('aria-invalid');
+    expect(window.location.search).toBe('');
+    expect(searches).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(before).toHaveValue('');
+  });
+
+  it('has the filters in the HTML of the server', () => {
+    const page = document.createElement('div');
+    page.innerHTML = renderToString(
+      <AuditFilters
+        initial={{ type: 'action.executed', from: '2026-12-14T08:00:00.000Z' }}
+        onApply={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+
+    expect(within(page).getByLabelText('What')).toHaveValue('action.executed');
+    expect(within(page).getByLabelText('From (UTC)')).toHaveValue('2026-12-14T08:00');
+    expect(within(page).getByLabelText('Before (UTC)')).toHaveValue('');
   });
 
   it('narrows the list to one person or one case from a row, and back', async () => {

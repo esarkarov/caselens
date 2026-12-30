@@ -15,11 +15,12 @@ import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
 import { organizationAuditQuery } from '../api/audit';
 import type { AuditFilter } from '../models/audit-filter';
+import type { FormFilter } from '../schemas/filter-fields';
 import { actorName } from '../utils/actor-words';
 import { auditAddress, filterOf } from '../utils/audit-address';
 import { typeWords } from '../utils/audit-words';
 import { AuditEntries } from './audit-entries';
-import { AuditFilters, type FormFilter } from './audit-filters';
+import { AuditFilters } from './audit-filters';
 
 const LINK_BUTTON = `text-left text-accent underline underline-offset-4 ${FOCUS_RING}`;
 

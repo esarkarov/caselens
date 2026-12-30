@@ -1,14 +1,14 @@
 'use client';
 
-import { useId, useState, type SyntheticEvent } from 'react';
+import { useId } from 'react';
+import { useForm } from 'react-hook-form';
 
 import { Button } from '@/shared/ui/button';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
+import { schemaResolver } from '@/shared/utils/schema-resolver';
 
-import type { AuditFilter } from '../models/audit-filter';
+import { FilterFields, type FilterValues, type FormFilter } from '../schemas/filter-fields';
 import { AUDIT_TYPES, typeWords } from '../utils/audit-words';
-
-export type FormFilter = Pick<AuditFilter, 'type' | 'from' | 'to'>;
 
 export interface AuditFiltersProps {
   /** What the address holds; give the form a new key when it changes. */
@@ -17,43 +17,45 @@ export interface AuditFiltersProps {
   readonly onClear: () => void;
 }
 
-const EMPTY = { type: '', from: '', to: '' };
-
-/** The page shows every time in UTC, so a `datetime-local` value is read as UTC too. */
-const toInstant = (utc: string): string | undefined =>
-  utc === '' ? undefined : new Date(`${utc}Z`).toISOString();
+const EMPTY: FilterValues = { type: '', from: '', to: '' };
+/** The last minute that an address and the API can hold. */
+const LATEST = '9999-12-31T23:59';
 
 const toField = (instant: string | undefined): string =>
   instant === undefined ? '' : new Date(instant).toISOString().slice(0, 16);
 
 export function AuditFilters({ initial, onApply, onClear }: AuditFiltersProps) {
-  const [fields, setFields] = useState({
+  const starting: FilterValues = {
     type: initial.type ?? '',
     from: toField(initial.from),
     to: toField(initial.to),
+  };
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<FilterValues, unknown, FormFilter>({
+    defaultValues: starting,
+    resolver: schemaResolver(FilterFields),
+    reValidateMode: 'onSubmit',
   });
   const types =
     initial.type === undefined || AUDIT_TYPES.includes(initial.type)
       ? AUDIT_TYPES
       : [...AUDIT_TYPES, initial.type];
   const id = useId();
-  const change = (name: keyof typeof EMPTY, value: string) => {
-    setFields((current) => ({ ...current, [name]: value }));
-  };
-
-  const submit = (event: SyntheticEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const from = toInstant(fields.from);
-    const to = toInstant(fields.to);
-    onApply({
-      ...(fields.type === '' ? {} : { type: fields.type }),
-      ...(from === undefined ? {} : { from }),
-      ...(to === undefined ? {} : { to }),
-    });
-  };
+  const problem = (errors.from ?? errors.to)?.message;
+  const wrong = { 'aria-invalid': true, 'aria-describedby': `${id}-problem` };
 
   return (
-    <form aria-label="Filter the audit log" onSubmit={submit} className="flex flex-col gap-3">
+    <form
+      aria-label="Filter the audit log"
+      onSubmit={(event) => {
+        void handleSubmit(onApply)(event);
+      }}
+      className="flex flex-col gap-3"
+    >
       <div className="flex flex-wrap gap-4 text-body">
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-type`} className={FIELD_LABEL}>
@@ -62,10 +64,8 @@ export function AuditFilters({ initial, onApply, onClear }: AuditFiltersProps) {
           <select
             id={`${id}-type`}
             className={`${FIELD} max-w-full`}
-            value={fields.type}
-            onChange={(event) => {
-              change('type', event.target.value);
-            }}
+            defaultValue={starting.type}
+            {...register('type')}
           >
             <option value="">Everything</option>
             {types.map((type) => (
@@ -83,10 +83,10 @@ export function AuditFilters({ initial, onApply, onClear }: AuditFiltersProps) {
             id={`${id}-from`}
             type="datetime-local"
             className={FIELD}
-            value={fields.from}
-            onChange={(event) => {
-              change('from', event.target.value);
-            }}
+            max={LATEST}
+            defaultValue={starting.from}
+            {...(errors.from && wrong)}
+            {...register('from')}
           />
         </div>
         <div className="flex flex-col gap-1">
@@ -97,19 +97,24 @@ export function AuditFilters({ initial, onApply, onClear }: AuditFiltersProps) {
             id={`${id}-to`}
             type="datetime-local"
             className={FIELD}
-            value={fields.to}
-            onChange={(event) => {
-              change('to', event.target.value);
-            }}
+            max={LATEST}
+            defaultValue={starting.to}
+            {...(errors.to && wrong)}
+            {...register('to')}
           />
         </div>
       </div>
+      {problem === undefined ? null : (
+        <p id={`${id}-problem`} role="alert" className="text-body text-bad">
+          {problem}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit">Apply filters</Button>
         <Button
           variant="outline"
           onClick={() => {
-            setFields(EMPTY);
+            reset(EMPTY);
             onClear();
           }}
         >

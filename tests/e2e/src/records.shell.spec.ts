@@ -249,6 +249,59 @@ test('usage draws the cost of each day without an inline style, and the table ha
   await page.context().close();
 });
 
+test('usage says why it does not ask for the days, and focuses the wrong field', async ({
+  browser,
+}) => {
+  const page = await openPage(browser);
+  await inventUsage(page);
+  await signIn(page, USERS.manager.email);
+  await page.goto('/usage');
+  await expect(chart(page)).toBeVisible();
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/v1/usage') asked.push(request.url());
+  });
+  const last = page.getByLabel('Last day (UTC, included)');
+
+  await page.getByLabel('First day (UTC)').fill('2026-12-10');
+  await last.fill('2026-12-01');
+  await button(page, 'Show usage').click();
+
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText(
+    'The last day must be the first day or later.',
+  );
+  await expect(last).toBeFocused();
+  await expect(last).toHaveAttribute('aria-invalid', 'true');
+  await expectNoSeriousViolations(page, 'a refused range');
+  expect(asked).toEqual([]);
+  await page.context().close();
+});
+
+test('the browser refuses an audit filter above the year 9999', async ({ browser }) => {
+  const page = await openPage(browser);
+  await signIn(page, USERS.manager.email);
+  await page.goto('/audit');
+  await expect(
+    page.getByRole('table', { name: 'Audit entries of the organization' }),
+  ).toBeVisible();
+  const from = page.getByLabel('From (UTC)');
+
+  await from.evaluate((field: HTMLInputElement) => {
+    field.value = '10000-01-01T00:00';
+  });
+  await button(page, 'Apply filters').click();
+
+  await expect(from).toBeFocused();
+  expect(
+    await from.evaluate((field: HTMLInputElement) => ({
+      tooLate: field.validity.rangeOverflow,
+      hasReason: field.validationMessage !== '',
+    })),
+  ).toEqual({ tooLate: true, hasReason: true });
+  await expect(page).toHaveURL(/\/audit$/);
+  await page.context().close();
+});
+
 /** Opens each page of the records, as a manager and then as an administrator. */
 async function visitRecords(page: Page, check: (where: string) => Promise<void>): Promise<void> {
   await inventUsage(page);
