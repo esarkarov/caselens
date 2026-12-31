@@ -289,6 +289,21 @@ describe('members: list and role change', () => {
       expect(await roleChanges(tenant.organizationId)).toEqual([]);
     });
 
+    it('answers 200 to the same change sent again, and writes nothing a second time', async () => {
+      const tenant = await createTenant(harness);
+      const memberId = await memberIdOf(tenant, tenant.users.tier1.id);
+      expect((await changeRole(tenant, 'admin', memberId, 'tier2')).statusCode).toBe(200);
+      const once = await roleChanges(tenant.organizationId);
+      expect(once).toHaveLength(1);
+
+      const again = await changeRole(tenant, 'admin', memberId, 'tier2');
+
+      expect(again.statusCode, again.body).toBe(200);
+      expect(await storedRole(memberId)).toBe('tier2');
+      expect(await roleChanges(tenant.organizationId)).toEqual(once);
+      expect(await refusals(tenant.organizationId)).toEqual([]);
+    });
+
     it.each(['tier1', 'tier2', 'manager'] as const)(
       'refuses %s with 403, changes nothing and audits the refusal without the requested member',
       async (role) => {

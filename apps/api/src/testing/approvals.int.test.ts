@@ -276,6 +276,32 @@ describe('approvals: queue, decisions and expiry', () => {
       expect((await rowsOf(action.id)).action?.status).toBe('executed');
     });
 
+    it.each([
+      [{ decision: 'approve' }, 1],
+      [{ decision: 'reject', reason: 'Outside the return window' }, 0],
+    ] as const)(
+      'answers 409 to %o sent again by the same person, and changes nothing a second time',
+      async (decision, refunds) => {
+        const { sessionId, action, approvalId } = await pendingRefund();
+        const calls = executor.calls.length;
+        const stored = async () => ({
+          rows: await rowsOf(action.id),
+          refunds: executor.calls.length - calls,
+          audit: await auditOf(sessionId),
+          events: await bed.eventsOf(sessionId),
+        });
+        expect((await decide('tier2', approvalId, decision)).statusCode).toBe(200);
+        const once = await stored();
+        expect(once.refunds).toBe(refunds);
+
+        const again = await decide('tier2', approvalId, decision);
+
+        expect(again.statusCode, again.body).toBe(409);
+        expect(again.json()).toMatchObject({ error: { code: 'conflict' } });
+        expect(await stored()).toEqual(once);
+      },
+    );
+
     it('records denied with 200 when the requester can no longer see the case', async () => {
       const { caseId, sessionId, action, approvalId } = await pendingRefund();
       await setCase(caseId, { assigneeUserId: null });
