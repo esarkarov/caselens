@@ -7,7 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { useRef } from 'react';
 
 import { meQuery } from '@/entities/person';
-import { ApiError } from '@/shared/api-client';
+import { ApiError, isFinalAnswer } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
@@ -208,10 +208,17 @@ export function OrganizationAudit() {
       {audit.error && !audit.data ? (
         <RequestProblem
           error={audit.error}
-          retry={{
-            missing: 'The audit log could not be loaded.',
-            onRetry: () => void audit.refetch(),
-          }}
+          {...(isFinalAnswer(audit.error)
+            ? {}
+            : {
+                retry: {
+                  missing: 'The audit log could not be loaded.',
+                  onRetry: () => {
+                    status.current?.focus();
+                    void audit.refetch();
+                  },
+                },
+              })}
         />
       ) : null}
       {entries.length === 0 ? null : (

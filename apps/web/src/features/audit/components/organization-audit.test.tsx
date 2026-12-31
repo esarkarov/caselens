@@ -23,7 +23,7 @@ const page = (items: readonly AuditEntry[], nextCursor: string | null = null): A
 ];
 
 const org = globalThis.crypto.randomUUID();
-const server: { role: Role; audit: (search: URLSearchParams) => Answer } = {
+const server: { role: Role; audit: (search: URLSearchParams) => Answer | Promise<Answer> } = {
   role: 'manager',
   audit: () => page([]),
 };
@@ -54,7 +54,7 @@ describe('OrganizationAudit', () => {
     server.audit = () => page(fake.audit);
     vi.stubGlobal(
       'fetch',
-      vi.fn((input: Request) => {
+      vi.fn(async (input: Request) => {
         const { pathname, searchParams } = new URL(input.url);
         let answer: Answer;
         if (pathname === '/api/v1/me') {
@@ -71,16 +71,14 @@ describe('OrganizationAudit', () => {
           ];
         } else if (pathname === '/api/v1/audit') {
           searches.push(Object.fromEntries(searchParams));
-          answer = server.audit(searchParams);
+          answer = await server.audit(searchParams);
         } else {
-          return Promise.reject(new TypeError(`Unexpected request: ${pathname}`));
+          throw new TypeError(`Unexpected request: ${pathname}`);
         }
-        return Promise.resolve(
-          new Response(JSON.stringify(answer[1]), {
-            status: answer[0],
-            headers: { 'content-type': 'application/json' },
-          }),
-        );
+        return new Response(JSON.stringify(answer[1]), {
+          status: answer[0],
+          headers: { 'content-type': 'application/json' },
+        });
       }),
     );
   });
@@ -319,6 +317,48 @@ describe('OrganizationAudit', () => {
     server.audit = () => page(fake.audit);
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await table()).toBeInTheDocument();
+  });
+
+  it('keeps the filters and puts the focus on the status when it asks again', async () => {
+    window.history.replaceState(null, '', '?type=approval.approved');
+    server.audit = () => refused(500, 'internal_error');
+    const user = show();
+    const button = await screen.findByRole('button', { name: 'Try again' });
+    let answer: (value: Answer) => void = () => undefined;
+    server.audit = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    searches.length = 0;
+
+    await user.click(button);
+
+    await waitFor(() => {
+      expect(status()).toHaveTextContent('Loading the audit log…');
+    });
+    expect(status()).toHaveFocus();
+    expect(searches).toEqual([{ limit: '25', type: 'approval.approved' }]);
+    answer(page(fake.audit.filter(({ type }) => type === 'approval.approved')));
+
+    await waitFor(() => {
+      expect(status()).toHaveTextContent('1 entry is shown');
+    });
+    expect(status()).toHaveFocus();
+    expect(screen.getByLabelText('What')).toHaveValue('approval.approved');
+    expect(window.location.search).toBe('?type=approval.approved');
+  });
+
+  it.each([
+    [400, 'validation_failed'],
+    [401, 'unauthenticated'],
+    [403, 'forbidden'],
+    [404, 'not_found'],
+  ])('offers no second try after a %i', async (code, name) => {
+    server.audit = () => refused(code, name);
+    show();
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('filters by kind and time, and clears the filters', async () => {

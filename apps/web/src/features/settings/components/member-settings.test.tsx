@@ -36,10 +36,12 @@ const refused = (status: number, code: string, message = 'Refused'): Answer => [
 const sent: Sent[] = [];
 const server: {
   me: { userId: string; role: Role };
+  meStatus: number;
   members: () => Answer | Promise<Answer>;
   change: (body: unknown) => Answer | Promise<Answer>;
 } = {
   me: { userId: ADMIN.userId, role: 'admin' },
+  meStatus: 200,
   members: () => [200, { members: [ADMIN, AVERY, CASEY] }],
   change: () => [500, {}],
 };
@@ -83,6 +85,7 @@ describe('MemberSettings', () => {
   beforeEach(() => {
     sent.length = 0;
     server.me = { userId: ADMIN.userId, role: 'admin' };
+    server.meStatus = 200;
     server.members = () => [200, { members: [ADMIN, AVERY, CASEY] }];
     server.change = () => [500, {}];
     vi.stubGlobal(
@@ -92,7 +95,9 @@ describe('MemberSettings', () => {
         const body: unknown = input.method === 'PATCH' ? await input.json() : undefined;
         sent.push({ method: input.method, path: pathname, body });
         let answer: Answer;
-        if (pathname === '/api/v1/me') {
+        if (pathname === '/api/v1/me' && server.meStatus !== 200) {
+          answer = refused(server.meStatus, 'internal_error');
+        } else if (pathname === '/api/v1/me') {
           answer = [
             200,
             {
@@ -413,5 +418,111 @@ describe('MemberSettings', () => {
     expect(await screen.findByText('Loading members…')).toBeInTheDocument();
     answer([200, { members: [ADMIN] }]);
     await table();
+  });
+
+  it('announces that it is loading', () => {
+    show();
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading members…');
+  });
+
+  describe('after a failed first load', () => {
+    const again = () => screen.findByRole('button', { name: 'Try again' });
+
+    it('reads the members again when asked, keeps the focus and moves it to the result', async () => {
+      server.members = () => refused(500, 'internal_error');
+      const user = show();
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The members could not be loaded.',
+      );
+      let answer: (value: Answer) => void = () => undefined;
+      server.members = () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        });
+      sent.length = 0;
+
+      await user.click(await again());
+
+      const loading = await screen.findByText('Loading members…');
+      expect(loading).toHaveAttribute('role', 'status');
+      expect(loading.parentElement).toHaveFocus();
+      expect(sent.map(({ path }) => path)).toEqual(['/api/v1/members']);
+      answer([200, { members: [ADMIN, AVERY] }]);
+
+      expect(await table()).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Members' })).toHaveFocus();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('reads the signed-in person again when only that failed', async () => {
+      server.meStatus = 500;
+      const user = show();
+      await again();
+      server.meStatus = 200;
+      sent.length = 0;
+
+      await user.click(await again());
+
+      expect(await table()).toBeInTheDocument();
+      expect(sent.map(({ path }) => path).slice(0, 1)).toEqual(['/api/v1/me']);
+      expect(reads()).toEqual([]);
+    });
+
+    it('says so again after a second failure, and the button is the next stop', async () => {
+      server.members = () => refused(500, 'internal_error');
+      const user = show();
+      await user.click(await again());
+
+      await waitFor(() => {
+        expect(reads()).toHaveLength(2);
+      });
+      const button = await again();
+      expect(document.body).not.toHaveFocus();
+      await user.tab();
+      expect(button).toHaveFocus();
+    });
+
+    it('leaves the focus where the person moved it in the meantime', async () => {
+      server.members = () => refused(500, 'internal_error');
+      const user = show();
+      const elsewhere = document.createElement('button');
+      document.body.append(elsewhere);
+      const button = await again();
+      let answer: (value: Answer) => void = () => undefined;
+      server.members = () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        });
+      await user.click(button);
+      await screen.findByText('Loading members…');
+      act(() => {
+        elsewhere.focus();
+      });
+      answer([200, { members: [ADMIN] }]);
+
+      await table();
+      expect(elsewhere).toHaveFocus();
+      elsewhere.remove();
+    });
+
+    it('takes no focus on a first load that works', async () => {
+      show();
+
+      await table();
+      expect(document.body).toHaveFocus();
+    });
+
+    it.each([
+      [401, 'unauthenticated'],
+      [403, 'forbidden'],
+      [404, 'not_found'],
+    ])('offers no second try after a %i', async (status, code) => {
+      server.members = () => refused(status, code);
+      show();
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    });
   });
 });

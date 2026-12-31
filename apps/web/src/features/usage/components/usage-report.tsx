@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 
 import { meQuery } from '@/entities/person';
-import { ApiError } from '@/shared/api-client';
+import { ApiError, isFinalAnswer } from '@/shared/api-client';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
@@ -134,6 +134,8 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
   }
 
   const shown = usage.error ? undefined : usage.data;
+  // While the days are read again, the last problem is no longer the answer.
+  const problem = usage.isFetching ? null : usage.error;
   const apply = (next: UsageQuery) => {
     setQuery(next);
     status.current?.focus();
@@ -158,11 +160,24 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
         aria-label="Usage"
         className={`text-body text-ink2 ${FOCUS_RING_ANY}`}
       >
-        {statusWords(shown, usage.isError, days)}
+        {statusWords(shown, problem !== null, days)}
       </p>
-      {usage.error ? (
+      {problem ? (
         refused === null ? (
-          <RequestProblem error={usage.error} />
+          <RequestProblem
+            error={problem}
+            {...(isFinalAnswer(problem)
+              ? {}
+              : {
+                  retry: {
+                    missing: 'This could not be loaded.',
+                    onRetry: () => {
+                      status.current?.focus();
+                      void usage.refetch();
+                    },
+                  },
+                })}
+          />
         ) : (
           <p role="alert" className="text-body">
             {refused}

@@ -15,6 +15,7 @@ import { ApiContractError, type ApiPath } from './contract-error';
 
 export { ApiContractError, type ApiPath } from './contract-error';
 export { deniedReasonOf } from './denied-reason';
+export { isFinalAnswer } from './final-answer';
 export { isRequestNotVerified } from './request-not-verified';
 export { unavailableOf, type Unavailable } from './service-unavailable';
 export { tooManyRequestsWait } from './too-many-requests';

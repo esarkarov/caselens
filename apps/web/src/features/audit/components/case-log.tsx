@@ -7,7 +7,7 @@ import { useMemo, useRef } from 'react';
 
 import { CaseBreadcrumb, caseQuery } from '@/entities/case';
 import { sessionActionsQuery, sessionQuery } from '@/entities/session';
-import { ApiError } from '@/shared/api-client';
+import { ApiError, isFinalAnswer } from '@/shared/api-client';
 import { usePageReference } from '@/shared/hooks/use-page-reference';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
@@ -22,7 +22,9 @@ import { Replay } from './replay';
 
 const NO_RECORDS: readonly ActionRecord[] = [];
 
-function Problem({ error }: Readonly<{ error: unknown }>) {
+type Reread = () => Promise<{ readonly isError: boolean }>;
+
+function Problem({ error, onRetry }: Readonly<{ error: unknown; onRetry: () => void }>) {
   const status = error instanceof ApiError ? error.status : 0;
   if (status === 403) {
     return (
@@ -39,10 +41,22 @@ function Problem({ error }: Readonly<{ error: unknown }>) {
       </p>
     );
   }
-  return <RequestProblem error={error} />;
+  return (
+    <RequestProblem
+      error={error}
+      {...(isFinalAnswer(error)
+        ? {}
+        : { retry: { missing: 'This could not be loaded.', onRetry } })}
+    />
+  );
 }
 
-function SessionLog({ sessionId }: Readonly<{ sessionId: string }>) {
+interface SessionLogProps {
+  readonly sessionId: string;
+  readonly onRetry: (reads: readonly Reread[]) => void;
+}
+
+function SessionLog({ sessionId, onRetry }: SessionLogProps) {
   const log = useInfiniteQuery(logQuery(sessionId));
   const audit = useQuery(caseAuditQuery(sessionId));
   const recorded = useQuery(sessionActionsQuery(sessionId));
@@ -67,10 +81,26 @@ function SessionLog({ sessionId }: Readonly<{ sessionId: string }>) {
   );
 
   const failed = (log.data ? null : log.error) ?? (audit.data ? null : audit.error);
-  if (failed) return <Problem error={failed} />;
+  if (failed) {
+    return (
+      <Problem
+        error={failed}
+        onRetry={() => {
+          onRetry([
+            ...(log.error && !log.data ? [log.refetch] : []),
+            ...(audit.error && !audit.data ? [audit.refetch] : []),
+          ]);
+        }}
+      />
+    );
+  }
   const unread = recorded.data ? null : recorded.error;
   if (!log.data || !audit.data || (!recorded.data && !unread) || messages.isPending) {
-    return <p className="text-body text-ink2">Loading the log…</p>;
+    return (
+      <p role="status" className="text-body text-ink2">
+        Loading the log…
+      </p>
+    );
   }
 
   const loadMore = async () => {
@@ -156,6 +186,16 @@ export function CaseLog({ caseId }: Readonly<{ caseId: string }>) {
   const error = (found.data ? null : found.error) ?? (session.data ? null : session.error);
   const reference = found.data?.externalRef ?? null;
   usePageReference(reference, reference === null ? null : `Log and replay: ${reference}`);
+  const title = useRef<HTMLHeadingElement>(null);
+  const place = useRef<HTMLDivElement>(null);
+
+  // "Try again" leaves the page with the failed read: `place` holds the focus until there is a result.
+  const tryAgain = async (reads: readonly Reread[]) => {
+    place.current?.focus();
+    const answers = await Promise.all(reads.map((read) => read()));
+    if (answers.some(({ isError }) => isError)) return;
+    if (document.activeElement === place.current) title.current?.focus();
+  };
 
   return (
     <main id="content" tabIndex={-1} className={`${PAGE_FRAME} max-w-6xl`}>
@@ -169,7 +209,7 @@ export function CaseLog({ caseId }: Readonly<{ caseId: string }>) {
           </nav>
         ) : null}
       </div>
-      <h1 className="text-page-title">
+      <h1 ref={title} tabIndex={-1} className={`text-page-title ${FOCUS_RING_ANY}`}>
         {found.data ? unbroken(`Log and replay: ${found.data.externalRef}`) : 'Log and replay'}
       </h1>
       {found.data ? (
@@ -177,13 +217,24 @@ export function CaseLog({ caseId }: Readonly<{ caseId: string }>) {
           {unbroken(found.data.subject)} · Status: {found.data.status}
         </p>
       ) : null}
-      {error ? (
-        <Problem error={error} />
-      ) : session.data ? (
-        <SessionLog key={session.data.session.id} sessionId={session.data.session.id} />
-      ) : (
-        <p className="text-body text-ink2">Loading the case…</p>
-      )}
+      <div ref={place} tabIndex={-1} className={`flex flex-col gap-6 ${FOCUS_RING}`}>
+        {error ? (
+          <Problem
+            error={error}
+            onRetry={() => void tryAgain([found.data ? session.refetch : found.refetch])}
+          />
+        ) : session.data ? (
+          <SessionLog
+            key={session.data.session.id}
+            sessionId={session.data.session.id}
+            onRetry={(reads) => void tryAgain(reads)}
+          />
+        ) : (
+          <p role="status" className="text-body text-ink2">
+            Loading the case…
+          </p>
+        )}
+      </div>
     </main>
   );
 }

@@ -307,13 +307,95 @@ describe('UsageReport', () => {
   it.each([
     [404, 'not_found', 'That page does not exist.'],
     [401, 'unauthenticated', 'You are signed out.'],
-    [500, 'internal_error', 'Something went wrong. Reload the page to try again.'],
+    [500, 'internal_error', 'This could not be loaded.'],
   ])('explains a %s and shows no table', async (code, name, words) => {
     server.usage = () => refused(code, name);
     show();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(words);
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  describe('after a failed load', () => {
+    const again = () => screen.findByRole('button', { name: 'Try again' });
+
+    async function choose(user: ReturnType<typeof userEvent.setup>, from: string, through: string) {
+      fireEvent.change(screen.getByLabelText('First day (UTC)'), { target: { value: from } });
+      fireEvent.change(screen.getByLabelText('Last day (UTC, included)'), {
+        target: { value: through },
+      });
+      await user.click(screen.getByRole('button', { name: 'Show usage' }));
+    }
+
+    it('reads the same days again when asked, with the focus on the status', async () => {
+      const user = show();
+      await table();
+      server.usage = () => refused(500, 'internal_error');
+      await choose(user, '2026-11-01', '2026-11-30');
+      const button = await again();
+      let answer: (value: Answer) => void = () => undefined;
+      server.usage = () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        });
+      searches.length = 0;
+
+      await user.click(button);
+
+      await waitFor(() => {
+        expect(status()).toHaveTextContent('Loading usage…');
+      });
+      expect(status()).toHaveFocus();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(searches).toEqual([{ from: '2026-11-01', to: '2026-12-01' }]);
+      answer(
+        answerOf([AVERY], { runs: 2, inputTokens: 1_250, outputTokens: 300, costMicros: 4_500 }),
+      );
+
+      await table();
+      expect(status()).toHaveFocus();
+      expect(status()).toHaveTextContent('from 1 Nov 2026 to 30 Nov 2026, both included');
+      expect(screen.getByLabelText('First day (UTC)')).toHaveValue('2026-11-01');
+      expect(screen.getByLabelText('Last day (UTC, included)')).toHaveValue('2026-11-30');
+    });
+
+    it('announces a second failure of days that were read before', async () => {
+      const user = show();
+      await table();
+      await choose(user, '2026-11-01', '2026-11-30');
+      await table();
+      server.usage = () => refused(500, 'internal_error');
+      await choose(user, '2026-12-11', '2026-12-17');
+      const button = await again();
+      let answer: (value: Answer) => void = () => undefined;
+      server.usage = () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        });
+
+      await user.click(button);
+
+      await waitFor(() => {
+        expect(status()).toHaveTextContent('Loading usage…');
+      });
+      expect(screen.queryByRole('alert')).toBeNull();
+      answer(refused(500, 'internal_error'));
+      expect(await screen.findByRole('alert')).toHaveTextContent('This could not be loaded.');
+      expect(status()).toHaveTextContent('No usage is shown.');
+    });
+
+    it.each([
+      [400, 'validation_failed'],
+      [401, 'unauthenticated'],
+      [403, 'forbidden'],
+      [404, 'not_found'],
+    ])('offers no second try after a %i', async (code, name) => {
+      server.usage = () => refused(code, name);
+      show();
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    });
   });
 
   it('asks again for the days chosen, with the keyboard, and moves focus to the answer', async () => {

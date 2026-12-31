@@ -2,15 +2,15 @@
 
 import { ROLES, type Member, type Role } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { meQuery } from '@/entities/person';
-import { ApiError } from '@/shared/api-client';
+import { ApiError, isFinalAnswer } from '@/shared/api-client';
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { Button } from '@/shared/ui/button';
 import { FIELD } from '@/shared/ui/field';
-import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
+import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { Modal, ModalCancel } from '@/shared/ui/modal';
 import { Notice } from '@/shared/ui/notice';
 import { RequestProblem } from '@/shared/ui/request-problem';
@@ -143,6 +143,16 @@ export function MemberSettings() {
   const [asked, setAsked] = useState<Asked | null>(null);
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
+  const place = useRef<HTMLDivElement>(null);
+  const retried = useRef(false);
+  const loaded = members.data !== undefined && me.data !== undefined && me.error === null;
+
+  // "Try again" leaves the page with the failed read: `place` holds the focus until the list is there.
+  useEffect(() => {
+    if (!loaded || !retried.current) return;
+    retried.current = false;
+    if (document.activeElement === document.body) heading.current?.focus();
+  }, [loaded]);
 
   if (members.error instanceof ApiError && members.error.status === 403) {
     return (
@@ -151,9 +161,31 @@ export function MemberSettings() {
       </p>
     );
   }
-  if (members.error && !members.data) return <RequestProblem error={members.error} />;
-  if (me.error) return <RequestProblem error={me.error} />;
-  if (!members.data || !me.data) return <p className="text-body text-ink2">Loading members…</p>;
+  const failed = (members.data ? null : members.error) ?? me.error;
+  if (failed || !members.data || !me.data) {
+    const tryAgain = () => {
+      retried.current = true;
+      place.current?.focus();
+      if (members.error && !members.data) void members.refetch();
+      if (me.error) void me.refetch();
+    };
+    return (
+      <div key="reading" ref={place} tabIndex={-1} className={FOCUS_RING}>
+        {failed ? (
+          <RequestProblem
+            error={failed}
+            {...(isFinalAnswer(failed)
+              ? {}
+              : { retry: { missing: 'The members could not be loaded.', onRetry: tryAgain } })}
+          />
+        ) : (
+          <p role="status" className="text-body text-ink2">
+            Loading members…
+          </p>
+        )}
+      </div>
+    );
+  }
 
   const ownUserId = me.data.principal.userId;
   const rows = members.data.members;

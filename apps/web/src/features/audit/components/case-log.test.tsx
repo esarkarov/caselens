@@ -27,7 +27,7 @@ const refused = (status: number, code: string): Answer => [
 let fake: FakeCase;
 let server: Record<
   'case' | 'session' | 'log' | 'audit' | 'actions' | 'snapshot',
-  (search: URLSearchParams) => Answer
+  (search: URLSearchParams) => Answer | Promise<Answer>
 >;
 const requested: string[] = [];
 
@@ -144,7 +144,7 @@ describe('CaseLog', () => {
     };
     vi.stubGlobal(
       'fetch',
-      vi.fn((input: Request) => {
+      vi.fn(async (input: Request) => {
         const { pathname, searchParams } = new URL(input.url);
         const path = pathname.replace('/api/v1', '');
         requested.push(`${input.method} ${path}`);
@@ -157,14 +157,12 @@ describe('CaseLog', () => {
           [`${session}/actions`]: server.actions,
           [`${session}/snapshot`]: server.snapshot,
         }[path];
-        if (!read) return Promise.reject(new TypeError(`Unexpected request: ${path}`));
-        const [status, body] = read(searchParams);
-        return Promise.resolve(
-          new Response(JSON.stringify(body), {
-            status,
-            headers: { 'content-type': 'application/json' },
-          }),
-        );
+        if (!read) throw new TypeError(`Unexpected request: ${path}`);
+        const [status, body] = await read(searchParams);
+        return new Response(JSON.stringify(body), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
       }),
     );
   });
@@ -559,7 +557,7 @@ describe('CaseLog', () => {
     [403, 'forbidden', 'The log of a case is not available for your role.'],
     [404, 'not_found', 'This case does not exist, or you cannot see it.'],
     [401, 'unauthenticated', 'You are signed out.'],
-    [500, 'internal_error', 'Something went wrong.'],
+    [500, 'internal_error', 'This could not be loaded.'],
   ])('explains a %i on the case and asks for nothing else', async (status, code, text) => {
     server.case = () => refused(status, code);
     show();
@@ -571,9 +569,9 @@ describe('CaseLog', () => {
 
   it.each([
     ['log', 403, 'not available for your role'],
-    ['log', 500, 'Something went wrong.'],
+    ['log', 500, 'This could not be loaded.'],
     ['audit', 404, 'you cannot see it'],
-    ['audit', 500, 'Something went wrong.'],
+    ['audit', 500, 'This could not be loaded.'],
   ] as const)('never shows a failed %s read (%i) as an empty log', async (read, status, text) => {
     server[read] = () => refused(status, 'forbidden');
     show();
@@ -589,5 +587,119 @@ describe('CaseLog', () => {
 
     expect(await stepList()).toHaveTextContent('The server executed the request: Refund');
     expect(screen.getByRole('alert')).toHaveTextContent('named by their kind only');
+  });
+
+  it('announces that the case and then the log are loading', async () => {
+    server.log = () => new Promise(() => undefined);
+    show();
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the case…');
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Loading the log…');
+    });
+  });
+
+  describe('after a failed first load', () => {
+    const again = () => screen.findByRole('button', { name: 'Try again' });
+    const title = () => screen.getByRole('heading', { level: 1 });
+    const pathOf = {
+      log: () => `GET /sessions/${fake.sessionId}/log`,
+      audit: () => `GET /sessions/${fake.sessionId}/audit`,
+    };
+
+    it.each(['log', 'audit'] as const)(
+      'reads only the %s again when only that failed, and names the result',
+      async (read) => {
+        const works = server[read];
+        server[read] = () => refused(500, 'internal_error');
+        const user = show();
+        const button = await again();
+        let answer: () => void = () => undefined;
+        server[read] = (search) =>
+          new Promise((resolve) => {
+            answer = () => {
+              resolve(works(search));
+            };
+          });
+        requested.length = 0;
+
+        await user.click(button);
+
+        const loading = await screen.findByText('Loading the log…');
+        expect(loading).toHaveAttribute('role', 'status');
+        expect(loading.parentElement).toHaveFocus();
+        expect(requested).toEqual([pathOf[read]()]);
+        answer();
+
+        expect(await stepList()).toBeInTheDocument();
+        await waitFor(() => {
+          expect(title()).toHaveFocus();
+        });
+        expect(screen.queryByRole('alert')).toBeNull();
+      },
+    );
+
+    it('reads the log and the audit entries again when both failed', async () => {
+      const { log, audit } = server;
+      server.log = () => refused(500, 'internal_error');
+      server.audit = () => refused(500, 'internal_error');
+      const user = show();
+      await waitFor(() => {
+        expect(requested).toContain(pathOf.audit());
+      });
+      const button = await again();
+      Object.assign(server, { log, audit });
+      requested.length = 0;
+
+      await user.click(button);
+
+      expect(await stepList()).toBeInTheDocument();
+      expect([...requested].sort()).toEqual([pathOf.audit(), pathOf.log()]);
+    });
+
+    it.each(['case', 'session'] as const)('goes on after a second read of the %s', async (read) => {
+      const works = server[read];
+      server[read] = () => refused(500, 'internal_error');
+      const user = show();
+      const button = await again();
+      server[read] = works;
+      requested.length = 0;
+
+      await user.click(button);
+
+      expect(await stepList()).toBeInTheDocument();
+      expect(title()).toHaveFocus();
+      expect(requested.filter((one) => one === `GET /cases/${fake.caseId}`)).toHaveLength(
+        read === 'case' ? 1 : 0,
+      );
+    });
+
+    it('says so again after a second failure, and the button is the next stop', async () => {
+      server.log = () => refused(500, 'internal_error');
+      const user = show();
+      await user.click(await again());
+
+      await waitFor(() => {
+        expect(requested.filter((one) => one === pathOf.log())).toHaveLength(2);
+      });
+      const button = await again();
+      expect(title()).not.toHaveFocus();
+      expect(document.body).not.toHaveFocus();
+      await user.tab();
+      expect(button).toHaveFocus();
+    });
+
+    it.each([
+      [400, 'validation_failed'],
+      [401, 'unauthenticated'],
+      [403, 'forbidden'],
+      [404, 'not_found'],
+    ])('offers no second try after a %i', async (status, code) => {
+      server.case = () => refused(status, code);
+      show();
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    });
   });
 });
