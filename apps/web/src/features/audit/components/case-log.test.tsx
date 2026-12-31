@@ -531,8 +531,8 @@ describe('CaseLog', () => {
       'Run started',
     ]);
     const asked = within(table).getByRole('row', { name: /Approval requested/ });
-    expect(asked).toHaveTextContent('Needed approval by: Tier 2');
-    expect(asked).toHaveTextContent('Limits at that time: Tier 1 50.00, Tier 2 500.00');
+    expect(asked).toHaveTextContent('Needed approval by: Tier 2 agent');
+    expect(asked).toHaveTextContent('Limits at that time: Tier 1 agent 50.00; Tier 2 agent 500.00');
   });
 
   it('says when nothing has happened yet', async () => {
@@ -557,7 +557,7 @@ describe('CaseLog', () => {
     [403, 'forbidden', 'The log of a case is not available for your role.'],
     [404, 'not_found', 'This case does not exist, or you cannot see it.'],
     [401, 'unauthenticated', 'You are signed out.'],
-    [500, 'internal_error', 'This could not be loaded.'],
+    [500, 'internal_error', 'The case could not be loaded.'],
   ])('explains a %i on the case and asks for nothing else', async (status, code, text) => {
     server.case = () => refused(status, code);
     show();
@@ -569,9 +569,9 @@ describe('CaseLog', () => {
 
   it.each([
     ['log', 403, 'not available for your role'],
-    ['log', 500, 'This could not be loaded.'],
+    ['log', 500, 'The log could not be loaded.'],
     ['audit', 404, 'you cannot see it'],
-    ['audit', 500, 'This could not be loaded.'],
+    ['audit', 500, 'The log could not be loaded.'],
   ] as const)('never shows a failed %s read (%i) as an empty log', async (read, status, text) => {
     server[read] = () => refused(status, 'forbidden');
     show();
@@ -597,6 +597,19 @@ describe('CaseLog', () => {
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent('Loading the log…');
     });
+  });
+
+  it('shows still bars, which a screen reader does not hear, for the case and for the log', async () => {
+    server.log = () => new Promise(() => undefined);
+    show();
+
+    const bars = () => screen.getByRole('status').nextElementSibling;
+    const belowTitle = () => screen.getByRole('heading', { level: 1 }).nextElementSibling;
+    expect(bars()).toHaveAttribute('aria-hidden', 'true');
+    expect(belowTitle()).toHaveAttribute('aria-hidden', 'true');
+    await screen.findByText('Loading the log…');
+    expect(bars()).toHaveAttribute('aria-hidden', 'true');
+    expect(belowTitle()).toHaveTextContent('Status:');
   });
 
   describe('after a failed first load', () => {

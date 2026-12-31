@@ -69,9 +69,9 @@ describe('entryDetails', () => {
 
     expect(terms.facts).toEqual([
       { label: 'Action', value: 'Refund' },
-      { label: 'Needed approval by', value: 'Tier 2' },
+      { label: 'Needed approval by', value: 'Tier 2 agent' },
       { label: 'Already refunded on the order', value: '0.00' },
-      { label: 'Limits at that time', value: 'Tier 1 50.00, Tier 2 500.00' },
+      { label: 'Limits at that time', value: 'Tier 1 agent 50.00; Tier 2 agent 500.00' },
     ]);
     expect(terms.ids).toEqual([{ label: 'Policy version', value: versionId }]);
   });

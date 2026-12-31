@@ -2,7 +2,7 @@
 
 The page where `tier2` and `manager` decide requests above the requester's limit ([ADR 0013](../../../../../docs/adr/0013-actions-and-approvals.md)). The UI only submits a decision; the server authorizes it and runs the action.
 
-- `api/approvals.ts` — the query of one status, the decision request, and the two reads that explain a `409`. `hooks/use-approvals.ts` reads the query every 10 seconds while the page is visible.
+- `api/approvals.ts` — the query of one status, the decision request, and the two reads that explain a `409`. `hooks/use-approvals.ts` reads the query every 10 seconds while the page is visible, and keeps a failed first read as `failure` during the next polls, so that it is announced once.
 - `api/send-decision.ts` — one decision, from the request to its outcome. After a `409` it reads the actions and the case past the cache to say what happened. It gets its requests, the error reader and the clock passed in.
 - `hooks/use-approval-decision.ts` — supplies the real requests, sends one decision at a time, announces the answer and reads the queue again. After an unexpected error it says that the result is not known, reads the queue again, passes the error on and is free for another decision: the server decides a request only once.
 - `models/decision-outcome.ts` — what became of a decision. `api/decision-error.ts` reads it from a failed request, and `utils/explain-decision.ts` has the plain words. Only a record `executed` is shown as run. `describeResult` uses the same words for a decided request.
@@ -14,7 +14,7 @@ The page where `tier2` and `manager` decide requests above the requester's limit
 - `utils/decision-words.ts` (M14) — the verbs, titles and sentences for each kind of action.
 - `utils/queue-order.ts` and `utils/queue-words.ts` — the order of the listed requests, and the sentence that counts them.
 - `models/asked-decision.ts` — the decision a person started and has not confirmed.
-- `components/` — `approvals-for-me.tsx` (gives the queue the signed-in person), `approval-queue.tsx` (tabs, both queries, the decision, refusals and where the focus goes), `request-list.tsx` (the requests of one tab, or why they are not there yet; it tells the queue which element has the focus), `decision-dialogs.tsx` (the two dialogs; always mounted, so that a dismissal can return the focus), `approval-card.tsx` (one request in three parts, each with its author), `authored-part.tsx`, `decision-panel.tsx` and `case-link.tsx`. A card shows server-stored fields and the server-written summary, never text the model wrote.
+- `components/` — `approvals-for-me.tsx` (gives the queue the signed-in person), `approval-queue.tsx` (tabs, both queries, the decision, refusals and where the focus goes), `request-list.tsx` (the requests of one tab, or why they are not there yet), `decision-dialogs.tsx` (the two dialogs; always mounted, so that a dismissal can return the focus), `approval-card.tsx` (one request in three parts, each with its author), `authored-part.tsx`, `decision-panel.tsx` and `case-link.tsx`. A card shows server-stored fields and the server-written summary, never text the model wrote.
 - `ApprovalQueue` gets the signed-in person as a prop, from `ApprovalsForMe`, which the page imports.
 - The soonest expiry comes first in Waiting when the whole list is loaded. With more than one page the server's order, oldest first, stays.
 - A decision answered `429` (P7-S2) is the `rate_limited` outcome: nothing was decided, and the wait comes from `Retry-After`.

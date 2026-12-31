@@ -2,6 +2,7 @@
 
 import type { ListApprovalsResponse, PolicyVersionSummary } from '@caselens/contracts';
 
+import { isFinalAnswer } from '@/shared/api-client';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import type { SentDecision } from '../hooks/use-approval-decision';
@@ -35,14 +36,16 @@ export interface RequestListProps {
   readonly settled: ReadonlySet<string>;
   readonly sending: SentDecision | null;
   readonly onAsk: (asked: AskedDecision) => void;
-  /** The element inside the list that has the focus, or null once it left. */
-  readonly onFocusChange: (focused: HTMLElement | null) => void;
+  /** Moves the focus to the panel, because "Try again" leaves the page when it is pressed. */
+  readonly onTakeFocus: () => void;
 }
 
 /** The shape of one request, so that the page keeps its place when the answer comes. */
 const LoadingCard = () => (
   <div className="flex flex-col gap-3 py-8.5">
-    <p className="text-body text-ink2">Loading requests…</p>
+    <p role="status" className="text-body text-ink2">
+      Loading requests…
+    </p>
     <div aria-hidden="true" className="flex flex-col gap-4">
       <div className="h-14 w-56 max-w-full bg-line" />
       <div className="h-5 w-96 max-w-full bg-line" />
@@ -65,14 +68,28 @@ export function RequestList({
   settled,
   sending,
   onAsk,
-  onFocusChange,
+  onTakeFocus,
 }: RequestListProps) {
-  const problem = personProblem ?? queueProblem;
-  if (problem !== null && (answer === undefined || person === undefined)) {
+  const missing = [
+    person === undefined ? personProblem : null,
+    answer === undefined ? queueProblem : null,
+  ].filter((problem) => problem !== null);
+  const [first] = missing;
+  if (first !== undefined) {
     return (
       <RequestProblem
-        error={problem.error}
-        retry={{ missing: 'The requests could not be loaded.', onRetry: problem.onRetry }}
+        error={first.error}
+        {...(isFinalAnswer(first.error)
+          ? {}
+          : {
+              retry: {
+                missing: 'The requests could not be loaded.',
+                onRetry: () => {
+                  onTakeFocus();
+                  for (const { onRetry } of missing) onRetry();
+                },
+              },
+            })}
       />
     );
   }
@@ -92,7 +109,10 @@ export function RequestList({
           error={queueProblem.error}
           retry={{
             missing: 'The queue could not be refreshed, so this list may be out of date.',
-            onRetry: queueProblem.onRetry,
+            onRetry: () => {
+              onTakeFocus();
+              queueProblem.onRetry();
+            },
           }}
         />
       )}
@@ -108,16 +128,7 @@ export function RequestList({
             : settledText(rows.length, whole)}
       </p>
       {rows.length === 0 ? null : (
-        <ul
-          aria-label={list}
-          className="flex flex-col divide-y divide-line"
-          onFocus={(event) => {
-            onFocusChange(event.target);
-          }}
-          onBlur={() => {
-            onFocusChange(null);
-          }}
-        >
+        <ul aria-label={list} className="flex flex-col divide-y divide-line">
           {rows.map(({ item, standing }) => {
             const approvalId = item.action.approval?.id;
             const ask = (decision: AskedDecision['decision']) => () => {

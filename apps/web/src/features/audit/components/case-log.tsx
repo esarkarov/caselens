@@ -11,6 +11,7 @@ import { ApiError, isFinalAnswer } from '@/shared/api-client';
 import { usePageReference } from '@/shared/hooks/use-page-reference';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
+import { LoadingRows } from '@/shared/ui/loading-rows';
 import { PAGE_FRAME } from '@/shared/ui/page-frame';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { unbroken } from '@/shared/ui/unbroken';
@@ -24,7 +25,23 @@ const NO_RECORDS: readonly ActionRecord[] = [];
 
 type Reread = () => Promise<{ readonly isError: boolean }>;
 
-function Problem({ error, onRetry }: Readonly<{ error: unknown; onRetry: () => void }>) {
+const Loading = ({ children }: Readonly<{ children: string }>) => (
+  <>
+    <p role="status" className="text-body text-ink2">
+      {children}
+    </p>
+    <LoadingRows />
+  </>
+);
+
+interface ProblemProps {
+  readonly error: unknown;
+  /** Says what could not be loaded. */
+  readonly missing: string;
+  readonly onRetry: () => void;
+}
+
+function Problem({ error, missing, onRetry }: ProblemProps) {
   const status = error instanceof ApiError ? error.status : 0;
   if (status === 403) {
     return (
@@ -44,9 +61,7 @@ function Problem({ error, onRetry }: Readonly<{ error: unknown; onRetry: () => v
   return (
     <RequestProblem
       error={error}
-      {...(isFinalAnswer(error)
-        ? {}
-        : { retry: { missing: 'This could not be loaded.', onRetry } })}
+      {...(isFinalAnswer(error) ? {} : { retry: { missing, onRetry } })}
     />
   );
 }
@@ -85,6 +100,7 @@ function SessionLog({ sessionId, onRetry }: SessionLogProps) {
     return (
       <Problem
         error={failed}
+        missing="The log could not be loaded."
         onRetry={() => {
           onRetry([
             ...(log.error && !log.data ? [log.refetch] : []),
@@ -96,11 +112,7 @@ function SessionLog({ sessionId, onRetry }: SessionLogProps) {
   }
   const unread = recorded.data ? null : recorded.error;
   if (!log.data || !audit.data || (!recorded.data && !unread) || messages.isPending) {
-    return (
-      <p role="status" className="text-body text-ink2">
-        Loading the log…
-      </p>
-    );
+    return <Loading>Loading the log…</Loading>;
   }
 
   const loadMore = async () => {
@@ -216,11 +228,17 @@ export function CaseLog({ caseId }: Readonly<{ caseId: string }>) {
         <p className="text-body text-ink2">
           {unbroken(found.data.subject)} · Status: {found.data.status}
         </p>
-      ) : null}
+      ) : error ? null : (
+        // Keeps the line of the subject, so that the bars below stay where they are.
+        <div aria-hidden="true" className="flex h-[1lh] items-center text-body">
+          <span className="h-4 w-72 max-w-full bg-line" />
+        </div>
+      )}
       <div ref={place} tabIndex={-1} className={`flex flex-col gap-6 ${FOCUS_RING}`}>
         {error ? (
           <Problem
             error={error}
+            missing="The case could not be loaded."
             onRetry={() => void tryAgain([found.data ? session.refetch : found.refetch])}
           />
         ) : session.data ? (
@@ -230,9 +248,7 @@ export function CaseLog({ caseId }: Readonly<{ caseId: string }>) {
             onRetry={(reads) => void tryAgain(reads)}
           />
         ) : (
-          <p role="status" className="text-body text-ink2">
-            Loading the case…
-          </p>
+          <Loading>Loading the case…</Loading>
         )}
       </div>
     </main>

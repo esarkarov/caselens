@@ -64,14 +64,15 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
   const panel = useRef<HTMLDivElement>(null);
   const focused = useRef<HTMLElement | null>(null);
 
-  // A request that leaves the list takes the focus inside it along; the panel takes it over.
+  // A request that leaves the list, or "Try again" when a poll succeeds, takes the focus inside it
+  // along; the panel takes it over.
   useEffect(() => {
     if (focused.current?.isConnected !== false) return;
     focused.current = null;
     if (document.activeElement === document.body) panel.current?.focus();
   });
 
-  if (queue.error instanceof ApiError && queue.error.status === 403) {
+  if (queue.failure instanceof ApiError && queue.failure.status === 403) {
     return (
       <div className="flex flex-col gap-5">
         <p role="alert" className="text-body">
@@ -81,10 +82,8 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
       </div>
     );
   }
-  if (isRefused(queue.error)) return <RequestProblem error={queue.error} />;
+  if (isRefused(queue.failure)) return <RequestProblem error={queue.failure} />;
 
-  // The time of the last read: each poll moves it on, so an expired request loses its controls.
-  const now = Math.max(queue.dataUpdatedAt, queue.errorUpdatedAt);
   // Decided elsewhere or expired while the reason is being typed.
   const left =
     asked !== null &&
@@ -120,24 +119,27 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
           aria-labelledby={tabId(status)}
           tabIndex={0}
           className={FOCUS_RING_ANY}
+          onFocus={(event) => {
+            focused.current = event.target;
+          }}
+          onBlur={() => {
+            focused.current = null;
+          }}
         >
           <RequestList
             tab={tab}
             answer={queue.data}
-            queueProblem={
-              queue.error ? { error: queue.error, onRetry: () => void queue.refetch() } : null
-            }
+            queueProblem={queue.failure ? { error: queue.failure, onRetry: queue.tryAgain } : null}
             person={person}
             personProblem={personProblem}
             policies={policies.data?.items}
             policiesPending={policies.isPending}
-            now={now}
+            // Each poll moves it on, so an expired request loses its controls.
+            now={queue.readAt}
             settled={settled}
             sending={sending}
             onAsk={setAsked}
-            onFocusChange={(element) => {
-              focused.current = element;
-            }}
+            onTakeFocus={() => panel.current?.focus()}
           />
         </div>
       </div>

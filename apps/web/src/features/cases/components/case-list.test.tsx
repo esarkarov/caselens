@@ -4,6 +4,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { casesQuery } from '@/entities/case';
+
 import { CaseList } from './case-list';
 
 const url = { search: '' };
@@ -107,6 +109,7 @@ describe('CaseList: assigned to me', () => {
     meStatus: number;
     meHeld: Promise<undefined> | null;
     casesStatus: number;
+    casesHeld: Promise<undefined> | null;
     cases: Row[];
     nextCursor: string | null;
     requested: string[];
@@ -115,6 +118,7 @@ describe('CaseList: assigned to me', () => {
     meStatus: 200,
     meHeld: null,
     casesStatus: 200,
+    casesHeld: null,
     cases: [],
     nextCursor: null,
     requested: [],
@@ -133,6 +137,7 @@ describe('CaseList: assigned to me', () => {
         organization: { id: org, name: 'Harbor Goods', slug: 'harbor' },
       });
     }
+    if (server.casesHeld) await server.casesHeld;
     if (server.role === 'admin') return jsonResponse(403, failure('forbidden'));
     if (server.casesStatus !== 200) {
       return jsonResponse(server.casesStatus, failure('internal_error'));
@@ -154,6 +159,7 @@ describe('CaseList: assigned to me', () => {
     );
     const { rerender } = render(view());
     return {
+      client,
       navigated: () => {
         rerender(view());
       },
@@ -170,6 +176,7 @@ describe('CaseList: assigned to me', () => {
     server.meStatus = 200;
     server.meHeld = null;
     server.casesStatus = 200;
+    server.casesHeld = null;
     server.cases = [mine, theirs];
     server.nextCursor = null;
     server.requested = [];
@@ -516,6 +523,76 @@ describe('CaseList: assigned to me', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByRole('table', { name: 'Cases assigned to you' })).toBeInTheDocument();
+  });
+
+  describe('after a failed load', () => {
+    const again = () => screen.findByRole('button', { name: 'Try again' });
+
+    it('keeps the focus, says that it is loading and reads only the cases again', async () => {
+      server.casesStatus = 500;
+      open();
+      await toggleOf();
+      const button = await again();
+      server.casesStatus = 200;
+      server.requested = [];
+
+      await userEvent.setup().click(button);
+
+      expect(await screen.findByRole('table', { name: 'Cases' })).toBeInTheDocument();
+      expect(document.body).not.toHaveFocus();
+      expect(server.requested).toEqual(['/api/v1/cases?limit=100']);
+    });
+
+    it('announces a second failure, and the button is the next stop', async () => {
+      server.casesStatus = 500;
+      open();
+      await toggleOf();
+      const first = await screen.findByRole('alert');
+      const gate = Promise.withResolvers<undefined>();
+      server.casesHeld = gate.promise;
+      const user = userEvent.setup();
+      await user.click(await again());
+
+      await waitFor(() => {
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+      expect(screen.getByRole('status')).toHaveTextContent('Loading cases…');
+      expect(caseRequests()).toHaveLength(2);
+      gate.resolve(undefined);
+      const button = await again();
+      expect(screen.getByRole('alert')).not.toBe(first);
+      expect(document.body).not.toHaveFocus();
+      await user.tab();
+      expect(button).toHaveFocus();
+    });
+
+    it('announces a second failure of cases that were read before', async () => {
+      const { client } = open();
+      await screen.findByRole('table');
+      server.casesStatus = 500;
+      await act(() => client.refetchQueries({ queryKey: casesQuery(null).queryKey }));
+      const first = await screen.findByRole('alert');
+      const gate = Promise.withResolvers<undefined>();
+      server.casesHeld = gate.promise;
+
+      await userEvent.setup().click(await again());
+
+      await waitFor(() => {
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+      expect(caseRequests()).toHaveLength(3);
+      gate.resolve(undefined);
+      await again();
+      expect(screen.getByRole('alert')).not.toBe(first);
+      expect(document.body).not.toHaveFocus();
+    });
+
+    it('takes no focus on a first load that works', async () => {
+      open();
+
+      await screen.findByRole('table');
+      expect(document.body).toHaveFocus();
+    });
   });
 
   it('draws no control for a filter, a search or paging', async () => {

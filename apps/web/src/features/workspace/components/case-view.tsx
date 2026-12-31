@@ -14,9 +14,9 @@ import { isActiveRun } from '../utils/run-status';
 /** The shape of a view that is on its way; it does not move, with or without reduced motion. */
 const StillBars = () => (
   <div aria-hidden="true" className="flex flex-col gap-3.5" data-testid="still-bars">
-    <div className="h-4 w-11/12 rounded-control bg-line" />
-    <div className="h-4 w-3/4 rounded-control bg-line" />
-    <div className="h-4 w-5/6 rounded-control bg-line" />
+    <div className="h-4 w-11/12 bg-line" />
+    <div className="h-4 w-3/4 bg-line" />
+    <div className="h-4 w-5/6 bg-line" />
   </div>
 );
 

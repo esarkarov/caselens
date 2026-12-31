@@ -8,6 +8,7 @@ import { meQuery } from '@/entities/person';
 import { ApiError, isFinalAnswer } from '@/shared/api-client';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
+import { LoadingRows } from '@/shared/ui/loading-rows';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { formatUtcDate } from '@/shared/utils/utc-time';
 
@@ -38,8 +39,9 @@ const rangeWords = ({ from, through }: DayRange) =>
     ? `on ${formatUtcDate(from)}`
     : `from ${formatUtcDate(from)} to ${formatUtcDate(through)}, both included`;
 
-function statusWords(usage: UsageResponse | undefined, failed: boolean, days: DayRange): string {
-  if (usage === undefined) return failed ? 'No usage is shown.' : 'Loading usage…';
+const LOADING = 'Loading usage…';
+
+function answerWords(usage: UsageResponse, days: DayRange): string {
   const { length } = usage.rows;
   if (length === 0) return `No run was started ${rangeWords(days)}.`;
   const rows = length === 1 ? '1 row' : `${count(length)} rows`;
@@ -101,6 +103,16 @@ const browserToday = () => utcDay(new Date());
 const noDayOnTheServer = () => null;
 
 /**
+ * On a phone the sentence about the role can need a second line and would push the bars down, so
+ * there they are drawn once it is known.
+ */
+const Bars = ({ roleKnown }: Readonly<{ roleKnown: boolean }>) => (
+  <div aria-hidden="true" className={roleKnown ? undefined : 'max-[480px]:invisible'}>
+    <LoadingRows />
+  </div>
+);
+
+/**
  * The starting days come from the browser's clock only after hydration, so the server's render
  * and the first browser render agree even when they fall on two sides of UTC midnight.
  */
@@ -108,9 +120,12 @@ export function UsageReport() {
   const today = useSyncExternalStore(subscribeToNothing, browserToday, noDayOnTheServer);
   if (today === null) {
     return (
-      <p role="status" aria-label="Usage" className="text-body text-ink2">
-        Loading usage…
-      </p>
+      <div className="flex flex-col gap-6">
+        <p role="status" aria-label="Usage" className="text-body text-ink2">
+          {LOADING}
+        </p>
+        <Bars roleKnown={false} />
+      </div>
     );
   }
   return <UsageReportFrom start={startingQuery(today)} />;
@@ -136,6 +151,7 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
   const shown = usage.error ? undefined : usage.data;
   // While the days are read again, the last problem is no longer the answer.
   const problem = usage.isFetching ? null : usage.error;
+  const loading = shown === undefined && problem === null;
   const apply = (next: UsageQuery) => {
     setQuery(next);
     status.current?.focus();
@@ -153,15 +169,17 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
         </p>
       </div>
       <UsageRangeForm initial={days} onApply={apply} />
+      {/* Empty after a failure, whose own sentence is enough; it then takes no space either. */}
       <p
         ref={status}
         tabIndex={-1}
         role="status"
         aria-label="Usage"
-        className={`text-body text-ink2 ${FOCUS_RING_ANY}`}
+        className={`text-body text-ink2 empty:-mb-6 empty:outline-none ${FOCUS_RING_ANY}`}
       >
-        {statusWords(shown, problem !== null, days)}
+        {loading ? LOADING : shown === undefined ? null : answerWords(shown, days)}
       </p>
+      {loading ? <Bars roleKnown={!me.isPending} /> : null}
       {problem ? (
         refused === null ? (
           <RequestProblem
@@ -170,7 +188,7 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
               ? {}
               : {
                   retry: {
-                    missing: 'This could not be loaded.',
+                    missing: 'The usage could not be loaded.',
                     onRetry: () => {
                       status.current?.focus();
                       void usage.refetch();

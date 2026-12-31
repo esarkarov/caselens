@@ -10,6 +10,7 @@ import { meQuery } from '@/entities/person';
 import { ApiError, isFinalAnswer } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
+import { LoadingRows } from '@/shared/ui/loading-rows';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
@@ -22,7 +23,7 @@ import { typeWords } from '../utils/audit-words';
 import { AuditEntries } from './audit-entries';
 import { AuditFilters } from './audit-filters';
 
-const LINK_BUTTON = `text-left text-accent underline underline-offset-4 ${FOCUS_RING}`;
+const LINK_BUTTON = `inline-flex min-h-6 items-center text-left text-accent underline underline-offset-4 ${FOCUS_RING}`;
 
 const RECORDS = [
   ['Audit log', 'who did what, and when. This page.'],
@@ -194,6 +195,7 @@ export function OrganizationAudit() {
       >
         {statusText()}
       </p>
+      {audit.data || audit.error ? null : <LoadingRows />}
       {audit.data && entries.length === 0 && active.length > 0 ? (
         <Button
           variant="outline"

@@ -2,12 +2,14 @@
 
 import { CaseType, ROLES, type PolicyClause, type PolicyVersionSummary } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 
 import { policyVersionQuery } from '@/entities/policy';
+import { isFinalAnswer } from '@/shared/api-client';
 import { CASE_TYPE_WORDS } from '@/shared/constants/case-words';
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { cn } from '@/shared/ui/cn';
+import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 import { unbroken } from '@/shared/ui/unbroken';
@@ -71,23 +73,9 @@ const Clause = ({ clause }: Readonly<{ clause: PolicyClause }>) => (
   </li>
 );
 
-function Clauses({ versionId }: Readonly<{ versionId: string }>) {
-  const detail = useQuery(policyVersionQuery(versionId));
+function ClauseList({ clauses }: Readonly<{ clauses: readonly PolicyClause[] }>) {
   const labelId = useId();
-  if (!detail.data) {
-    return detail.error ? (
-      <RequestProblem
-        error={detail.error}
-        retry={{
-          missing: 'The clauses could not be loaded.',
-          onRetry: () => void detail.refetch(),
-        }}
-      />
-    ) : (
-      <p className="text-body text-ink2">Loading clauses…</p>
-    );
-  }
-  if (detail.data.clauses.length === 0) {
+  if (clauses.length === 0) {
     return <p className="text-body text-ink2">This version has no clauses.</p>;
   }
   return (
@@ -96,7 +84,7 @@ function Clauses({ versionId }: Readonly<{ versionId: string }>) {
         Policy
       </p>
       <ul className="flex flex-col gap-7">
-        {detail.data.clauses.map((clause) => (
+        {clauses.map((clause) => (
           <Clause key={clause.id} clause={clause} />
         ))}
       </ul>
@@ -104,13 +92,52 @@ function Clauses({ versionId }: Readonly<{ versionId: string }>) {
   );
 }
 
+function Clauses({ versionId }: Readonly<{ versionId: string }>) {
+  const detail = useQuery(policyVersionQuery(versionId));
+  const heading = useRef<HTMLHeadingElement>(null);
+  const place = useRef<HTMLDivElement>(null);
+
+  // "Try again" leaves the page with the failed read: `place` holds the focus until there is a result.
+  const tryAgain = async () => {
+    place.current?.focus();
+    const { isError } = await detail.refetch();
+    if (!isError && document.activeElement === place.current) heading.current?.focus();
+  };
+
+  return (
+    <section className="flex flex-col gap-3">
+      <h3 ref={heading} tabIndex={-1} className={`text-passage-heading ${FOCUS_RING_ANY}`}>
+        Clauses
+      </h3>
+      <div ref={place} tabIndex={-1} className={FOCUS_RING}>
+        {detail.data ? (
+          <ClauseList clauses={detail.data.clauses} />
+        ) : detail.error ? (
+          <RequestProblem
+            error={detail.error}
+            {...(isFinalAnswer(detail.error)
+              ? {}
+              : {
+                  retry: {
+                    missing: 'The clauses could not be loaded.',
+                    onRetry: () => void tryAgain(),
+                  },
+                })}
+          />
+        ) : (
+          <p role="status" className="text-body text-ink2">
+            Loading clauses…
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
 /** One version's limits and clauses, exactly as the server holds them. */
 export const PolicyVersionBody = ({ version }: Readonly<{ version: PolicyVersionSummary }>) => (
   <div className="flex flex-col gap-8">
     <RefundLimits version={version} />
-    <section className="flex flex-col gap-3">
-      <h3 className="text-passage-heading">Clauses</h3>
-      <Clauses versionId={version.id} />
-    </section>
+    <Clauses versionId={version.id} />
   </div>
 );

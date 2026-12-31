@@ -272,10 +272,16 @@ describe('UsageReport', () => {
     await waitFor(() => {
       expect(searches).toHaveLength(1);
     });
+    const bars = status().nextElementSibling;
+    expect(bars).toHaveAttribute('aria-hidden', 'true');
+    expect(bars).toHaveClass('max-[480px]:invisible');
+    await screen.findByText(/the runs (you|every member) started/);
+    expect(bars).not.toHaveClass('max-[480px]:invisible');
     answer(
       answerOf([AVERY], { runs: 2, inputTokens: 1_250, outputTokens: 300, costMicros: 4_500 }),
     );
     await table();
+    expect(bars).not.toBeInTheDocument();
   });
 
   it('shows a 403 as not available for the role, never as an empty table', async () => {
@@ -300,14 +306,14 @@ describe('UsageReport', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The range holds more than 5,000 rows; choose fewer days',
     );
-    expect(status()).toHaveTextContent('No usage is shown.');
+    expect(status()).toBeEmptyDOMElement();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   it.each([
     [404, 'not_found', 'That page does not exist.'],
     [401, 'unauthenticated', 'You are signed out.'],
-    [500, 'internal_error', 'This could not be loaded.'],
+    [500, 'internal_error', 'The usage could not be loaded.'],
   ])('explains a %s and shows no table', async (code, name, words) => {
     server.usage = () => refused(code, name);
     show();
@@ -380,8 +386,8 @@ describe('UsageReport', () => {
       });
       expect(screen.queryByRole('alert')).toBeNull();
       answer(refused(500, 'internal_error'));
-      expect(await screen.findByRole('alert')).toHaveTextContent('This could not be loaded.');
-      expect(status()).toHaveTextContent('No usage is shown.');
+      expect(await screen.findByRole('alert')).toHaveTextContent('The usage could not be loaded.');
+      expect(status()).toBeEmptyDOMElement();
     });
 
     it.each([

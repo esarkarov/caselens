@@ -8,6 +8,7 @@ import {
 } from '@caselens/contracts';
 
 import { ACTION_LABELS, DENIAL_WORDS } from '@/shared/constants/action-words';
+import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { formatMinor } from '@/shared/utils/money';
 
 const TYPE_WORDS: ReadonlyMap<string, string> = new Map([
@@ -74,12 +75,7 @@ const RUN_WORDS: Readonly<Record<RunStatus, string>> = {
   interrupted: 'interrupted before it ended',
 };
 
-const ROLE_NAMES: ReadonlyMap<string, string> = new Map([
-  ['tier1', 'Tier 1'],
-  ['tier2', 'Tier 2'],
-  ['manager', 'Manager'],
-  ['admin', 'Administrator'],
-]);
+const ROLE_NAMES: ReadonlyMap<string, string> = new Map(Object.entries(ROLE_LABELS));
 
 const DECISION_WORDS: ReadonlyMap<string, string> = new Map([
   ['approve', 'approve the request'],
@@ -116,7 +112,7 @@ function limitWords(limits: JsonValue): string | null {
   const words = Object.entries(limits).flatMap(([role, minor]) =>
     typeof minor === 'number' ? [`${roleName(role)} ${formatMinor(minor, null)}`] : [],
   );
-  return words.length === 0 ? null : words.join(', ');
+  return words.length === 0 ? null : words.join('; ');
 }
 
 export interface DetailFact {

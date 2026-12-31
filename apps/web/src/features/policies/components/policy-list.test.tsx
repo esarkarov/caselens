@@ -34,7 +34,8 @@ const server: {
   versions: PolicyVersionSummary[];
   clauses: Record<string, (typeof lateDelivery)[]>;
   requested: string[];
-} = { status: 200, clausesStatus: 200, versions: [], clauses: {}, requested: [] };
+  held: Promise<undefined> | null;
+} = { status: 200, clausesStatus: 200, versions: [], clauses: {}, requested: [], held: null };
 
 const version = (
   id: string,
@@ -59,9 +60,10 @@ const reply = (status: number, body: unknown) =>
 
 const failure = (code: string) => ({ error: { code, message: 'no', requestId: 'r' } });
 
-function answer(request: Request) {
+async function answer(request: Request) {
   const { pathname } = new URL(request.url);
   server.requested.push(pathname);
+  if (server.held) await server.held;
   if (server.status !== 200) {
     const code =
       server.status === 401 ? 'unauthenticated' : server.status === 403 ? 'forbidden' : 'internal';
@@ -104,6 +106,7 @@ describe('PolicyList', () => {
     server.status = 200;
     server.clausesStatus = 200;
     server.requested = [];
+    server.held = null;
     server.versions = [version(activeId, 2, 'active'), version(retiredId, 1, 'retired')];
     server.clauses = { [activeId]: [lateDelivery] };
     vi.stubGlobal('fetch', vi.fn(answer));
@@ -339,5 +342,96 @@ describe('PolicyList', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(words);
     expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  describe('after a failed load', () => {
+    const again = () => screen.findByRole('button', { name: 'Try again' });
+    const listReads = () => server.requested.filter((path) => path === '/api/v1/policies');
+
+    it('keeps the focus, says that it is loading and moves the focus to the result', async () => {
+      server.status = 500;
+      show();
+      const button = await again();
+      const gate = Promise.withResolvers<undefined>();
+      server.held = gate.promise;
+      server.status = 200;
+
+      await userEvent.setup().click(button);
+
+      const loading = await screen.findByText('Loading policies…');
+      expect(loading).toHaveAttribute('role', 'status');
+      expect(document.body).not.toHaveFocus();
+      expect(screen.queryByRole('alert')).toBeNull();
+      gate.resolve(undefined);
+
+      const heading = await screen.findByRole('heading', { name: 'Version 2, in force' });
+      expect(heading).toHaveFocus();
+    });
+
+    it('announces a second failure, and the button is the next stop', async () => {
+      server.status = 500;
+      show();
+      const first = await screen.findByRole('alert');
+      const gate = Promise.withResolvers<undefined>();
+      server.held = gate.promise;
+      const user = userEvent.setup();
+      await user.click(await again());
+
+      await screen.findByText('Loading policies…');
+      expect(listReads()).toHaveLength(2);
+      gate.resolve(undefined);
+      const button = await again();
+      expect(screen.getByRole('alert')).not.toBe(first);
+      expect(document.body).not.toHaveFocus();
+      await user.tab();
+      expect(button).toHaveFocus();
+    });
+
+    it.each([400, 401, 403, 404])('offers no second try after a %i', async (status) => {
+      server.status = status;
+      show();
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    });
+
+    it('takes no focus on a first load that works', async () => {
+      show();
+
+      await limitsTable();
+      expect(document.body).toHaveFocus();
+    });
+
+    it('reads only the clauses again when only they failed, and keeps the focus', async () => {
+      server.clausesStatus = 500;
+      show();
+      const button = await again();
+      server.clausesStatus = 200;
+      server.requested = [];
+
+      await userEvent.setup().click(button);
+
+      expect(await screen.findByText('LD-1')).toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'Clauses' })).toHaveFocus();
+      });
+      expect(server.requested).toEqual([`/api/v1/policies/${activeId}`]);
+    });
+
+    it('offers no second try for clauses that do not exist', async () => {
+      server.clausesStatus = 404;
+      show();
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    });
+  });
+
+  it('shows still bars while it loads, which a screen reader does not hear', () => {
+    show();
+
+    const bars = screen.getByRole('status').nextElementSibling;
+    expect(bars).toHaveAttribute('aria-hidden', 'true');
+    expect(bars?.innerHTML).not.toMatch(/animate|transition/);
   });
 });

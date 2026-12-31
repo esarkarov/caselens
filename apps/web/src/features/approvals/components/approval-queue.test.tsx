@@ -473,6 +473,152 @@ describe('ApprovalQueue', () => {
       expect(reads()).toHaveLength(before + 1);
     });
 
+    it('hands focus to the panel when a poll takes "Try again" away', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      server.queue = () => refused(500, 'internal_error');
+      show();
+      const button = await screen.findByRole('button', { name: 'Try again' });
+      act(() => {
+        button.focus();
+      });
+      server.queue = () => [200, page()];
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+      });
+
+      await waitFor(() => {
+        expect(button).not.toBeInTheDocument();
+      });
+      expect(queuePanel()).toHaveFocus();
+    });
+
+    describe('after a failed first read', () => {
+      const FAILED = 'alert: The requests could not be loaded.';
+      const LOADING = 'status: Loading requests…';
+      const FAILED_429 =
+        'alert: The requests could not be loaded. Too many requests in a short time. Try again in 30 seconds.';
+      let observer: MutationObserver | undefined;
+
+      afterEach(() => {
+        observer?.disconnect();
+      });
+
+      /** Every live region that appears in the panel or changes its words, in order. */
+      function listen(): string[] {
+        const heard: string[] = [];
+        const known = new WeakMap<Element, string>();
+        const read = () => {
+          const panel = screen.getByRole('tabpanel');
+          for (const region of panel.querySelectorAll('[role=alert], [role=status]')) {
+            const words = (region.querySelector('p') ?? region).textContent;
+            if (known.get(region) === words) continue;
+            known.set(region, words);
+            heard.push(`${region.getAttribute('role') ?? ''}: ${words}`);
+          }
+        };
+        read();
+        observer = new MutationObserver(read);
+        observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+        return heard;
+      }
+
+      const settle = () =>
+        act(async () => {
+          await new Promise((resolve) => {
+            setTimeout(resolve, 60);
+          });
+        });
+
+      async function pollFor(seconds: number) {
+        for (let passed = 0; passed < seconds * 1000; passed += POLL_INTERVAL_MS) {
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+          });
+          await settle();
+        }
+      }
+
+      /** An answer that takes a moment, or the page never gets to show that it loads. */
+      const slowly = (answer: Answer) => async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 10);
+        });
+        return answer;
+      };
+
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        server.queue = slowly(refused(500, 'internal_error'));
+      });
+
+      it('announces the failure once in 30 seconds of polling', async () => {
+        show();
+        const heard = listen();
+        await settle();
+        const button = screen.getByRole('button', { name: 'Try again' });
+        act(() => {
+          button.focus();
+        });
+
+        await pollFor(30);
+
+        expect(reads()).toHaveLength(4);
+        expect(heard).toEqual([LOADING, FAILED]);
+        expect(button).toHaveFocus();
+      });
+
+      it('announces the result of "Try again", and is silent again after it', async () => {
+        show();
+        const heard = listen();
+        await settle();
+        await pollFor(10);
+        heard.length = 0;
+
+        act(() => {
+          screen.getByRole('button', { name: 'Try again' }).click();
+        });
+        await settle();
+        expect(heard).toEqual([LOADING, FAILED]);
+
+        await pollFor(30);
+        expect(reads()).toHaveLength(6);
+        expect(heard).toEqual([LOADING, FAILED]);
+      });
+
+      it('announces another problem and the requests, without "Loading"', async () => {
+        show();
+        const heard = listen();
+        await settle();
+        heard.length = 0;
+
+        server.queue = slowly(refused(429, 'rate_limited'));
+        await pollFor(20);
+        expect(heard).toEqual([FAILED_429]);
+
+        server.queue = slowly([200, page(small())]);
+        await pollFor(10);
+        expect(heard).toEqual([FAILED_429, 'status: 1 request is waiting for a decision.']);
+      });
+
+      it('says that another tab loads, and not what failed in the first', async () => {
+        show();
+        await settle();
+        const heard = listen();
+        heard.length = 0;
+        const gate = Promise.withResolvers<Answer>();
+        server.queue = () => gate.promise;
+
+        act(() => {
+          address.go('/approvals?status=approved');
+        });
+        await settle();
+
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getByText('Loading requests…')).toBeInTheDocument();
+      });
+    });
+
     it('takes no focus when the row that leaves had lost it before', async () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
       server.queue = () => [200, page(small())];
@@ -1009,6 +1155,75 @@ describe('ApprovalQueue', () => {
       server.queue = () => [200, page(small())];
       await user.click(screen.getByRole('button', { name: 'Try again' }));
       expect(await approveButton()).toBeEnabled();
+    });
+
+    it('announces that it loads, and keeps the focus in the panel', async () => {
+      server.queue = () => refused(500, 'internal_error');
+      const user = show();
+      const button = await screen.findByRole('button', { name: 'Try again' });
+      const gate = Promise.withResolvers<Answer>();
+      server.queue = () => gate.promise;
+      sent.length = 0;
+
+      await user.click(button);
+
+      const loading = await screen.findByText('Loading requests…');
+      expect(loading).toHaveAttribute('role', 'status');
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(queuePanel()).toHaveFocus();
+      expect(sent.map(({ path }) => path)).toEqual(['/api/v1/approvals']);
+      gate.resolve([200, page(small())]);
+
+      expect(await approveButton()).toBeEnabled();
+      expect(queuePanel()).toHaveFocus();
+    });
+
+    it('announces a second failure, and the button is the next stop', async () => {
+      server.queue = () => refused(500, 'internal_error');
+      const user = show();
+      const first = await screen.findByRole('alert');
+      const gate = Promise.withResolvers<Answer>();
+      server.queue = () => gate.promise;
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+      await screen.findByText('Loading requests…');
+      expect(reads()).toHaveLength(2);
+      gate.resolve(refused(500, 'internal_error'));
+      const button = await screen.findByRole('button', { name: 'Try again' });
+      expect(screen.getByRole('alert')).not.toBe(first);
+      expect(queuePanel()).toHaveFocus();
+      await user.tab();
+      expect(button).toHaveFocus();
+    });
+
+    it('reads the queue and the person again when both failed', async () => {
+      server.queue = () => refused(500, 'internal_error');
+      const onRetry = vi.fn();
+      const user = show({ person: undefined, personProblem: { error: new Error('no'), onRetry } });
+      const button = await screen.findByRole('button', { name: 'Try again' });
+      await waitFor(() => {
+        expect(reads()).toHaveLength(1);
+      });
+      await act(async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 20);
+        });
+      });
+
+      await user.click(button);
+
+      expect(onRetry).toHaveBeenCalledOnce();
+      await waitFor(() => {
+        expect(reads()).toHaveLength(2);
+      });
+    });
+
+    it.each([400, 404])('offers no second try after a %i', async (status) => {
+      server.queue = () => refused(status, 'not_found');
+      show();
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     });
   });
 

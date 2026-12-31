@@ -139,11 +139,11 @@ describe('OrganizationAudit', () => {
 
     expect(rows.getByRole('row', { name: /Signed in/ })).toBeInTheDocument();
     expect(rows.getByRole('row', { name: /Role changed/ })).toHaveTextContent(
-      /Role before: Tier 1.*Role asked for: Tier 2/,
+      /Role before: Tier 1 agent.*Role asked for: Tier 2 agent/,
     );
     const refusals = rows.getAllByRole('row', { name: /Role change refused/ });
     expect(refusals[0]).toHaveTextContent(
-      /Reason: the organization must keep at least one administrator.*Role before: Administrator.*Role asked for: Tier 1/,
+      /Reason: the organization must keep at least one administrator.*Role before: Administrator.*Role asked for: Tier 1 agent/,
     );
     expect(refusals[1]).toHaveTextContent(
       /Reason: only an administrator may change roles.*Role asked for: Manager/,
@@ -220,9 +220,12 @@ describe('OrganizationAudit', () => {
     show();
 
     expect(status()).toHaveTextContent('Loading the audit log…');
+    const bars = status().nextElementSibling;
+    expect(bars).toHaveAttribute('aria-hidden', 'true');
     await waitFor(() => {
       expect(status()).toHaveTextContent('Nothing is recorded yet.');
     });
+    expect(bars).not.toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(1);
   });
