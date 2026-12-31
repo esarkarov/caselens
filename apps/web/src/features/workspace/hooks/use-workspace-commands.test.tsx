@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionActionsQuery } from '@/entities/session';
 
 import { sessionId, snapshot } from '../testing/fake-event-source';
+import { unhandledDuring } from '../testing/unexpected-errors';
 import { useWorkspaceCommands } from './use-workspace-commands';
 
 type Answer = readonly [number, unknown];
@@ -161,26 +162,6 @@ function setup() {
 }
 
 const BROKEN = new Error('Broken');
-
-/** What reaches the page as an unhandled rejection. Vitest's own listener would end the run. */
-async function unhandledDuring(work: () => void | Promise<void>): Promise<readonly unknown[]> {
-  const others = process.listeners('unhandledRejection');
-  const seen: unknown[] = [];
-  process.removeAllListeners('unhandledRejection');
-  process.on('unhandledRejection', (reason) => {
-    seen.push(reason);
-  });
-  try {
-    await work();
-    await new Promise((resolve) => {
-      setTimeout(resolve);
-    });
-  } finally {
-    process.removeAllListeners('unhandledRejection');
-    for (const listener of others) process.on('unhandledRejection', listener);
-  }
-  return seen;
-}
 
 beforeEach(() => {
   requests.length = 0;
@@ -607,9 +588,14 @@ describe('after an unexpected error', () => {
 
     expect(errors).toEqual([BROKEN]);
     expect(result.current.sending).toBe(false);
+    expect(result.current.notice).toEqual({
+      id: 1,
+      outcome: { kind: 'result_not_known' },
+      summary: null,
+    });
     await run(() => {
       result.current.retry();
-    }, 1);
+    }, 2);
     expect(keys()).toHaveLength(2);
     expect(new Set(keys()).size).toBe(1);
   });
@@ -647,6 +633,39 @@ describe('after an unexpected error', () => {
     expect(result.current.rejecting.rejection).not.toBeNull();
     confirm();
     await settled(1);
+    const ids = posted('/actions/decline').map(({ body }) => Interaction.parse(body).clientEventId);
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe(ids[0]);
+  });
+
+  it('that follows a stored decline, the dialog can send the same rejection again', async () => {
+    const { result, commanded, settled, dispatch } = setup();
+    const declined = (): Answer => [200, { action: record('rejected') }];
+    answers = [declined, declined];
+    commanded.mockImplementationOnce(() => {
+      throw BROKEN;
+    });
+    const confirm = () => {
+      act(() => {
+        result.current.rejecting.confirmReject('Wrong order');
+      });
+    };
+    act(() => {
+      dispatch(interaction({ elementId: 'refund', event: 'reject', route: 'agent' }));
+    });
+
+    const errors = await unhandledDuring(async () => {
+      confirm();
+      await waitFor(() => {
+        expect(result.current.rejecting.problem).toMatch(/the result is not known/);
+      });
+    });
+
+    expect(errors).toEqual([BROKEN]);
+    expect(result.current.rejecting.sending).toBe(false);
+    confirm();
+    await settled(1);
+    expect(result.current.rejecting.rejection).toBeNull();
     const ids = posted('/actions/decline').map(({ body }) => Interaction.parse(body).clientEventId);
     expect(ids).toHaveLength(2);
     expect(ids[1]).toBe(ids[0]);

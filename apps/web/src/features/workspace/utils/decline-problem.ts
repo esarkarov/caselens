@@ -1,6 +1,7 @@
 import type { ActionRef, Interaction, SessionActionsResponse } from '@caselens/contracts';
 
 import { rejectionOf } from '@/entities/session/rules';
+import { RESULT_NOT_KNOWN } from '@/shared/constants/result-not-known';
 
 import type { OfferBlock } from '../models/command-outcome';
 import { listedOffer } from './listed-offer';
@@ -25,6 +26,13 @@ const BLOCKED: Partial<Readonly<Record<OfferBlock, string>>> = {
 };
 
 export const cardChanged = (): DeclineProblem => final(CHANGED);
+
+/** After an unexpected error; the same rejection can be sent again. */
+export const resultNotKnown = (): DeclineProblem => ({
+  words: RESULT_NOT_KNOWN,
+  final: false,
+  unknown: true,
+});
 
 /** The rejection was stored although its answer did not arrive, or was a refusal of a repeat. */
 export const isStored = (

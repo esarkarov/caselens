@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Investigation } from '../components/investigation';
 import { FakeEventSource, caseRecord, runId, sessionId, snapshot } from './fake-event-source';
+import { breakReadingOf418, unhandledDuring } from './unexpected-errors';
 
 const REFUND = {
   actionId: 'issueRefund',
@@ -444,6 +445,38 @@ describe('rejecting a proposal', () => {
     await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
     expect(result()).toHaveTextContent('the result is not known');
     expect(result()).not.toHaveTextContent('Not rejected');
+  });
+
+  it('says in the dialog after an unexpected error that the result is not known', async () => {
+    const broken = new Error('Internal detail');
+    const repair = breakReadingOf418(broken);
+    try {
+      const user = userEvent.setup();
+      const stored = server.onDecline;
+      server.onDecline = () => refused(418, 'bad_request');
+      mount();
+      await typeReason(user);
+
+      const errors = await unhandledDuring(async () => {
+        await user.click(confirm());
+        expect(await within(dialog()).findByRole('alert')).toHaveTextContent(
+          'the result is not known. Check the case before you try again.',
+        );
+      });
+
+      expect(errors).toEqual([broken]);
+      expect(document.body).not.toHaveTextContent(broken.message);
+      expect(field()).toHaveValue(REASON);
+      server.onDecline = stored;
+      await user.click(confirm());
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      const [first, second] = declines();
+      expect(second?.body).toEqual(first?.body);
+    } finally {
+      repair();
+    }
   });
 });
 

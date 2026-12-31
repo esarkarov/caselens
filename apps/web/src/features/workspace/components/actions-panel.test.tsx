@@ -19,6 +19,7 @@ import { DENIAL_WORDS } from '@/shared/constants/action-words';
 
 import { POLL_INTERVAL_MS } from '../hooks/use-session-actions';
 import { FakeEventSource, caseRecord, sessionId, snapshot } from '../testing/fake-event-source';
+import { breakReadingOf418, unhandledDuring } from '../testing/unexpected-errors';
 import { ActionsPanel } from './actions-panel';
 import { Investigation } from './investigation';
 
@@ -379,6 +380,53 @@ describe('workspace actions', () => {
     const keys = actionBodies().map((body) => body.idempotencyKey);
     expect(keys).toHaveLength(2);
     expect(keys[1]).toBe(keys[0]);
+  });
+
+  describe('after an unexpected error', () => {
+    const BROKEN = new Error('Internal detail');
+    let repair: () => void = () => undefined;
+
+    afterEach(() => {
+      repair();
+      vi.restoreAllMocks();
+    });
+
+    it('says that the result is not known, moves focus there, and offers the same request again', async () => {
+      repair = breakReadingOf418(BROKEN);
+      const user = show();
+      const answers = [() => refused(418, 'bad_request'), () => answered('executed')];
+      server.onAction = () => answers.shift()?.() ?? [500, {}];
+
+      const errors = await unhandledDuring(async () => {
+        await approve(user);
+        await announced(NOT_KNOWN);
+      });
+
+      expect(errors).toEqual([BROKEN]);
+      expect(result()).toHaveFocus();
+      expect(document.body).not.toHaveTextContent(BROKEN.message);
+      await user.click(screen.getByRole('button', { name: 'Retry the request' }));
+      await announced(`Done: ${REFUND_SUMMARY}.`);
+      const keys = actionBodies().map((body) => body.idempotencyKey);
+      expect(keys).toHaveLength(2);
+      expect(keys[1]).toBe(keys[0]);
+    });
+
+    it('claims no result when nothing was sent, and leaves the card free', async () => {
+      const user = show();
+      await user.click(await usable(`Approve ${REFUND_SUMMARY}`));
+      vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementationOnce(() => {
+        throw BROKEN;
+      });
+
+      const errors = await unhandledDuring(() => user.click(confirmApprove()));
+
+      expect(errors).toEqual([BROKEN]);
+      expect(posted('/actions')).toEqual([]);
+      expect(result()).toBeEmptyDOMElement();
+      expect(screen.queryByRole('button', { name: 'Retry the request' })).toBeNull();
+      await usable(`Approve ${REFUND_SUMMARY}`);
+    });
   });
 
   it('requests an action with the strict body taken from the stored surface', async () => {

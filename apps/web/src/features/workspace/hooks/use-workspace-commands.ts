@@ -12,8 +12,8 @@ import type { CommandDraft } from '../models/command-draft';
 import type { CommandNotice } from '../models/command-notice';
 import type { OfferBlock, Outcome } from '../models/command-outcome';
 import { createWorkspaceCommandService } from '../services/create-workspace-command-service';
-import type { DeclineResult, SentCommand } from '../services/workspace-command-service';
-import { cardChanged, type DeclineProblem } from '../utils/decline-problem';
+import type { SentCommand } from '../services/workspace-command-service';
+import { cardChanged, resultNotKnown, type DeclineProblem } from '../utils/decline-problem';
 import { isTerminal, startsRun } from '../utils/explain-command';
 import { listedOffer } from '../utils/listed-offer';
 import { allRefusals, NOT_ACCEPTED, refusalOf } from '../utils/offer-refusal';
@@ -95,22 +95,25 @@ export function useWorkspaceCommands(
   const run = useCallback(
     async (start: () => Promise<SentCommand | null>) => {
       setSending(true);
+      let wentOut = false;
       try {
         const started = start();
         // Without a new key nothing goes out, and an earlier reason stays to be copied.
-        if (service.busy) setUnsentReason(null);
+        wentOut = service.busy;
+        if (wentOut) setUnsentReason(null);
         const sent = await started;
         if (sent !== null) report(sent);
       } catch (error) {
         // Without a result nothing else reads the actions again or unlocks the cards.
         describeAgain();
+        if (wentOut) announce({ kind: 'result_not_known' });
         throw error;
       } finally {
         setRetryable(service.canRetry);
         setSending(false);
       }
     },
-    [describeAgain, report, service],
+    [announce, describeAgain, report, service],
   );
 
   const send = useCallback(
@@ -324,25 +327,24 @@ export function useWorkspaceCommands(
     async ({ offer, summary }: PendingRejection, interaction: Interaction, reason: string) => {
       const sent = { interaction, reason };
       setDecline({ sending: true, sent, problem: null });
-      let result: DeclineResult | null;
       try {
-        result = await service.decline({ interaction, offer, reason });
+        const result = await service.decline({ interaction, offer, reason });
+        if (result === null) return;
+        const { problem } = result;
+        setDecline(problem === null ? NOT_DECLINED : { sending: false, sent, problem });
+        void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
+        commanded();
+        if (problem !== null) return;
+        setAnsweredOffers(service.answered);
+        setRejection(null);
+        setUnsentReason(null);
+        announce({ kind: 'proposal_rejected' }, summary);
       } catch (error) {
-        // The result is not known: the dialog keeps the reason, and the same request can go again.
-        setDecline({ sending: false, sent, problem: null });
+        // The dialog keeps the reason, and the same request can go again.
+        setDecline({ sending: false, sent, problem: resultNotKnown() });
         void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
         throw error;
       }
-      if (result === null) return;
-      const { problem } = result;
-      setDecline(problem === null ? NOT_DECLINED : { sending: false, sent, problem });
-      void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
-      commanded();
-      if (problem !== null) return;
-      setAnsweredOffers(service.answered);
-      setRejection(null);
-      setUnsentReason(null);
-      announce({ kind: 'proposal_rejected' }, summary);
     },
     [announce, client, commanded, service, sessionId],
   );
@@ -427,7 +429,6 @@ export function useWorkspaceCommands(
     setRejection(null);
     setDecline(NOT_DECLINED);
     if (decline.sent !== null) {
-      // No problem means an unexpected error, so the result is not known either.
       const known = problem !== null && !problem.unknown;
       announce({ kind: known ? 'reject_not_stored' : 'result_not_known' });
       return;
