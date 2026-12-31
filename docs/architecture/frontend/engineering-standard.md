@@ -102,7 +102,7 @@ Commands and the cache:
 
 **Guards of a service.** `busy` is released in `finally`, so it is free after every end. Only `busy` is released in this way: after an unexpected error the result is not known, so the request and its key stay, and the next try is a repeat. A guard elsewhere is released after an unexpected error only when it is proven that a second try is safe. The approval decision and the role change have this proof: a test of the API sends the same request twice and finds nothing written a second time.
 
-**An unexpected error** in a workflow is no outcome. It isn't swallowed and gets no invented result; the workflow passes it on. The hook then says with an existing sentence that the result is not known, reads the data again and passes the error on too. If nothing was sent, it claims no result.
+**An unexpected error** in a workflow is no outcome. It isn't swallowed and gets no invented result; the workflow passes it on. The hook then says that the result is not known, without naming a cause ([words](#8-words-for-the-result-of-a-command)), reads the data again and passes the error on too. If nothing was sent, it claims no result.
 
 ## 6. Components and hooks
 
@@ -130,14 +130,15 @@ One clear "yes" to 1 or 2, or a "yes" to both 3 and 4, and the block leaves. Oth
 
 ## 8. Words for the result of a command
 
-| What is known                                                                | Say                                                                   | Never                               |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------- |
-| The server refused before doing anything                                     | "Not done: …" or "Not started: …"                                     | "Try again" when it can't help      |
-| No answer came                                                               | "No answer from the server, …"                                        | "Not done"                          |
-| An answer proves nothing: `500`, `502`, `503`, `504` or an unreadable answer | "…, so the result is not known. Check the case before you try again." | "No answer"                         |
-| The server stored it                                                         | "Done: …" with the server's summary                                   | A success before the server said so |
+| What is known                                                                | Say                                                                                      | Never                                   |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------- |
+| The server refused before doing anything                                     | "Not done: …" or "Not started: …"                                                        | "Try again" when it can't help          |
+| No answer came                                                               | "No answer from the server, …"                                                           | "Not done"                              |
+| An answer proves nothing: `500`, `502`, `503`, `504` or an unreadable answer | "…, so the result is not known. Check the case before you try again."                    | "No answer"                             |
+| An unexpected error in our own code, after a request went out                | "Something went wrong, so the result is not known. Check the case before you try again." | "The server …": it may not be the cause |
+| The server stored it                                                         | "Done: …" with the server's summary                                                      | A success before the server said so     |
 
-Today some words differ, and they change only by the owner's decision: the rejection of a proposal, and a status that no reader names, such as `413`.
+Today some words differ, and they change only by the owner's decision: the rejection of a proposal, a role change after an unexpected error, and a status that no reader names, such as `413`.
 
 ## 9. Tests
 

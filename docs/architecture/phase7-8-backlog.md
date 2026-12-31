@@ -521,3 +521,8 @@ Storybook ([ADR 0009 amendment](../adr/0009-frontend-stack.md#amendment-2026-12-
 New:
 
 - **B124, Low (renderer):** one very long word, without a space or hyphen, in the description of a catalog `Card` makes the page wider than a phone (measured at 320 px, with a word of 140 letters). The title has the same classes for it and was not measured. `Card` lacks the `wrap-break-word` that other components have. No fake scenario shows it. **Cost to close:** one class on two elements in `packages/renderer/src/components/layout.tsx` and a story with such a word.
+
+## Found in the frontend corrections (2026-12-31)
+
+- **B125, Low (web; by reading):** closing the dialog for rejecting a proposal can say "Not rejected: the server did not store the rejection." although the first try may have been stored. It needs a first try without a known result, then a second try with another reason that is refused because the card changed: the closing words follow the last try only. The Record pane shows what the server stored. **Cost to close:** the dialog remembers that an earlier try has no known result, with a test of the two tries.
+- **B126, Low (tests):** `approvals.int.test.ts` logs "approval could not be expired" after its database pool is closed (34 times in one run that passed). By reading, an expiry sweep is still running then; the cause was not proven. No assertion fails, but such lines can hide a real failure of the sweep. **Cost to close:** the suite waits for its sweeps before it closes the pool.
