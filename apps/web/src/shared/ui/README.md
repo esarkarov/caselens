@@ -52,3 +52,10 @@ Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barr
 
 - `reason-dialog.tsx` — Cancel comes first and the limit is shown. `ended` says why nothing can be sent any more: the text stays, read-only, and only "Close" is left.
 - `tab-list.tsx` (shared since M16) — the tabs of the approvals page and, on a phone, of the replay: arrow keys, Home, End, one tab stop. No Radix Tabs, because of the page policy.
+
+## Polish (M17c)
+
+- `loading-rows.tsx` — `LoadingRows`, still bars while a page is read. They are hidden from screen readers, so a sentence with `role="status"` stands before them.
+- `modal.tsx` — `ModalActions` holds the buttons of every dialog: on the right, or each in a line of its own in full width when they don't fit beside each other. Their order in the code is their order for the keyboard.
+- `tab-list.tsx` — four short tabs fit at 320 px. When they don't fit, the list scrolls until the chosen tab and its focus ring are whole.
+- Icons from `lucide-react` have a line of 1.7. Loading bars have square corners; `rounded-control` is for controls.

@@ -21,7 +21,8 @@ Every feature and every entity in `apps/web/src`, and `shared/`, has the [approv
 | 8    | Forms and M17a                                                            | Done on 30 December 2026          |
 | 9    | The [engineering standard](engineering-standard.md) and its first batches | Done on 31 December 2026          |
 | 10   | M17b, the closing review of the redesign                                  | Done on 31 December 2026          |
-| 11   | Phase 7 from P7-S7, then Phase 8                                          | Open; each needs its own approval |
+| 11   | M17c, the polish after the closing review                                 | Done on 31 December 2026          |
+| 12   | Phase 7 from P7-S7, then Phase 8                                          | Open; each needs its own approval |
 
 ## 3. Rules for a later move
 
