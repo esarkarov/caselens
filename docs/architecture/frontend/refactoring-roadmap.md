@@ -1,6 +1,6 @@
 # Web refactoring roadmap
 
-**Status:** The folder migration ended on 29 December 2026, and batch 12 on 30 December 2026. The owner approved this roadmap on 28 December 2026 and then each batch.
+**Status:** The folder migration ended on 29 December 2026, and batch 12 on 30 December 2026. The approved work on the engineering standard ended on 31 December 2026. The owner approved this roadmap on 28 December 2026 and then each batch.
 **Read it for:** what was done, the rules for a later move, and what comes next. Where a file goes is in the [standard](folder-and-coding-standard.md).
 
 ## 1. Result
@@ -18,7 +18,9 @@ Every feature and every entity in `apps/web/src`, and `shared/`, has the [approv
 | 5    | Batches 1 to 10: safety tests, rules for the new folders, then the moves  | Done                              |
 | 6    | Batch 11: the rules for the old folders removed, the documents corrected  | Done on 29 December 2026          |
 | 7    | Batch 12: later steps that change code, not only places                   | Done; step 3 is left on purpose   |
-| 8    | Forms and M17a (done 2026-12-30), then M17b, Phase 7 and Phase 8          | Open; each needs its own approval |
+| 8    | Forms and M17a                                                            | Done on 30 December 2026          |
+| 9    | The [engineering standard](engineering-standard.md) and its first batches | Done on 31 December 2026          |
+| 10   | M17b, then Phase 7 and Phase 8                                            | Open; each needs its own approval |
 
 ## 3. Rules for a later move
 
