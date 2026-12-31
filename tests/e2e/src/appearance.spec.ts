@@ -208,7 +208,7 @@ for (const theme of ['light', 'dark'] as const) {
     await ask(requester.page);
     await approveCard(requester.page, 'Refund the full order');
     await expect(requester.page.getByRole('status', { name: 'Action result' })).toHaveText(
-      'Waiting for approval: Refund 57.00 USD on order ORD-91C0D4. Nothing has run yet.',
+      'Information: Waiting for approval: Refund 57.00 USD on order ORD-91C0D4. Nothing has run yet.',
     );
     await expectNoSeriousViolations(requester.page, 'case with a proposal and a notice');
     await requester.context.close();
@@ -222,7 +222,7 @@ for (const theme of ['light', 'dark'] as const) {
     await ask(page);
     await approveCard(page, 'Refund the shipping fee');
     await expect(page.getByRole('status', { name: 'Action result' })).toHaveText(
-      'Done: Refund 6.00 USD on order ORD-8F3A21.',
+      'Success: Done: Refund 6.00 USD on order ORD-8F3A21.',
     );
     await expectNoSeriousViolations(page, 'case after an action ran');
     await openCase(page, JOURNEY_CASES.missingFacts);
@@ -383,7 +383,7 @@ test('every other case view the agent proposes draws mono only at the weights sh
   await form.getByLabel('Purchase date').fill('2026-10-02');
   await button(form, 'Send to the agent').click();
   await expect(page.getByRole('status', { name: 'Action result' })).toHaveText(
-    'Sent to the agent. It is working on it.',
+    'Information: Sent to the agent. It is working on it.',
   );
   await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
   await expect(page.getByRole('region', { name: 'Provided by the reviewer' })).toBeVisible();
@@ -467,7 +467,7 @@ test('with the font files blocked, every page is readable and a case can be read
   await expect(page.getByText('Proposed by the agent').first()).toBeVisible();
   await approveCard(page, 'Refund the shipping fee');
   await expect(page.getByRole('status', { name: 'Action result' })).toHaveText(
-    'Done: Refund 6.00 USD on order ORD-8F3A21.',
+    'Success: Done: Refund 6.00 USD on order ORD-8F3A21.',
   );
   expect(blocked).toBeGreaterThan(0);
   await context.close();

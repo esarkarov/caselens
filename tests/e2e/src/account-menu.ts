@@ -8,9 +8,16 @@ export async function openAccountMenu(page: Page) {
   return page.getByRole('menu');
 }
 
-export async function signOut(page: Page): Promise<void> {
+export const signOutQuestion = (page: Page) => page.getByRole('dialog', { name: 'Sign out?' });
+
+export async function askToSignOut(page: Page): Promise<void> {
   const menu = await openAccountMenu(page);
   await menu.getByRole('menuitem', { name: 'Sign out' }).click();
+}
+
+export async function signOut(page: Page): Promise<void> {
+  await askToSignOut(page);
+  await signOutQuestion(page).getByRole('button', { name: 'Sign out' }).click();
 }
 
 export async function chooseTheme(page: Page, theme: 'System' | 'Light' | 'Dark'): Promise<void> {

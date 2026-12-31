@@ -66,7 +66,7 @@ async function requestRefund(browser: Browser): Promise<void> {
   );
   await approveCard(page, 'Refund the full order');
   await expect(page.getByRole('status', { name: 'Action result' })).toHaveText(
-    `Waiting for approval: ${FULL_REFUND}. Nothing has run yet.`,
+    `Information: Waiting for approval: ${FULL_REFUND}. Nothing has run yet.`,
   );
   await page.context().close();
 }

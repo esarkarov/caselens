@@ -221,20 +221,20 @@ test('journey 1: late delivery, the draft is edited and revised, the refund and 
   await page.keyboard.type(addition);
   await expect(button(reply, 'Send for approval')).toBeDisabled();
   await (await enabled(button(reply, 'Request revision'))).click();
-  await expect(result(page)).toHaveText('Sent to the agent. It is working on it.');
+  await expect(result(page)).toHaveText('Information: Sent to the agent. It is working on it.');
   await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
   await expect(card(page, 'Reply to the customer').getByLabel('Draft text')).toHaveValue(
     new RegExp(`${addition.trim()}$`),
   );
 
   await approveCard(page, 'Refund the shipping fee');
-  await expect(result(page)).toHaveText('Done: Refund 6.00 USD on order ORD-8F3A21.');
+  await expect(result(page)).toHaveText('Success: Done: Refund 6.00 USD on order ORD-8F3A21.');
   await expectDone(page, 'Refund 6.00 USD on order ORD-8F3A21');
   await expect(caseView(page)).toContainText('Done: Refund 6.00 USD on order ORD-8F3A21');
 
   await (await enabled(button(card(page, 'Reply to the customer'), 'Send for approval'))).click();
   await expectDone(page, 'Send this reply to the customer by email');
-  await expect(result(page)).toHaveText('Done: Send this reply to the customer by email.');
+  await expect(result(page)).toHaveText('Success: Done: Send this reply to the customer by email.');
   await expect(requests(page).getByRole('listitem')).toHaveCount(2);
   await expect(requests(page)).not.toContainText('Waiting');
 
@@ -273,7 +273,7 @@ async function requestAboveLimit(page: Page) {
   await expect(refund).toContainText(FULL_REFUND);
   await approveCard(page, 'Refund the full order');
   await expect(result(page)).toHaveText(
-    `Waiting for approval: ${FULL_REFUND}. Nothing has run yet.`,
+    `Information: Waiting for approval: ${FULL_REFUND}. Nothing has run yet.`,
   );
   await expect(requests(page).getByRole('listitem')).toContainText('Status: Waiting for approval');
 
@@ -345,7 +345,7 @@ test('journey 1 with the keyboard only: the refund is approved and a revision of
   await page.keyboard.press('Tab');
   await expect(button(asked, 'Approve')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(result(page)).toHaveText('Done: Refund 6.00 USD on order ORD-8F3A21.');
+  await expect(result(page)).toHaveText('Success: Done: Refund 6.00 USD on order ORD-8F3A21.');
 
   const reply = card(page, 'Reply to the customer');
   await tabTo(page, reply.getByLabel('Draft text'));
@@ -355,7 +355,7 @@ test('journey 1 with the keyboard only: the refund is approved and a revision of
   await page.keyboard.press('Tab');
   await expect(button(reply, 'Request revision')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(result(page)).toHaveText('Sent to the agent. It is working on it.');
+  await expect(result(page)).toHaveText('Information: Sent to the agent. It is working on it.');
   await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
   await expect(card(page, 'Reply to the customer').getByLabel('Draft text')).toHaveValue(
     /Thank you!$/,
@@ -522,10 +522,10 @@ test('journey 3: account access flag, escalation instead of a refund, no sensiti
 
   await approveCard(page, 'Escalate to tier 2');
   await expectDone(page, 'Escalate this case');
-  await expect(result(page)).toHaveText(/^Done: Escalate this case\. /);
+  await expect(result(page)).toHaveText(/^Success: Done: Escalate this case\. /);
   await (await enabled(button(card(page, 'Reply to the customer'), 'Send for approval'))).click();
   await expectDone(page, 'Send this reply to the customer by email');
-  await expect(result(page)).toHaveText('Done: Send this reply to the customer by email.');
+  await expect(result(page)).toHaveText('Success: Done: Send this reply to the customer by email.');
 
   const actions = await recorded(page, opened.sessionId);
   expect(actions.map((action) => [action.actionId, action.status]).sort()).toEqual([
@@ -561,7 +561,7 @@ test('journey 4: missing facts, a form, a re-plan of the same surface, then a no
   await form.getByLabel('Order number').fill('ORD-0A1B2C');
   await form.getByLabel('Purchase date').fill('2026-10-02');
   await button(form, 'Send to the agent').click();
-  await expect(result(page)).toHaveText('Sent to the agent. It is working on it.');
+  await expect(result(page)).toHaveText('Information: Sent to the agent. It is working on it.');
   await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
 
   await expect(page.getByRole('form', { name: 'Missing facts' })).toHaveCount(0);
@@ -579,7 +579,7 @@ test('journey 4: missing facts, a form, a re-plan of the same surface, then a no
   await expect(note).toContainText('Add this note to the case');
   await (await enabled(button(note, 'Send for approval'))).click();
   await expectDone(page, 'Add this note to the case');
-  await expect(result(page)).toHaveText('Done: Add this note to the case.');
+  await expect(result(page)).toHaveText('Success: Done: Add this note to the case.');
 
   const actions = await recorded(page, sessionId);
   expect(actions).toHaveLength(1);

@@ -272,7 +272,7 @@ test('an approved refund is answered in view on a phone, once, without changing 
 
   await approveCard(page, 'Refund the shipping fee');
 
-  const answer = 'Done: Refund 6.00 USD on order ORD-8F3A21.';
+  const answer = 'Success: Done: Refund 6.00 USD on order ORD-8F3A21.';
   await expect(result(page)).toHaveText(answer);
   await expect(result(page)).toBeInViewport({ ratio: 1 });
   await expect(result(page)).toBeFocused();

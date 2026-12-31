@@ -219,7 +219,7 @@ test('Cancel sends no request, Approve sends one, and the result names the actio
   await page.keyboard.press('Tab');
   await expect(button(dialog, 'Approve')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(result(page)).toHaveText(`Done: ${REFUND}.`);
+  await expect(result(page)).toHaveText(`Success: Done: ${REFUND}.`);
   await expect(result(page)).toBeFocused();
   expect(sent.filter((path) => path.endsWith('/actions'))).toHaveLength(1);
   expect(sent).toHaveLength(1);
@@ -265,13 +265,13 @@ test('on a phone the draft is opened, edited, kept through tabs and widths, and 
 
   await expect(send).toHaveAccessibleDescription(/Request a revision first\.$/);
   await button(reply, 'Request revision').click();
-  await expect(result(page)).toHaveText('Sent to the agent. It is working on it.');
+  await expect(result(page)).toHaveText('Information: Sent to the agent. It is working on it.');
   await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
   await button(reply, 'Read and edit the draft').click();
   await expect(draft).toHaveValue(/ Thank you for waiting\.$/);
   await expect(send).toBeEnabled();
   await send.click();
-  await expect(result(page)).toHaveText(`Done: ${REPLY}.`);
+  await expect(result(page)).toHaveText(`Success: Done: ${REPLY}.`);
   await page.context().close();
 });
 
@@ -439,7 +439,7 @@ for (const width of [1440, 390]) {
     const cursor = await selection();
 
     await approveCard(page, 'Refund the shipping fee');
-    await expect(result(page)).toHaveText(`Done: ${REFUND}.`);
+    await expect(result(page)).toHaveText(`Success: Done: ${REFUND}.`);
     await expect(page.getByTestId('workspace-panes')).toContainText(`Done: ${REFUND}`);
     await expect(draft).toBeVisible();
     await expect(draft).toHaveValue(edited);
@@ -456,7 +456,7 @@ for (const width of [1440, 390]) {
     const action = posted('/actions');
     await button(reply, 'Send for approval').click();
     expect((await action).postData()).toContain(JSON.stringify(edited));
-    await expect(result(page)).toHaveText(`Done: ${REPLY}.`);
+    await expect(result(page)).toHaveText(`Success: Done: ${REPLY}.`);
     await page.context().close();
   });
 }
@@ -608,7 +608,7 @@ for (const width of [1440, 390]) {
     await openCase(page, USERS.tier1.email, JOURNEY_CASES.lateDelivery);
     await ask(page);
     await approveCard(page, 'Refund the shipping fee');
-    await expect(result(page)).toHaveText(`Done: ${REFUND}.`);
+    await expect(result(page)).toHaveText(`Success: Done: ${REFUND}.`);
     await expect(card(page, 'Refund the shipping fee')).toHaveCount(0);
 
     await ask(page);
@@ -659,7 +659,7 @@ test('a rejected proposal is a decision of a person, in both open tabs, the repl
   await button(dialog, 'Reject proposal').dblclick();
 
   await expect(result(page)).toHaveText(
-    `Proposal rejected: ${REFUND}. Your reason is stored. Nothing ran, and no run was started.`,
+    `Information: Proposal rejected: ${REFUND}. Your reason is stored. Nothing ran, and no run was started.`,
   );
   const NEXT_RUN = 'The agent is told about this when you start the next run.';
   const REPLY_WARNING =
@@ -708,7 +708,7 @@ test('a rejected proposal is a decision of a person, in both open tabs, the repl
   await expect(card(page, 'Refund the shipping fee')).toBeVisible();
   await expect(page.getByText(REPLY_WARNING)).toHaveCount(0);
   await approveCard(page, 'Refund the shipping fee');
-  await expect(result(page)).toHaveText(`Done: ${REFUND}.`);
+  await expect(result(page)).toHaveText(`Success: Done: ${REFUND}.`);
   await showPane(page, 'Record');
   await expect(page.getByRole('list', { name: 'Rejected proposals' })).toContainText(
     `Proposal rejected by ${USERS.tier1.name}`,

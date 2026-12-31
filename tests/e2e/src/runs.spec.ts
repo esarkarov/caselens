@@ -3,7 +3,7 @@ import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import AxeBuilder from '@axe-core/playwright';
 import type { APIRequestContext, Page } from '@playwright/test';
 
-import { accountButton, signOut } from './account-menu';
+import { accountButton, signOut, signOutQuestion } from './account-menu';
 import type { StreamRecord } from './harness/server';
 import { expect, test } from './policy-watch';
 import {
@@ -469,10 +469,17 @@ test('a 401 while a sign-out waits for its answer signs out here and in another 
   });
   await signOut(page);
   expect(await signedOutOnServer).toBe(200);
-  await expect(page.getByText('Signing out…')).toBeVisible();
+  const question = signOutQuestion(page);
+  await expect(question.getByRole('button', { name: 'Signing out…' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(question).toBeVisible();
 
   const refused = page.waitForResponse((response) => response.status() === 401);
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Audit' }).click();
+  // The dialog covers the page, so no mouse reaches the link.
+  await page
+    .getByRole('navigation', { name: 'Main', includeHidden: true })
+    .getByRole('link', { name: 'Audit', includeHidden: true })
+    .dispatchEvent('click');
   await refused;
 
   await expect(other).toHaveURL(/\/sign-in\?reason=signed-out$/);
@@ -540,7 +547,10 @@ test('a sign-out the server does not confirm keeps the session and the page, and
   await signOut(page);
 
   await expect(
-    problem(page, 'Not signed out: the server did not confirm it. Try again.'),
+    problem(
+      page,
+      'Result not known. The server did not confirm that you are signed out. Try again.',
+    ),
   ).toBeVisible();
   await expect(investigation(page)).toBeVisible();
   await expect(page).toHaveURL(/\/cases\/[^/]+$/);

@@ -1,7 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { APIRequestContext, Browser, BrowserContext, Locator, Page } from '@playwright/test';
 
-import { accountButton, openAccountMenu, signOut } from './account-menu';
+import {
+  accountButton,
+  askToSignOut,
+  openAccountMenu,
+  signOut,
+  signOutQuestion,
+} from './account-menu';
 import { approveCard } from './approve-card';
 import { expect, test } from './policy-watch';
 import {
@@ -25,7 +31,8 @@ type Theme = 'light' | 'dark';
 
 const SIDEBAR_COOKIE = 'cl-sidebar';
 const WIDTH: Readonly<Record<Choice, number>> = { expanded: 216, rail: 60 };
-const NOT_CONFIRMED = 'Not signed out: the server did not confirm it. Try again.';
+const NOT_CONFIRMED =
+  'Result not known. The server did not confirm that you are signed out. Try again.';
 
 const button = (scope: Page | Locator, name: string) => scope.getByRole('button', { name });
 const sidebar = (page: Page) => page.locator('[data-shell] > [data-nav-surface]');
@@ -112,7 +119,7 @@ async function requestApproval(browser: Browser): Promise<void> {
   await ask(page);
   await approveCard(page, 'Refund the full order');
   await expect(page.getByRole('status', { name: 'Action result' })).toHaveText(
-    'Waiting for approval: Refund 57.00 USD on order ORD-91C0D4. Nothing has run yet.',
+    'Information: Waiting for approval: Refund 57.00 USD on order ORD-91C0D4. Nothing has run yet.',
   );
   await context.close();
 }
@@ -360,7 +367,7 @@ for (const [where, width] of [
   ['the rail', 1280],
   ['the drawer', 390],
 ] as const) {
-  test(`sign-out from ${where}: a failure shows outside the menu, unsent text asks first, and both give focus back`, async ({
+  test(`sign-out from ${where}: it always asks, an unknown result shows in the dialog, and Stay gives focus back`, async ({
     browser,
   }) => {
     test.setTimeout(120_000);
@@ -371,8 +378,10 @@ for (const [where, width] of [
     const fromDrawer = where === 'the drawer';
     const start = async () => {
       if (fromDrawer) await button(page, 'Open navigation').click();
-      await signOut(page);
+      await askToSignOut(page);
     };
+    const question = signOutQuestion(page);
+    const lost = question.getByText('Text you have not sent will be lost.');
     const focusBack = fromDrawer ? button(page, 'Open navigation') : accountButton(page);
 
     await page.route('**/api/v1/auth/sign-out', (route) =>
@@ -382,14 +391,24 @@ for (const [where, width] of [
       }),
     );
     await start();
-    const failure = page.getByRole('alert').filter({ hasText: NOT_CONFIRMED });
+    await expect(button(question, 'Stay')).toBeFocused();
+    await expect(lost).toHaveCount(0);
+    await expectNoSeriousViolations(page, `${where}: question`);
+    await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
+    await expect(focusBack).toBeFocused();
+
+    await start();
+    await button(question, 'Sign out').click();
+    const failure = question.getByRole('alert').filter({ hasText: NOT_CONFIRMED });
     await expect(failure).toBeVisible();
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(drawer(page)).toHaveCount(0);
-    await expect(focusBack).toBeFocused();
+    await expect(button(question, 'Try again')).toBeFocused();
     await expect(page.getByTestId('investigation')).toBeVisible();
     await expectNoSeriousViolations(page, `${where}: failure`);
-    await button(page, 'Dismiss').click();
+    await button(question, 'Stay').click();
+    await expect(question).toHaveCount(0);
     await expect(failure).toHaveCount(0);
     await expect(focusBack).toBeFocused();
     await page.unroute('**/api/v1/auth/sign-out');
@@ -397,8 +416,7 @@ for (const [where, width] of [
     await showPane(page, 'Activity');
     await page.getByLabel('Question for the agent').fill('Unsent words');
     await start();
-    const question = page.getByRole('dialog', { name: 'Sign out?' });
-    await expect(question).toBeVisible();
+    await expect(lost).toBeVisible();
     await expect(button(question, 'Stay')).toBeFocused();
     await button(question, 'Stay').click();
     await expect(question).toHaveCount(0);
@@ -406,7 +424,7 @@ for (const [where, width] of [
     await expect(page.getByLabel('Question for the agent')).toHaveValue('Unsent words');
 
     await start();
-    await button(page.getByRole('dialog', { name: 'Sign out?' }), 'Sign out').click();
+    await button(question, 'Sign out').click();
     await expect(page).toHaveURL(/\/sign-in\?reason=signed-out$/);
     await expect(page).toHaveTitle('Sign in · CaseLens');
     await context.close();
