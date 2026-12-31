@@ -102,7 +102,17 @@ describe('success', () => {
       'executing',
       'pending_approval',
       'proposal_rejected',
+      'reject_cancelled',
       'reject_recorded',
+    ]);
+  });
+
+  it('leaves an answer nobody knows a warning, never an error', () => {
+    expect(kindsWhere((outcome) => toneOf(outcome) === 'warning')).toEqual([
+      'result_not_known',
+      'server_error',
+      'unexpected',
+      'unreached',
     ]);
   });
 });

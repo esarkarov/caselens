@@ -4,14 +4,19 @@ import { Dialog } from 'radix-ui';
 import { useRef, type ReactNode, type Ref, type RefObject } from 'react';
 
 import { Button } from '@/shared/ui/button';
+import { Message } from '@/shared/ui/message';
 import { unbroken } from '@/shared/ui/unbroken';
 
 export interface ModalProps {
   readonly open: boolean;
   readonly title: string;
   readonly description: string;
+  /** What the person would lose. It is part of the description that is read out. */
+  readonly warning?: string | undefined;
   /** Escape, a click outside or the cancel button; a confirmed dialog closes through `open`. */
   readonly onDismiss: () => void;
+  /** Its request is on its way: it cannot be dismissed until the answer comes. */
+  readonly locked?: boolean;
   /** Places focus after a dismissal; without it, and after a confirmation, the caller does. */
   readonly focusAfterDismiss?: (opener: HTMLElement | null) => void;
   /** Takes the focus when the dialog opens; without it, the first control does. */
@@ -23,7 +28,9 @@ export function Modal({
   open,
   title,
   description,
+  warning,
   onDismiss,
+  locked = false,
   focusAfterDismiss,
   initialFocus,
   children,
@@ -35,7 +42,7 @@ export function Modal({
     <Dialog.Root
       open={open}
       onOpenChange={(next) => {
-        if (next) return;
+        if (next || locked) return;
         dismissed.current = focusAfterDismiss;
         onDismiss();
       }}
@@ -59,7 +66,12 @@ export function Modal({
           }}
         >
           <Dialog.Title className="text-view-heading">{unbroken(title)}</Dialog.Title>
-          <Dialog.Description className="text-ink2">{unbroken(description)}</Dialog.Description>
+          <Dialog.Description asChild>
+            <div className="flex flex-col gap-3">
+              <p className="text-ink2">{unbroken(description)}</p>
+              {warning === undefined ? null : <Message tone="warning" title={warning} />}
+            </div>
+          </Dialog.Description>
           {children}
         </Dialog.Content>
       </Dialog.Portal>
@@ -75,14 +87,15 @@ export const ModalActions = ({ children }: Readonly<{ children: ReactNode }>) =>
   <div className="flex max-w-full flex-wrap gap-2.5 self-end *:grow">{children}</div>
 );
 
-/** Dismisses the surrounding `Modal`. */
+/** Dismisses the surrounding `Modal`. In a `locked` one it is shown as unavailable. */
 export function ModalCancel({
   children = 'Cancel',
+  locked = false,
   ref,
-}: Readonly<{ children?: ReactNode; ref?: Ref<HTMLButtonElement> }>) {
+}: Readonly<{ children?: ReactNode; locked?: boolean; ref?: Ref<HTMLButtonElement> }>) {
   return (
     <Dialog.Close asChild>
-      <Button ref={ref} variant="outline">
+      <Button ref={ref} variant="outline" aria-disabled={locked ? true : undefined}>
         {children}
       </Button>
     </Dialog.Close>

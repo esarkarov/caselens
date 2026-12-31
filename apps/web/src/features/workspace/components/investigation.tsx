@@ -191,6 +191,7 @@ export function Investigation({
         rejection={rejecting.rejection}
         ended={rejecting.ended}
         problem={rejecting.problem}
+        problemUnknown={rejecting.problemUnknown}
         sending={rejecting.sending}
         onConfirm={rejecting.confirmReject}
         onCancel={rejecting.cancelReject}

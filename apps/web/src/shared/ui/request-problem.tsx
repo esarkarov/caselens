@@ -1,63 +1,120 @@
+'use client';
+
+import { FileQuestionMark, LockKeyhole, LogIn, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 import { ApiError, isRequestNotVerified, tooManyRequestsWait } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
+import { Message } from '@/shared/ui/message';
+import { titleAndDetail } from '@/shared/utils/title-and-detail';
 
-const MESSAGES: Readonly<Partial<Record<number, string>>> = {
-  400: 'That page does not exist.',
-  403: 'Your role has no access to this.',
-  404: 'That page does not exist.',
+interface Answer {
+  readonly icon: LucideIcon;
+  readonly title: string;
+  readonly detail?: ReactNode;
+}
+
+const NOT_FOUND: Answer = { icon: FileQuestionMark, title: 'That page does not exist.' };
+
+/** What the server answered for good: no fault, and trying again changes nothing. */
+const ANSWERS: Readonly<Partial<Record<number, Answer>>> = {
+  400: NOT_FOUND,
+  401: {
+    icon: LogIn,
+    title: 'You are signed out.',
+    detail: (
+      <Link className={`text-accent underline ${FOCUS_RING}`} href="/sign-in">
+        Sign in
+      </Link>
+    ),
+  },
+  403: {
+    icon: LockKeyhole,
+    title: 'Your role has no access to this.',
+    detail: 'An administrator can change your role.',
+  },
+  404: NOT_FOUND,
 };
+
+export interface RetryOffer {
+  /** Says what could not be loaded. */
+  readonly missing: string;
+  readonly onRetry: () => void;
+  /** The last answer is still on the page, so this is a warning and no error. */
+  readonly kept?: boolean;
+  /** The new request is on its way while this message stays. */
+  readonly retrying?: boolean;
+  /** Takes the focus if the message goes while the focus is in it. */
+  readonly focusAfter?: RefObject<HTMLElement | null>;
+}
 
 export interface RequestProblemProps {
   readonly error: unknown;
   /** For one part of a page: says what is missing and offers to ask again without a reload. */
-  readonly retry?: { readonly missing: string; readonly onRetry: () => void };
+  readonly retry?: RetryOffer;
 }
 
+/** Reads the ref late: an element around the message is set only after the message's own effects. */
+const focusOn = (target: RefObject<HTMLElement | null> | undefined) => target?.current?.focus();
+
+function RetryProblem({
+  wait,
+  missing,
+  onRetry,
+  kept = false,
+  retrying = false,
+  focusAfter,
+}: RetryOffer & Readonly<{ wait: string | null }>) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const message = ref.current;
+    // React runs this before it takes the message off the page, so the focus is still in it.
+    return () => {
+      if (message?.contains(document.activeElement)) focusOn(focusAfter);
+    };
+  }, [focusAfter]);
+  const text = `${missing}${wait === null ? '' : ` Too many requests in a short time. Try again ${wait}.`}`;
+  return (
+    <div ref={ref}>
+      <Message
+        tone={kept ? 'warning' : 'problem'}
+        {...titleAndDetail(text)}
+        action={
+          <Button
+            variant="outline"
+            size="small"
+            pending={retrying}
+            pendingWords="Trying again…"
+            onClick={onRetry}
+          >
+            Try again
+          </Button>
+        }
+        // Without the role while it tries again, so that the same failure is announced once more.
+        {...(retrying ? {} : { live: { role: 'alert' } })}
+      />
+    </div>
+  );
+}
+
+/** Why a page or a part of it is not here. A failed read changes nothing on the server. */
 export function RequestProblem({ error, retry }: RequestProblemProps) {
   const status = error instanceof ApiError ? error.status : 0;
   const wait = tooManyRequestsWait(error);
-  if (retry !== undefined && status !== 401 && !isRequestNotVerified(error)) {
-    return (
-      <div role="alert" className="flex flex-wrap items-center gap-3 text-body text-ink">
-        <p>
-          {retry.missing}
-          {wait === null ? null : ` Too many requests in a short time. Try again ${wait}.`}
-        </p>
-        <Button variant="outline" size="small" onClick={retry.onRetry}>
-          Try again
-        </Button>
-      </div>
-    );
+  const outOfDate = isRequestNotVerified(error);
+  if (retry !== undefined && status !== 401 && !outOfDate) {
+    return <RetryProblem wait={wait} {...retry} />;
   }
-  if (isRequestNotVerified(error)) {
-    return (
-      <p role="alert" className="text-body text-ink">
-        This page is out of date. Reload the page.
-      </p>
-    );
+  const answer = outOfDate ? undefined : ANSWERS[status];
+  if (answer !== undefined) {
+    return <Message tone="progress" {...answer} live={{ role: 'alert' }} />;
   }
-  if (wait !== null) {
-    return (
-      <p role="alert" className="text-body text-ink">
-        {`Too many requests in a short time, so nothing was loaded. Reload the page ${wait}.`}
-      </p>
-    );
-  }
-  return (
-    <p role="alert" className="text-body text-ink">
-      {status === 401 ? (
-        <>
-          You are signed out.{' '}
-          <Link className={`text-accent underline ${FOCUS_RING}`} href="/sign-in">
-            Sign in
-          </Link>
-        </>
-      ) : (
-        (MESSAGES[status] ?? 'Something went wrong. Reload the page to try again.')
-      )}
-    </p>
-  );
+  const text = outOfDate
+    ? 'This page is out of date. Reload the page.'
+    : wait === null
+      ? 'Something went wrong. Reload the page to try again.'
+      : `Too many requests in a short time, so nothing was loaded. Reload the page ${wait}.`;
+  return <Message tone="problem" {...titleAndDetail(text)} live={{ role: 'alert' }} />;
 }

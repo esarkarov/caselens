@@ -548,19 +548,23 @@ describe('Investigation', () => {
       await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
     };
 
-    it('asks first while the question field holds text, and not once it is empty', async () => {
+    it('names the text of the question field, and no lost text once it is empty', async () => {
+      const LOST = 'Text you have not sent will be lost.';
       const user = showSignedIn(snapshot(0));
       const field = screen.getByLabelText('Question for the agent');
 
       await user.type(field, 'Why is it late?');
       await signOut(user);
-      expect(screen.getByRole('dialog', { name: 'Sign out?' })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Sign out?' })).toHaveTextContent(LOST);
       await user.click(screen.getByRole('button', { name: 'Stay' }));
       expect(field).toHaveValue('Why is it late?');
 
       await user.clear(field);
       await signOut(user);
-      expect(screen.queryByRole('dialog')).toBeNull();
+      const question = screen.getByRole('dialog', { name: 'Sign out?' });
+      expect(question).not.toHaveTextContent(LOST);
+      expect(commands()).toEqual([]);
+      await user.click(within(question).getByRole('button', { name: 'Sign out' }));
       await waitFor(() => {
         expect(commands().map((request) => request.path)).toEqual(['/api/v1/auth/sign-out']);
       });

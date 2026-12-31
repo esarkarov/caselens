@@ -1,4 +1,6 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/shared/api-client';
@@ -72,8 +74,101 @@ describe('RequestProblem', () => {
     );
   });
 
+  it.each([
+    [401, 'unauthenticated', 'Information', 'lucide-log-in'],
+    [403, 'forbidden', 'Information', 'lucide-lock-keyhole'],
+    [404, 'not_found', 'Information', 'lucide-file-question-mark'],
+    [429, 'too_many_requests', 'Error', 'lucide-octagon-alert'],
+    [500, 'internal_error', 'Error', 'lucide-octagon-alert'],
+  ])('tells the kind of a %i by an icon and a hidden word', (status, code, word, icon) => {
+    const { container } = render(<RequestProblem error={new ApiError(status, envelope(code))} />);
+
+    expect(container.querySelector('svg')).toHaveClass(icon);
+    expect(screen.getByText(`${word}:`)).toHaveClass('sr-only');
+  });
+
+  it('says that trying again does not change what a role may see', () => {
+    render(<RequestProblem error={new ApiError(403, envelope('forbidden'))} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Your role has no access to this. An administrator can change your role.',
+    );
+  });
+
   describe('for one part of a page', () => {
     const missing = 'The list could not be loaded.';
+
+    it('is a warning while the last answer is still shown', () => {
+      const part = (kept: boolean) => (
+        <RequestProblem
+          error={new ApiError(500, envelope('internal_error'))}
+          retry={{ missing, onRetry: vi.fn(), kept }}
+        />
+      );
+      const { rerender } = render(part(false));
+      expect(screen.getByText('Error:')).toBeInTheDocument();
+
+      rerender(part(true));
+
+      expect(screen.getByText('Warning:')).toBeInTheDocument();
+      expect(screen.queryByText('Error:')).toBeNull();
+    });
+
+    it('while it asks again, keeps the button and its focus, and announces a new failure', async () => {
+      const user = userEvent.setup();
+      const onRetry = vi.fn();
+      const part = (retrying: boolean) => (
+        <RequestProblem
+          error={new ApiError(500, envelope('internal_error'))}
+          retry={{ missing, onRetry, kept: true, retrying }}
+        />
+      );
+      const { rerender } = render(part(false));
+      const first = screen.getByRole('alert');
+      const button = screen.getByRole('button', { name: 'Try again' });
+      await user.click(button);
+
+      rerender(part(true));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByText(missing)).toBeInTheDocument();
+      expect(button).toHaveAccessibleName('Trying again…');
+      expect(button).toHaveFocus();
+      await user.click(button);
+      expect(onRetry).toHaveBeenCalledOnce();
+
+      rerender(part(false));
+      expect(screen.getByRole('alert')).not.toBe(first);
+      expect(button).toHaveAccessibleName('Try again');
+      expect(button).toHaveFocus();
+    });
+
+    it('gives its focus away when it goes, and takes none from elsewhere', () => {
+      function Page({ failed }: Readonly<{ failed: boolean }>) {
+        const place = useRef<HTMLDivElement>(null);
+        return (
+          <>
+            <input aria-label="Elsewhere" />
+            <div ref={place} tabIndex={-1} data-testid="place">
+              {failed ? (
+                <RequestProblem
+                  error={null}
+                  retry={{ missing, onRetry: vi.fn(), focusAfter: place }}
+                />
+              ) : null}
+            </div>
+          </>
+        );
+      }
+      const { rerender } = render(<Page failed />);
+      screen.getByRole('button').focus();
+      rerender(<Page failed={false} />);
+      expect(screen.getByTestId('place')).toHaveFocus();
+
+      rerender(<Page failed />);
+      screen.getByRole('textbox').focus();
+      rerender(<Page failed={false} />);
+      expect(screen.getByRole('textbox')).toHaveFocus();
+    });
 
     it('says what is missing and asks again without a reload', () => {
       const onRetry = vi.fn();

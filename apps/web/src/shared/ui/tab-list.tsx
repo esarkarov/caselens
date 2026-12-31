@@ -12,9 +12,9 @@ const TAB = [
 
 /**
  * The list scrolls and so cuts off what stands out: its padding holds the focus ring, also after
- * the browser scrolled to a focused tab. The tabs stand closer on a phone, so that four fit.
+ * the browser scrolled to a focused tab. Below 390 px the tabs stand closer, so that four fit.
  */
-const LIST = '-m-1.5 flex scroll-px-1.5 gap-x-5.5 overflow-x-auto p-1.5 max-[400px]:gap-x-2';
+const LIST = '-m-1.5 flex scroll-px-1.5 gap-x-5.5 overflow-x-auto p-1.5 max-[389px]:gap-x-2';
 
 /** The padding of `LIST` in pixels. */
 const RING_SPACE = 6;

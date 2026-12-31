@@ -2,9 +2,13 @@
 
 import { useId, useRef, useState, type SyntheticEvent } from 'react';
 
+import type { Tone } from '@/shared/models/tone';
 import { Button } from '@/shared/ui/button';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
+import { FieldProblem } from '@/shared/ui/field-problem';
+import { Message } from '@/shared/ui/message';
 import { Modal, ModalActions, ModalCancel, type ModalProps } from '@/shared/ui/modal';
+import { resultNotKnown, titleAndDetail } from '@/shared/utils/title-and-detail';
 
 /** The bound of a reject reason on the server: 1 to 500 characters after trimming. */
 export const MAX_REASON = 500;
@@ -15,8 +19,12 @@ export interface ReasonDialogProps extends Omit<ModalProps, 'children'> {
   readonly onConfirm: (reason: string) => void;
   /** Why nothing can be confirmed any more. The text stays, to be copied. */
   readonly ended?: string | null;
+  /** `progress` when somebody else has decided meanwhile, which is no error. */
+  readonly endedTone?: Tone;
   /** Why the last confirmation came to nothing. The text stays and can be sent again. */
   readonly problem?: string | null;
+  /** The server may have stored that confirmation all the same. */
+  readonly problemUnknown?: boolean;
   /** A confirmation is on its way: the text can't change and nothing is sent twice. */
   readonly sending?: boolean;
 }
@@ -25,9 +33,14 @@ function ReasonForm({
   confirmLabel,
   onConfirm,
   ended = null,
+  endedTone = 'problem',
   problem = null,
+  problemUnknown = false,
   sending = false,
-}: Pick<ReasonDialogProps, 'confirmLabel' | 'onConfirm' | 'ended' | 'problem' | 'sending'>) {
+}: Pick<
+  ReasonDialogProps,
+  'confirmLabel' | 'onConfirm' | 'ended' | 'endedTone' | 'problem' | 'problemUnknown' | 'sending'
+>) {
   const [reason, setReason] = useState('');
   const [missing, setMissing] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -48,14 +61,19 @@ function ReasonForm({
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-3">
       {ended === null ? null : (
-        <p role="alert" className="font-medium text-bad">
-          {ended} Your reason was not saved. You can copy it from here.
-        </p>
+        <Message
+          tone={endedTone}
+          title={ended}
+          detail="Your reason was not saved. You can copy it from here."
+          live={{ role: 'alert' }}
+        />
       )}
       {problem === null || ended !== null ? null : (
-        <p role="alert" className="font-medium text-bad">
-          {problem}
-        </p>
+        <Message
+          tone={problemUnknown ? 'warning' : 'problem'}
+          {...(problemUnknown ? resultNotKnown(problem) : titleAndDetail(problem))}
+          live={{ role: 'alert' }}
+        />
       )}
       <label htmlFor={fieldId} className={FIELD_LABEL}>
         Reason
@@ -80,14 +98,12 @@ function ReasonForm({
         At most {MAX_REASON} characters.
       </p>
       {missing && ended === null ? (
-        <p id={errorId} role="alert" className="font-medium text-bad">
-          Enter a reason before you reject.
-        </p>
+        <FieldProblem id={errorId}>Enter a reason before you reject.</FieldProblem>
       ) : null}
       <ModalActions>
         <ModalCancel>{ended === null ? 'Cancel' : 'Close'}</ModalCancel>
         {ended === null ? (
-          <Button type="submit" variant="outline" aria-disabled={sending ? true : undefined}>
+          <Button type="submit" variant="outline" pending={sending} pendingWords="Rejecting…">
             {confirmLabel}
           </Button>
         ) : null}
@@ -101,7 +117,9 @@ export function ReasonDialog({
   confirmLabel,
   onConfirm,
   ended,
+  endedTone = 'problem',
   problem,
+  problemUnknown,
   sending,
   ...modal
 }: ReasonDialogProps) {
@@ -111,7 +129,9 @@ export function ReasonDialog({
         confirmLabel={confirmLabel}
         onConfirm={onConfirm}
         ended={ended ?? null}
+        endedTone={endedTone}
         problem={problem ?? null}
+        problemUnknown={problemUnknown ?? false}
         sending={sending ?? false}
       />
     </Modal>

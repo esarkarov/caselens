@@ -662,7 +662,7 @@ describe('when the action offers cannot be read (B87)', () => {
     expect(pane('Case view')).toHaveTextContent('This could not be loaded.');
 
     server.actions = [200, OFFERS];
-    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(
       await within(pane('Case view')).findByText('Send this email reply to the customer'),

@@ -10,6 +10,8 @@ export interface RejectDialogProps {
   readonly ended: string | null;
   /** Why the server did not store the last try; the reason stays and can be sent again. */
   readonly problem: string | null;
+  /** The server may have stored that try all the same. */
+  readonly problemUnknown: boolean;
   readonly sending: boolean;
   readonly onConfirm: (reason: string) => void;
   readonly onCancel: () => void;
@@ -34,6 +36,7 @@ export function RejectDialog({
   rejection,
   ended,
   problem,
+  problemUnknown,
   sending,
   onConfirm,
   onCancel,
@@ -44,6 +47,7 @@ export function RejectDialog({
       open={rejection !== null}
       ended={ended}
       problem={problem}
+      problemUnknown={problemUnknown}
       sending={sending}
       title={words.title}
       description={rejection?.summary == null ? words.ask : `${rejection.summary}. ${words.ask}`}

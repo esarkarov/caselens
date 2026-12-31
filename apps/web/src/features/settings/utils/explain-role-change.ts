@@ -43,7 +43,8 @@ export function toneOfRoleChange(outcome: RoleChangeOutcome): Tone {
     case 'conflict':
     case 'signed_out':
     case 'rate_limited':
-    case 'failed':
       return 'problem';
+    case 'failed':
+      return 'warning';
   }
 }

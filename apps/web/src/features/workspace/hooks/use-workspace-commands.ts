@@ -498,6 +498,7 @@ export function useWorkspaceCommands(
       ended: rejectEnded,
       /** Why the last try was not stored, while the same dialog can still send another. */
       problem: rejectEnded === null ? (problem?.words ?? null) : null,
+      problemUnknown: problem?.unknown ?? false,
       sending: decline.sending,
       requestReject,
       confirmReject,

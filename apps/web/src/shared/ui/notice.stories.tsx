@@ -15,9 +15,32 @@ type Story = StoryObj<typeof meta>;
 
 export const Success: Story = {};
 
+/** A quiet line with room for the answer, so that nothing moves when it comes. */
+export const Sending: Story = {
+  args: {
+    notice: {
+      id: 1,
+      tone: 'sending',
+      text: 'Sending your decision… Refund 12.00 USD on order EX-1001',
+      roomFor: 'The server ran the action. Refund 12.00 USD on order EX-1001',
+    },
+  },
+};
+
 export const Progress: Story = {
   args: {
     notice: { id: 1, tone: 'progress', text: 'Waiting for approval. Nothing has run yet.' },
+  },
+};
+
+/** Nobody knows the result, so it is neither a success nor a failure. */
+export const Warning: Story = {
+  args: {
+    notice: {
+      id: 1,
+      tone: 'warning',
+      text: 'The server had an error, so the result is not known. Check the case before you try again.',
+    },
   },
 };
 

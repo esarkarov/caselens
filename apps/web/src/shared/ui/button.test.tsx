@@ -88,6 +88,64 @@ describe('Button', () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
+  describe('while its request runs', () => {
+    const button = (pending: boolean, onClick = vi.fn()) => (
+      <Button pending={pending} pendingWords="Approving…" onClick={onClick}>
+        Approve refund
+      </Button>
+    );
+
+    it('says so in a word with a spinner, and keeps the focus', () => {
+      const { rerender } = render(button(false));
+      const element = screen.getByRole('button', { name: 'Approve refund' });
+      expect(element.querySelector('svg')).toBeNull();
+      element.focus();
+
+      rerender(button(true));
+
+      expect(element).toHaveAccessibleName('Approving…');
+      expect(element).toHaveTextContent(/^Approving…$/);
+      expect(element).toHaveFocus();
+      expect(element).toHaveAttribute('aria-disabled', 'true');
+      expect(element).toHaveAttribute('aria-busy', 'true');
+      expect(element).not.toBeDisabled();
+      const spinner = element.querySelector('svg');
+      expect(spinner).toHaveAttribute('aria-hidden', 'true');
+      expect(spinner).toHaveClass('motion-safe:animate-spin');
+    });
+
+    it('takes no second click, key or form submission', async () => {
+      const user = userEvent.setup();
+      const onClick = vi.fn();
+      const onSubmit = vi.fn();
+      render(
+        <form onSubmit={onSubmit}>
+          <input aria-label="Reason" />
+          <Button type="submit" pending pendingWords="Sending…" onClick={onClick}>
+            Send
+          </Button>
+        </form>,
+      );
+
+      await user.click(screen.getByRole('button'));
+      await user.keyboard('{Enter}');
+      await user.type(screen.getByRole('textbox'), 'x{Enter}');
+
+      expect(onClick).not.toHaveBeenCalled();
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it('keeps room for its other words, so that its width stays', () => {
+      const { rerender } = render(button(false));
+      const room = () => screen.getByRole('button').querySelector('[data-room-for]');
+      expect(room()).toHaveAttribute('data-room-for', 'Approving…');
+
+      rerender(button(true));
+
+      expect(room()).toHaveAttribute('data-room-for', 'Approve refund');
+    });
+  });
+
   it('styles a single child such as a link', () => {
     render(
       <Button variant="outline" asChild>

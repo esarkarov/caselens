@@ -329,7 +329,9 @@ describe('rejecting a proposal', () => {
     await typeReason(user);
     await user.dblClick(confirm());
 
-    expect(confirm()).toHaveAttribute('aria-disabled', 'true');
+    const pending = within(dialog()).getByRole('button', { name: 'Rejecting…' });
+    expect(pending).toHaveAttribute('aria-disabled', 'true');
+    expect(pending).toHaveFocus();
     expect(field()).toHaveAttribute('readonly');
     await user.keyboard('{Escape}');
     expect(field()).toHaveValue(REASON);

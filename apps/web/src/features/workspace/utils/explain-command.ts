@@ -113,10 +113,19 @@ export function describeOutcome(outcome: Outcome, summary: string | null): strin
 
 export function toneOf(outcome: Outcome): Tone {
   if (outcome.kind === 'executed') return 'success';
+  if (
+    outcome.kind === 'result_not_known' ||
+    outcome.kind === 'server_error' ||
+    outcome.kind === 'unexpected' ||
+    outcome.kind === 'unreached'
+  ) {
+    return 'warning';
+  }
   return outcome.kind === 'pending_approval' ||
     outcome.kind === 'executing' ||
     outcome.kind === 'agent_started' ||
     outcome.kind === 'reject_recorded' ||
+    outcome.kind === 'reject_cancelled' ||
     outcome.kind === 'proposal_rejected'
     ? 'progress'
     : 'problem';

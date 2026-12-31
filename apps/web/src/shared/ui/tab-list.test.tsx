@@ -20,6 +20,10 @@ describe('TabList', () => {
     );
 
     expect(screen.getByRole('tablist')).toHaveClass('overflow-x-auto', 'p-1.5', '-m-1.5');
+    expect(screen.getByRole('tablist'), 'closer only below 390 px').toHaveClass(
+      'gap-x-5.5',
+      'max-[389px]:gap-x-2',
+    );
     for (const tab of screen.getAllByRole('tab')) {
       expect(tab).toHaveClass('focus-visible:outline-3', 'focus-visible:outline-offset-2');
     }

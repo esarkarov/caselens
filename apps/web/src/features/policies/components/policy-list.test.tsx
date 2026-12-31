@@ -427,11 +427,12 @@ describe('PolicyList', () => {
     });
   });
 
-  it('shows still bars while it loads, which a screen reader does not hear', () => {
+  it('shows bars while it loads, which a screen reader does not hear and which move only if a person accepts motion', () => {
     show();
 
     const bars = screen.getByRole('status').nextElementSibling;
     expect(bars).toHaveAttribute('aria-hidden', 'true');
-    expect(bars?.innerHTML).not.toMatch(/animate|transition/);
+    expect(bars?.innerHTML).toContain('motion-safe:animate-skeleton');
+    expect(bars?.innerHTML).not.toMatch(/(?<!motion-safe:)animate|transition/);
   });
 });

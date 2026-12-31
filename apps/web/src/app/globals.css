@@ -81,6 +81,13 @@
 
   --animate-drawer-in: drawer-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-drawer-out: drawer-out 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-skeleton: skeleton 2.4s ease-in-out 250ms infinite;
+
+  @keyframes skeleton {
+    50% {
+      opacity: 0.5;
+    }
+  }
 
   @keyframes drawer-in {
     from {
@@ -130,6 +137,23 @@
 @custom-variant three-panes {
   @container workspace (width >= 1200px) {
     @slot;
+  }
+}
+
+/*
+ * A quick answer never flashes its loading state. It is a wait and no motion, so it also holds for
+ * a person who asked for less motion.
+ */
+@utility seen-after-a-moment {
+  animation: unseen 1ms 250ms backwards;
+}
+/* For a reload nobody asked for: only a slow one is worth a sign. */
+@utility seen-when-slow {
+  animation: unseen 1ms 2s backwards;
+}
+@keyframes unseen {
+  from {
+    opacity: 0;
   }
 }
 

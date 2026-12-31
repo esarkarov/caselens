@@ -426,7 +426,7 @@ describe('MemberSettings', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Loading members…');
   });
 
-  it('shows still bars while it loads, which a screen reader does not hear', () => {
+  it('shows bars while it loads, which a screen reader does not hear', () => {
     show();
 
     expect(screen.getByRole('status').nextElementSibling).toHaveAttribute('aria-hidden', 'true');
