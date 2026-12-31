@@ -12,6 +12,14 @@ export interface RoleChangeNotice {
   readonly outcome: RoleChangeOutcome;
 }
 
+async function outcomeOf(memberId: string, role: Role): Promise<RoleChangeOutcome> {
+  try {
+    return { kind: 'changed', member: (await changeMemberRole(memberId, role)).member };
+  } catch (error) {
+    return refusedOutcome(error);
+  }
+}
+
 /** Sends one role change at a time and says what the server answered; then the list is read again. */
 export function useRoleChange() {
   const client = useQueryClient();
@@ -27,17 +35,24 @@ export function useRoleChange() {
       const announce = (outcome: RoleChangeOutcome) => {
         setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, outcome }));
       };
+      const readAgain = () => client.invalidateQueries({ queryKey: memberKeys.list() });
       announce({ kind: 'sending' });
-      let outcome: RoleChangeOutcome;
       try {
-        outcome = { kind: 'changed', member: (await changeMemberRole(memberId, role)).member };
-      } catch (error) {
-        outcome = refusedOutcome(error);
+        let outcome: RoleChangeOutcome;
+        try {
+          outcome = await outcomeOf(memberId, role);
+        } catch (error) {
+          announce({ kind: 'failed' });
+          await readAgain();
+          throw error;
+        }
+        announce(outcome);
+        await readAgain();
+      } finally {
+        // Safe after an unexpected error too: the server writes nothing for a role already set.
+        busy.current = false;
+        setSending(false);
       }
-      announce(outcome);
-      await client.invalidateQueries({ queryKey: memberKeys.list() });
-      busy.current = false;
-      setSending(false);
     },
     [client],
   );

@@ -10,7 +10,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { caseQuery } from '@/entities/case';
 import { sessionActionsQuery } from '@/entities/session';
+import { ApiError } from '@/shared/api-client';
 
+import { approvalKeys } from '../api/approvals';
 import { useApprovalDecision } from './use-approval-decision';
 
 const approvalId = newId('approval');
@@ -75,6 +77,62 @@ describe('useApprovalDecision', () => {
       expect(result.current.sending).toBeNull();
     });
     expect(bodies).toEqual([{ decision: 'approve' }]);
+  });
+
+  describe('after an unexpected error', () => {
+    afterEach(() => {
+      Reflect.deleteProperty(ApiError, Symbol.hasInstance);
+      vi.restoreAllMocks();
+    });
+
+    it.each([
+      [{ decision: 'approve' }, 'executed', null],
+      [{ decision: 'reject', reason: 'No photo' }, 'rejected', 'No photo'],
+    ] as const)(
+      'to %o says that the result is not known, reads the queue again, and is free',
+      async (request, status, typedReason) => {
+        const broken = new Error('Broken');
+        Object.defineProperty(ApiError, Symbol.hasInstance, {
+          configurable: true,
+          value: () => {
+            throw broken;
+          },
+        });
+        const answers = [
+          new Response(null, { status: 418 }),
+          Response.json({ action: { ...item.action, status } }),
+        ];
+        const send = vi.fn(() => Promise.resolve(answers.shift() ?? Response.error()));
+        vi.stubGlobal('fetch', send);
+        vi.spyOn(document, 'cookie', 'get').mockReturnValue('caselens-csrf=x');
+        const client = new QueryClient();
+        const reread = vi.spyOn(client, 'invalidateQueries');
+        const { result } = renderHook(() => useApprovalDecision(), {
+          wrapper: ({ children }) => (
+            <QueryClientProvider client={client}>{children}</QueryClientProvider>
+          ),
+        });
+
+        await act(async () => {
+          await expect(result.current.decide(item, approvalId, request)).rejects.toBe(broken);
+        });
+
+        expect(result.current.notice).toEqual({
+          id: 2,
+          outcome: { kind: 'result_not_known' },
+          item,
+          typedReason,
+        });
+        expect(result.current.sending).toBeNull();
+        expect(result.current.settled.size).toBe(0);
+        expect(reread).toHaveBeenCalledExactlyOnceWith({ queryKey: approvalKeys.all() });
+
+        await act(() => result.current.decide(item, approvalId, request));
+
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(result.current.notice?.outcome).toEqual({ kind: status });
+      },
+    );
   });
 
   describe('after a 409', () => {

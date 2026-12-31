@@ -48,13 +48,25 @@ export function useApprovalDecision() {
       const announce = (outcome: DecisionOutcome) => {
         setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, outcome, item, typedReason }));
       };
+      const readAgain = () => client.invalidateQueries({ queryKey: approvalKeys.all() });
       announce({ kind: 'sending' });
-      const outcome = await sendDecision(PORTS, item, approvalId, request);
-      if (settlesRequest(outcome)) setSettled((known) => new Set(known).add(approvalId));
-      announce(outcome);
-      await client.invalidateQueries({ queryKey: approvalKeys.all() });
-      busy.current = false;
-      setSending(null);
+      try {
+        let outcome: DecisionOutcome;
+        try {
+          outcome = await sendDecision(PORTS, item, approvalId, request);
+        } catch (error) {
+          announce({ kind: 'result_not_known' });
+          await readAgain();
+          throw error;
+        }
+        if (settlesRequest(outcome)) setSettled((known) => new Set(known).add(approvalId));
+        announce(outcome);
+        await readAgain();
+      } finally {
+        // Safe after an unexpected error too: the server decides a request only once.
+        busy.current = false;
+        setSending(null);
+      }
     },
     [client],
   );
