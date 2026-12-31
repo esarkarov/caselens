@@ -1,6 +1,6 @@
 import type { Role } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -76,9 +76,14 @@ const openMenu = async (user: User) => {
   await user.click(await accountButton());
   return screen.getByRole('menu');
 };
+const dialog = () => screen.getByRole('dialog', { name: 'Sign out?' });
 const chooseSignOut = async (user: User) => {
   const menu = await openMenu(user);
-  await user.click(within(menu).getByRole('menuitem', { name: /^Sign(ing)? out/ }));
+  await user.click(within(menu).getByRole('menuitem', { name: 'Sign out' }));
+};
+const signOutNow = async (user: User) => {
+  await chooseSignOut(user);
+  await user.click(within(dialog()).getByRole('button', { name: 'Sign out' }));
 };
 const signOuts = () => server.sent.filter((request) => request.path === '/api/v1/auth/sign-out');
 const clearThemeCookie = () => {
@@ -263,7 +268,7 @@ describe('AccountMenu', () => {
       const { client, user } = show();
       document.title = 'HG-1001 · CaseLens';
 
-      await chooseSignOut(user);
+      await signOutNow(user);
 
       await waitFor(() => {
         expect(left.mock.calls).toEqual([['signed_out']]);
@@ -280,14 +285,14 @@ describe('AccountMenu', () => {
       server.signOut = () => refused(401, 'unauthenticated');
       const { user } = show();
 
-      await chooseSignOut(user);
+      await signOutNow(user);
 
       await waitFor(() => {
         expect(left.mock.calls).toEqual([['signed_out']]);
       });
     });
 
-    it('says it is signing out outside the closed menu while it waits, and cannot be chosen twice', async () => {
+    it('keeps the question open while it waits, where nothing sends, stays or closes', async () => {
       let finish: (answer: readonly [number, unknown]) => void = () => undefined;
       server.signOut = () =>
         new Promise((resolve) => {
@@ -295,18 +300,29 @@ describe('AccountMenu', () => {
         });
       const { user } = show();
 
-      await chooseSignOut(user);
+      await signOutNow(user);
 
-      expect(screen.queryByRole('menu')).toBeNull();
-      expect(screen.getByRole('status')).toHaveTextContent('Signing out…');
-      const item = within(await openMenu(user)).getByRole('menuitem', { name: 'Signing out…' });
-      expect(item).toHaveAttribute('aria-disabled', 'true');
-      await user.click(item);
+      const pending = within(dialog()).getByRole('button', { name: 'Signing out…' });
+      expect(pending).toHaveFocus();
+      expect(pending).toHaveAttribute('aria-disabled', 'true');
+      expect(within(dialog()).getByRole('status')).toHaveTextContent(/^Signing out…$/);
+      const stay = within(dialog()).getByRole('button', { name: 'Stay' });
+      expect(stay).toHaveAttribute('aria-disabled', 'true');
+
+      await user.click(pending);
+      await user.click(stay);
+      await user.keyboard('{Escape}');
+      const [overlay] = document.querySelectorAll('.bg-nav\\/65');
+      if (overlay) await user.click(overlay);
+
+      expect(dialog()).toBeInTheDocument();
       expect(signOuts()).toHaveLength(1);
+      expect(left).not.toHaveBeenCalled();
       finish([200, {}]);
       await waitFor(() => {
         expect(left).toHaveBeenCalledOnce();
       });
+      expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it.each([
@@ -314,62 +330,137 @@ describe('AccountMenu', () => {
       ['a 503', () => refused(503, 'service_unavailable')],
       ['no answer', (): Answer => 'no answer'],
     ])(
-      'clears nothing and goes nowhere after %s, says outside the menu that the server did not confirm it, and gives focus back',
+      'clears nothing and goes nowhere after %s, and says in the dialog that the result is not known',
       async (_, answer) => {
         server.signOut = answer;
         const { client, user } = show();
 
-        await chooseSignOut(user);
+        await signOutNow(user);
 
-        expect(await screen.findByRole('alert')).toHaveTextContent(
-          'Not signed out: the server did not confirm it. Try again.',
+        const message = await within(dialog()).findByRole('alert');
+        expect(message).toHaveTextContent(
+          /^Warning: Result not known\. The server did not confirm that you are signed out\. Try again\.$/,
         );
-        expect(screen.queryByRole('menu')).toBeNull();
-        expect(await accountButton()).toHaveFocus();
+        expect(message).not.toHaveTextContent(/Not signed out|Error/);
+        expect(within(dialog()).getByRole('button', { name: 'Try again' })).toHaveFocus();
         expect(left).not.toHaveBeenCalled();
         expect(announced).not.toHaveBeenCalled();
         expect(client.getQueryData(['cases', 'list'])).toBeDefined();
         expect(screen.getByText('Case content')).toBeInTheDocument();
-        expect(
-          within(await openMenu(user)).getByRole('menuitem', { name: 'Sign out' }),
-        ).not.toHaveAttribute('aria-disabled');
+        expect(signOuts()).toHaveLength(1);
       },
     );
 
-    it('lets the failure be dismissed, with focus back on the button', async () => {
+    it('calls it a failure when the server refused it', async () => {
+      server.signOut = () => refused(429, 'too_many_requests');
+      const { user } = show();
+
+      await signOutNow(user);
+
+      expect(await within(dialog()).findByRole('alert')).toHaveTextContent(
+        /^Error: Not signed out: the server refused it\. Try again\.$/,
+      );
+    });
+
+    it('tries again from the dialog with one request for two fast clicks, and then signs out', async () => {
       server.signOut = () => refused(500, 'internal_error');
       const { user } = show();
-      await chooseSignOut(user);
-      await screen.findByRole('alert');
+      await signOutNow(user);
+      await within(dialog()).findByRole('alert');
+      let finish: (answer: readonly [number, unknown]) => void = () => undefined;
+      server.signOut = () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        });
+      const again = within(dialog()).getByRole('button', { name: 'Try again' });
 
-      await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+      act(() => {
+        again.click();
+        again.click();
+      });
 
-      expect(screen.queryByRole('alert')).toBeNull();
+      await waitFor(() => {
+        expect(signOuts()).toHaveLength(2);
+      });
+      expect(within(dialog()).queryByRole('alert')).toBeNull();
+      expect(again).toHaveTextContent('Signing out…');
+      finish([200, {}]);
+      await waitFor(() => {
+        expect(left.mock.calls).toEqual([['signed_out']]);
+      });
+      expect(signOuts()).toHaveLength(2);
+      expect(announced).toHaveBeenCalledOnce();
+    });
+
+    it('lets the person stay after a failure, with focus back on the button and no old message', async () => {
+      server.signOut = () => refused(500, 'internal_error');
+      const { user } = show();
+      await signOutNow(user);
+      await within(dialog()).findByRole('alert');
+
+      await user.click(within(dialog()).getByRole('button', { name: 'Stay' }));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
       expect(await accountButton()).toHaveFocus();
+      expect(screen.queryByRole('alert')).toBeNull();
+      await chooseSignOut(user);
+      expect(within(dialog()).queryByRole('alert')).toBeNull();
+      expect(within(dialog()).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
     });
 
     it('asks for a reload when the server refused the CSRF token', async () => {
       server.signOut = () => refused(403, 'forbidden', NOT_VERIFIED);
       const { client, user } = show();
 
-      await chooseSignOut(user);
+      await signOutNow(user);
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Not signed out: this page is out of date. Reload the page, then sign out.',
+        /^Error: Not signed out: this page is out of date\. Reload the page, then sign out\.$/,
       );
       expect(left).not.toHaveBeenCalled();
       expect(client.getQueryData(['cases', 'list'])).toBeDefined();
     });
 
-    describe('with text that has not been sent', () => {
-      const dialog = () => screen.getByRole('dialog', { name: 'Sign out?' });
+    it('says that unsent text will be lost only while there is some', async () => {
+      const LOST = 'Text you have not sent will be lost.';
+      const { user } = show({ unsent: false });
+      await chooseSignOut(user);
+      expect(dialog()).not.toHaveTextContent(LOST);
+      cleanup();
 
+      const second = show({ unsent: true });
+      await chooseSignOut(second.user);
+      expect(dialog()).toHaveTextContent(LOST);
+      expect(dialog()).toHaveAccessibleDescription(
+        `You will be signed out in every tab of this browser. Warning: ${LOST}`,
+      );
+    });
+
+    it('sends one request for two fast clicks', async () => {
+      const { user } = show();
+      await chooseSignOut(user);
+      const confirm = within(dialog()).getByRole('button', { name: 'Sign out' });
+
+      act(() => {
+        confirm.click();
+        confirm.click();
+      });
+
+      await waitFor(() => {
+        expect(left).toHaveBeenCalledOnce();
+      });
+      expect(signOuts()).toHaveLength(1);
+    });
+
+    describe.each([
+      ['with text that has not been sent', true],
+      ['without unsent text', false],
+    ])('%s', (_, unsent) => {
       it('asks first, with Stay before Sign out', async () => {
-        const { user } = show({ unsent: true });
+        const { user } = show({ unsent });
 
         await chooseSignOut(user);
 
-        expect(dialog()).toHaveTextContent('Text you have not sent will be lost.');
         const choices = [...dialog().querySelectorAll('button')].map(
           (button) => button.textContent,
         );
@@ -379,7 +470,7 @@ describe('AccountMenu', () => {
       });
 
       it('keeps focus inside the question until it is answered', async () => {
-        const { user } = show({ unsent: true });
+        const { user } = show({ unsent });
         const outside = await accountButton();
         await chooseSignOut(user);
 
@@ -400,8 +491,8 @@ describe('AccountMenu', () => {
       it.each([
         ['Stay', (user: User) => user.click(screen.getByText('Stay'))],
         ['Escape', (user: User) => user.keyboard('{Escape}')],
-      ])('stays signed in after %s and gives focus back to the button', async (_, stay) => {
-        const { user } = show({ unsent: true });
+      ])('stays signed in after %s and gives focus back to the button', async (_way, stay) => {
+        const { user } = show({ unsent });
         await chooseSignOut(user);
 
         await stay(user);
@@ -412,35 +503,23 @@ describe('AccountMenu', () => {
         expect(screen.getByText('Case content')).toBeInTheDocument();
       });
 
-      it('signs out after Sign out, with focus on the button while it waits', async () => {
+      it('signs out after Sign out, with focus kept in the dialog while it waits', async () => {
         let finish: (answer: readonly [number, unknown]) => void = () => undefined;
         server.signOut = () =>
           new Promise((resolve) => {
             finish = resolve;
           });
-        const { user } = show({ unsent: true });
+        const { user } = show({ unsent });
         await chooseSignOut(user);
 
         await user.click(within(dialog()).getByRole('button', { name: 'Sign out' }));
 
-        expect(screen.queryByRole('dialog')).toBeNull();
-        expect(await accountButton()).toHaveFocus();
+        expect(within(dialog()).getByRole('button', { name: 'Signing out…' })).toHaveFocus();
         expect(screen.getByRole('status')).toHaveTextContent('Signing out…');
         expect(signOuts()).toHaveLength(1);
         finish([200, {}]);
         await waitFor(() => {
           expect(left.mock.calls).toEqual([['signed_out']]);
-        });
-      });
-
-      it('does not ask once the text is gone', async () => {
-        const { user } = show({ unsent: false });
-
-        await chooseSignOut(user);
-
-        expect(screen.queryByRole('dialog')).toBeNull();
-        await waitFor(() => {
-          expect(signOuts()).toHaveLength(1);
         });
       });
     });

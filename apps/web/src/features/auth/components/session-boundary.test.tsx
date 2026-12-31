@@ -5,7 +5,7 @@ import {
   useMutation,
   useQuery,
 } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -125,6 +125,16 @@ function show(
   );
   return client;
 }
+
+/** Opens the question; "Sign out" in it is what signs out. */
+const askToSignOut = () => {
+  act(() => {
+    screen.getByRole('button', { name: 'Sign out' }).click();
+  });
+};
+const confirmSignOut = () => {
+  within(screen.getByRole('dialog')).getByRole('button', { name: 'Sign out' }).click();
+};
 
 const caseShown = () => screen.findByText('HG-1001: a customer');
 const pageShow = (persisted: boolean) => {
@@ -318,9 +328,8 @@ describe('SessionBoundary', () => {
         </SignOutProvider>,
       );
       await caseShown();
-      act(() => {
-        screen.getByRole('button', { name: 'Sign out' }).click();
-      });
+      askToSignOut();
+      act(confirmSignOut);
       await waitFor(() => {
         expect(server.requests).toContain('POST /api/v1/auth/sign-out');
       });
@@ -337,7 +346,8 @@ describe('SessionBoundary', () => {
       [
         'a mutation',
         () => {
-          screen.getByRole('button', { name: 'Send' }).click();
+          // Hidden behind the open dialog; a mutation may still be on its way.
+          screen.getByRole('button', { name: 'Send', hidden: true }).click();
         },
       ],
       [
@@ -376,7 +386,9 @@ describe('SessionBoundary', () => {
         answerSignOut(refused(500, 'internal_error'));
         await Promise.resolve();
       });
-      expect(await screen.findByRole('alert')).toHaveTextContent('Not signed out:');
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The server did not confirm that you are signed out.',
+      );
       expect(left).not.toHaveBeenCalled();
 
       server.other = () => refused(401, 'unauthenticated');
@@ -432,13 +444,7 @@ describe('SessionBoundary', () => {
           click('Send');
         },
       ],
-      [
-        'a sign-out here',
-        'signed_out',
-        () => {
-          click('Sign out');
-        },
-      ],
+      ['a sign-out here', 'signed_out', confirmSignOut],
       [
         'a sign-out in another tab',
         'signed_out',
@@ -489,6 +495,7 @@ describe('SessionBoundary', () => {
       left.mockImplementationOnce((why) => {
         seen.push([why, found()]);
       });
+      if (end === confirmSignOut) askToSignOut();
 
       await act(async () => {
         await end(client);

@@ -37,7 +37,7 @@ const initialOf = (words: string) =>
 export function AccountMenu() {
   const me = useQuery(meQuery()).data;
   const { choice, choose } = useTheme();
-  const { pending, request } = useSignOutRequest();
+  const { request } = useSignOutRequest();
   const { rail, inDrawer, closeDrawer, drawerButton } = useShellPlace();
   const trigger = useRef<HTMLButtonElement>(null);
   if (!me) return null;
@@ -112,14 +112,13 @@ export function AccountMenu() {
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
           <DropdownMenu.Item
             className={ITEM}
-            disabled={pending}
             onSelect={() => {
               if (inDrawer) closeDrawer();
               request(trigger.current, drawerButton.current);
             }}
           >
             <LogOut aria-hidden="true" className="size-4" strokeWidth={1.7} />
-            {pending ? 'Signing out…' : 'Sign out'}
+            Sign out
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

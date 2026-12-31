@@ -280,3 +280,11 @@ Decided by the owner. This supersedes one entry of _Deferred and optional_: Stor
 ## Status note (2026-12-31): where the end of a session stands
 
 No rule about a `401`, a sign-out or a restored page changes. The status notes of 2026-12-24, 2026-12-25 and 2026-12-29 name `SessionBoundary` as the place. Now `features/auth/api/create-session-control.ts` holds the rules, `hooks/use-session-lifetime.ts` watches the caches and the other tabs, and `hooks/use-restored-page.ts` checks a restored page. `SessionBoundary` starts them and draws the result.
+
+## Status note (2027-01-01): sign-out always asks
+
+Decided by the owner. This replaces one sentence of the status note of 2026-12-24: "While the question field or a reply draft on the case view holds text, the button asks first". Now every sign-out asks, with "Stay" first and focused, then "Sign out". With unsent text the dialog also says that this text will be lost.
+
+The dialog stays open until the answer comes: "Signing out…" is on its button, and "Stay", Escape and a click outside do nothing meanwhile. A problem is shown in the dialog, with "Try again" and "Stay". This replaces the status and the alert in a fixed region of the note of 2026-12-25. After a `5xx`, a lost connection or an unreadable answer the words are "Result not known", because the server may have ended the session; only a `4xx` says "Not signed out". Requests have no time limit, so one that hangs keeps the dialog open until the page is reloaded.
+
+The rest of these notes stays: one request, nothing cleared until the server confirms, one clearing, and the other tabs.
