@@ -6,13 +6,17 @@ import {
   useQuery,
 } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiGet, apiSend } from '@/shared/api-client';
 import { openEventSource } from '@/shared/sse/open-event-source';
 
 import { announceSignOut } from '../api/session-channel';
+import { useSessionControl } from '../hooks/use-session-control';
 import { useSignIn } from '../hooks/use-sign-in';
+import { useUnsentWarning } from '../hooks/use-unsent-warning';
+import type { SessionEndReason } from '../models/session-end-reason';
 import { leavePage } from '../utils/leave-page';
 import { SessionBoundary } from './session-boundary';
 import { SignOutProvider, useSignOutRequest } from './sign-out';
@@ -399,7 +403,308 @@ describe('SessionBoundary', () => {
     expect(server.requests).toHaveLength(before);
   });
 
+  describe('at the moment it leaves', () => {
+    const refuseAll = () => {
+      server.me = () => refused(401, 'unauthenticated');
+      server.other = () => refused(401, 'unauthenticated');
+    };
+    const click = (name: string) => {
+      screen.getByRole('button', { name }).click();
+    };
+    const restore = () => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    };
+
+    it.each<readonly [string, SessionEndReason, (client: QueryClient) => unknown]>([
+      [
+        'a 401 of a query',
+        'ended',
+        (client) => {
+          refuseAll();
+          return client.invalidateQueries({ queryKey: ['cases'] });
+        },
+      ],
+      [
+        'a 401 of a mutation',
+        'ended',
+        () => {
+          refuseAll();
+          click('Send');
+        },
+      ],
+      [
+        'a sign-out here',
+        'signed_out',
+        () => {
+          click('Sign out');
+        },
+      ],
+      [
+        'a sign-out in another tab',
+        'signed_out',
+        () => {
+          announceSignOut();
+        },
+      ],
+      [
+        'a restored page whose session is over',
+        'ended',
+        () => {
+          refuseAll();
+          restore();
+        },
+      ],
+      [
+        'a restored page of someone else',
+        'user_changed',
+        () => {
+          server.me = () => [200, me(globalThis.crypto.randomUUID())];
+          restore();
+        },
+      ],
+    ])('%s has already taken everything off the page', async (_, reason, end) => {
+      server.signOut = () => Promise.resolve([200, {}]);
+      const client = show(
+        <SignOutProvider>
+          <CaseData />
+          <Command />
+          <SignOutButton />
+        </SignOutProvider>,
+      );
+      await caseShown();
+      await waitFor(() => {
+        expect(client.getQueryData(['navigation', 'me'])).toBeDefined();
+      });
+      const stream = openEventSource('/sessions/s/events?after=0');
+      document.title = 'HG-1001 · CaseLens';
+      const found = () => ({
+        caseText: screen.queryByText('HG-1001: a customer'),
+        queries: client.getQueryCache().getAll().length,
+        mutations: client.getMutationCache().getAll().length,
+        stream: stream.readyState,
+        title: document.title,
+      });
+      const nothing = { caseText: null, queries: 0, mutations: 0, stream: 2, title: 'CaseLens' };
+      const seen: unknown[] = [];
+      left.mockImplementationOnce((why) => {
+        seen.push([why, found()]);
+      });
+
+      await act(async () => {
+        await end(client);
+      });
+      await waitFor(() => {
+        expect(seen).toEqual([[reason, nothing]]);
+      });
+
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(found()).toEqual(nothing);
+      expect(left).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('its listeners', () => {
+    /** Counts what is still listening. */
+    function counting(client: QueryClient) {
+      const active = { queries: 0, mutations: 0, tabs: 0, pages: 0 };
+      const count = (what: keyof typeof active, stop: () => void) => {
+        active[what] += 1;
+        return () => {
+          active[what] -= 1;
+          stop();
+        };
+      };
+      const queries = client.getQueryCache();
+      const mutations = client.getMutationCache();
+      const onQuery = queries.subscribe.bind(queries);
+      const onMutation = mutations.subscribe.bind(mutations);
+      vi.spyOn(queries, 'subscribe').mockImplementation((listener) =>
+        count('queries', onQuery(listener)),
+      );
+      vi.spyOn(mutations, 'subscribe').mockImplementation((listener) =>
+        count('mutations', onMutation(listener)),
+      );
+      const Real = globalThis.BroadcastChannel;
+      vi.stubGlobal(
+        'BroadcastChannel',
+        class extends Real {
+          constructor(name: string) {
+            super(name);
+            active.tabs += 1;
+          }
+          override close() {
+            active.tabs -= 1;
+            super.close();
+          }
+        },
+      );
+      const add = window.addEventListener.bind(window);
+      const remove = window.removeEventListener.bind(window);
+      const pages = new Set<unknown>();
+      const added = vi
+        .spyOn(window, 'addEventListener')
+        .mockImplementation((type: string, listener: EventListenerOrEventListenerObject) => {
+          if (type === 'pageshow') pages.add(listener);
+          active.pages = pages.size;
+          add(type, listener);
+        });
+      const removed = vi
+        .spyOn(window, 'removeEventListener')
+        .mockImplementation((type: string, listener: EventListenerOrEventListenerObject) => {
+          if (type === 'pageshow') pages.delete(listener);
+          active.pages = pages.size;
+          remove(type, listener);
+        });
+      return {
+        active,
+        restore: () => {
+          added.mockRestore();
+          removed.mockRestore();
+        },
+      };
+    }
+
+    it.each([
+      ['as in production', false],
+      ['in React Strict Mode', true],
+    ])('are one of each kind, and none after the page is gone, %s', async (_, strict) => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const { active, restore } = counting(client);
+      try {
+        const page = render(
+          <QueryClientProvider client={client}>
+            <SessionBoundary>
+              <CaseData />
+            </SessionBoundary>
+          </QueryClientProvider>,
+          { reactStrictMode: strict },
+        );
+        await caseShown();
+        expect(active).toEqual({ queries: 1, mutations: 1, tabs: 1, pages: 1 });
+
+        page.unmount();
+        expect(active).toEqual({ queries: 0, mutations: 0, tabs: 0, pages: 0 });
+      } finally {
+        restore();
+      }
+    });
+
+    it('ask once for a restored page and leave once, also in React Strict Mode', async () => {
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+      });
+      render(
+        <QueryClientProvider client={client}>
+          <SessionBoundary>
+            <CaseData />
+          </SessionBoundary>
+        </QueryClientProvider>,
+        { reactStrictMode: true },
+      );
+      await caseShown();
+      await waitFor(() => {
+        expect(client.getQueryData(['navigation', 'me'])).toBeDefined();
+      });
+      server.requests = [];
+
+      pageShow(true);
+      await waitFor(() => {
+        expect(screen.getByText('HG-1001: a customer')).toBeVisible();
+      });
+      expect(server.requests).toEqual(['GET /api/v1/me']);
+
+      server.other = () => refused(401, 'unauthenticated');
+      await act(() => client.invalidateQueries({ queryKey: ['cases'] }));
+      await waitFor(() => {
+        expect(left.mock.calls).toEqual([['ended']]);
+      });
+    });
+  });
+
+  it('warns of unsent text until the last field that holds some is empty', async () => {
+    const answers: boolean[] = [];
+    function Field({ name }: Readonly<{ name: string }>) {
+      const [unsent, setUnsent] = useState(true);
+      useUnsentWarning(unsent);
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            setUnsent(false);
+          }}
+        >
+          Empty {name}
+        </button>
+      );
+    }
+    function Ask() {
+      const { hasUnsent } = useSessionControl();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            answers.push(hasUnsent());
+          }}
+        >
+          Ask
+        </button>
+      );
+    }
+    show(
+      <>
+        <CaseData />
+        <Field name="question" />
+        <Field name="reply" />
+        <Ask />
+      </>,
+    );
+    await caseShown();
+
+    for (const name of ['Ask', 'Empty question', 'Ask', 'Empty reply', 'Ask']) {
+      act(() => {
+        screen.getByRole('button', { name }).click();
+      });
+    }
+
+    expect(answers).toEqual([true, true, false]);
+  });
+
   describe('back from the back-forward cache', () => {
+    it('stays cleared when the session ends before the answer about the restored page', async () => {
+      const client = show();
+      await caseShown();
+      let answer: () => void = () => undefined;
+      vi.mocked(fetch).mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = () => {
+              resolve(
+                new Response(JSON.stringify(me(userId)), {
+                  status: 200,
+                  headers: { 'content-type': 'application/json' },
+                }),
+              );
+            };
+          }),
+      );
+      pageShow(true);
+      expect(screen.getByRole('status')).toHaveTextContent('Checking your session…');
+
+      announceSignOut();
+      await waitFor(() => {
+        expect(left.mock.calls).toEqual([['signed_out']]);
+      });
+      await act(async () => {
+        answer();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+
+      expect(screen.getByRole('status')).toHaveTextContent('You are signed out.');
+      expect(screen.queryByText('HG-1001: a customer')).toBeNull();
+      expect(client.getQueryCache().getAll()).toEqual([]);
+      expect(left).toHaveBeenCalledOnce();
+    });
+
     it('hides the page before it asks the server, then shows it again for the same person', async () => {
       show();
       await caseShown();
