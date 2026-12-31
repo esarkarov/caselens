@@ -8,8 +8,10 @@ const TAB = [
   'h-11 shrink-0 border-b-3 border-transparent font-semibold whitespace-nowrap text-muted',
   'hover:text-ink aria-selected:border-accent aria-selected:text-ink',
   FOCUS_RING,
-  'focus-visible:-outline-offset-3',
 ].join(' ');
+
+/** The list scrolls and so cuts off what stands out: its padding holds the focus ring. */
+const LIST = '-m-1.5 flex gap-x-5.5 overflow-x-auto p-1.5';
 
 /** Where a key leads from the tab at `at`, or null for a key that is not the tab list's. */
 function tabAfter(key: string, at: number, last: number): number | null {
@@ -61,34 +63,32 @@ export function TabList<Key extends string>({
   };
 
   return (
-    <div
-      role="tablist"
-      aria-label={label}
-      className="flex gap-x-5.5 overflow-x-auto border-b border-line text-body"
-    >
-      {tabs.map((tab, at) => (
-        <button
-          key={tab.key}
-          ref={(element) => {
-            buttons.current[at] = element;
-          }}
-          type="button"
-          role="tab"
-          id={tabId(tab.key)}
-          aria-selected={tab.key === selected}
-          aria-controls={panelId(tab.key)}
-          tabIndex={tab.key === selected ? 0 : -1}
-          className={TAB}
-          onClick={() => {
-            if (tab.key !== selected) onSelect(tab.key);
-          }}
-          onKeyDown={(event) => {
-            onKeyDown(event, at);
-          }}
-        >
-          {tab.label}
-        </button>
-      ))}
+    <div className="border-b border-line text-body">
+      <div role="tablist" aria-label={label} className={LIST}>
+        {tabs.map((tab, at) => (
+          <button
+            key={tab.key}
+            ref={(element) => {
+              buttons.current[at] = element;
+            }}
+            type="button"
+            role="tab"
+            id={tabId(tab.key)}
+            aria-selected={tab.key === selected}
+            aria-controls={panelId(tab.key)}
+            tabIndex={tab.key === selected ? 0 : -1}
+            className={TAB}
+            onClick={() => {
+              if (tab.key !== selected) onSelect(tab.key);
+            }}
+            onKeyDown={(event) => {
+              onKeyDown(event, at);
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

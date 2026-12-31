@@ -106,6 +106,21 @@ describe('WorkspacePanes', () => {
     expect(panel).toBe(screen.getByRole('tabpanel', { name: 'Activity' }));
   });
 
+  it('draws the focus ring inside the tabs and the side panes, where nothing cuts it off', () => {
+    render(<Panes />);
+    resize(390);
+
+    const inside = [
+      ...screen.getAllByRole('tab'),
+      ...['Record', 'Activity'].map((name) => screen.getByRole('tabpanel', { name, hidden: true })),
+    ];
+    expect(inside).toHaveLength(5);
+    for (const element of inside) {
+      expect(element).toHaveClass('focus-visible:outline-3', 'focus-visible:-outline-offset-3');
+      expect(element).not.toHaveClass('focus-visible:outline-offset-2');
+    }
+  });
+
   it('keeps every pane mounted, once, with what was typed, through every tab and width', async () => {
     const user = userEvent.setup();
     render(<Panes />);

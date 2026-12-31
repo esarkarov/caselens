@@ -3,7 +3,6 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 import { cn } from '@/shared/ui/cn';
-import { FOCUS_RING } from '@/shared/ui/focus-ring';
 
 import { usePaneLayout } from '../hooks/use-pane-layout';
 
@@ -30,11 +29,15 @@ const STEPS: Readonly<Partial<Record<string, (at: number, count: number) => numb
   End: (_at, count) => count - 1,
 };
 
+/** `FOCUS_RING` on the inner edge: tabs and side panes fill an area that cuts off what stands out. */
+const FOCUS_RING_INSIDE =
+  'focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus';
+
 const TAB =
-  'h-12 flex-1 border-b-3 border-transparent text-body font-semibold text-muted hover:text-ink -outline-offset-3';
+  'h-12 flex-1 border-b-3 border-transparent text-body font-semibold text-muted hover:text-ink';
 
 const SIDE_COLUMN = 'min-w-0 bg-pane border-line one-pane:flex-1 two-panes:pt-12';
-const SIDE_PANE = `px-4.5 pt-5 pb-10 text-side-pane -outline-offset-3 ${FOCUS_RING} two-panes:sticky two-panes:top-12 two-panes:max-h-[calc(100dvh-3rem)] two-panes:overflow-y-auto two-panes:max-lg:top-26 two-panes:max-lg:max-h-[calc(100dvh-6.5rem)] three-panes:sticky three-panes:top-0 three-panes:max-h-dvh three-panes:overflow-y-auto`;
+const SIDE_PANE = `px-4.5 pt-5 pb-10 text-side-pane ${FOCUS_RING_INSIDE} two-panes:sticky two-panes:top-12 two-panes:max-h-[calc(100dvh-3rem)] two-panes:overflow-y-auto two-panes:max-lg:top-26 two-panes:max-lg:max-h-[calc(100dvh-6.5rem)] three-panes:sticky three-panes:top-0 three-panes:max-h-dvh three-panes:overflow-y-auto`;
 
 /** What sticks to the top above the case view, so that a passage led to is not hidden under it. */
 const PASSAGE_OFFSET =
@@ -131,7 +134,7 @@ export function WorkspacePanes({
                   : {})}
                 className={cn(
                   TAB,
-                  FOCUS_RING,
+                  FOCUS_RING_INSIDE,
                   pane === 'case' && 'two-panes:hidden',
                   choice.tab === pane && 'one-pane:border-accent one-pane:text-ink',
                   choice.side === pane && 'two-panes:border-accent two-panes:text-ink',

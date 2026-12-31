@@ -57,13 +57,13 @@ export function AuditFilters({ initial, onApply, onClear }: AuditFiltersProps) {
       className="flex flex-col gap-3"
     >
       <div className="flex flex-wrap gap-4 text-body">
-        <div className="flex flex-col gap-1">
+        <div className="flex max-w-full flex-col gap-1">
           <label htmlFor={`${id}-type`} className={FIELD_LABEL}>
             What
           </label>
           <select
             id={`${id}-type`}
-            className={`${FIELD} max-w-full`}
+            className={FIELD}
             defaultValue={starting.type}
             {...register('type')}
           >
@@ -75,7 +75,7 @@ export function AuditFilters({ initial, onApply, onClear }: AuditFiltersProps) {
             ))}
           </select>
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex max-w-full flex-col gap-1">
           <label htmlFor={`${id}-from`} className={FIELD_LABEL}>
             From (UTC)
           </label>
@@ -89,7 +89,7 @@ export function AuditFilters({ initial, onApply, onClear }: AuditFiltersProps) {
             {...register('from')}
           />
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex max-w-full flex-col gap-1">
           <label htmlFor={`${id}-to`} className={FIELD_LABEL}>
             Before (UTC)
           </label>

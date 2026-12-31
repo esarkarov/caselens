@@ -362,3 +362,24 @@ for (const { name, options } of [
     await page.context().close();
   });
 }
+
+test('the audit filters stay inside a 320 px page with wider and larger text', async ({
+  browser,
+}) => {
+  const page = await openPage(browser, { viewport: { width: 320, height: 800 } });
+  await signIn(page, USERS.manager.email);
+  for (const [text, css] of [
+    ['wider', 'main * { letter-spacing: 0.12em; word-spacing: 0.16em; line-height: 1.5; }'],
+    ['larger', 'html { font-size: 200%; }'],
+  ] as const) {
+    await page.goto('/audit');
+    await expect(page.getByLabel('What')).toBeVisible();
+    await page.evaluate((rules) => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(rules);
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    }, css);
+    expect(await sidewaysScroll(page), text).toBe(0);
+  }
+  await page.context().close();
+});
