@@ -4,7 +4,7 @@ The page where `tier2` and `manager` decide requests above the requester's limit
 
 - `api/approvals.ts` — the query of one status, the decision request, and the two reads that explain a `409`. `hooks/use-approvals.ts` reads the query every 10 seconds while the page is visible.
 - `api/send-decision.ts` — one decision, from the request to its outcome. After a `409` it reads the actions and the case past the cache to say what happened. It gets its requests, the error reader and the clock passed in.
-- `hooks/use-approval-decision.ts` — supplies the real requests, sends one decision at a time, announces the answer and reads the queue again.
+- `hooks/use-approval-decision.ts` — supplies the real requests, sends one decision at a time, announces the answer and reads the queue again. After an unexpected error it says that the result is not known, reads the queue again, passes the error on and is free for another decision: the server decides a request only once.
 - `models/decision-outcome.ts` — what became of a decision. `api/decision-error.ts` reads it from a failed request, and `utils/explain-decision.ts` has the plain words. Only a record `executed` is shown as run. `describeResult` uses the same words for a decided request.
 - A reason typed for a rejection stays below the answer, read-only, until the next decision, unless the server recorded the rejection. `describeTypedReason` says whether it was not saved or whether that is not known. It is kept in memory only.
 - `utils/refund-request.ts` — the order and amount of a stored refund.
@@ -18,7 +18,7 @@ The page where `tier2` and `manager` decide requests above the requester's limit
 - A decision answered `429` (P7-S2) is the `rate_limited` outcome: nothing was decided, and the wait comes from `Retry-After`.
 - A decision whose CSRF token was refused (P7-S3) is the `not_verified` outcome: nothing was decided, and the person is asked to reload the page.
 - A decision answered `502`, `503` or `504` (M0) is the `result_not_known` outcome: no decision route proves that nothing was written, so the person is asked to check before trying again. Times are in UTC (`shared/utils/utc-time.ts`).
-- A decision answered `500` (M9) is the `server_error` outcome: "The server had an error, so the result is not known. Check the case before you try again."
+- A decision answered `500` (M9), or with a body that breaks the contract, is the `server_error` outcome: "The server had an error, so the result is not known. Check the case before you try again."
 
 - The waiting count (M11): `useWaitingCount(userId)`, exported for the sidebar and the phone's menu button, observes the same query key and fetcher as the Waiting tab without `refetchInterval`, so it never polls and shares the cache. `utils/waiting-count.ts` leaves out the person's own requests, shows nothing at zero, while loading or after an error (even with an older answer cached), and says "N+" when the answer is only the first page (`nextCursor`), N being what that page holds for others. The API lists every pending request of the organization; who may decide one is checked only when deciding.
 - M12a: `utils/refund-request.ts` formats the amount with `shared/utils/money.ts`; its text is unchanged.

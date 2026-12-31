@@ -100,9 +100,9 @@ Commands and the cache:
 - **A factory function** creates a service and connects it to the real requests. The hook calls it once, in the first state of `useState`. An instance with state never stands in a module: Client Components are also rendered on the server, where one module serves all requests.
 - No class around one function, no inheritance for reuse (error classes extend `Error`), no container library.
 
-**Guards of a service.** `busy` is released in `finally`, so it is free after every end. Only `busy` is released in this way: after an unexpected error the result is not known, so the request and its key stay, and the next try is a repeat. A guard elsewhere is released after an unexpected error only when it is proven that a second try is safe.
+**Guards of a service.** `busy` is released in `finally`, so it is free after every end. Only `busy` is released in this way: after an unexpected error the result is not known, so the request and its key stay, and the next try is a repeat. A guard elsewhere is released after an unexpected error only when it is proven that a second try is safe. The approval decision and the role change have this proof: a test of the API sends the same request twice and finds nothing written a second time.
 
-**An unexpected error** in a workflow is no outcome. It isn't swallowed and gets no invented result; the workflow passes it on.
+**An unexpected error** in a workflow is no outcome. It isn't swallowed and gets no invented result; the workflow passes it on. The hook then says with an existing sentence that the result is not known, reads the data again and passes the error on too. If nothing was sent, it claims no result.
 
 ## 6. Components and hooks
 
@@ -137,7 +137,7 @@ One clear "yes" to 1 or 2, or a "yes" to both 3 and 4, and the block leaves. Oth
 | An answer proves nothing: `500`, `502`, `503`, `504` or an unreadable answer | "…, so the result is not known. Check the case before you try again." | "No answer"                         |
 | The server stored it                                                         | "Done: …" with the server's summary                                   | A success before the server said so |
 
-Today some words differ, and they change only by the owner's decision: an unreadable answer to a command of the case view or to an approval decision, the rejection of a proposal, and a status that no reader names, such as `413`.
+Today some words differ, and they change only by the owner's decision: the rejection of a proposal, and a status that no reader names, such as `413`.
 
 ## 9. Tests
 
