@@ -15,6 +15,11 @@ import { refundRequestOf } from '../utils/refund-request';
 import { AuthoredPart } from './authored-part';
 import { CaseLink } from './case-link';
 
+/** The measures of one request, shared with `request-skeleton.tsx`, so that nothing jumps. */
+export const REQUEST = '@container/request py-8.5 text-body';
+export const REQUEST_COLUMNS =
+  'grid gap-x-11 gap-y-5 @min-[860px]/request:grid-cols-[minmax(0,1fr)_276px]';
+
 const Time = ({ at }: Readonly<{ at: string }>) => (
   <time dateTime={at}>{formatUtcDateTime(at)}</time>
 );
@@ -150,8 +155,8 @@ export interface ApprovalCardProps {
 /** One request as the server stored it. Text the agent wrote, such as a card title, is not here. */
 export function ApprovalCard({ item, policies, children }: ApprovalCardProps) {
   return (
-    <li className="@container/request py-8.5 text-body">
-      <article className="grid gap-x-11 gap-y-5 @min-[860px]/request:grid-cols-[minmax(0,1fr)_276px]">
+    <li className={REQUEST}>
+      <article className={REQUEST_COLUMNS}>
         <div className="min-w-0">
           <AuthoredPart author="record" detail="Effect written by the server">
             <Effect item={item} />

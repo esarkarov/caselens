@@ -2,6 +2,7 @@
 
 import type { ApprovalDecisionRequest, ApprovalStatus } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { LockKeyhole } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 
@@ -9,14 +10,21 @@ import { policiesQuery } from '@/entities/policy';
 import { ApiError } from '@/shared/api-client';
 import { FIELD } from '@/shared/ui/field';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
+import { Message } from '@/shared/ui/message';
 import { Notice } from '@/shared/ui/notice';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { TabList } from '@/shared/ui/tab-list';
+import { titleAndDetail } from '@/shared/utils/title-and-detail';
 
 import { isRefused } from '../api/approvals';
-import { useApprovalDecision, type DecisionNotice } from '../hooks/use-approval-decision';
+import {
+  useApprovalDecision,
+  type DecisionNotice,
+  type SentDecision,
+} from '../hooks/use-approval-decision';
 import { useApprovals } from '../hooks/use-approvals';
 import type { AskedDecision } from '../models/asked-decision';
+import type { DecisionOutcome } from '../models/decision-outcome';
 import type { Person } from '../utils/decision-standing';
 import { describeDecision, describeTypedReason, toneOfDecision } from '../utils/explain-decision';
 import { QUEUE_TABS, tabAddress, tabOf } from '../utils/queue-tabs';
@@ -25,11 +33,23 @@ import { RequestList, type LoadProblem } from './request-list';
 
 const TABS = QUEUE_TABS.map(({ status, label }) => ({ key: status, label }));
 
-const noticeOf = ({ id, outcome, item }: DecisionNotice) => ({
-  id,
-  tone: toneOfDecision(outcome),
-  text: [describeDecision(outcome), item.action.summary].filter(Boolean).join(' '),
-});
+const noticeOf = ({ id, outcome, item }: DecisionNotice, sending: SentDecision | null) => {
+  const text = (of: DecisionOutcome) =>
+    [describeDecision(of), item.action.summary].filter(Boolean).join(' ');
+  return {
+    id,
+    tone: toneOfDecision(outcome),
+    text: text(outcome),
+    roomFor:
+      outcome.kind === 'sending'
+        ? titleAndDetail(text({ kind: sending?.decision === 'reject' ? 'rejected' : 'executed' }))
+            .detail
+        : undefined,
+  };
+};
+
+/** The height of the tabs, as in `approvals-loading.tsx`, so that every message stands alike. */
+const TabsSpace = () => <div aria-hidden="true" className="h-11.25" />;
 
 /** The reason of a rejection that failed or may have, because its dialog is closed by then. */
 function TypedReason({ notice }: Readonly<{ notice: DecisionNotice | null }>) {
@@ -75,14 +95,26 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
   if (queue.failure instanceof ApiError && queue.failure.status === 403) {
     return (
       <div className="flex flex-col gap-5">
-        <p role="alert" className="text-body">
-          Approvals are not available for your role. Tier 2 agents and managers decide them.
-        </p>
+        <TabsSpace />
+        <Message
+          tone="progress"
+          icon={LockKeyhole}
+          title="Approvals are not available for your role."
+          detail="Tier 2 agents and managers decide them."
+          live={{ role: 'alert' }}
+        />
         <TypedReason notice={notice} />
       </div>
     );
   }
-  if (isRefused(queue.failure)) return <RequestProblem error={queue.failure} />;
+  if (isRefused(queue.failure)) {
+    return (
+      <div className="flex flex-col gap-5">
+        <TabsSpace />
+        <RequestProblem error={queue.failure} />
+      </div>
+    );
+  }
 
   // Decided elsewhere or expired while the reason is being typed.
   const left =
@@ -110,7 +142,7 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
             router.push(tabAddress(next), { scroll: false });
           }}
         />
-        <Notice label="Decision result" notice={notice && noticeOf(notice)} />
+        <Notice label="Decision result" notice={notice && noticeOf(notice, sending)} />
         <TypedReason notice={notice} />
         <div
           ref={panel}
@@ -129,7 +161,11 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
           <RequestList
             tab={tab}
             answer={queue.data}
-            queueProblem={queue.failure ? { error: queue.failure, onRetry: queue.tryAgain } : null}
+            queueProblem={
+              queue.failure
+                ? { error: queue.failure, onRetry: queue.tryAgain, retrying: queue.tryingAgain }
+                : null
+            }
             person={person}
             personProblem={personProblem}
             policies={policies.data?.items}
@@ -139,7 +175,7 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
             settled={settled}
             sending={sending}
             onAsk={setAsked}
-            onTakeFocus={() => panel.current?.focus()}
+            panel={panel}
           />
         </div>
       </div>

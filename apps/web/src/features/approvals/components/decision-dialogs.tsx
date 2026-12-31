@@ -46,6 +46,7 @@ export function DecisionDialogs({ asked, left, onConfirm, ...dismissal }: Decisi
         description={words?.rejectText ?? ''}
         confirmLabel={words?.reject ?? ''}
         ended={left ? 'This request is no longer waiting for a decision.' : null}
+        endedTone="progress"
         onConfirm={(reason) => {
           onConfirm({ decision: 'reject', reason });
         }}

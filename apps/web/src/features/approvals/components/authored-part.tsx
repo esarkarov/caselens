@@ -20,7 +20,7 @@ const LABEL: Readonly<Record<Author, string>> = {
 export interface AuthoredPartProps {
   readonly author: Author;
   /** What the author did, under the name. */
-  readonly detail: string;
+  readonly detail: ReactNode;
   readonly children: ReactNode;
 }
 

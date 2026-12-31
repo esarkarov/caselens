@@ -41,9 +41,12 @@ export function useApprovals(status: ApprovalStatus) {
     failure: error ?? (kept ? last.error : null),
     /** The time of the last answer, failed ones included. */
     readAt: Math.max(query.dataUpdatedAt, query.errorUpdatedAt),
+    /** A person's new try, while the last list stays; a poll never says so. */
+    tryingAgain: error !== null && last?.triedAgain === true && query.isFetching,
     tryAgain: () => {
       setLast((failure) => failure && { ...failure, triedAgain: true });
-      void query.refetch();
+      // A second fast click joins the request of the first.
+      void query.refetch({ cancelRefetch: false });
     },
   };
 }

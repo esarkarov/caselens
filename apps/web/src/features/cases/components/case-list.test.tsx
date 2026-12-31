@@ -575,17 +575,82 @@ describe('CaseList: assigned to me', () => {
       const gate = Promise.withResolvers<undefined>();
       server.casesHeld = gate.promise;
 
-      await userEvent.setup().click(await again());
+      const button = await again();
+      await userEvent.setup().click(button);
 
       await waitFor(() => {
         expect(screen.queryByRole('alert')).toBeNull();
       });
+      expect(button).toHaveAccessibleName('Trying again…');
+      expect(button).toHaveFocus();
       expect(caseRequests()).toHaveLength(3);
       gate.resolve(undefined);
       await again();
       expect(screen.getByRole('alert')).not.toBe(first);
+      expect(button).toHaveFocus();
+    });
+
+    it('keeps the cases it has, says that they may be out of date, and shows the new ones', async () => {
+      const { client } = open();
+      await screen.findByRole('link', { name: /HG-2002/ });
+      server.casesStatus = 500;
+      await act(() => client.refetchQueries({ queryKey: casesQuery(null).queryKey }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The cases could not be refreshed, so this list may be out of date.',
+      );
+      expect(screen.getByText('Warning:')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /HG-2002/ })).toBeInTheDocument();
+      expect(screen.getByText('2 open')).toBeInTheDocument();
+
+      server.casesStatus = 200;
+      server.cases = [mine];
+      await userEvent.setup().click(await again());
+
+      await waitFor(() => {
+        expect(screen.queryByRole('link', { name: /HG-2002/ })).toBeNull();
+      });
+      expect(screen.queryByText('Warning')).toBeNull();
       expect(document.body).not.toHaveFocus();
     });
+
+    it('keeps no case that the role may no longer read', async () => {
+      const { client } = open();
+      await screen.findByRole('link', { name: /HG-2002/ });
+      server.role = 'admin';
+      await act(() => client.refetchQueries({ queryKey: casesQuery(null).queryKey }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Your role has no access to this.',
+      );
+      expect(screen.queryByRole('table')).toBeNull();
+    });
+
+    it.each(['a first read', 'a later read'])(
+      'sends one request for two fast clicks after %s failed',
+      async (which) => {
+        if (which === 'a first read') server.casesStatus = 500;
+        const { client } = open();
+        await toggleOf();
+        if (which === 'a later read') {
+          await screen.findByRole('table');
+          server.casesStatus = 500;
+          await act(() => client.refetchQueries({ queryKey: casesQuery(null).queryKey }));
+        }
+        const button = await again();
+        const before = caseRequests().length;
+        server.casesHeld = Promise.withResolvers<undefined>().promise;
+
+        act(() => {
+          button.click();
+          button.click();
+        });
+
+        await waitFor(() => {
+          expect(caseRequests()).toHaveLength(before + 1);
+        });
+      },
+    );
 
     it('takes no focus on a first load that works', async () => {
       open();
@@ -593,6 +658,82 @@ describe('CaseList: assigned to me', () => {
       await screen.findByRole('table');
       expect(document.body).toHaveFocus();
     });
+  });
+
+  describe('while it loads', () => {
+    it('has the shape of the table and of the list, which a screen reader does not hear', async () => {
+      const held = Promise.withResolvers<undefined>();
+      server.casesHeld = held.promise;
+      open();
+
+      expect(screen.getByRole('status')).toHaveTextContent(/^Loading cases…$/);
+      expect(screen.queryByRole('table')).toBeNull();
+      const [skeleton] = document.querySelectorAll('.seen-after-a-moment[aria-hidden="true"]');
+      expect(
+        [...(skeleton?.querySelectorAll('th') ?? [])].map((column) => column.textContent),
+      ).toEqual(['Case', 'Subject', 'Type', 'Status', 'Assignee']);
+      expect(skeleton?.querySelector('ul')).not.toBeNull();
+
+      held.resolve(undefined);
+      await screen.findByRole('table', { name: 'Cases' });
+      expect(skeleton).not.toBeInTheDocument();
+    });
+
+    it('keeps the cases when it reads them again by itself, with a silent sign only for a slow answer', async () => {
+      const { client } = open();
+      const table = await screen.findByRole('table');
+      const status = screen.getByRole('status').textContent;
+      const held = Promise.withResolvers<undefined>();
+      server.casesHeld = held.promise;
+
+      act(() => {
+        void client.refetchQueries({ queryKey: casesQuery(null).queryKey });
+      });
+      await waitFor(() => {
+        expect(caseRequests()).toHaveLength(2);
+      });
+
+      expect(table).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent(status);
+      const sign = await screen.findByText('Updating…');
+      expect(sign).toHaveClass('seen-when-slow');
+      expect(sign).toHaveAttribute('aria-hidden', 'true');
+      const beside = screen.getByRole('status').nextElementSibling;
+      expect(beside).toContainElement(sign);
+      expect(beside, 'takes no room of its own').toHaveClass('w-0', 'h-6', 'overflow-hidden');
+      held.resolve(undefined);
+      await waitFor(() => {
+        expect(sign).not.toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('without a case', () => {
+    it('that matches the filter, offers to clear it, and keeps the focus on the list', async () => {
+      server.cases = [theirs];
+      const page = open('?assigned=me');
+      await screen.findByText('No case is assigned to you.');
+
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Show all cases' }));
+
+      expect(replace).toHaveBeenCalledExactlyOnceWith('/cases', { scroll: false });
+      page.navigated();
+      expect(await screen.findByRole('table', { name: 'Cases' })).toHaveTextContent('HG-2002');
+      expect(document.body).not.toHaveFocus();
+    });
+
+    it.each(['tier1', 'manager'] as const)(
+      'and without a filter, offers a %s nothing to clear',
+      async (role) => {
+        server.role = role;
+        server.cases = [];
+        open();
+
+        await screen.findByText(role === 'tier1' ? 'No case is assigned to you.' : 'No case yet.');
+        expect(screen.queryByRole('button', { name: 'Show all cases' })).toBeNull();
+        expect(screen.queryByRole('alert')).toBeNull();
+      },
+    );
   });
 
   it('draws no control for a filter, a search or paging', async () => {

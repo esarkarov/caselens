@@ -58,7 +58,7 @@ const inHours = (hours: number) => new Date(Date.now() + hours * HOUR_MS).toISOS
 
 const SMALL = 'Refund 57.00 USD on order ORD-91C0D4';
 const LARGE = 'Refund 410.50 EUR on order ORD-77AA10';
-const NONE_WAITING = "No request is waiting. Requests over an agent's limit appear here.";
+const NONE_WAITING = 'No request is waiting.';
 
 function request(
   summary: string | null,
@@ -379,6 +379,21 @@ describe('ApprovalQueue', () => {
       expect(screen.queryByText('Loading requests…')).toBeNull();
     });
 
+    it.each([
+      ['/approvals', 1],
+      ['/approvals?status=rejected', 0],
+    ])('loads %s in the shape of one request, with %i decision panel', async (at, panels) => {
+      address.state.current = at;
+      server.queue = () => new Promise<Answer>(() => undefined);
+      show();
+
+      expect(await screen.findByText('Loading requests…')).toHaveAttribute('role', 'status');
+      const [skeleton] = document.querySelectorAll('.seen-after-a-moment[aria-hidden="true"]');
+      expect(skeleton).toHaveTextContent(/^Record\s*Policy\s*Request\s*$/);
+      expect(skeleton?.querySelectorAll('[data-skeleton="panel"]')).toHaveLength(panels);
+      expect(screen.queryByRole('group')).toBeNull();
+    });
+
     it('shows no request before the server said who is signed in', async () => {
       server.queue = () => [200, page(small())];
       show({ person: undefined });
@@ -473,6 +488,59 @@ describe('ApprovalQueue', () => {
       expect(reads()).toHaveLength(before + 1);
     });
 
+    it('shows that it tries again after a failed refresh, keeps the list, and polls in silence', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      server.queue = () => [200, page(small())];
+      show();
+      await approveButton();
+      server.queue = () => refused(503, 'service_unavailable');
+      const poll = () =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+        });
+      await poll();
+      const button = await screen.findByRole('button', { name: 'Try again' });
+      const gate = Promise.withResolvers<Answer>();
+      server.queue = () => gate.promise;
+      const before = reads().length;
+
+      act(() => {
+        button.focus();
+        button.click();
+        button.click();
+      });
+
+      await waitFor(() => {
+        expect(button).toHaveAccessibleName('Trying again…');
+      });
+      expect(button).toHaveFocus();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByText(SMALL)).toBeInTheDocument();
+      expect(reads()).toHaveLength(before + 1);
+      await act(async () => {
+        gate.resolve(refused(503, 'service_unavailable'));
+        await gate.promise;
+      });
+      expect(await screen.findByRole('alert')).toHaveTextContent('could not be refreshed');
+      expect(button).toHaveAccessibleName('Try again');
+
+      const held = Promise.withResolvers<Answer>();
+      server.queue = () => held.promise;
+      const failure = screen.getByRole('alert');
+      await poll();
+      expect(reads()).toHaveLength(before + 2);
+      expect(screen.getByRole('alert')).toBe(failure);
+      expect(button).toHaveAccessibleName('Try again');
+      await act(async () => {
+        held.resolve([200, page(small())]);
+        await held.promise;
+      });
+      await waitFor(() => {
+        expect(button).not.toBeInTheDocument();
+      });
+      expect(queuePanel()).toHaveFocus();
+    });
+
     it('hands focus to the panel when a poll takes "Try again" away', async () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
       server.queue = () => refused(500, 'internal_error');
@@ -494,10 +562,10 @@ describe('ApprovalQueue', () => {
     });
 
     describe('after a failed first read', () => {
-      const FAILED = 'alert: The requests could not be loaded.';
+      const FAILED = 'alert: Error: The requests could not be loaded.';
       const LOADING = 'status: Loading requests…';
       const FAILED_429 =
-        'alert: The requests could not be loaded. Too many requests in a short time. Try again in 30 seconds.';
+        'alert: Error: The requests could not be loaded. Too many requests in a short time. Try again in 30 seconds.';
       let observer: MutationObserver | undefined;
 
       afterEach(() => {
@@ -759,8 +827,17 @@ describe('ApprovalQueue', () => {
       await approve(user);
 
       await announced('Sending your decision…');
-      for (const button of screen.getAllByRole('button')) expect(button).toBeDisabled();
-      expect(screen.getByRole('button', { name: 'Approving…' })).toHaveClass('w-full');
+      expect(result()).toHaveTextContent(new RegExp(`^Sending your decision… ${SMALL}$`));
+      expect(result()).toHaveAttribute('data-room-for', `The server ran the action. ${SMALL}`);
+      expect(result()).toHaveFocus();
+      const pending = screen.getByRole('button', { name: 'Approving…' });
+      expect(pending).toHaveClass('w-full');
+      expect(pending).toHaveAttribute('aria-disabled', 'true');
+      await user.click(pending);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      const others = screen.getAllByRole('button').filter((button) => button !== pending);
+      expect(others).toHaveLength(3);
+      for (const button of others) expect(button).toBeDisabled();
       expect(result()).not.toHaveTextContent('Approved');
       await act(async () => {
         gate.resolve(recorded(first, 'executed'));
@@ -1052,16 +1129,43 @@ describe('ApprovalQueue', () => {
     });
 
     it.each([
-      ['approved', 'Approved', 'No request was approved yet.'],
-      ['rejected', 'Rejected', 'No request was rejected yet.'],
-      ['expired', 'Expired', 'No request has expired.'],
-      ['nonsense', 'Waiting', 'No request is waiting.'],
-    ])('open from the address %s, and each says when it is empty', async (status, name, text) => {
-      address.state.current = `/approvals?status=${status}`;
-      show();
-      expect(await screen.findByText(new RegExp(`^${text}`))).toBeInTheDocument();
-      expect(tab(name)).toHaveAttribute('aria-selected', 'true');
-    });
+      [
+        'approved',
+        'Approved',
+        'No request was approved yet.',
+        'Approved requests and their results appear here.',
+      ],
+      [
+        'rejected',
+        'Rejected',
+        'No request was rejected yet.',
+        'Rejected requests and the reasons appear here.',
+      ],
+      [
+        'expired',
+        'Expired',
+        'No request has expired.',
+        'Requests that nobody decided in time appear here.',
+      ],
+      [
+        'nonsense',
+        'Waiting',
+        'No request is waiting.',
+        "Requests over an agent's limit appear here.",
+      ],
+    ])(
+      'open from the address %s, and each says in two lines when it is empty',
+      async (status, name, text, detail) => {
+        address.state.current = `/approvals?status=${status}`;
+        show();
+        expect(await screen.findByText(text)).toBeInTheDocument();
+        expect(screen.getByText(detail)).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Queue' })).toHaveTextContent(
+          `${text} ${detail}`,
+        );
+        expect(tab(name)).toHaveAttribute('aria-selected', 'true');
+      },
+    );
 
     it.each([
       ['approved', { status: 'executed' }, 'Approved. The server ran the action.'],
@@ -1431,13 +1535,13 @@ describe('ApprovalQueue', () => {
         'approved by someone else',
         { status: 'approved', decidedBy: 'Casey Manager' },
         'open',
-        'Not done: this request was already approved by Casey Manager.',
+        'Information: Already decided: Casey Manager approved this request. Your decision changed nothing.',
       ],
       [
         'rejected by someone else',
         { status: 'rejected', decidedBy: 'Casey Manager' },
         'open',
-        'Not done: this request was already rejected by Casey Manager.',
+        'Information: Already decided: Casey Manager rejected this request. Your decision changed nothing.',
       ],
       [
         'expired',

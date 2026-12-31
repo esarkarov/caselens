@@ -1,8 +1,11 @@
 'use client';
 
 import type { ListApprovalsResponse, PolicyVersionSummary } from '@caselens/contracts';
+import { Inbox } from 'lucide-react';
+import type { RefObject } from 'react';
 
 import { isFinalAnswer } from '@/shared/api-client';
+import { EmptyState } from '@/shared/ui/empty-state';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import type { SentDecision } from '../hooks/use-approval-decision';
@@ -13,10 +16,13 @@ import type { QueueTab } from '../utils/queue-tabs';
 import { settledText, waitingText } from '../utils/queue-words';
 import { ApprovalCard } from './approval-card';
 import { DecisionPanel } from './decision-panel';
+import { RequestSkeleton } from './request-skeleton';
 
 export interface LoadProblem {
   readonly error: unknown;
   readonly onRetry: () => void;
+  /** A person asked again, and the list that is still there waits for the answer. */
+  readonly retrying?: boolean;
 }
 
 export interface RequestListProps {
@@ -36,28 +42,23 @@ export interface RequestListProps {
   readonly settled: ReadonlySet<string>;
   readonly sending: SentDecision | null;
   readonly onAsk: (asked: AskedDecision) => void;
-  /** Moves the focus to the panel, because "Try again" leaves the page when it is pressed. */
-  readonly onTakeFocus: () => void;
+  /** Takes the focus of "Try again" when it leaves the page. */
+  readonly panel: RefObject<HTMLElement | null>;
 }
 
-/** The shape of one request, so that the page keeps its place when the answer comes. */
-const LoadingCard = () => (
-  <div className="flex flex-col gap-3 py-8.5">
-    <p role="status" className="text-body text-ink2">
+/** What stands in the place of the count and of the requests until they are there. */
+export const RequestsLoading = ({ waiting }: Readonly<{ waiting: boolean }>) => (
+  <>
+    <p role="status" className="seen-after-a-moment text-body text-ink2">
       Loading requests…
     </p>
-    <div aria-hidden="true" className="flex flex-col gap-4">
-      <div className="h-14 w-56 max-w-full bg-line" />
-      <div className="h-5 w-96 max-w-full bg-line" />
-      <div className="h-20 w-full max-w-2xl bg-line" />
-      <div className="h-11 w-full max-w-2xl bg-line" />
-    </div>
-  </div>
+    <RequestSkeleton waiting={waiting} />
+  </>
 );
 
 /** The requests of one tab with their count, or why they are not there yet. */
 export function RequestList({
-  tab: { status, list, empty },
+  tab: { status, list, empty, appears },
   answer,
   queueProblem,
   person,
@@ -68,7 +69,7 @@ export function RequestList({
   settled,
   sending,
   onAsk,
-  onTakeFocus,
+  panel,
 }: RequestListProps) {
   const missing = [
     person === undefined ? personProblem : null,
@@ -85,16 +86,18 @@ export function RequestList({
               retry: {
                 missing: 'The requests could not be loaded.',
                 onRetry: () => {
-                  onTakeFocus();
                   for (const { onRetry } of missing) onRetry();
                 },
+                focusAfter: panel,
               },
             })}
       />
     );
   }
   // The limits come first too, or their sentence would move the rest of a card.
-  if (answer === undefined || person === undefined || policiesPending) return <LoadingCard />;
+  if (answer === undefined || person === undefined || policiesPending) {
+    return <RequestsLoading waiting={status === 'pending'} />;
+  }
 
   const whole = answer.nextCursor === null;
   const rows = inOrder(status, answer).map((item) => ({
@@ -105,28 +108,29 @@ export function RequestList({
   return (
     <>
       {queueProblem === null ? null : (
-        <RequestProblem
-          error={queueProblem.error}
-          retry={{
-            missing: 'The queue could not be refreshed, so this list may be out of date.',
-            onRetry: () => {
-              onTakeFocus();
-              queueProblem.onRetry();
-            },
-          }}
-        />
+        <div className="pb-5">
+          <RequestProblem
+            error={queueProblem.error}
+            retry={{
+              missing: 'The queue could not be refreshed, so this list may be out of date.',
+              onRetry: queueProblem.onRetry,
+              kept: true,
+              retrying: queueProblem.retrying ?? false,
+              focusAfter: panel,
+            }}
+          />
+        </div>
       )}
-      <p
-        role="status"
-        aria-label="Queue"
-        className={rows.length === 0 ? 'max-w-[52ch] pt-4 text-lead' : 'text-body text-ink2'}
-      >
-        {rows.length === 0
-          ? empty
-          : status === 'pending'
-            ? waitingText(open, whole)
-            : settledText(rows.length, whole)}
-      </p>
+      {/* One live region for the count and for an empty queue, so that a change is announced. */}
+      <div role="status" aria-label="Queue" className="text-body text-ink2">
+        {rows.length === 0 ? (
+          <EmptyState icon={Inbox} detail={appears}>
+            {empty}
+          </EmptyState>
+        ) : (
+          <p>{status === 'pending' ? waitingText(open, whole) : settledText(rows.length, whole)}</p>
+        )}
+      </div>
       {rows.length === 0 ? null : (
         <ul aria-label={list} className="flex flex-col divide-y divide-line">
           {rows.map(({ item, standing }) => {

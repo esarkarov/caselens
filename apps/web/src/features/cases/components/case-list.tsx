@@ -2,20 +2,25 @@
 
 import type { ListCasesResponse } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { Inbox, SearchX } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useRef, type ReactNode, type Ref } from 'react';
 
 import { casesQuery } from '@/entities/case';
 import { meQuery } from '@/entities/person';
-import { isFinalAnswer } from '@/shared/api-client';
+import { isFinalAnswer, isUnauthenticated } from '@/shared/api-client';
 import { CASE_STATUS_WORDS } from '@/shared/constants/case-words';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
+import { Button } from '@/shared/ui/button';
+import { EmptyState } from '@/shared/ui/empty-state';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
-import { LoadingRows } from '@/shared/ui/loading-rows';
 import { RequestProblem } from '@/shared/ui/request-problem';
+import { Updating } from '@/shared/ui/updating';
 
+import { CaseListSkeleton } from './case-list-skeleton';
 import { CaseCards, CaseTable } from './case-rows';
 
+const ALL_CASES_URL = '/cases';
 const ASSIGNED_TO_ME_URL = '/cases?assigned=me';
 
 const STATUS_ORDER = ['open', 'pending', 'resolved', 'closed'] as const;
@@ -28,7 +33,7 @@ function AssignedToMeSwitch({ on }: Readonly<{ on: boolean }>) {
       role="switch"
       aria-checked={on}
       onClick={() => {
-        router.replace(on ? '/cases' : ASSIGNED_TO_ME_URL, { scroll: false });
+        router.replace(on ? ALL_CASES_URL : ASSIGNED_TO_ME_URL, { scroll: false });
       }}
       className={`group/switch inline-flex min-h-11 items-center gap-2.5 rounded-control text-body font-semibold text-ink ${FOCUS_RING}`}
     >
@@ -47,8 +52,8 @@ function AssignedToMeSwitch({ on }: Readonly<{ on: boolean }>) {
 }
 
 /** Counts the loaded rows only: the API gives no total, so this never claims one. */
-function tallyOf({ items, nextCursor }: ListCasesResponse): string | null {
-  if (items.length === 0) return null;
+function tallyOf({ items, nextCursor }: ListCasesResponse): string {
+  if (items.length === 0) return '0 cases';
   const counts = STATUS_ORDER.map((status) => ({
     status,
     count: items.filter((item) => item.status === status).length,
@@ -59,43 +64,91 @@ function tallyOf({ items, nextCursor }: ListCasesResponse): string | null {
   return nextCursor === null ? counts : `Of the ${String(items.length)} cases loaded: ${counts}`;
 }
 
-const Head = ({ tally, filter }: Readonly<{ tally: string | null; filter: ReactNode }>) => (
+interface HeadProps {
+  /** Null while the cases are read for the first time; the status then says that they load. */
+  readonly tally: string | null;
+  readonly filter: ReactNode;
+  readonly updating?: boolean;
+}
+
+const Head = ({ tally, filter, updating = false }: HeadProps) => (
   <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-2">
-    <p role="status" className="min-h-6 text-body text-ink2">
-      {tally}
-    </p>
-    {filter}
+    <div className="flex min-w-0 grow">
+      <p role="status" className="min-h-6 text-body text-ink2">
+        {tally ?? <span className="seen-after-a-moment inline-block">Loading cases…</span>}
+      </p>
+      {/* It gets only what the count leaves: without room for its word it wraps out of sight. */}
+      {updating ? (
+        <div className="flex h-6 w-0 grow flex-wrap overflow-hidden">
+          <span className="h-6 w-px" />
+          <Updating className="ml-2 h-6" />
+        </div>
+      ) : null}
+    </div>
+    {/* On a phone always a line of its own, or a longer count would push it down. */}
+    {filter === null ? null : <div className="max-sm:w-full">{filter}</div>}
   </div>
 );
 
-interface FrameProps {
-  readonly tally: string | null;
-  readonly filter: ReactNode;
+interface FrameProps extends HeadProps {
   /** The place of the list, which holds the focus while the cases are read again. */
   readonly place?: Ref<HTMLDivElement>;
   readonly children: ReactNode;
 }
 
 /** One frame for every state, so the switch and the place of the list keep the focus. */
-const Frame = ({ tally, filter, place, children }: FrameProps) => (
+const Frame = ({ place, children, ...head }: FrameProps) => (
   <div className="flex flex-col gap-4">
-    <Head tally={tally} filter={filter} />
+    <Head {...head} />
     <div ref={place} tabIndex={-1} className={FOCUS_RING}>
       {children}
     </div>
   </div>
 );
 
-const LOADING = 'Loading cases…';
-
-const FilterSpace = () => <span className="max-sm:h-11 max-sm:w-full" />;
+const FilterSpace = () => <span className="block h-11" />;
 
 /** What stands in the queue's place while the page loads. */
 export const CaseListLoading = () => (
-  <Frame tally={LOADING} filter={<FilterSpace />}>
-    <LoadingRows />
+  <Frame tally={null} filter={<FilterSpace />}>
+    <CaseListSkeleton />
   </Frame>
 );
+
+/** Three empty lists that must not be mixed up: filtered, nobody's cases yet, and no case at all. */
+function NoCases({
+  filtered,
+  tier1,
+  onClear,
+}: Readonly<{ filtered: boolean; tier1: boolean; onClear: () => void }>) {
+  if (filtered) {
+    return (
+      <EmptyState
+        icon={SearchX}
+        detail="The list shows only the cases assigned to you."
+        action={
+          <Button variant="outline" size="small" onClick={onClear}>
+            Show all cases
+          </Button>
+        }
+      >
+        No case is assigned to you.
+      </EmptyState>
+    );
+  }
+  return (
+    <EmptyState
+      icon={Inbox}
+      detail={
+        tier1
+          ? 'A case appears here when it is assigned to you.'
+          : 'The cases of your organization appear here.'
+      }
+    >
+      {tier1 ? 'No case is assigned to you.' : 'No case yet.'}
+    </EmptyState>
+  );
+}
 
 /**
  * The case queue. "Assigned to me" lives in the URL (`?assigned=me`) and narrows the list on the
@@ -104,8 +157,9 @@ export const CaseListLoading = () => (
 export function CaseList() {
   const asked = useSearchParams().get('assigned') === 'me';
   const me = useQuery(meQuery());
+  const router = useRouter();
   const place = useRef<HTMLDivElement>(null);
-  // The loading rows repeat this width in CSS.
+  // The skeleton repeats this width in CSS.
   const wide = useMinWidth('760px');
   const principal = me.data?.principal;
   const canNarrow = principal?.role === 'tier2' || principal?.role === 'manager';
@@ -120,44 +174,64 @@ export function CaseList() {
   ) : null;
 
   const failed = waitingForMe && me.error ? me : cases.error ? cases : null;
-  // While it is read again, the last problem is no longer the answer.
-  if (failed && !failed.isFetching) {
+  // What the server refused for good, or shows only to a signed-in person, does not stay.
+  const kept =
+    cases.data !== undefined &&
+    !(failed && (isFinalAnswer(failed.error) || isUnauthenticated(failed.error)));
+  const problem = failed && (
+    <RequestProblem
+      error={failed.error}
+      {...(isFinalAnswer(failed.error)
+        ? {}
+        : {
+            retry: {
+              missing: kept
+                ? 'The cases could not be refreshed, so this list may be out of date.'
+                : 'The cases could not be loaded.',
+              // A second fast click joins the request of the first.
+              onRetry: () => void failed.refetch({ cancelRefetch: false }),
+              kept,
+              retrying: failed.isFetching,
+              focusAfter: place,
+            },
+          })}
+    />
+  );
+  // While nothing is there and it is read again, the last problem is no longer the answer.
+  if (failed && !kept && !failed.isFetching) {
     return (
-      <Frame tally={null} filter={filter} place={place}>
-        <RequestProblem
-          error={failed.error}
-          {...(isFinalAnswer(failed.error)
-            ? {}
-            : {
-                retry: {
-                  missing: 'The cases could not be loaded.',
-                  onRetry: () => {
-                    place.current?.focus();
-                    void failed.refetch();
-                  },
-                },
-              })}
-        />
+      <Frame tally="" filter={filter ?? <FilterSpace />} place={place}>
+        {problem}
       </Frame>
     );
   }
-  if (failed || !cases.data || me.isPending) {
+  if (!kept || me.isPending) {
     return (
-      <Frame tally={LOADING} filter={filter ?? <FilterSpace />} place={place}>
-        <LoadingRows />
+      <Frame tally={null} filter={filter ?? <FilterSpace />} place={place}>
+        <CaseListSkeleton />
       </Frame>
     );
   }
 
   const { items } = cases.data;
-  const onlyMine = assignee !== null || principal?.role === 'tier1';
   const Rows = wide ? CaseTable : CaseCards;
   return (
-    <Frame tally={tallyOf(cases.data)} filter={filter} place={place}>
+    <Frame
+      tally={tallyOf(cases.data)}
+      filter={filter}
+      updating={cases.isFetching && !failed}
+      place={place}
+    >
+      {problem ? <div className="pb-4">{problem}</div> : null}
       {items.length === 0 ? (
-        <p className="border-t-2 border-ink pt-4 text-body text-ink2">
-          {onlyMine ? 'No case is assigned to you.' : 'No case yet.'}
-        </p>
+        <NoCases
+          filtered={assignee !== null}
+          tier1={principal?.role === 'tier1'}
+          onClear={() => {
+            place.current?.focus();
+            router.replace(ALL_CASES_URL, { scroll: false });
+          }}
+        />
       ) : (
         <Rows
           label={assignee === null ? 'Cases' : 'Cases assigned to you'}

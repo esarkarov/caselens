@@ -6,7 +6,7 @@ import {
   SERVER_ERROR_NOT_KNOWN,
   UNEXPECTED_NOT_KNOWN,
 } from '@/shared/constants/result-not-known';
-import type { Tone } from '@/shared/models/tone';
+import type { NoticeTone } from '@/shared/models/tone';
 
 import type { DecisionOutcome } from '../models/decision-outcome';
 
@@ -43,7 +43,7 @@ export function describeDecision(outcome: DecisionOutcome): string {
     case 'invalid':
       return 'Not done: the server did not accept this decision.';
     case 'already_decided':
-      return `Not done: this request was already ${outcome.decision}${outcome.by === null ? '' : ` by ${outcome.by}`}.`;
+      return `Already decided: ${outcome.by === null ? `this request was ${outcome.decision}` : `${outcome.by} ${outcome.decision} this request`}. Your decision changed nothing.`;
     case 'expired':
       return 'Not done: this request expired before your decision.';
     case 'closed':
@@ -63,20 +63,29 @@ export function describeDecision(outcome: DecisionOutcome): string {
   }
 }
 
+/** The decision may have arrived all the same. */
+const isUnknown = ({ kind }: DecisionOutcome): boolean =>
+  kind === 'result_not_known' ||
+  kind === 'server_error' ||
+  kind === 'unexpected' ||
+  kind === 'unreached';
+
 /** What to say about the reason typed for a rejection, or null when there is nothing to copy. */
-export function describeTypedReason({ kind }: DecisionOutcome): string | null {
-  if (kind === 'sending' || kind === 'rejected') return null;
-  return kind === 'result_not_known' ||
-    kind === 'server_error' ||
-    kind === 'unexpected' ||
-    kind === 'unreached'
+export function describeTypedReason(outcome: DecisionOutcome): string | null {
+  if (outcome.kind === 'sending' || outcome.kind === 'rejected') return null;
+  return isUnknown(outcome)
     ? 'It is not known whether your reason was saved. You can copy it.'
     : 'The reason you typed was not saved. You can copy it.';
 }
 
-export function toneOfDecision(outcome: DecisionOutcome): Tone {
+/** That somebody else was faster is information: nothing went wrong. */
+export function toneOfDecision(outcome: DecisionOutcome): NoticeTone {
+  if (outcome.kind === 'sending') return 'sending';
   if (outcome.kind === 'executed') return 'success';
-  return outcome.kind === 'sending' || outcome.kind === 'executing' || outcome.kind === 'rejected'
+  if (isUnknown(outcome)) return 'warning';
+  return outcome.kind === 'executing' ||
+    outcome.kind === 'rejected' ||
+    outcome.kind === 'already_decided'
     ? 'progress'
     : 'problem';
 }

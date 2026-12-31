@@ -22,6 +22,10 @@ export interface DecisionPanelProps {
   readonly onReject: () => void;
 }
 
+/** Where the panel stands in a request, shared with `request-skeleton.tsx`. */
+export const PANEL_PLACE =
+  'self-start text-side-pane max-lg:self-stretch @min-[600px]/request:ml-31 @min-[860px]/request:ml-0';
+
 function Panel({
   title,
   active,
@@ -32,7 +36,8 @@ function Panel({
     <section
       aria-labelledby={headingId}
       className={cn(
-        'flex flex-col gap-2.5 self-start border-l-5 bg-pane px-5 pt-4.5 pb-5 text-side-pane text-ink2 max-lg:self-stretch @min-[600px]/request:ml-31 @min-[860px]/request:ml-0',
+        'flex flex-col gap-2.5 border-l-5 bg-pane px-5 pt-4.5 pb-5 text-ink2',
+        PANEL_PLACE,
         active ? 'border-accent' : 'border-line',
       )}
     >
@@ -86,10 +91,12 @@ export function DecisionPanel({
         <Button
           className="w-full"
           aria-label={sending === 'approve' ? undefined : `${words.approve}: ${name}`}
-          disabled={busy || action.summary === null}
+          disabled={(busy && sending !== 'approve') || action.summary === null}
+          pending={sending === 'approve'}
+          pendingWords="Approving…"
           onClick={onApprove}
         >
-          {sending === 'approve' ? 'Approving…' : words.approve}
+          {words.approve}
         </Button>
       ) : (
         <p className="font-semibold text-ink">Only {deciderWords(required)} can approve it.</p>
@@ -98,10 +105,12 @@ export function DecisionPanel({
         variant="outline"
         className="w-full"
         aria-label={sending === 'reject' ? undefined : `Reject…: ${name}`}
-        disabled={busy}
+        disabled={busy && sending !== 'reject'}
+        pending={sending === 'reject'}
+        pendingWords="Rejecting…"
         onClick={onReject}
       >
-        {sending === 'reject' ? 'Rejecting…' : 'Reject…'}
+        Reject…
       </Button>
       <p>
         {canApprove ? `${words.approving} ` : null}Rejecting needs a reason, which{' '}
