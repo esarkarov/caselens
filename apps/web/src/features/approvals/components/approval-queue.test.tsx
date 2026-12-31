@@ -326,6 +326,75 @@ describe('ApprovalQueue', () => {
       expect(await screen.findByText(/Only the oldest are listed/)).toBeInTheDocument();
     });
 
+    const expired = () => small({ approval: { expiresAt: inHours(-1) } });
+    const own = () => small({ action: { requestedBy: { userId: MANAGER.userId, name: 'Me' } } });
+    const MORE = ' Only the oldest are listed; the next ones follow as these are decided.';
+
+    it.each([
+      ['pending', 'whole', [expired()], 'No request is waiting for a decision.'],
+      ['pending', 'whole', [small()], '1 request is waiting for a decision.'],
+      ['pending', 'whole', [small(), large()], '2 requests are waiting for a decision.'],
+      ['pending', 'whole', [small(), expired()], '1 request is waiting for a decision.'],
+      ['pending', 'whole', [small(), own()], '2 requests are waiting for a decision.'],
+      ['pending', 'part', [expired()], `No request is waiting for a decision.${MORE}`],
+      ['pending', 'part', [small()], `1 request is waiting for a decision.${MORE}`],
+      ['pending', 'part', [small(), large()], `2 requests are waiting for a decision.${MORE}`],
+      ['approved', 'whole', [small()], '1 request.'],
+      ['rejected', 'whole', [small(), large()], '2 requests, the oldest first.'],
+      ['expired', 'part', [small()], '1 request. Only the oldest are listed.'],
+      [
+        'approved',
+        'part',
+        [small(), large()],
+        '2 requests, the oldest first. Only the oldest are listed.',
+      ],
+    ] as const)('counts the %s requests of a %s list: %#', async (status, extent, items, text) => {
+      address.state.current = `/approvals?status=${status}`;
+      server.queue = () => [200, { items, nextCursor: extent === 'whole' ? null : 'more' }];
+      show();
+
+      await screen.findByRole('list');
+      expect(screen.getByRole('status', { name: 'Queue' }).textContent).toBe(text);
+    });
+
+    it('shows no request before the limits are there, or their sentence would move a card', async () => {
+      const gate = Promise.withResolvers<Answer>();
+      server.policies = () => gate.promise;
+      server.queue = () => [200, page(small())];
+      show();
+      await waitFor(() => {
+        expect(sent).toHaveLength(2);
+      });
+      await act(async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 20);
+        });
+      });
+
+      expect(screen.getByText('Loading requests…')).toBeInTheDocument();
+      expect(screen.queryByRole('list')).toBeNull();
+
+      gate.resolve([200, { items: [policy()] }]);
+      expect(await approveButton()).toBeEnabled();
+      expect(screen.queryByText('Loading requests…')).toBeNull();
+    });
+
+    it('shows no request before the server said who is signed in', async () => {
+      server.queue = () => [200, page(small())];
+      show({ person: undefined });
+      await waitFor(() => {
+        expect(sent).toHaveLength(2);
+      });
+      await act(async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 20);
+        });
+      });
+
+      expect(screen.getByText('Loading requests…')).toBeInTheDocument();
+      expect(screen.queryByRole('list')).toBeNull();
+    });
+
     it('tells a role it is not for, and does not ask again', async () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
       server.queue = () => refused(403, 'forbidden');
@@ -382,6 +451,51 @@ describe('ApprovalQueue', () => {
       expect(screen.getByText(SMALL)).toBeInTheDocument();
     });
 
+    it('reads the queue again when asked to after a failed refresh', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      server.queue = () => [200, page(small())];
+      show();
+      await approveButton();
+      server.queue = () => refused(503, 'service_unavailable');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+      });
+      const again = await screen.findByRole('button', { name: 'Try again' });
+      server.queue = () => [200, page(small(), large())];
+      const before = reads().length;
+
+      act(() => {
+        again.click();
+      });
+
+      expect(await approveButton(LARGE)).toBeEnabled();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(reads()).toHaveLength(before + 1);
+    });
+
+    it('takes no focus when the row that leaves had lost it before', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      server.queue = () => [200, page(small())];
+      show();
+      const button = await approveButton();
+      act(() => {
+        button.focus();
+      });
+      act(() => {
+        button.blur();
+      });
+      server.queue = () => [200, page()];
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+      });
+
+      await waitFor(() => {
+        expect(button).not.toBeInTheDocument();
+      });
+      expect(document.body).toHaveFocus();
+    });
+
     it('hands focus to the panel when the focused row leaves the queue', async () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
       server.queue = () => [200, page(small(), large())];
@@ -430,6 +544,29 @@ describe('ApprovalQueue', () => {
       });
       expect(result()).toHaveFocus();
       expect(await approveButton()).toBeEnabled();
+    });
+
+    it('asks for the queue and the limits, then sends the decision and reads the queue once', async () => {
+      const item = small();
+      server.queue = () => [200, page(item)];
+      server.decision = () => recorded(item, 'executed');
+      const user = show();
+
+      await approve(user);
+      await announced('Approved. The server ran the action.');
+      expect(
+        await screen.findByText('The server already answered for this request.'),
+      ).toBeInTheDocument();
+      await waitFor(() => {
+        expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([
+          'GET /api/v1/approvals',
+          'GET /api/v1/policies',
+          // This page has no CSRF cookie yet, so the client asks for one.
+          'GET /api/v1/me',
+          `POST /api/v1/approvals/${approvalOf(item).id}/decision`,
+          'GET /api/v1/approvals',
+        ]);
+      });
     });
 
     it('asks for a reason before it rejects, and sends it trimmed', async () => {
@@ -576,6 +713,28 @@ describe('ApprovalQueue', () => {
         expect(queuePanel()).toHaveFocus();
       });
       expect(decisions()).toEqual([]);
+    });
+
+    it('can still send a reason when only a first page no longer lists the request', async () => {
+      const item = small();
+      server.queue = () => [200, { items: [item, large()], nextCursor: 'more' }];
+      server.decision = () => recorded(item, 'rejected');
+      const user = show();
+      await user.click(await rejectButton());
+      await user.type(within(dialog()).getByLabelText('Reason'), 'No photo');
+      server.queue = () => [200, { items: [large()], nextCursor: 'more' }];
+      act(() => {
+        globalThis.dispatchEvent(new Event('visibilitychange'));
+      });
+      await waitFor(() => {
+        expect(screen.queryByText(SMALL)).toBeNull();
+      });
+
+      expect(within(dialog()).queryByRole('alert')).toBeNull();
+      await user.click(within(dialog()).getByRole('button', { name: 'Reject refund' }));
+
+      await announced('Rejected. Nothing ran.');
+      expect(decisions()[0]?.body).toEqual({ decision: 'reject', reason: 'No photo' });
     });
 
     it.each([
