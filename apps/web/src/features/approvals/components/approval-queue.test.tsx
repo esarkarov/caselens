@@ -1032,7 +1032,11 @@ describe('ApprovalQueue', () => {
         () => Promise.reject(new TypeError('Failed to fetch')),
         'No answer from the server',
       ],
-      ['answer outside the contract', (): Answer => [200, { ok: true }], 'No answer from the'],
+      [
+        'answer outside the contract',
+        (): Answer => [200, { ok: true }],
+        'The server had an error, so the result is not known. Check the case before you try again.',
+      ],
     ] as const)('explains a %s without claiming success', async (_, answer, text) => {
       server.queue = () => [200, page(small())];
       server.decision = answer;

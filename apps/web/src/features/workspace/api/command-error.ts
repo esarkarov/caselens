@@ -1,6 +1,7 @@
 import { DenialReason } from '@caselens/contracts';
 
 import {
+  ApiContractError,
   ApiError,
   deniedReasonOf,
   isRequestNotVerified,
@@ -18,6 +19,7 @@ function denialReasonOf(error: ApiError): DenialReason | null {
 
 /** Maps a failed command; a `409` needs a fresh read of the session to say what changed. */
 export function errorOutcome(error: unknown, route: 'action' | 'agent'): Outcome | 'conflict' {
+  if (error instanceof ApiContractError) return { kind: 'server_error' };
   if (!(error instanceof ApiError)) return { kind: 'unreached' };
   const reached = runCapReached(error);
   if (reached !== null) return { kind: 'run_cap', reached };

@@ -27,7 +27,7 @@ describe('errorOutcome', () => {
     [
       'an answer that breaks the contract',
       new ApiContractError('/me', new Error('bad')),
-      { kind: 'unreached' },
+      { kind: 'server_error' },
     ],
     ['a 401', refusal(401, 'unauthenticated'), { kind: 'signed_out' }],
     ['a 403', refusal(403, 'forbidden'), { kind: 'forbidden' }],

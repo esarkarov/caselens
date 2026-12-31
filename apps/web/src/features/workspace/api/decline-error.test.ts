@@ -1,7 +1,7 @@
 import type { ErrorCode, Interaction, SessionActionsResponse } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { ApiError } from '@/shared/api-client';
+import { ApiContractError, ApiError } from '@/shared/api-client';
 
 import { declineProblem } from './decline-error';
 
@@ -81,6 +81,10 @@ describe('declineProblem', () => {
 
   it.each<[string, unknown]>([
     ['no answer', new TypeError('Failed to fetch')],
+    [
+      'an answer that breaks the contract',
+      new ApiContractError('/sessions/x/actions/decline', new Error('bad')),
+    ],
     ['a 500', refusal(500, 'internal_error')],
     ['a 501 it does not know', new ApiError(501, '')],
     ['a 502', new ApiError(502, '')],
