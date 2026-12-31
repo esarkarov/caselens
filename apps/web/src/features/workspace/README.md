@@ -31,7 +31,7 @@ What the files do:
 - `utils/request-content.ts` — what a request holds: the reason typed for a reject, the card's rationale, when two requests have the same content, the id that a repeat keeps, and the offer that an outcome settles. The service decides with it.
 - `hooks/use-renderer-host.ts` — the renderer host: dataset pages, policy clauses (read through `@/entities/policy`) and the commands above. `describeAction` returns the server-written summary of an offer that is not blocked, `{ unavailable }` with the reason of one that is, or null without a view. It gets a new identity when a reason changes in the actions read, so an open card follows a request that settles.
 - `entities/session/api/session.ts` — the session, actions and dataset page reads with their keys, and `readLogPage`, one page of the log. The replay uses them too.
-- `hooks/use-session-actions.ts` — the actions read, polled every 5 seconds only while a request is `executing` or `pending_approval`.
+- `hooks/use-session-actions.ts` — the actions read, polled every 5 seconds while a request is `executing` or `pending_approval`, and every 15 seconds while a proposal can still be decided.
 - `api/session-commands.ts` — the action, interaction and rejection requests.
 - `api/session-reads.ts` — the snapshot and log queries with their keys. `api/runs.ts` — the requests that start, cancel and retry a run.
 - `components/` — the case workspace, run controls, run activity and the actions panel: the session's offers and requests as the server records them, with server-written summaries, statuses and reasons. Nothing on the agent's surface feeds it.
@@ -97,7 +97,7 @@ Reject and cut text (UI milestone M14):
 - A card shows neither Approve nor Reject while `describeAction` returns `{ unavailable }`, for every reason. A waiting request is rejected with "Reject this request" under Requests in the Record pane.
 - `hooks/use-workspace-commands.ts`: a Reject clicked just before the card learns that its action was already requested opens no dialog and sends nothing. The notice gives the reason of `utils/offer-refusal.ts` and, for a waiting request, leads to the Record pane.
 - `components/approve-dialog.tsx`: when the card lost its buttons while the dialog was open, Cancel leads to the card.
-- `utils/rejection-end.ts` says what became of a request while its reason was being typed; the dialog then keeps the text to copy. A reason that the server did not take stays under the notice (`session-status.tsx`) until the next command.
+- `utils/rejection-end.ts` says what became of a request while its reason was being typed; the dialog then keeps the text to copy. A reason that the server did not take stays under the notice (`session-status.tsx`) until the next command goes out.
 - `utils/run-activity.ts` gives each note of a lookup apart, and `record-pane.tsx` marks the one about the customer's own words.
 
 Rejected proposals (B113, 2026-12-27; replaces "sends `{ actionId, reason }` through the interactions route" above for a card):

@@ -221,6 +221,7 @@ Not enforced by a tool: what `config/` imports (no such folder exists yet), that
 - **What a role may do** is written once in the web (`features/settings/constants/role-permissions.ts`) and compared with the server by `tests/repo/src/role-permissions.test.ts`, which runs the API's own rules with their imports replaced. The server decides; the table only says so.
 - **Costs** are added as integers and turned into two decimals last (`features/usage/utils/usage-cost.ts`). They are in US dollars, because the model prices always are ([ADR 0014 amendment](adr/0014-phase-7-security-observability.md#amendment-2026-12-27-model-prices-are-in-us-dollars-b121)); the web writes "USD" itself. "Not complete" stands for a sum with a run that has no recorded cost.
 - **The cost chart is our own SVG.** Positions are attributes and colours are classes, so the page policy needs no exception. It is an image with a description, and the table below it holds the same numbers.
+- **A failed first read (M17b)** of these four screens offers "Try again", which reads only what failed. There is none after a `400`, `403` or `404` (`isFinalAnswer` in `shared/api-client`) or a `401`, because a second try gives the same answer. The focus goes to the place of the answer, whose status says that it is loading, and a second failure is announced again.
 
 ## Homepage (added 2026-12-29)
 

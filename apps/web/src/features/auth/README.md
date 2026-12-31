@@ -6,7 +6,7 @@ Sign-in.
 - `schemas/credentials.ts` — the two fields, as they were typed. It has no rule of its own: the browser and the server check them.
 - `api/auth.ts` — the sign-in and sign-out requests and their keys. `hooks/use-sign-in.ts` — the sign-in mutation; a successful sign-in clears the query cache.
 
-A `429` (P7-S2) shows "Too many sign-in attempts. Nothing was checked." with the wait, in the same words for every email, so it does not say whether an account exists.
+A `429` (P7-S2) shows "Too many attempts." with the wait, in the same words for every email, so it does not say whether an account exists.
 
 Sign-out and the end of a session (UI milestone M0, 2026-12-24):
 
@@ -21,7 +21,7 @@ Sign-out and the end of a session (UI milestone M0, 2026-12-24):
 
 The account menu (UI milestone M11, 2026-12-25):
 
-- `components/account-menu.tsx` — a Radix DropdownMenu at the foot of the sidebar and of the drawer, opened from a button named "Account: <role>" (`/me` names no person; in the rail the button shows the role's initial). Theme (System, Light, Dark; the former header radio group) and "Sign out". Choosing closes the menu. Chosen in the drawer, Sign out closes the drawer first.
+- `components/account-menu.tsx` — a Radix DropdownMenu at the foot of the sidebar and of the drawer, opened from a button named "Account: <name>, <role>", or "Account: <role>" without a name; in the rail it shows the initial of the name or of the role. Theme (System, Light, Dark; the former header radio group) and "Sign out". Choosing closes the menu. Chosen in the drawer, Sign out closes the drawer first.
 - `components/sign-out.tsx` — `SignOutProvider`, around the shell in the `(app)` layout, keeps every rule of M0 (one request, nothing cleared until the server confirms, both failure messages, the question about unsent text, the other tabs). Because the menu closes, "Signing out…" (a status) and a failure (an alert, with Dismiss) show in a fixed region outside it, at every width. Focus goes back to the account button after "Stay", a failure or Dismiss, or to "Open navigation" when the drawer has gone.
 - `hooks/use-session-lifetime.ts` (M11): an ended session sets the title to "CaseLens" as it hides the page; the shell sits inside the boundary, so nothing naming the role or the organization stays.
 
