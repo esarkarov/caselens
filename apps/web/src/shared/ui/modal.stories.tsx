@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 
 import { Button } from './button';
-import { Modal, ModalCancel } from './modal';
+import { Modal, ModalActions, ModalCancel } from './modal';
 
 const meta = {
   component: Modal,
@@ -11,10 +11,10 @@ const meta = {
     description: 'The server runs the refund at once. It cannot be taken back here.',
     onDismiss: () => undefined,
     children: (
-      <div className="flex flex-wrap justify-end gap-2.5">
+      <ModalActions>
         <ModalCancel />
         <Button>Approve refund</Button>
-      </div>
+      </ModalActions>
     ),
   },
 } satisfies Meta<typeof Modal>;

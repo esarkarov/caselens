@@ -22,7 +22,7 @@ const OUTCOMES = { running: 'running', ok: 'done', failed: 'failed' } as const;
 const Disclosure = ({ label, children }: Readonly<{ label: string; children: ReactNode }>) => (
   <details>
     <summary
-      className={`cursor-pointer rounded-control font-semibold text-accent underline-offset-4 hover:underline ${FOCUS_RING}`}
+      className={`cursor-pointer rounded-control leading-6 font-semibold text-accent underline-offset-4 hover:underline ${FOCUS_RING}`}
     >
       {label}
     </summary>

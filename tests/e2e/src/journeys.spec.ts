@@ -707,7 +707,7 @@ test(
       'surface.patch',
     ]);
 
-    await page.getByRole('link', { name: 'Audit', exact: true }).click();
+    await page.getByRole('link', { name: 'Audit log', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible();
     await page.getByLabel('What').selectOption({ label: 'Approval granted' });
     await button(page, 'Apply filters').click();
@@ -735,7 +735,7 @@ test(
     await signIn(page, USERS.admin.email);
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText([
       'Policies',
-      'Audit',
+      'Audit log',
       'Usage',
       'Settings',
     ]);
@@ -749,7 +749,7 @@ test(
       expect(response.status(), read).toBe(403);
     }
 
-    await page.getByRole('link', { name: 'Audit', exact: true }).click();
+    await page.getByRole('link', { name: 'Audit log', exact: true }).click();
     await expect(page.getByText(/without details or case content/)).toBeVisible();
     const rows = page.getByRole('table', { name: 'Audit entries of the organization' });
     const response = await page.request.get('/api/v1/audit?limit=100');

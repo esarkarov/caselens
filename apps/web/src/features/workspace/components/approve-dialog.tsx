@@ -3,7 +3,7 @@
 import { useRef } from 'react';
 
 import { Button } from '@/shared/ui/button';
-import { Modal, ModalCancel } from '@/shared/ui/modal';
+import { Modal, ModalActions, ModalCancel } from '@/shared/ui/modal';
 import { unbroken } from '@/shared/ui/unbroken';
 
 import type { PendingApproval } from '../hooks/use-workspace-commands';
@@ -60,10 +60,10 @@ export function ApproveDialog({
           {one ? 'Read it before you decide.' : 'Read them before you decide.'}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <ModalActions>
         <ModalCancel ref={cancel} />
         <Button onClick={onConfirm}>Approve</Button>
-      </div>
+      </ModalActions>
     </Modal>
   );
 }

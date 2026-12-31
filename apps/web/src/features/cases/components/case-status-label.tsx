@@ -15,7 +15,7 @@ export function CaseStatusLabel({ status }: Readonly<{ status: CaseStatus }>) {
   const Shape = SHAPES[status];
   return (
     <span className="inline-flex items-baseline gap-2 whitespace-nowrap">
-      <Shape aria-hidden="true" className="size-4 shrink-0 self-center" strokeWidth={2.4} />
+      <Shape aria-hidden="true" className="size-4 shrink-0 self-center" strokeWidth={1.7} />
       {CASE_STATUS_WORDS[status]}
     </span>
   );

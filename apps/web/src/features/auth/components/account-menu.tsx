@@ -102,7 +102,7 @@ export function AccountMenu() {
               <DropdownMenu.RadioItem key={value} value={value} className={ITEM}>
                 <span className="flex size-4 items-center justify-center">
                   <DropdownMenu.ItemIndicator>
-                    <Check aria-hidden="true" className="size-4" strokeWidth={2} />
+                    <Check aria-hidden="true" className="size-4" strokeWidth={1.7} />
                   </DropdownMenu.ItemIndicator>
                 </span>
                 {label}

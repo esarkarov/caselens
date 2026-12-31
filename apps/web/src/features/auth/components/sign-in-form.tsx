@@ -104,7 +104,11 @@ export function SignInForm() {
             FOCUS_RING_ANY,
           )}
         >
-          <CircleAlert aria-hidden="true" className="mt-1 size-4 shrink-0 text-bad" />
+          <CircleAlert
+            aria-hidden="true"
+            className="mt-1 size-4 shrink-0 text-bad"
+            strokeWidth={1.7}
+          />
           <span className="min-w-0 wrap-anywhere">{problem.text}</span>
         </p>
       )}

@@ -44,7 +44,7 @@ function Details({ entry }: Readonly<{ entry: AuditEntry }>) {
       {facts.length === 0 ? null : <Facts facts={facts} />}
       <details>
         <summary
-          className={`w-fit cursor-pointer text-label text-ink2 underline-offset-4 hover:underline ${FOCUS_RING}`}
+          className={`w-fit cursor-pointer text-label leading-6 text-ink2 underline-offset-4 hover:underline ${FOCUS_RING}`}
         >
           Technical details
         </summary>

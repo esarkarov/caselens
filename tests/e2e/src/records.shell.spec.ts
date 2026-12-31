@@ -158,6 +158,12 @@ test('the replay with the keyboard alone: decisions, reload, Back, and nothing t
   await tabTo(page, next);
   await page.keyboard.press('Enter');
   await expect(currentStep(page)).toContainText('Requested, and the server asked for approval');
+  const heading = page.getByRole('heading', { level: 1 });
+  const toTheEndOfTheReplay = () =>
+    page.getByRole('status', { name: 'Log' }).evaluate((line) => {
+      line.scrollIntoView({ block: 'end' });
+    });
+  await toTheEndOfTheReplay();
   await page.keyboard.press('Enter');
   await expect(currentStep(page)).toContainText(`${USERS.tier2.name} (person). Approved:`);
   await expect(next).toBeFocused();
@@ -167,12 +173,15 @@ test('the replay with the keyboard alone: decisions, reload, Back, and nothing t
   await page.reload();
   await expect(currentStep(page)).toHaveText(chosen ?? '');
   await expect(page.locator('[aria-current=step]')).toContainText('Approved:');
+  await toTheEndOfTheReplay();
+  await expect(heading).not.toBeInViewport();
   await page.goBack();
   await expect(currentStep(page)).toContainText('Requested, and the server asked for approval');
+  // After a reload, Back ends at the top of the page (B138). Only then does a scroll last.
+  await expect(heading).toBeInViewport();
 
-  await page.evaluate(() => {
-    globalThis.scrollTo(0, document.documentElement.scrollHeight);
-  });
+  await toTheEndOfTheReplay();
+  await expect(heading).not.toBeInViewport();
   await expect(page.getByText(/^Read-only replay\./)).toBeInViewport();
   const view = page.getByRole('group', { name: 'Case view at this step' });
   for (const control of await view.locator('button, input, select, textarea').all()) {
@@ -381,5 +390,49 @@ test('the audit filters stay inside a 320 px page with wider and larger text', a
     }, css);
     expect(await sidewaysScroll(page), text).toBe(0);
   }
+  await page.context().close();
+});
+
+test('the audit filters and their buttons share a row where there is space', async ({
+  browser,
+}) => {
+  const page = await openPage(browser, { viewport: { width: 1440, height: 900 } });
+  await signIn(page, USERS.manager.email);
+  await page.goto('/audit');
+  const bottomOf = async (of: Locator) => {
+    const box = await of.boundingBox();
+    if (box === null) throw new Error('Not on the page');
+    return box.y + box.height;
+  };
+  const field = page.getByLabel('Before (UTC)');
+  await expect(field).toBeVisible();
+  const row = await bottomOf(field);
+
+  expect(Math.abs((await bottomOf(button(page, 'Apply filters'))) - row)).toBeLessThan(2);
+  expect(Math.abs((await bottomOf(button(page, 'Clear filters'))) - row)).toBeLessThan(2);
+
+  await page.setViewportSize({ width: 820, height: 900 });
+  expect(await bottomOf(button(page, 'Apply filters'))).toBeGreaterThan(await bottomOf(field));
+  await page.context().close();
+});
+
+test('the buttons and disclosures of the records are at least 24 px high', async ({ browser }) => {
+  const page = await openPage(browser, { viewport: { width: 1440, height: 900 } });
+  await signIn(page, USERS.manager.email);
+  const tooLow = () =>
+    page
+      .locator('main :is(button, summary):visible')
+      .evaluateAll((controls) =>
+        controls
+          .filter((control) => control.getBoundingClientRect().height < 24)
+          .map((control) => control.textContent),
+      );
+  const log = await closedLog(page);
+  await page.goto('/audit');
+  await expect(page.getByRole('button', { name: 'Only this case' }).first()).toBeVisible();
+  expect(await tooLow(), 'audit').toEqual([]);
+  await page.goto(log);
+  await expect(page.getByRole('region', { name: 'Run 1' })).toBeVisible();
+  expect(await tooLow(), 'log').toEqual([]);
   await page.context().close();
 });

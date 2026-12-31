@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
 import { useUnsentWarning } from '@/features/auth';
 import { Button } from '@/shared/ui/button';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
-import { Modal, ModalCancel } from '@/shared/ui/modal';
+import { Modal, ModalActions, ModalCancel } from '@/shared/ui/modal';
 
 import { hasUnsentReply } from '../utils/passages';
 
@@ -80,7 +80,7 @@ export function QuestionForm({ busy, onAsk }: QuestionFormProps) {
         }}
         focusAfterDismiss={() => button.current?.focus()}
       >
-        <div className="flex flex-wrap gap-2">
+        <ModalActions>
           <ModalCancel>Stay</ModalCancel>
           <Button
             onClick={() => {
@@ -91,7 +91,7 @@ export function QuestionForm({ busy, onAsk }: QuestionFormProps) {
           >
             Start run
           </Button>
-        </div>
+        </ModalActions>
       </Modal>
     </>
   );

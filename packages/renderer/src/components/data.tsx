@@ -1,6 +1,6 @@
 import type * as defs from '@caselens/catalog';
 import { Money, type DatasetRow, type JsonValue } from '@caselens/contracts';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { useHost } from '../context';
 import { formatCell, formatDateTime, formatNumber, type CellKind } from '../format';
@@ -74,9 +74,27 @@ function Cell({ kind, value }: { readonly kind: CellKind; readonly value: JsonVa
   return <>{unbroken(text)}</>;
 }
 
+/** The padding at the sides of the table's region in pixels; it holds the focus ring. */
+const RING_SPACE = 6;
+
+/**
+ * Chrome leaves a focused button cut off when a part of it can be seen already. Only for the
+ * keyboard: a table that moves under the mouse would lose the click.
+ */
+function showWhole(button: HTMLElement, region: HTMLElement | null) {
+  if (region === null || !button.matches(':focus-visible')) return;
+  const frame = region.getBoundingClientRect();
+  const own = button.getBoundingClientRect();
+  const before = own.left - RING_SPACE - frame.left;
+  const after = own.right + RING_SPACE - frame.right;
+  if (before < 0) region.scrollLeft += before;
+  else if (after > 0) region.scrollLeft += after;
+}
+
 export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTable>>) {
   const { loadDatasetPage } = useHost();
   const radioName = useId();
+  const region = useRef<HTMLDivElement>(null);
   const [paging, setPaging] = useState<{ datasetId: string; cursors: (string | null)[] }>({
     datasetId: props.datasetId,
     cursors: [null],
@@ -122,10 +140,11 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
   return (
     <Authored author="record" className="gap-2">
       <div
+        ref={region}
         role="region"
         aria-label={props.caption}
         tabIndex={0}
-        className={cx('overflow-x-auto', FOCUS_RING)}
+        className={cx('-mx-1.5 scroll-px-1.5 overflow-x-auto px-1.5', FOCUS_RING)}
       >
         <table className="w-full border-collapse text-left text-body [&_td:first-child]:pl-0 [&_th:first-child]:pl-0">
           <caption className="pb-1 text-left text-passage-heading text-ink">
@@ -150,7 +169,10 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
                     onClick={() => {
                       toggleSort(column.key);
                     }}
-                    className={cx('inline-flex items-center gap-1', FOCUS_RING)}
+                    onFocus={(event) => {
+                      showWhole(event.currentTarget, region.current);
+                    }}
+                    className={cx('inline-flex min-h-6 items-center gap-1', FOCUS_RING)}
                   >
                     {unbroken(column.label)}
                     <span aria-hidden="true">

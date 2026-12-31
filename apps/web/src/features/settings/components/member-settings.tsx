@@ -11,7 +11,8 @@ import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { Button } from '@/shared/ui/button';
 import { FIELD } from '@/shared/ui/field';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
-import { Modal, ModalCancel } from '@/shared/ui/modal';
+import { LoadingRows } from '@/shared/ui/loading-rows';
+import { Modal, ModalActions, ModalCancel } from '@/shared/ui/modal';
 import { Notice } from '@/shared/ui/notice';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { ScrollRegion } from '@/shared/ui/scroll-region';
@@ -119,12 +120,9 @@ const MemberTable = ({ members, changeOf }: MemberListProps) => (
 );
 
 const MemberCards = ({ members, changeOf }: MemberListProps) => (
-  <ul aria-label={MEMBERS_CAPTION} className="flex flex-col gap-3 text-body">
+  <ul aria-label={MEMBERS_CAPTION} className="flex flex-col border-t-2 border-ink text-body">
     {members.map((member) => (
-      <li
-        key={member.id}
-        className="flex flex-col gap-1 rounded-control border border-line p-3 wrap-anywhere"
-      >
+      <li key={member.id} className="flex flex-col gap-1 border-b border-line py-3 wrap-anywhere">
         <span className="font-semibold">{member.name}</span>
         <span className="text-ink2">{member.email}</span>
         <span>{ROLE_LABELS[member.role]}</span>
@@ -170,7 +168,7 @@ export function MemberSettings() {
       if (me.error) void me.refetch();
     };
     return (
-      <div key="reading" ref={place} tabIndex={-1} className={FOCUS_RING}>
+      <div key="reading" ref={place} tabIndex={-1} className={`flex flex-col gap-4 ${FOCUS_RING}`}>
         {failed ? (
           <RequestProblem
             error={failed}
@@ -179,9 +177,12 @@ export function MemberSettings() {
               : { retry: { missing: 'The members could not be loaded.', onRetry: tryAgain } })}
           />
         ) : (
-          <p role="status" className="text-body text-ink2">
-            Loading members…
-          </p>
+          <>
+            <p role="status" className="text-body text-ink2">
+              Loading members…
+            </p>
+            <LoadingRows />
+          </>
         )}
       </div>
     );
@@ -258,7 +259,7 @@ export function MemberSettings() {
             (opener?.isConnected ? opener : heading.current)?.focus();
           }}
         >
-          <div className="flex flex-wrap gap-2">
+          <ModalActions>
             {/* First, so that it takes focus: a held Enter key must not confirm. */}
             <ModalCancel />
             <Button
@@ -271,7 +272,7 @@ export function MemberSettings() {
             >
               Change role
             </Button>
-          </div>
+          </ModalActions>
         </Modal>
       </section>
       <RolePermissionsTable />

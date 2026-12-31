@@ -67,6 +67,14 @@ export function Modal({
   );
 }
 
+/**
+ * The buttons of a `Modal`, on the right. The row is only as wide as its buttons, so they grow only
+ * once they do not fit beside each other: then each has a line of its own in full width.
+ */
+export const ModalActions = ({ children }: Readonly<{ children: ReactNode }>) => (
+  <div className="flex max-w-full flex-wrap gap-2.5 self-end *:grow">{children}</div>
+);
+
 /** Dismisses the surrounding `Modal`. */
 export function ModalCancel({
   children = 'Cancel',

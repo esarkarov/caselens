@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   DATASET_ID,
@@ -31,6 +31,47 @@ describe('data components', () => {
     const [first] = await screen.findAllByText(/ UTC$/);
     expect(first).toHaveTextContent(/^10 Nov 2026, 09:00 UTC$/);
     expect(first).toHaveClass('whitespace-nowrap');
+  });
+
+  it('DataTable leaves room for the focus ring of its sort buttons, which are 24 px high', async () => {
+    renderSurface(table(DATASET_ID));
+    await screen.findByText('SKU-100');
+
+    expect(screen.getByRole('region', { name: 'Order items' })).toHaveClass(
+      'overflow-x-auto',
+      '-mx-1.5',
+      'px-1.5',
+      'scroll-px-1.5',
+    );
+    expect(screen.getByRole('button', { name: /SKU/ })).toHaveClass('min-h-6');
+  });
+
+  it('DataTable scrolls until a sort button that the keyboard reaches is whole', async () => {
+    const WIDTH = 200;
+    renderSurface(table(DATASET_ID));
+    await screen.findByText('SKU-100');
+    const region = screen.getByRole('region', { name: 'Order items' });
+    const place = (element: HTMLElement, left: number) => {
+      vi.spyOn(element, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(left - region.scrollLeft, 0, 80, 24),
+      );
+    };
+    vi.spyOn(region, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, WIDTH, 100));
+    place(screen.getByRole('button', { name: /SKU/ }), 6);
+    place(screen.getByRole('button', { name: /Price/ }), 90);
+    place(screen.getByRole('button', { name: /Status/ }), 180);
+
+    const user = userEvent.setup();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(region.scrollLeft).toBe(0);
+    await user.tab();
+    expect(screen.getByRole('button', { name: /Status/ })).toHaveFocus();
+    expect(region.scrollLeft).toBe(180 + 80 + 6 - WIDTH);
+    await user.tab({ shift: true });
+    await user.tab({ shift: true });
+    expect(region.scrollLeft).toBe(0);
   });
 
   it('DataTable loads pages, sorts locally and pages through a data event', async () => {

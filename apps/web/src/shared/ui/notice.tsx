@@ -52,7 +52,11 @@ export function Notice({ label, notice }: NoticeProps) {
       }
     >
       {Icon === undefined ? null : (
-        <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', tone?.ink)} />
+        <Icon
+          aria-hidden="true"
+          className={cn('mt-0.5 size-4 shrink-0', tone?.ink)}
+          strokeWidth={1.7}
+        />
       )}
       {notice === null ? null : (
         <span className="min-w-0 wrap-break-word">{unbroken(notice.text)}</span>

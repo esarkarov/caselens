@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 
@@ -10,8 +10,24 @@ const TAB = [
   FOCUS_RING,
 ].join(' ');
 
-/** The list scrolls and so cuts off what stands out: its padding holds the focus ring. */
-const LIST = '-m-1.5 flex gap-x-5.5 overflow-x-auto p-1.5';
+/**
+ * The list scrolls and so cuts off what stands out: its padding holds the focus ring, also after
+ * the browser scrolled to a focused tab. The tabs stand closer on a phone, so that four fit.
+ */
+const LIST = '-m-1.5 flex scroll-px-1.5 gap-x-5.5 overflow-x-auto p-1.5 max-[400px]:gap-x-2';
+
+/** The padding of `LIST` in pixels. */
+const RING_SPACE = 6;
+
+/** Scrolls the list, never the page, until the tab and its focus ring are whole. */
+function showWhole(list: HTMLElement, tab: HTMLElement) {
+  const frame = list.getBoundingClientRect();
+  const own = tab.getBoundingClientRect();
+  const before = own.left - RING_SPACE - frame.left;
+  const after = own.right + RING_SPACE - frame.right;
+  if (before < 0) list.scrollLeft += before;
+  else if (after > 0) list.scrollLeft += after;
+}
 
 /** Where a key leads from the tab at `at`, or null for a key that is not the tab list's. */
 function tabAfter(key: string, at: number, last: number): number | null {
@@ -50,7 +66,14 @@ export function TabList<Key extends string>({
   panelId,
   onSelect,
 }: TabListProps<Key>) {
+  const list = useRef<HTMLDivElement>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const chosen = tabs.findIndex(({ key }) => key === selected);
+
+  useEffect(() => {
+    const tab = buttons.current[chosen];
+    if (list.current && tab) showWhole(list.current, tab);
+  }, [chosen]);
 
   const onKeyDown = (event: KeyboardEvent, at: number) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -64,7 +87,7 @@ export function TabList<Key extends string>({
 
   return (
     <div className="border-b border-line text-body">
-      <div role="tablist" aria-label={label} className={LIST}>
+      <div ref={list} role="tablist" aria-label={label} className={LIST}>
         {tabs.map((tab, at) => (
           <button
             key={tab.key}

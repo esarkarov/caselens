@@ -4,7 +4,7 @@ import { useId, useRef, useState, type SyntheticEvent } from 'react';
 
 import { Button } from '@/shared/ui/button';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
-import { Modal, ModalCancel, type ModalProps } from '@/shared/ui/modal';
+import { Modal, ModalActions, ModalCancel, type ModalProps } from '@/shared/ui/modal';
 
 /** The bound of a reject reason on the server: 1 to 500 characters after trimming. */
 export const MAX_REASON = 500;
@@ -84,14 +84,14 @@ function ReasonForm({
           Enter a reason before you reject.
         </p>
       ) : null}
-      <div className="flex flex-wrap justify-end gap-2.5">
+      <ModalActions>
         <ModalCancel>{ended === null ? 'Cancel' : 'Close'}</ModalCancel>
         {ended === null ? (
           <Button type="submit" variant="outline" aria-disabled={sending ? true : undefined}>
             {confirmLabel}
           </Button>
         ) : null}
-      </div>
+      </ModalActions>
     </form>
   );
 }

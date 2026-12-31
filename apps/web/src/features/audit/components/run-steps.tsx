@@ -48,7 +48,7 @@ const Step = ({ step, chosen, onChoose }: StepProps) => (
       <button
         type="button"
         aria-current={chosen ? 'step' : undefined}
-        className={`text-left wrap-anywhere underline-offset-4 hover:underline aria-[current=step]:font-semibold ${FOCUS_RING}`}
+        className={`min-h-6 text-left wrap-anywhere underline-offset-4 hover:underline aria-[current=step]:font-semibold ${FOCUS_RING}`}
         onClick={() => {
           onChoose(step.id);
         }}
@@ -93,7 +93,7 @@ function Group({ group, listName, chosen, open, questionsRead, onToggle, onChoos
           type="button"
           aria-expanded={open}
           aria-controls={listId}
-          className={`flex w-full items-baseline gap-2 text-left underline-offset-4 hover:underline ${FOCUS_RING}`}
+          className={`flex min-h-6 w-full items-baseline gap-2 text-left underline-offset-4 hover:underline ${FOCUS_RING}`}
           onClick={onToggle}
         >
           <span aria-hidden="true">{open ? '▾' : '▸'}</span>

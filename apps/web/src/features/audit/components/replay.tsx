@@ -120,7 +120,7 @@ export function Replay({
         data-replay-banner=""
         className="sticky top-0 z-10 flex items-start gap-2 rounded-control border-[1.5px] border-field bg-pane p-3 text-body text-ink max-lg:top-14 max-lg:text-label"
       >
-        <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink2" />
+        <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink2" strokeWidth={1.7} />
         <span>Read-only replay. You see the case view as it was. Nothing here can be sent.</span>
       </p>
       {asked !== null && found < 0 ? (
@@ -152,7 +152,7 @@ export function Replay({
           <p className="text-body text-ink2">
             Recorded by the server, in order. Select a step to see the case as it was then.
           </p>
-          <div ref={pane} className="flex flex-col gap-4 lg:overflow-y-auto lg:p-1">
+          <div ref={pane} className="flex flex-col gap-4 lg:overflow-y-auto lg:p-1.5">
             <RunSteps
               groups={groups}
               chosen={step.id}

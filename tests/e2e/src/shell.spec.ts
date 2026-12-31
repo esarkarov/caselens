@@ -269,7 +269,7 @@ test('in the rail, every link and control keeps its name, shown in a tooltip on 
     'Cases',
     'Approvals',
     'Policies',
-    'Audit',
+    'Audit log',
     'Usage',
     'Expand sidebar',
     `Account: ${USERS.manager.name}, Manager`,

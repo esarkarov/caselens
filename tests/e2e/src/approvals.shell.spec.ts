@@ -217,3 +217,77 @@ for (const { name, options } of [
     await page.context().close();
   });
 }
+
+/** How far a tab and its focus ring reach past the visible part of the list; 0 when it is whole. */
+const cutOff = (of: Locator) =>
+  of.evaluate((element) => {
+    const RING = 5;
+    const list = element.parentElement?.getBoundingClientRect();
+    const own = element.getBoundingClientRect();
+    if (list === undefined) throw new Error('The tab has no list');
+    return Math.round(Math.max(0, list.left - own.left + RING, own.right + RING - list.right));
+  });
+
+const box = async (of: Locator) => {
+  const found = await of.boundingBox();
+  if (found === null) throw new Error('Not on the page');
+  return found;
+};
+
+test('at 320 px every tab is whole; with larger text the chosen and the focused one are', async ({
+  browser,
+}) => {
+  const page = await signedIn(browser, USERS.manager.email, {
+    viewport: { width: 320, height: 800 },
+  });
+  await page.goto('/approvals?status=expired');
+  await expect(page.getByRole('status', { name: 'Queue' })).toBeVisible();
+  for (const name of ['Waiting', 'Approved', 'Rejected', 'Expired']) {
+    expect(await cutOff(tab(page, name)), name).toBe(0);
+  }
+
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('[role=tab] { font-size: 30px; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+  await tab(page, 'Expired').focus();
+  for (const name of ['Rejected', 'Approved', 'Waiting', 'Expired']) {
+    await page.keyboard.press('ArrowLeft');
+    await expect(tab(page, name)).toBeFocused();
+    await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
+    expect(await cutOff(tab(page, name)), `${name}, larger`).toBe(0);
+  }
+  await page.context().close();
+});
+
+test('dialog buttons stand on the right, or below each other in full width', async ({
+  browser,
+}) => {
+  await requestRefund(browser);
+  const page = await signedIn(browser, USERS.manager.email);
+  await page.goto('/approvals');
+  await button(page, `Reject…: ${FULL_REFUND}`).click();
+  const dialog = page.getByRole('dialog', { name: 'Reject this refund?' });
+  const cancel = button(dialog, 'Cancel');
+  const confirm = button(dialog, 'Reject refund');
+  const right = async () => {
+    const field = await box(dialog.getByLabel('Reason'));
+    const last = await box(confirm);
+    return Math.abs(field.x + field.width - last.x - last.width);
+  };
+
+  expect(await right()).toBeLessThan(1);
+  expect((await box(cancel)).y).toBe((await box(confirm)).y);
+
+  await page.setViewportSize({ width: 240, height: 800 });
+  const [first, second, field] = [
+    await box(cancel),
+    await box(confirm),
+    await box(dialog.getByLabel('Reason')),
+  ];
+  expect(second.y).toBeGreaterThan(first.y);
+  expect(Math.abs(first.width - field.width)).toBeLessThan(1);
+  expect(Math.abs(second.width - field.width)).toBeLessThan(1);
+  await page.context().close();
+});

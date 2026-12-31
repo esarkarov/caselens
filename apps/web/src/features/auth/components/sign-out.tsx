@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 
 import { isRequestNotVerified } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
-import { Modal, ModalCancel } from '@/shared/ui/modal';
+import { Modal, ModalActions, ModalCancel } from '@/shared/ui/modal';
 
 import { useSessionControl } from '../hooks/use-session-control';
 import { useSignOut } from '../hooks/use-sign-out';
@@ -119,7 +119,7 @@ export function SignOutProvider({ children }: Readonly<{ children: ReactNode }>)
         }}
         focusAfterDismiss={focusBack}
       >
-        <div className="flex flex-wrap gap-2">
+        <ModalActions>
           {/* First, so that it takes focus: a held Enter key must not sign out. */}
           <ModalCancel>Stay</ModalCancel>
           <Button
@@ -131,7 +131,7 @@ export function SignOutProvider({ children }: Readonly<{ children: ReactNode }>)
           >
             Sign out
           </Button>
-        </div>
+        </ModalActions>
       </Modal>
     </SignOutContext>
   );

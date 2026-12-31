@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TabList } from './tab-list';
 
@@ -23,5 +23,53 @@ describe('TabList', () => {
     for (const tab of screen.getAllByRole('tab')) {
       expect(tab).toHaveClass('focus-visible:outline-3', 'focus-visible:outline-offset-2');
     }
+  });
+
+  describe('in a list that is too narrow', () => {
+    const LIST_WIDTH = 100;
+    const TAB_WIDTH = 60;
+    const KEYS = ['one', 'two', 'three'] as const;
+    type Key = (typeof KEYS)[number];
+
+    const list = (selected: Key) => (
+      <TabList
+        label="Numbers"
+        tabs={KEYS.map((key) => ({ key, label: key }))}
+        selected={selected}
+        tabId={(key) => key}
+        panelId={() => 'panel'}
+        onSelect={() => undefined}
+      />
+    );
+
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        const at = KEYS.findIndex((key) => key === this.id);
+        if (at === -1) return new DOMRect(0, 0, LIST_WIDTH, 44);
+        const scrolled = this.parentElement?.scrollLeft ?? 0;
+        return new DOMRect(at * TAB_WIDTH - scrolled, 0, TAB_WIDTH, 44);
+      });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('shows the chosen tab whole, with room for its focus ring, and moves back too', () => {
+      const { rerender } = render(list('three'));
+      const tabs = screen.getByRole('tablist');
+      expect(tabs.scrollLeft).toBe(3 * TAB_WIDTH + 6 - LIST_WIDTH);
+
+      rerender(list('two'));
+      expect(tabs.scrollLeft).toBe(TAB_WIDTH - 6);
+    });
+
+    it('does not move for a tab that is whole already', () => {
+      render(list('one'));
+
+      expect(screen.getByRole('tablist').scrollLeft).toBeLessThanOrEqual(0);
+    });
   });
 });

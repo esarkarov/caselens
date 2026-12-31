@@ -153,8 +153,8 @@ describe('the sidebar', () => {
   it.each([
     ['tier1', ['Cases', 'Policies', 'Usage'], false],
     ['tier2', ['Cases', 'Approvals', 'Policies', 'Usage'], true],
-    ['manager', ['Cases', 'Approvals', 'Policies', 'Audit', 'Usage'], true],
-    ['admin', ['Policies', 'Audit', 'Usage', 'Settings'], false],
+    ['manager', ['Cases', 'Approvals', 'Policies', 'Audit log', 'Usage'], true],
+    ['admin', ['Policies', 'Audit log', 'Usage', 'Settings'], false],
   ] as const)(
     'shows a %s only the routes that role can use, and asks for approvals only where it has that link',
     async (role, expected, asksApprovals) => {
@@ -455,7 +455,7 @@ describe('the sidebar', () => {
       const drawer = screen.getByRole('dialog', { name: 'Navigation' });
       expect(drawer).toContainElement(document.activeElement as HTMLElement);
       expect(await within(drawer).findByText('Harbor Goods')).toBeInTheDocument();
-      expect(mainLinks(drawer)).toEqual(['Cases', 'Approvals', 'Policies', 'Audit', 'Usage']);
+      expect(mainLinks(drawer)).toEqual(['Cases', 'Approvals', 'Policies', 'Audit log', 'Usage']);
       await user.keyboard('{Escape}');
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(opener).toHaveFocus();

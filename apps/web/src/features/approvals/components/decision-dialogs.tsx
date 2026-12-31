@@ -3,7 +3,7 @@
 import type { ApprovalDecisionRequest } from '@caselens/contracts';
 
 import { Button } from '@/shared/ui/button';
-import { Modal, ModalCancel, type ModalProps } from '@/shared/ui/modal';
+import { Modal, ModalActions, ModalCancel, type ModalProps } from '@/shared/ui/modal';
 import { ReasonDialog } from '@/shared/ui/reason-dialog';
 
 import type { AskedDecision } from '../models/asked-decision';
@@ -28,7 +28,7 @@ export function DecisionDialogs({ asked, left, onConfirm, ...dismissal }: Decisi
         description={words?.approveText ?? ''}
         {...dismissal}
       >
-        <div className="flex flex-wrap justify-end gap-2.5">
+        <ModalActions>
           {/* First, so that it takes focus: a held Enter key must not confirm. */}
           <ModalCancel />
           <Button
@@ -38,7 +38,7 @@ export function DecisionDialogs({ asked, left, onConfirm, ...dismissal }: Decisi
           >
             {words?.approve}
           </Button>
-        </div>
+        </ModalActions>
       </Modal>
       <ReasonDialog
         open={asked?.decision === 'reject'}

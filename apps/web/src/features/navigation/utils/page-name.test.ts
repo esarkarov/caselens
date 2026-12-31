@@ -28,7 +28,7 @@ describe('the page name in the top bar', () => {
     ['/cases', 'Cases'],
     ['/approvals', 'Approvals'],
     ['/policies', 'Policies'],
-    ['/audit', 'Audit'],
+    ['/audit', 'Audit log'],
     ['/usage', 'Usage'],
     ['/settings', 'Settings'],
     ['/cases/case_1', 'Case'],

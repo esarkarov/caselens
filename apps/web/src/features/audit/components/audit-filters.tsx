@@ -54,9 +54,9 @@ export function AuditFilters({ initial, onApply, onClear }: AuditFiltersProps) {
       onSubmit={(event) => {
         void handleSubmit(onApply)(event);
       }}
-      className="flex flex-col gap-3"
+      className="flex flex-wrap items-end gap-x-4 gap-y-3"
     >
-      <div className="flex flex-wrap gap-4 text-body">
+      <div className="flex max-w-full min-w-0 flex-wrap gap-4 text-body">
         <div className="flex max-w-full flex-col gap-1">
           <label htmlFor={`${id}-type`} className={FIELD_LABEL}>
             What
@@ -105,7 +105,11 @@ export function AuditFilters({ initial, onApply, onClear }: AuditFiltersProps) {
         </div>
       </div>
       {problem === undefined ? null : (
-        <p id={`${id}-problem`} role="alert" className="text-body text-bad">
+        <p
+          id={`${id}-problem`}
+          role="alert"
+          className="basis-full text-body text-bad lg:order-last"
+        >
           {problem}
         </p>
       )}
