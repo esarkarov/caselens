@@ -119,7 +119,7 @@ describe('useApprovalDecision', () => {
 
         expect(result.current.notice).toEqual({
           id: 2,
-          outcome: { kind: 'result_not_known' },
+          outcome: { kind: 'unexpected' },
           item,
           typedReason,
         });

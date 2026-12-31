@@ -7,7 +7,11 @@ import type {
 } from '@caselens/contracts';
 
 import { DENIAL_WORDS } from '@/shared/constants/action-words';
-import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/constants/result-not-known';
+import {
+  RESULT_NOT_KNOWN,
+  SERVER_ERROR_NOT_KNOWN,
+  UNEXPECTED_NOT_KNOWN,
+} from '@/shared/constants/result-not-known';
 import type { Tone } from '@/shared/models/tone';
 
 import type { OfferBlock, Outcome } from '../models/command-outcome';
@@ -72,6 +76,8 @@ export function describeOutcome(outcome: Outcome, summary: string | null): strin
       return RESULT_NOT_KNOWN;
     case 'server_error':
       return SERVER_ERROR_NOT_KNOWN;
+    case 'unexpected':
+      return UNEXPECTED_NOT_KNOWN;
     case 'rate_limited':
       return `Not done: too many requests in a short time, so the server did nothing. Retry ${outcome.wait}.`;
     case 'run_cap':
@@ -117,8 +123,8 @@ export function toneOf(outcome: Outcome): Tone {
 }
 
 /**
- * No answer, an unavailable server, or a `429` that did nothing yet keeps the request, and its
- * key, for a retry.
+ * No answer, an unavailable server, an unexpected error, or a `429` that did nothing yet keeps the
+ * request, and its key, for a retry.
  */
 export const isTerminal = (outcome: Outcome): boolean =>
   outcome.kind !== 'unreached' &&
@@ -126,6 +132,7 @@ export const isTerminal = (outcome: Outcome): boolean =>
   outcome.kind !== 'prices_not_set' &&
   outcome.kind !== 'result_not_known' &&
   outcome.kind !== 'server_error' &&
+  outcome.kind !== 'unexpected' &&
   outcome.kind !== 'rate_limited';
 
 /** After these answers the proposal on screen may not be sent again. */

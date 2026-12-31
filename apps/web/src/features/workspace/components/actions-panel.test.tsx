@@ -384,6 +384,8 @@ describe('workspace actions', () => {
 
   describe('after an unexpected error', () => {
     const BROKEN = new Error('Internal detail');
+    const UNEXPECTED =
+      'Something went wrong, so the result is not known. Check the case before you try again.';
     let repair: () => void = () => undefined;
 
     afterEach(() => {
@@ -399,7 +401,7 @@ describe('workspace actions', () => {
 
       const errors = await unhandledDuring(async () => {
         await approve(user);
-        await announced(NOT_KNOWN);
+        await announced(UNEXPECTED);
       });
 
       expect(errors).toEqual([BROKEN]);

@@ -26,6 +26,7 @@ export type Outcome =
   | { readonly kind: 'prices_not_set' }
   | { readonly kind: 'result_not_known' }
   | { readonly kind: 'server_error' }
+  | { readonly kind: 'unexpected' }
   | { readonly kind: 'rate_limited'; readonly wait: string }
   | { readonly kind: 'run_cap'; readonly reached: RunCapReached }
   | { readonly kind: 'busy' }

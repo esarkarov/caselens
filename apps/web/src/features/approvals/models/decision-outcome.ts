@@ -26,4 +26,5 @@ export type DecisionOutcome =
   | { readonly kind: 'rate_limited'; readonly wait: string }
   | { readonly kind: 'result_not_known' }
   | { readonly kind: 'server_error' }
+  | { readonly kind: 'unexpected' }
   | { readonly kind: 'unreached' };

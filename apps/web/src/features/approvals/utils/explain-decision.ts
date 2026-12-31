@@ -1,7 +1,11 @@
 import type { ActionRecord, ApprovalItem, Case, SessionActionsResponse } from '@caselens/contracts';
 
 import { DENIAL_WORDS } from '@/shared/constants/action-words';
-import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/constants/result-not-known';
+import {
+  RESULT_NOT_KNOWN,
+  SERVER_ERROR_NOT_KNOWN,
+  UNEXPECTED_NOT_KNOWN,
+} from '@/shared/constants/result-not-known';
 import type { Tone } from '@/shared/models/tone';
 
 import type { DecisionOutcome } from '../models/decision-outcome';
@@ -52,6 +56,8 @@ export function describeDecision(outcome: DecisionOutcome): string {
       return RESULT_NOT_KNOWN;
     case 'server_error':
       return SERVER_ERROR_NOT_KNOWN;
+    case 'unexpected':
+      return UNEXPECTED_NOT_KNOWN;
     case 'unreached':
       return 'No answer from the server, so nothing is shown as done. Your decision may have arrived: check whether the request is still listed before you try again.';
   }
@@ -60,7 +66,10 @@ export function describeDecision(outcome: DecisionOutcome): string {
 /** What to say about the reason typed for a rejection, or null when there is nothing to copy. */
 export function describeTypedReason({ kind }: DecisionOutcome): string | null {
   if (kind === 'sending' || kind === 'rejected') return null;
-  return kind === 'result_not_known' || kind === 'server_error' || kind === 'unreached'
+  return kind === 'result_not_known' ||
+    kind === 'server_error' ||
+    kind === 'unexpected' ||
+    kind === 'unreached'
     ? 'It is not known whether your reason was saved. You can copy it.'
     : 'The reason you typed was not saved. You can copy it.';
 }

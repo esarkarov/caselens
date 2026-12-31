@@ -590,7 +590,7 @@ describe('after an unexpected error', () => {
     expect(result.current.sending).toBe(false);
     expect(result.current.notice).toEqual({
       id: 1,
-      outcome: { kind: 'result_not_known' },
+      outcome: { kind: 'unexpected' },
       summary: null,
     });
     await run(() => {
@@ -657,7 +657,9 @@ describe('after an unexpected error', () => {
     const errors = await unhandledDuring(async () => {
       confirm();
       await waitFor(() => {
-        expect(result.current.rejecting.problem).toMatch(/the result is not known/);
+        expect(result.current.rejecting.problem).toBe(
+          'Something went wrong, so the result is not known. Check the case before you try again.',
+        );
       });
     });
 

@@ -55,7 +55,7 @@ export function useApprovalDecision() {
         try {
           outcome = await sendDecision(PORTS, item, approvalId, request);
         } catch (error) {
-          announce({ kind: 'result_not_known' });
+          announce({ kind: 'unexpected' });
           await readAgain();
           throw error;
         }

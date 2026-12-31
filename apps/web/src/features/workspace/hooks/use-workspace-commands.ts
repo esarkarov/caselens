@@ -13,7 +13,7 @@ import type { CommandNotice } from '../models/command-notice';
 import type { OfferBlock, Outcome } from '../models/command-outcome';
 import { createWorkspaceCommandService } from '../services/create-workspace-command-service';
 import type { SentCommand } from '../services/workspace-command-service';
-import { cardChanged, resultNotKnown, type DeclineProblem } from '../utils/decline-problem';
+import { cardChanged, UNEXPECTED_PROBLEM, type DeclineProblem } from '../utils/decline-problem';
 import { isTerminal, startsRun } from '../utils/explain-command';
 import { listedOffer } from '../utils/listed-offer';
 import { allRefusals, NOT_ACCEPTED, refusalOf } from '../utils/offer-refusal';
@@ -106,7 +106,7 @@ export function useWorkspaceCommands(
       } catch (error) {
         // Without a result nothing else reads the actions again or unlocks the cards.
         describeAgain();
-        if (wentOut) announce({ kind: 'result_not_known' });
+        if (wentOut) announce({ kind: 'unexpected' });
         throw error;
       } finally {
         setRetryable(service.canRetry);
@@ -341,7 +341,7 @@ export function useWorkspaceCommands(
         announce({ kind: 'proposal_rejected' }, summary);
       } catch (error) {
         // The dialog keeps the reason, and the same request can go again.
-        setDecline({ sending: false, sent, problem: resultNotKnown() });
+        setDecline({ sending: false, sent, problem: UNEXPECTED_PROBLEM });
         void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
         throw error;
       }
@@ -428,6 +428,10 @@ export function useWorkspaceCommands(
     if (rejection === null || decline.sending) return;
     setRejection(null);
     setDecline(NOT_DECLINED);
+    if (problem === UNEXPECTED_PROBLEM) {
+      announce({ kind: 'unexpected' });
+      return;
+    }
     if (decline.sent !== null) {
       const known = problem !== null && !problem.unknown;
       announce({ kind: known ? 'reject_not_stored' : 'result_not_known' });

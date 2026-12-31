@@ -25,6 +25,8 @@ const REASON = 'The photos show an older crack.';
 const DECIDED_AT = '2026-12-11T09:05:00.000Z';
 const NEXT_RUN = 'The agent is told about this when you start the next run.';
 const NOT_SAVED = 'Your reason was not saved. You can copy it from here.';
+const UNEXPECTED =
+  'Something went wrong, so the result is not known. Check the case before you try again.';
 
 const declinedText = (reason = REASON) =>
   `Proposal rejected by Tess Tier on 11 December 2026, 09:05 UTC: ${REFUND_SUMMARY}. Reason: ${reason}`;
@@ -444,6 +446,7 @@ describe('rejecting a proposal', () => {
     );
     await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
     expect(result()).toHaveTextContent('the result is not known');
+    expect(result()).not.toHaveTextContent('Something went wrong');
     expect(result()).not.toHaveTextContent('Not rejected');
   });
 
@@ -459,9 +462,7 @@ describe('rejecting a proposal', () => {
 
       const errors = await unhandledDuring(async () => {
         await user.click(confirm());
-        expect(await within(dialog()).findByRole('alert')).toHaveTextContent(
-          'the result is not known. Check the case before you try again.',
-        );
+        expect(await within(dialog()).findByRole('alert')).toHaveTextContent(UNEXPECTED);
       });
 
       expect(errors).toEqual([broken]);
@@ -474,6 +475,29 @@ describe('rejecting a proposal', () => {
       });
       const [first, second] = declines();
       expect(second?.body).toEqual(first?.body);
+    } finally {
+      repair();
+    }
+  });
+
+  it('says the same when that dialog is closed without another try', async () => {
+    const broken = new Error('Internal detail');
+    const repair = breakReadingOf418(broken);
+    try {
+      const user = userEvent.setup();
+      server.onDecline = () => refused(418, 'bad_request');
+      mount();
+      await typeReason(user);
+      const errors = await unhandledDuring(async () => {
+        await user.click(confirm());
+        await within(dialog()).findByRole('alert');
+      });
+      expect(errors).toEqual([broken]);
+
+      await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+
+      expect(result()).toHaveTextContent(UNEXPECTED);
+      expect(declines()).toHaveLength(1);
     } finally {
       repair();
     }

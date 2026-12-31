@@ -30,6 +30,7 @@ const EVERY: { readonly [K in Kind]: Extract<Outcome, { kind: K }> } = {
   prices_not_set: { kind: 'prices_not_set' },
   result_not_known: { kind: 'result_not_known' },
   server_error: { kind: 'server_error' },
+  unexpected: { kind: 'unexpected' },
   rate_limited: { kind: 'rate_limited', wait: 'in a moment' },
   run_cap: { kind: 'run_cap', reached: { cap: 'daily_runs', opensAt: null } },
   busy: { kind: 'busy' },
@@ -59,6 +60,7 @@ describe('the request and its key', () => {
       'result_not_known',
       'server_error',
       'unavailable_not_sent',
+      'unexpected',
       'unreached',
     ]);
   });
