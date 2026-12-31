@@ -69,7 +69,7 @@ Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-
 - **Reading an error is not a request.** A component may use `ApiError`, `isUnauthenticated`, `isRequestNotVerified` and the feature's own functions that read an error, such as `isRefused` and `signInProblem`.
 - **Transport code** is Axios, `shared/api-client`, `shared/sse` and the feature's `api/`.
 - **An approved feature** is one of the three imports between features ([ADR 0015](../../adr/0015-frontend-layers.md)). The list only shrinks.
-- **Exceptions, each for one file.** `shared/utils/schema-resolver.ts` takes types, and only types, from React Hook Form. `features/auth/components/session-boundary.tsx` ends a session, so it uses the session functions of its `api/` and closes the streams of `shared/sse`. `features/audit/utils/surface-at.ts` uses `createSurfaceStore` of `@caselens/renderer`, a package that also reaches React.
+- **Exceptions, each for one file.** `shared/utils/schema-resolver.ts` takes types, and only types, from React Hook Form. `features/audit/utils/surface-at.ts` uses `createSurfaceStore` of `@caselens/renderer`, a package that also reaches React.
 
 The rules that check these tables are listed in the [guide](../../frontend-architecture.md#what-enforces-what). `config/` has no rule, because no slice has such a folder yet; the first one brings its rule.
 

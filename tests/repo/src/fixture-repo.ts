@@ -340,8 +340,10 @@ const CLEAN_WEB_FOLDERS: Files = {
   [`${FAKE_AUTH}/api/auth.ts`]: importing([SHARED_CLIENT]),
   [`${FAKE_AUTH}/api/session-channel.ts`]: importing([]),
   [`${FAKE_AUTH}/api/session-end.ts`]: importing([], DATA_PACKAGES),
-  [`${FAKE_AUTH}/api/refresh.ts`]: importing([SHARED_CLIENT]),
   [`${FAKE_AUTH}/components/session-boundary.tsx`]: importing([
+    `${FAKE_AUTH}/hooks/use-session-lifetime.ts`,
+  ]),
+  [`${FAKE_AUTH}/hooks/use-session-lifetime.ts`]: importing([
     SHARED_SSE,
     `${FAKE_AUTH}/api/auth.ts`,
     `${FAKE_AUTH}/api/session-channel.ts`,
@@ -1047,11 +1049,6 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
     'web-components-api',
     [...inFeature('components', 'tsx'), `${FAKE_SESSION}/components/planted.tsx`],
     [SHARED_SSE, `${FAKE_WORKSPACE}/api/runs.ts`, `${FAKE_SESSION}/api/session.ts`],
-  ),
-  ...plant(
-    'web-session-boundary-api',
-    [`${FAKE_AUTH}/components/session-boundary.tsx`],
-    [`${FAKE_AUTH}/api/refresh.ts`, `${FAKE_SESSION}/api/session.ts`],
   ),
   ...plant(
     'web-no-testing-in-production',

@@ -142,3 +142,7 @@ By the owner, with the first service ([ADR 0016](0016-web-responsibility-folders
 - `web-components-no-services`: neither `components/` nor `api/` imports `services/`.
 - The pure folders and an entity's `rules.ts` do not reach `services/` either. The ESLint block `caselens/web-hooks-and-components` also covers `services/`.
 - Each rule has planted violations and a clean fixture. Test files are exempt.
+
+## Amendment (2026-12-31): no exception for `session-boundary.tsx`
+
+By the owner. `web-session-boundary-api` is removed. `features/auth/components/session-boundary.tsx` imports nothing from `api/` or `shared/sse` any more, so `web-components-api` covers it like every other component. The exception for `surface-at.ts` stays.

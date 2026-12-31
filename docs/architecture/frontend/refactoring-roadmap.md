@@ -43,7 +43,6 @@ A dependency rule whose pattern matches no file passes. These rules and tests na
 | `web-api-transport-passed-in`                                           | `send-decision` in `approvals/api/`                                                     | Fails: the same test                                                |
 | `web-services-transport-passed-in`                                      | `send-command` in `workspace/api/`                                                      | Reported at the service that imports the file                       |
 | `web-surface-at-pure`, `web-surface-at-no-react`                        | `audit/utils/surface-at.ts`                                                             | The file falls under `web-pure-folders`, which reports the renderer |
-| `web-session-boundary-api`                                              | `auth/components/session-boundary.tsx`                                                  | The file falls under `web-components-api`, which reports it         |
 | `web-components-api`                                                    | The six files in `api/` that hold query options or read an error                        | Reported at the component that imports the file                     |
 | `role-permissions.test.ts`, `marker-colour.test.ts` in `tests/repo/src` | Web files by path                                                                       | Fails                                                               |
 

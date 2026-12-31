@@ -140,7 +140,6 @@ const webEntityRules = [
 const WEB_TESTING = `${WEB}(.+/|)testing/`;
 const WEB_SCHEMA_RESOLVER = `${WEB}shared/utils/schema-resolver\\.ts$`;
 const WEB_SURFACE_AT = `${WEB}features/audit/utils/surface-at\\.ts$`;
-const WEB_SESSION_BOUNDARY = `${WEB}features/auth/components/session-boundary\\.tsx$`;
 
 const WEB_SERVICES = `${WEB_FEATURE}${CAPABILITY}services/`;
 /** The only files that connect a service to requests. */
@@ -373,22 +372,8 @@ const webFolderRules = [
     comment:
       'components/ imports from api/ only the files that hold query options or read an error, and never shared/sse.',
     severity: 'error',
-    from: {
-      path: sliceFolder('components'),
-      pathNot: [TEST_FILES, STORY_FILES, WEB_SESSION_BOUNDARY],
-    },
+    from: { path: sliceFolder('components'), pathNot: [TEST_FILES, STORY_FILES] },
     to: { path: [`${WEB}shared/sse/`, sliceFolder('api')], pathNot: WEB_API_FOR_COMPONENTS },
-  },
-  {
-    name: 'web-session-boundary-api',
-    comment:
-      'session-boundary.tsx ends a session, so it also uses these files of api/ and shared/sse. The rest of web-components-api holds.',
-    severity: 'error',
-    from: { path: WEB_SESSION_BOUNDARY },
-    to: {
-      path: sliceFolder('api'),
-      pathNot: `${WEB}features/auth/api/(auth|session-channel|session-end)\\.ts$`,
-    },
   },
   {
     name: 'web-no-testing-in-production',

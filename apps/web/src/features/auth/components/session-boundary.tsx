@@ -1,26 +1,13 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, type ReactNode } from 'react';
 
-import { meQuery, readMe } from '@/entities/person';
-import { isUnauthenticated } from '@/shared/api-client';
-import { closeEventSources } from '@/shared/sse/open-event-source';
-import { PRODUCT_TITLE } from '@/shared/utils/document-title';
+import { meQuery } from '@/entities/person';
 
-import { authKeys, isSignIn } from '../api/auth';
-import { announceSignOut, onSignOutElsewhere } from '../api/session-channel';
-import { createSessionEnd } from '../api/session-end';
-import { SessionContext, type SessionControl } from '../hooks/use-session-control';
+import { SessionContext } from '../hooks/use-session-control';
+import { useSessionLifetime } from '../hooks/use-session-lifetime';
 import type { SessionEndReason } from '../models/session-end-reason';
-import { leavePage } from '../utils/leave-page';
-
-type View =
-  | { readonly kind: 'shown' }
-  | { readonly kind: 'checking' }
-  | { readonly kind: 'unverified' }
-  | { readonly kind: 'ended'; readonly reason: SessionEndReason };
 
 const ENDED_WORDS: Readonly<Record<SessionEndReason, string>> = {
   signed_out: 'You are signed out. Opening the sign-in page…',
@@ -40,106 +27,9 @@ function RememberUser({ onUser }: Readonly<{ onUser: (userId: string) => void }>
   return null;
 }
 
-/**
- * Holds the signed-in pages. A `401` from any request, a sign-out here or in another tab, and a
- * page restored from the back-forward cache for an ended session all run the same clearing.
- */
+/** Shows the signed-in pages while their session lasts, and its own words once it does not. */
 export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>) {
-  const client = useQueryClient();
-  const [view, setView] = useState<View>({ kind: 'shown' });
-  const [{ session, control, known }] = useState(() => {
-    const unsent = new Set<symbol>();
-    let confirmed = false;
-    const user: { id: string | null; confirm: () => void; remember: (userId: string) => void } = {
-      id: null,
-      confirm: () => {
-        confirmed = true;
-      },
-      remember: (userId) => {
-        user.id = userId;
-        confirmed = true;
-      },
-    };
-    const ending = createSessionEnd({
-      client,
-      closeStreams: closeEventSources,
-      hide: (reason) => {
-        document.title = PRODUCT_TITLE;
-        flushSync(() => {
-          setView({ kind: 'ended', reason });
-        });
-      },
-      leave: leavePage,
-    });
-    let told = false;
-    const value: SessionControl = {
-      signedOut: () => {
-        if (!told) announceSignOut();
-        told = true;
-        ending.end('signed_out');
-      },
-      lost: () => {
-        if (client.isMutating({ mutationKey: authKeys.signOut() }) > 0) value.signedOut();
-        else ending.end(confirmed ? 'ended' : 'not_signed_in');
-      },
-      holdUnsent: () => {
-        const held = Symbol('unsent');
-        unsent.add(held);
-        return () => {
-          unsent.delete(held);
-        };
-      },
-      hasUnsent: () => unsent.size > 0,
-    };
-    return { session: ending, control: value, known: user };
-  });
-
-  useEffect(() => {
-    const stopQueries = client.getQueryCache().subscribe((event) => {
-      if (event.type !== 'updated') return;
-      if (event.action.type === 'success') known.confirm();
-      if (event.action.type === 'error' && isUnauthenticated(event.action.error)) control.lost();
-    });
-    const stopMutations = client.getMutationCache().subscribe((event) => {
-      if (event.type !== 'updated' || event.action.type !== 'error') return;
-      if (isSignIn(event.mutation.options.mutationKey)) return;
-      if (isUnauthenticated(event.action.error)) control.lost();
-    });
-    const stopListening = onSignOutElsewhere(() => {
-      session.end('signed_out');
-    });
-    return () => {
-      stopQueries();
-      stopMutations();
-      stopListening();
-    };
-  }, [client, control, known, session]);
-
-  useEffect(() => {
-    const settle = (next: View) => {
-      setView((current) => (current.kind === 'ended' ? current : next));
-    };
-    const recheck = async () => {
-      flushSync(() => {
-        settle({ kind: 'checking' });
-      });
-      try {
-        const answer = await readMe();
-        if (answer.principal.userId === known.id) settle({ kind: 'shown' });
-        else session.end('user_changed');
-      } catch (error) {
-        if (isUnauthenticated(error)) control.lost();
-        else settle({ kind: 'unverified' });
-      }
-    };
-    const onShow = (event: PageTransitionEvent) => {
-      if (event.persisted && !session.hasEnded()) void recheck();
-    };
-    window.addEventListener('pageshow', onShow);
-    return () => {
-      window.removeEventListener('pageshow', onShow);
-    };
-  }, [control, known, session]);
+  const { view, control, rememberUser } = useSessionLifetime();
 
   if (view.kind === 'ended') {
     return (
@@ -151,7 +41,7 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
 
   return (
     <SessionContext value={control}>
-      <RememberUser onUser={known.remember} />
+      <RememberUser onUser={rememberUser} />
       {view.kind === 'checking' ? (
         <main className={PAGE}>
           <p role="status">Checking your session…</p>

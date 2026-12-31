@@ -276,3 +276,7 @@ Decided by the owner. This supersedes one entry of _Deferred and optional_: Stor
 - **No outside request.** The server listens on `127.0.0.1` only. Telemetry and the update check are off. `disableWhatsNewNotifications` only hides the news and the server still asked storybook.js.org for it, so `.storybook/main.ts` answers that event itself, through Storybook's `experimental_serverChannel`. Check this again with every Storybook upgrade.
 - **The product.** No story is in the Next.js build, and the files of every route are the same, byte for byte. The page policy is unchanged.
 - **Check.** `pnpm test:stories` builds Storybook and opens every story in both themes, in the browser job of the CI. There is no comparison of pictures.
+
+## Status note (2026-12-31): where the end of a session stands
+
+No rule about a `401`, a sign-out or a restored page changes. The status notes of 2026-12-24, 2026-12-25 and 2026-12-29 name `SessionBoundary` as the place. Now `features/auth/api/create-session-control.ts` holds the rules, `hooks/use-session-lifetime.ts` watches the caches and the other tabs, and `hooks/use-restored-page.ts` checks a restored page. `SessionBoundary` starts them and draws the result.
