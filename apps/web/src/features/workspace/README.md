@@ -131,3 +131,9 @@ Replies and new runs (U4, 2027-01-01; replaces the note above on `question-form.
 - `hooks/use-run-question.ts` gives `beforeRun`, which `components/investigation.tsx` puts before every command that starts a run; `components/start-run-dialog.tsx` is the one dialog for all of them. `useWorkspaceCommands` takes it as a parameter.
 - `hasUnsentReply` takes the request that is about to go out: a changed text that this request sends as it stands does not count.
 - A retry asks only when the kept request starts a run (`pendingInteraction` of the service), and sends the same id.
+
+Waiting for the answer (B150, 2027-01-01):
+
+- The dialog of Approve and of a reply stays open until the answer, locked for at most 10 seconds. Every answer closes it and is shown in the header. Closed early, the request runs on: `approving.inProgress` gives the line "In progress: …" in `session-status.tsx`, which takes the focus, and the cards stay locked.
+- After these 10 seconds "Cancel" says "Close" in this dialog and in that of a rejected proposal, because it does not stop the request. It is the same button, so the focus stays.
+- A command that goes out removes the notice and the retry button of an earlier one. A retry keeps its own button and the words that explain it.

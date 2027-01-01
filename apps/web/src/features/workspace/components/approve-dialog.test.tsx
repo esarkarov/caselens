@@ -39,6 +39,7 @@ const show = () =>
         text,
       }}
       warnings={[]}
+      sending={false}
       onConfirm={() => undefined}
       onCancel={() => undefined}
       onShow={() => undefined}

@@ -37,6 +37,17 @@ export type PendingApproval = {
   | { readonly kind: 'reply'; readonly summary: string | null; readonly text: string }
 );
 
+/** What is on its way. */
+interface Sending {
+  /** The waiting request that it rejects. */
+  readonly rejects: string | null;
+  /** The action that the person confirmed; its dialog waits for the answer. */
+  readonly approves: PendingApproval | null;
+}
+
+/** A command that belongs to no dialog and no waiting request. */
+const ON_ITS_OWN: Sending = { rejects: null, approves: null };
+
 /** The rejection of a proposal whose dialog stays open until the server has stored it. */
 interface Decline {
   readonly sending: boolean;
@@ -62,8 +73,8 @@ export function useWorkspaceCommands(
   const [service] = useState(() => createWorkspaceCommandService(client, sessionId, store));
   const [notice, setNotice] = useState<CommandNotice | null>(null);
   const [retryable, setRetryable] = useState(false);
-  /** What is on its way, with the waiting request that it rejects, if it is one. */
-  const [sending, setSending] = useState<{ readonly rejects: string | null } | null>(null);
+  const notices = useRef(0);
+  const [sending, setSending] = useState<Sending | null>(null);
   const [rejection, setRejection] = useState<PendingRejection | null>(null);
   const [decline, setDecline] = useState(NOT_DECLINED);
   /** The dialog of the rejection on its way was closed, so the page has to say what became of it. */
@@ -76,7 +87,8 @@ export function useWorkspaceCommands(
   const [answeredOffers, setAnsweredOffers] = useState(service.answered);
 
   const announce = useCallback((outcome: Outcome, summary: string | null = null) => {
-    setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, outcome, summary }));
+    notices.current += 1;
+    setNotice({ id: notices.current, outcome, summary });
     // Cards keep what they showed after a click until they are asked to look again.
     setDescribed((now) => ({ ...now, attempt: now.attempt + 1 }));
   }, []);
@@ -109,8 +121,8 @@ export function useWorkspaceCommands(
   );
 
   const run = useCallback(
-    async (start: () => Promise<SentCommand | null>, rejects: string | null = null) => {
-      setSending({ rejects });
+    async (start: () => Promise<SentCommand | null>, what: Sending, again = false) => {
+      setSending(what);
       let wentOut = false;
       try {
         const started = start();
@@ -119,6 +131,10 @@ export function useWorkspaceCommands(
         if (wentOut) {
           setUnsentReason(null);
           setReasonInDoubt(null);
+          // What is said of an earlier command must not be read as the answer to this one. A retry
+          // keeps its button and the words that explain it.
+          setNotice((now) => (again && now !== null && !isTerminal(now.outcome) ? now : null));
+          if (!again) setRetryable(false);
         }
         const sent = await started;
         if (sent !== null) report(sent);
@@ -130,14 +146,15 @@ export function useWorkspaceCommands(
       } finally {
         setRetryable(service.canRetry);
         setSending(null);
+        if (what.approves !== null) setApproval(null);
       }
     },
     [announce, describeAgain, report, service],
   );
 
   const send = useCallback(
-    (draft: CommandDraft, rejects: string | null = null) => {
-      if (!service.busy) void run(() => service.send(draft), rejects);
+    (draft: CommandDraft, what: Sending = ON_ITS_OWN) => {
+      if (!service.busy) void run(() => service.send(draft), what);
     },
     [run, service],
   );
@@ -189,18 +206,27 @@ export function useWorkspaceCommands(
 
   /** Sends the offer on the stored surface. */
   const sendAction = useCallback(
-    (surface: Surface, elementId: string, offer: ActionRef, summary: string | null) => {
-      send({
-        route: 'action',
-        body: {
-          surfaceId: surface.surfaceId,
-          elementId,
-          args: offer.args,
-          surfaceRev: surface.rev,
+    (
+      surface: Surface,
+      elementId: string,
+      offer: ActionRef,
+      summary: string | null,
+      approves: PendingApproval | null = null,
+    ) => {
+      send(
+        {
+          route: 'action',
+          body: {
+            surfaceId: surface.surfaceId,
+            elementId,
+            args: offer.args,
+            surfaceRev: surface.rev,
+          },
+          offerKey: offerKeyOf(surface, offer),
+          summary,
         },
-        offerKey: offerKeyOf(surface, offer),
-        summary,
-      });
+        { ...ON_ITS_OWN, approves },
+      );
     },
     [send],
   );
@@ -296,7 +322,6 @@ export function useWorkspaceCommands(
 
   const confirmApprove = useCallback(() => {
     if (approval === null || service.busy) return;
-    setApproval(null);
     const surface = store.get();
     const offer = offerAt(surface, approval.elementId);
     if (
@@ -305,16 +330,18 @@ export function useWorkspaceCommands(
       surface.rev !== approval.surfaceRev ||
       !sameOffer(offer, approval.offer)
     ) {
+      setApproval(null);
       refuseChanged();
       return;
     }
-    sendAction(surface, approval.elementId, offer, approval.summary);
+    sendAction(surface, approval.elementId, offer, approval.summary, approval);
   }, [approval, refuseChanged, sendAction, service, store]);
 
   const cancelApprove = useCallback(() => {
     setApproval(null);
-    unlockCards();
-  }, [unlockCards]);
+    // The dialog allows this once the answer is slow. The request goes on, so its card stays locked.
+    if (!service.busy) unlockCards();
+  }, [service, unlockCards]);
 
   /** The actions panel's reject of a request waiting for approval, sent as its card's event. */
   const requestReject = useCallback(
@@ -387,6 +414,7 @@ export function useWorkspaceCommands(
     async ({ offer, summary }: PendingRejection, interaction: Interaction, reason: string) => {
       const sent = { interaction, reason };
       closedEarly.current = false;
+      setNotice(null);
       setDecline({ sending: true, sent, problem: null });
       try {
         const result = await service.decline({ interaction, offer, reason });
@@ -470,7 +498,7 @@ export function useWorkspaceCommands(
           offerKey: offerKeyOf(surface, offer),
           summary: rejection.summary,
         },
-        rejection.requestId,
+        { ...ON_ITS_OWN, rejects: rejection.requestId },
       );
     },
     [announce, confirmDecline, refuseChanged, rejection, send, service, store],
@@ -513,7 +541,7 @@ export function useWorkspaceCommands(
   const retry = useCallback(() => {
     if (service.busy || !service.canRetry) return;
     const again = () => {
-      if (!service.busy) void run(() => service.retry());
+      if (!service.busy) void run(() => service.retry(), ON_ITS_OWN, true);
     };
     const carried = service.pendingInteraction;
     if (carried === null) again();
@@ -580,9 +608,17 @@ export function useWorkspaceCommands(
     }),
     [rejection, rejectEnded, problem, decline, requestReject, confirmReject, cancelReject],
   );
+  const approves = sending?.approves ?? null;
   const approving = useMemo(
-    () => ({ approval, confirmApprove, cancelApprove }),
-    [approval, confirmApprove, cancelApprove],
+    () => ({
+      approval,
+      sending: approval !== null && approves !== null,
+      /** The action on its way whose dialog was closed, so the page has to say that it runs. */
+      inProgress: approval === null ? approves : null,
+      confirmApprove,
+      cancelApprove,
+    }),
+    [approval, approves, confirmApprove, cancelApprove],
   );
 
   return {

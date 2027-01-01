@@ -133,12 +133,15 @@ const server: {
   answer: ActionRecord;
   /** A request arrives, and its answer gets lost. */
   lost: boolean;
+  /** Every answer to a request waits for this. */
+  held: Promise<void> | null;
   posted: { readonly path: string; readonly body: unknown }[];
 } = {
   snapshot: snapshot(0),
   actions: { surfaceRev: null, offers: [], actions: [] },
   answer: record('executed'),
   lost: false,
+  held: null,
   posted: [],
 };
 
@@ -194,6 +197,7 @@ beforeEach(() => {
   server.posted = [];
   server.answer = record('executed');
   server.lost = false;
+  server.held = null;
   FakeEventSource.instances = [];
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal('EventSource', FakeEventSource);
@@ -205,6 +209,7 @@ beforeEach(() => {
       if (request.method === 'POST') {
         const text = await request.text();
         server.posted.push({ path, body: text === '' ? null : (JSON.parse(text) as unknown) });
+        await server.held;
         if (server.lost) throw new TypeError('Failed to fetch');
         body = path.endsWith('/actions')
           ? { action: server.answer }
@@ -222,6 +227,7 @@ beforeEach(() => {
 
 afterEach(() => {
   Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -656,6 +662,260 @@ describe('the confirmation before a reply is sent', () => {
     });
     const keys = server.posted.map(({ body }) => ActionRequest.parse(body).idempotencyKey);
     expect(new Set(keys).size).toBe(1);
+  });
+});
+
+describe.each([
+  {
+    what: 'Approve',
+    opener: `Approve ${REFUND_SUMMARY}`,
+    title: `${REFUND_SUMMARY}?`,
+    confirm: 'Approve',
+    pending: 'Approving…',
+    summary: REFUND_SUMMARY,
+    other: 'Send reply…',
+  },
+  {
+    what: 'Send reply',
+    opener: 'Send reply…',
+    title: 'Send this reply to the customer?',
+    confirm: 'Send reply',
+    pending: 'Sending…',
+    summary: REPLY_SUMMARY,
+    other: `Approve ${REFUND_SUMMARY}`,
+  },
+])('while $what waits for its answer', ({ opener, title, confirm, pending, summary, other }) => {
+  const SLOW = 'This is taking longer than usual.';
+  const RUNNING = `In progress: ${summary}. The result is not known yet.`;
+  const open = () => screen.queryByRole('dialog', { name: title });
+  const inDialog = () => within(screen.getByRole('dialog', { name: title }));
+  const card = (name: string) => screen.getByRole('button', { name });
+  /** Also while a dialog hides the page from screen readers. */
+  const sign = () => screen.getByRole('status', { name: 'Action in progress', hidden: true });
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  async function usable(name: string) {
+    await waitFor(() => {
+      expect(card(name)).not.toHaveAttribute('aria-disabled');
+    });
+    return card(name);
+  }
+
+  function start(children: readonly string[] = ['refund', 'reply']) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    show(children);
+    return userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+  }
+
+  /** Confirms it, and keeps the answer back until the returned function is called. */
+  async function confirmAndHold(user: ReturnType<typeof userEvent.setup>) {
+    const late = Promise.withResolvers<undefined>();
+    server.held = late.promise;
+    server.answer = record('executed', summary);
+    await user.click(await usable(opener));
+    await user.click(inDialog().getByRole('button', { name: confirm }));
+    return () =>
+      act(async () => {
+        late.resolve(undefined);
+        await late.promise;
+      });
+  }
+
+  async function closeSlow(user: ReturnType<typeof userEvent.setup>, way = 'Close') {
+    await pass(10_000);
+    if (way === 'Close') await user.click(inDialog().getByRole('button', { name: way }));
+    else await user.keyboard(way);
+    expect(open()).not.toBeInTheDocument();
+  }
+
+  it('the dialog stays open and says so once, until the answer', async () => {
+    const user = start();
+    const answer = await confirmAndHold(user);
+
+    const button = inDialog().getByRole('button', { name: pending });
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveFocus();
+    expect(inDialog().getByRole('status')).toHaveTextContent(new RegExp(`^${pending}$`));
+    expect(inDialog().getByRole('button', { name: 'Cancel' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await user.click(inDialog().getByRole('button', { name: 'Cancel' }));
+    await user.keyboard('{Escape}');
+    expect(open()).toBeInTheDocument();
+    expect(sign()).toBeEmptyDOMElement();
+
+    await answer();
+    await waitFor(() => {
+      expect(open()).not.toBeInTheDocument();
+    });
+    expect(result()).toHaveTextContent(`Done: ${summary}.`);
+    await waitFor(() => {
+      expect(result()).toHaveFocus();
+    });
+    expect(server.posted).toHaveLength(1);
+  });
+
+  it('two fast clicks and a later one send one request', async () => {
+    const user = start();
+    server.held = new Promise(() => undefined);
+    await user.click(await usable(opener));
+    const button = inDialog().getByRole('button', { name: confirm });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    await user.click(inDialog().getByRole('button', { name: pending }));
+
+    expect(open()).toBeInTheDocument();
+    expect(server.posted).toHaveLength(1);
+  });
+
+  it('the dialog says after 10 seconds that it takes longer', async () => {
+    const user = start();
+    await confirmAndHold(user);
+    await pass(9000);
+    expect(screen.queryByText(SLOW)).not.toBeInTheDocument();
+    await pass(1000);
+
+    expect(inDialog().getByRole('status')).toHaveTextContent(SLOW);
+    expect(inDialog().getByRole('button', { name: 'Close' })).not.toHaveAttribute('aria-disabled');
+    expect(inDialog().getByRole('button', { name: pending })).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('Cancel becomes Close when the dialog can be closed, keeps the focus and is not announced', async () => {
+    const user = start();
+    await confirmAndHold(user);
+    const button = inDialog().getByRole('button', { name: 'Cancel' });
+    await user.click(button);
+    expect(button).toHaveFocus();
+    await pass(9000);
+    expect(button).toHaveAccessibleName('Cancel');
+    await pass(1000);
+
+    expect(button).toHaveAccessibleName('Close');
+    expect(button).toHaveFocus();
+    expect(inDialog().queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(inDialog().getByRole('status')).toHaveTextContent(
+      /^This is taking longer than usual\.$/,
+    );
+    expect(button.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+  });
+
+  it.each(['Close', '{Escape}'])(
+    'the page says so after %s, until the result takes its place',
+    async (way) => {
+      const user = start();
+      const answer = await confirmAndHold(user);
+      await closeSlow(user, way);
+
+      expect(sign()).toHaveTextContent(RUNNING);
+      await pass(100);
+      expect(sign()).toHaveFocus();
+      expect(result()).toBeEmptyDOMElement();
+      expect(server.posted).toHaveLength(1);
+
+      await answer();
+      await waitFor(() => {
+        expect(result()).toHaveTextContent(`Done: ${summary}.`);
+      });
+      expect(sign()).toBeEmptyDOMElement();
+      expect(result()).toHaveFocus();
+      expect(server.posted).toHaveLength(1);
+    },
+  );
+
+  it('the same action cannot be sent again after closing', async () => {
+    const user = start();
+    await confirmAndHold(user);
+    await closeSlow(user);
+    await pass(100);
+    expect(card(opener)).toHaveAttribute('aria-disabled', 'true');
+
+    await user.click(await usable(other));
+    expect(result()).toHaveTextContent('Not sent: wait for the answer to the previous request.');
+    await user.click(await usable(opener));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(sign()).toHaveTextContent(RUNNING);
+    expect(server.posted).toHaveLength(1);
+  });
+
+  describe.each([
+    ['with the dialog open', false],
+    ['after closing', true],
+  ])('%s', (_when, closed) => {
+    it('a refusal is shown on the page', async () => {
+      const user = start();
+      const answer = await confirmAndHold(user);
+      server.answer = record('denied', summary);
+      if (closed) await closeSlow(user);
+      await answer();
+
+      await waitFor(() => {
+        expect(result()).toHaveTextContent(`Error: Not done: ${summary}. The server denied it`);
+      });
+      expect(open()).not.toBeInTheDocument();
+      expect(sign()).toBeEmptyDOMElement();
+      await pass(100);
+      expect(result()).toHaveFocus();
+    });
+
+    it('an unknown result stays unknown and keeps its key', async () => {
+      const user = start();
+      const answer = await confirmAndHold(user);
+      server.lost = true;
+      if (closed) await closeSlow(user);
+      await answer();
+
+      await waitFor(() => {
+        expect(result()).toHaveTextContent('Warning: Result not known.');
+      });
+      expect(open()).not.toBeInTheDocument();
+      expect(sign()).toBeEmptyDOMElement();
+      await pass(100);
+      expect(result()).toHaveFocus();
+
+      await user.click(await screen.findByRole('button', { name: 'Retry the request' }));
+      await waitFor(() => {
+        expect(server.posted).toHaveLength(2);
+      });
+      const keys = server.posted.map(({ body }) => ActionRequest.parse(body).idempotencyKey);
+      expect(new Set(keys).size).toBe(1);
+    });
+  });
+
+  it('the result of an earlier action is gone, and so is its retry', async () => {
+    const user = start();
+    server.lost = true;
+    await user.click(await usable(other));
+    const first = screen.getByRole('dialog');
+    await user.click(
+      within(first).getByRole('button', { name: confirm === 'Approve' ? 'Send reply' : 'Approve' }),
+    );
+    await waitFor(() => {
+      expect(result()).toHaveTextContent('Result not known');
+    });
+    expect(screen.getByRole('button', { name: 'Retry the request' })).toBeInTheDocument();
+
+    server.lost = false;
+    await confirmAndHold(user);
+    await closeSlow(user);
+
+    expect(result()).toBeEmptyDOMElement();
+    expect(screen.queryByRole('button', { name: /Retry the request|Sending…/ })).toBeNull();
+    expect(sign()).toHaveTextContent(RUNNING);
+  });
+
+  it('the dialog no longer leads to a warning', async () => {
+    const user = start(['refund', 'reply', 'warning']);
+    await confirmAndHold(user);
+    expect(inDialog().getByText('1 warning in this view.')).toBeInTheDocument();
+    expect(inDialog().queryByRole('link')).not.toBeInTheDocument();
   });
 });
 

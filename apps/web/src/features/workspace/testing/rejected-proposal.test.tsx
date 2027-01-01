@@ -513,6 +513,7 @@ describe('a rejection whose answer is slow', () => {
       await vi.advanceTimersByTimeAsync(ms);
     });
   const cancel = () => within(dialog()).getByRole('button', { name: 'Cancel' });
+  const close = () => within(dialog()).getByRole('button', { name: 'Close' });
 
   async function sendAndWait() {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -536,12 +537,34 @@ describe('a rejection whose answer is slow', () => {
     expect(field()).toHaveValue(REASON);
   });
 
+  it('says Close instead of Cancel only while it can be closed and still runs', async () => {
+    const { user, answer } = await sendAndWait();
+    const button = cancel();
+    await user.click(button);
+    expect(button).toHaveFocus();
+    await pass(9000);
+    expect(button).toHaveAccessibleName('Cancel');
+    await pass(1000);
+
+    expect(button).toHaveAccessibleName('Close');
+    expect(button).toHaveFocus();
+    expect(within(dialog()).getByRole('status')).toHaveTextContent(
+      /^This is taking longer than usual\.$/,
+    );
+    expect(button.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+
+    answer(refused(500, 'internal'));
+    await within(dialog()).findByRole('alert');
+    expect(button).toHaveAccessibleName('Cancel');
+    expect(button).toHaveFocus();
+  });
+
   it('can be closed after 10 seconds, sends nothing more, and still says that it was stored', async () => {
     const { user, answer } = await sendAndWait();
     await pass(10_000);
     expect(within(dialog()).getByRole('status')).toHaveTextContent(SLOW);
 
-    await user.click(cancel());
+    await user.click(close());
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(result()).toBeEmptyDOMElement();
@@ -572,7 +595,7 @@ describe('a rejection whose answer is slow', () => {
       const [, late, words, label] = row;
       const { user, answer } = await sendAndWait();
       await pass(10_000);
-      await user.click(cancel());
+      await user.click(close());
 
       answer(late);
 

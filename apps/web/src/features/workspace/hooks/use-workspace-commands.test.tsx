@@ -609,6 +609,37 @@ describe('after an unexpected error', () => {
     expect(new Set(keys()).size).toBe(1);
   });
 
+  it('closes the dialog of an approval, says so, and keeps the key', async () => {
+    const { result, commanded, run, dispatch } = setup();
+    answers = [NO_ANSWER, failed];
+    commanded.mockImplementationOnce(() => {
+      throw BROKEN;
+    });
+    act(() => {
+      dispatch(interaction({ elementId: 'refund', event: 'approve' }));
+    });
+
+    const errors = await unhandledDuring(async () => {
+      act(() => {
+        result.current.approving.confirmApprove();
+      });
+      expect(result.current.approving).toMatchObject({ sending: true });
+      expect(result.current.approving.approval).not.toBeNull();
+      await waitFor(() => {
+        expect(result.current.approving.approval).toBeNull();
+      });
+    });
+
+    expect(errors).toEqual([BROKEN]);
+    expect(result.current.approving).toMatchObject({ sending: false, inProgress: null });
+    expect(result.current.notice?.outcome.kind).toBe('unexpected');
+    await run(() => {
+      result.current.retry();
+    }, 2);
+    expect(keys()).toHaveLength(2);
+    expect(new Set(keys()).size).toBe(1);
+  });
+
   it('keeps the dialog of a decline, its reason and its id', async () => {
     const { result, store, settled, dispatch } = setup();
     const declined = (): Answer => [200, { action: record('rejected') }];

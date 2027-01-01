@@ -22,6 +22,7 @@ const meta = {
   args: {
     approval: replyOf(SHORT),
     warnings: [],
+    sending: false,
     onConfirm: () => undefined,
     onCancel: () => undefined,
     onShow: () => undefined,
@@ -54,3 +55,8 @@ export const Refund: Story = {
     warnings: ['warning'],
   },
 };
+
+/** After 10 seconds the dialog says that it takes longer, and it can be closed. */
+export const SendingReply: Story = { args: { sending: true } };
+
+export const ApprovingRefund: Story = { args: { ...Refund.args, sending: true } };

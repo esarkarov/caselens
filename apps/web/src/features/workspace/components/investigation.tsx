@@ -144,6 +144,7 @@ export function Investigation({
         <SessionStatus
           connection={status.connection}
           notice={notice}
+          inProgress={approving.inProgress}
           unsentReason={unsentReason}
           reasonInDoubt={reasonInDoubt}
           retryable={retryable}
@@ -229,6 +230,7 @@ export function Investigation({
       <ApproveDialog
         approval={approving.approval}
         warnings={warningIds(surface)}
+        sending={approving.sending}
         onConfirm={approving.confirmApprove}
         onCancel={approving.cancelApprove}
         onShow={(elementId) => {

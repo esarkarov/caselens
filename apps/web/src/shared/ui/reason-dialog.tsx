@@ -114,7 +114,9 @@ function ReasonForm({
       ) : null}
       <ModalProgress words={sending ? 'Rejecting…' : null} slow={slow} />
       <ModalActions>
-        <ModalCancel locked={sending && !slow}>{ended === null ? 'Cancel' : 'Close'}</ModalCancel>
+        <ModalCancel locked={sending && !slow}>
+          {ended === null && !slow ? 'Cancel' : 'Close'}
+        </ModalCancel>
         {ended === null ? (
           <Button type="submit" variant="outline" pending={sending} pendingWords="Rejecting…">
             {confirmLabel}

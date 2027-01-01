@@ -12,6 +12,7 @@ import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { Message, type MessageProps } from '@/shared/ui/message';
 import { Notice } from '@/shared/ui/notice';
 import { RequestProblem } from '@/shared/ui/request-problem';
+import { titleAndDetail } from '@/shared/utils/title-and-detail';
 
 import type { CommandNotice } from '../models/command-notice';
 import type { Connection } from '../models/connection';
@@ -81,6 +82,8 @@ export interface CaseProblem {
 export interface SessionStatusProps {
   readonly connection: Connection;
   readonly notice: CommandNotice | null;
+  /** A confirmed action that still runs after its dialog was closed. */
+  readonly inProgress: { readonly summary: string | null } | null;
   /** What the person typed for a reject that did not go through. */
   readonly unsentReason: string | null;
   /** The same for a reject of which nobody knows whether it went through. */
@@ -118,6 +121,7 @@ const TypedReason = ({ words, reason }: Readonly<{ words: string; reason: string
 export function SessionStatus({
   connection,
   notice,
+  inProgress,
   unsentReason,
   reasonInDoubt,
   retryable,
@@ -145,6 +149,18 @@ export function SessionStatus({
           }}
         />
       )}
+      <Notice
+        label="Action in progress"
+        notice={
+          inProgress && {
+            id: 1,
+            tone: 'sending',
+            text: describeOutcome({ kind: 'executing' }, inProgress.summary),
+            roomFor: titleAndDetail(describeOutcome({ kind: 'executed' }, inProgress.summary))
+              .detail,
+          }
+        }
+      />
       <Notice
         label="Action result"
         notice={

@@ -3,10 +3,11 @@
 import type { ActionId } from '@caselens/contracts';
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { useIsSlow } from '@/shared/hooks/use-is-slow';
 import { Button } from '@/shared/ui/button';
 import { cn } from '@/shared/ui/cn';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
-import { Modal, ModalActions, ModalCancel } from '@/shared/ui/modal';
+import { Modal, ModalActions, ModalCancel, ModalProgress } from '@/shared/ui/modal';
 import { unbroken } from '@/shared/ui/unbroken';
 
 import type { PendingApproval } from '../hooks/use-workspace-commands';
@@ -17,6 +18,8 @@ export interface ApproveDialogProps {
   readonly approval: PendingApproval | null;
   /** The warnings of the view on the screen, in reading order. */
   readonly warnings: readonly string[];
+  /** It was confirmed: nothing is sent twice, and the dialog closes early only once it is slow. */
+  readonly sending: boolean;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
   /** Closes the dialog and leads to the passage. */
@@ -87,18 +90,29 @@ const AgentReason = ({ children }: Readonly<{ children: string }>) => (
   </div>
 );
 
-/** The last look before an action that may run at once. Nothing is sent before it is confirmed. */
+/**
+ * The last look before an action that may run at once. Nothing is sent before it is confirmed, and
+ * then the dialog waits for the answer. When that is slow the person may close it: the request runs
+ * on, and the page says so.
+ */
 export function ApproveDialog({
   approval,
   warnings,
+  sending,
   onConfirm,
   onCancel,
   onShow,
 }: ApproveDialogProps) {
   const cancel = useRef<HTMLButtonElement>(null);
+  const slow = useIsSlow(sending);
+  const locked = sending && !slow;
   const [firstWarning] = warnings;
   const one = warnings.length === 1;
+  const warningCount = one
+    ? '1 warning in this view.'
+    : `${String(warnings.length)} warnings in this view.`;
   const reply = approval?.kind === 'reply';
+  const pendingWords = reply ? 'Sending…' : 'Approving…';
   return (
     <Modal
       open={approval !== null}
@@ -106,7 +120,10 @@ export function ApproveDialog({
       description={approval === null ? '' : AFTER_CONFIRMING[approval.offer.actionId]}
       initialFocus={cancel}
       onDismiss={onCancel}
+      locked={locked}
       focusAfterDismiss={(opener) => {
+        // The line that says it still runs takes the focus itself, far from a long card.
+        if (sending) return;
         // The card draws no buttons any more once the server would not take its action.
         if (opener?.isConnected === true) opener.focus();
         else if (approval !== null) showPassage(approval.elementId);
@@ -118,15 +135,24 @@ export function ApproveDialog({
       ) : null}
       {firstWarning === undefined ? null : (
         <p>
-          <PassageLink elementId={firstWarning} onShow={onShow}>
-            {one ? '1 warning in this view.' : `${String(warnings.length)} warnings in this view.`}
-          </PassageLink>{' '}
+          {sending ? (
+            <span>{warningCount}</span>
+          ) : (
+            <PassageLink elementId={firstWarning} onShow={onShow}>
+              {warningCount}
+            </PassageLink>
+          )}{' '}
           {one ? 'Read it before you decide.' : 'Read them before you decide.'}
         </p>
       )}
+      <ModalProgress words={sending ? pendingWords : null} slow={slow} />
       <ModalActions>
-        <ModalCancel ref={cancel} />
-        <Button onClick={onConfirm}>{reply ? 'Send reply' : 'Approve'}</Button>
+        <ModalCancel ref={cancel} locked={locked}>
+          {slow ? 'Close' : 'Cancel'}
+        </ModalCancel>
+        <Button pending={sending} pendingWords={pendingWords} onClick={onConfirm}>
+          {reply ? 'Send reply' : 'Approve'}
+        </Button>
       </ModalActions>
     </Modal>
   );
