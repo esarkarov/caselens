@@ -1,7 +1,15 @@
 import type { UsageRow } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { costAmount, costScale, costWords, usageByDay } from './usage-cost';
+import {
+  costAmount,
+  costScale,
+  costWords,
+  rowCost,
+  summaryCost,
+  testRunWords,
+  usageByDay,
+} from './usage-cost';
 
 const rowOf = (
   day: string,
@@ -36,7 +44,119 @@ describe('costWords', () => {
   });
 });
 
+describe('the cost of several runs', () => {
+  const sums = { runs: 14, inputTokens: 1, outputTokens: 1, costMicros: 860_000 };
+  const costed = { ...sums, runsWithoutCost: 0, testRuns: 0 };
+
+  it.each([
+    [
+      'only test runs',
+      { ...costed, costMicros: 0, testRuns: 14 },
+      '0.00 USD (test runs, no model was called)',
+      '0.00 USD (test)',
+      null,
+    ],
+    [
+      'one test run',
+      { ...costed, runs: 1, costMicros: 0, testRuns: 1 },
+      '0.00 USD (test run, no model was called)',
+      '0.00 USD (test)',
+      null,
+    ],
+    ['only real runs', costed, '0.86 USD', '0.86 USD', null],
+    ['real runs that cost nothing', { ...costed, costMicros: 0 }, '0.00 USD', '0.00 USD', null],
+    [
+      'test and real runs',
+      { ...costed, testRuns: 3 },
+      '0.86 USD',
+      '0.86 USD',
+      '3 of 14 runs were test runs. They called no model and cost nothing.',
+    ],
+    [
+      'one test run among others',
+      { ...costed, costMicros: 0, testRuns: 1 },
+      '0.00 USD',
+      '0.00 USD',
+      '1 of 14 runs was a test run. It called no model and cost nothing.',
+    ],
+    [
+      'runs without a cost',
+      { ...costed, costMicros: null, runsWithoutCost: 2 },
+      'Not complete: 2 of 14 runs have no recorded cost',
+      'Not complete (2 of 14)',
+      null,
+    ],
+    [
+      'one run without a cost',
+      { ...costed, costMicros: null, runsWithoutCost: 1 },
+      'Not complete: 1 of 14 runs has no recorded cost',
+      'Not complete (1 of 14)',
+      null,
+    ],
+    [
+      'a single run without a cost',
+      { ...costed, runs: 1, costMicros: null, runsWithoutCost: 1 },
+      'Not complete: 1 of 1 run has no recorded cost',
+      'Not complete (1 of 1)',
+      null,
+    ],
+    [
+      'all mixed',
+      { ...costed, costMicros: null, runsWithoutCost: 2, testRuns: 3 },
+      'Not complete: 2 of 14 runs have no recorded cost',
+      'Not complete (2 of 14)',
+      '3 of 14 runs were test runs.',
+    ],
+    [
+      'test runs, one without a cost',
+      { ...costed, runs: 1_400, costMicros: null, runsWithoutCost: 1, testRuns: 1_400 },
+      'Not complete: 1 of 1,400 runs has no recorded cost',
+      'Not complete (1 of 1,400)',
+      '1,400 of 1,400 runs were test runs.',
+    ],
+    ['no runs', { ...costed, runs: 0, costMicros: 0 }, '0.00 USD', '0.00 USD', null],
+    ['an answer without the counts', sums, '0.86 USD', '0.86 USD', null],
+    [
+      'an answer without the counts and a cost',
+      { ...sums, costMicros: null },
+      'Not complete',
+      'Not complete',
+      null,
+    ],
+    [
+      'an answer without the counts, of zero',
+      { ...sums, costMicros: 0 },
+      '0.00 USD',
+      '0.00 USD',
+      null,
+    ],
+  ])('is written for %s', (_name, of, summary, row, testRuns) => {
+    const { amount, detail } = summaryCost(of);
+    expect(detail === null ? amount : `${amount} ${detail}`).toBe(summary);
+    expect(rowCost(of)).toBe(row);
+    expect(testRunWords(of)).toBe(testRuns);
+  });
+});
+
 describe('usageByDay', () => {
+  it('adds the counts of a day, and knows none if one row lacks it', () => {
+    const counts = { runsWithoutCost: 1, testRuns: 2 };
+    const [known] = usageByDay([
+      rowOf('2026-12-15', null, { runs: 3, ...counts }),
+      rowOf('2026-12-15', null, { runs: 3, ...counts }),
+    ]);
+    expect(known).toMatchObject({ runs: 6, runsWithoutCost: 2, testRuns: 4 });
+
+    for (const rows of [
+      [rowOf('2026-12-15', 0), rowOf('2026-12-15', 0, counts)],
+      [rowOf('2026-12-15', 0, counts), rowOf('2026-12-15', 0)],
+    ]) {
+      const [unknown] = usageByDay(rows);
+      expect(unknown?.testRuns).toBeUndefined();
+      expect(unknown?.runsWithoutCost).toBeUndefined();
+    }
+  });
+
   it('adds the integers of a day, never their two decimals', () => {
     const rows = Array.from({ length: 40 }, () => rowOf('2026-12-15', 4_000));
     const [day] = usageByDay(rows);

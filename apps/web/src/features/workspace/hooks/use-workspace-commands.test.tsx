@@ -138,8 +138,9 @@ function setup() {
   client.setQueryData(sessionActionsQuery(sessionId).queryKey, actions);
   const store = createSurfaceStore(view());
   const commanded = vi.fn();
+  const accepted = vi.fn();
   const { result, rerender } = renderHook(
-    () => useWorkspaceCommands(sessionId, store, commanded, startAtOnce),
+    () => useWorkspaceCommands(sessionId, store, commanded, startAtOnce, accepted),
     {
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>

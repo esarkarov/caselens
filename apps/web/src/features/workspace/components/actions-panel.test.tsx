@@ -961,6 +961,34 @@ describe('draft editor and missing facts', () => {
     });
   });
 
+  it('says that other runs are still working, and the same answers can be sent again', async () => {
+    const user = show();
+    server.onInteraction = () => [
+      429,
+      {
+        error: {
+          code: 'too_many_requests',
+          message: 'Refused',
+          requestId: 'r',
+          reason: 'other_runs_active',
+        },
+      },
+    ];
+    await user.type(await screen.findByLabelText('Tracking number'), 'TRK-1');
+    await user.click(screen.getByRole('button', { name: 'Send answers' }));
+
+    await announced(
+      "Not started: other agent runs are still working, and together they could reach this month's spending limit. Try again when one of them has finished.",
+    );
+    expect(result()).not.toHaveTextContent(/1 February|UTC|USD/);
+    expect(FakeEventSource.instances).toHaveLength(0);
+    expect(screen.getByLabelText('Tracking number')).toHaveValue('TRK-1');
+
+    server.onInteraction = started;
+    await user.click(await usable('Send answers'));
+    await announced('Sent to the agent.');
+  });
+
   it('names a reached monthly ceiling and when it opens, and shows nothing as sent', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-31T23:58:30.000Z'));

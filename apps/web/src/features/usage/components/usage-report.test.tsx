@@ -161,6 +161,55 @@ describe('UsageReport', () => {
     expect(screen.getByText(/Days are UTC days/)).toBeInTheDocument();
   });
 
+  it('says how many runs were test runs or have no cost, in the summary and in short in the rows', async () => {
+    const testRun = usageRow({ costMicros: 0, runsWithoutCost: 0, testRuns: 2 });
+    const unknown = usageRow({ ...BLAIR, day: testRun.day, runsWithoutCost: 1, testRuns: 0 });
+    server.usage = () =>
+      answerOf([testRun, unknown], {
+        runs: 3,
+        inputTokens: 1_260,
+        outputTokens: 305,
+        costMicros: null,
+        runsWithoutCost: 1,
+        testRuns: 2,
+      });
+    show();
+
+    const rows = within(await table()).getAllByRole('row');
+    expect(rows.slice(1).map((row) => cellsOf(row).at(-1))).toEqual([
+      '0.00 USD (test)',
+      'Not complete (1 of 1)',
+      'Not complete (1 of 3)',
+      'Not complete (1 of 3)',
+    ]);
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    expect(summary.querySelector('div:last-child > dd')).toHaveTextContent(
+      /^Not complete: 1 of 3 runs has no recorded cost$/,
+    );
+    expect(within(summary).getByText('2 of 3 runs were test runs.')).toBeInTheDocument();
+    expect(screen.queryByText(/The server does not say how many/)).not.toBeInTheDocument();
+  });
+
+  it('says that no model was called when every run was a test run', async () => {
+    const only = { ...AVERY, costMicros: 0, runsWithoutCost: 0, testRuns: 2 };
+    server.usage = () =>
+      answerOf([only], {
+        runs: 2,
+        inputTokens: 1_250,
+        outputTokens: 300,
+        costMicros: 0,
+        runsWithoutCost: 0,
+        testRuns: 2,
+      });
+    show();
+
+    const summary = await screen.findByRole('region', { name: 'Summary' });
+    expect(summary.querySelector('div:last-child > dd')).toHaveTextContent(
+      /^0\.00 USD \(test runs, no model was called\)$/,
+    );
+    expect(summary).not.toHaveTextContent('2 of 2');
+  });
+
   it('sums up the period from the totals of the server', async () => {
     server.usage = () =>
       answerOf([AVERY], {

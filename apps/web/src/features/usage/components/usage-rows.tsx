@@ -5,7 +5,7 @@ import { ScrollRegion } from '@/shared/ui/scroll-region';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 import { formatUtcDate } from '@/shared/utils/utc-time';
 
-import { costWords, usageByDay } from '../utils/usage-cost';
+import { rowCost, summaryCost, usageByDay, type SummaryCost } from '../utils/usage-cost';
 
 export const LABEL = 'Usage per person and UTC day';
 /** These classes give the rows and the summary their size; the skeleton uses the same ones. */
@@ -22,11 +22,13 @@ export const count = (value: number) => value.toLocaleString('en');
 export const SUMS: readonly {
   readonly label: string;
   readonly words: (sums: Sums) => string;
+  /** The longer words of the summary, where they differ. */
+  readonly summary?: (sums: Sums) => SummaryCost;
 }[] = [
   { label: 'Runs', words: ({ runs }) => count(runs) },
   { label: 'Input tokens', words: ({ inputTokens }) => count(inputTokens) },
   { label: 'Output tokens', words: ({ outputTokens }) => count(outputTokens) },
-  { label: 'Estimated cost', words: ({ costMicros }) => costWords(costMicros) },
+  { label: 'Estimated cost', words: rowCost, summary: summaryCost },
 ];
 
 const Numbers = ({ sums }: Readonly<{ sums: Sums }>) =>

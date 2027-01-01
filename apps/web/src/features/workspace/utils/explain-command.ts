@@ -15,6 +15,7 @@ import {
 import type { Tone } from '@/shared/models/tone';
 
 import type { OfferBlock, Outcome } from '../models/command-outcome';
+import type { InProgress } from '../models/in-progress';
 import { describeRunCap } from './explain-run-cap';
 import { isActiveRun } from './run-status';
 
@@ -24,6 +25,13 @@ export const BLOCK_WORDS: Readonly<Record<OfferBlock, string>> = {
   case_closed: 'the case is closed',
   answered: 'the server already answered this proposal',
 };
+
+/** The summary alone would read as if the action itself were running. */
+export function describeInProgress({ kind, summary }: InProgress): string {
+  if (kind === 'action') return describeOutcome({ kind: 'executing' }, summary);
+  const proposal = summary === null ? 'the proposal' : `the proposal “${summary}”`;
+  return `In progress: rejecting ${proposal}. The result is not known yet.`;
+}
 
 /**
  * What the server answered. `summary` is its own text for the action, which names it in a result,

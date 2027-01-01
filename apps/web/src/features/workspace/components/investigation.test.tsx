@@ -1,4 +1,4 @@
-import { StartRunRequest, type SessionSnapshot } from '@caselens/contracts';
+import { StartRunRequest, type SessionSnapshot, type Surface } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -355,6 +355,29 @@ describe('Investigation', () => {
     },
   );
 
+  it.each([
+    ['a question', snapshot(0), 'Investigate'],
+    ['a retry', snapshot(1, 'interrupted'), 'Retry run'],
+  ] as const)(
+    'says that other runs hold back %s, and names no date',
+    async (_what, first, control) => {
+      const user = show(first);
+      server.command = () => refused(429, 'too_many_requests', 'other_runs_active');
+      if (control === 'Investigate') {
+        await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+      }
+      await user.click(activity().getByRole('button', { name: control }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(
+        "Not started: other agent runs are still working, and together they could reach this month's spending limit. Try again when one of them has finished.",
+      );
+      expect(alert).not.toHaveTextContent(/UTC|seconds/);
+      expect(usable(control)).toBe(true);
+      expect(FakeEventSource.instances).toHaveLength(0);
+    },
+  );
+
   it('asks for a reload after a refused CSRF token and sends nothing again', async () => {
     const user = show(snapshot(0));
     server.command = () => [
@@ -598,8 +621,28 @@ describe('Investigation', () => {
       });
     });
 
-    it('asks first while the case view holds a reply draft', async () => {
-      const user = showSignedIn(snapshot(1, 'awaiting_user', { surface: DRAFT }));
+    const FORM: Surface = {
+      ...DRAFT,
+      root: 'facts',
+      elements: {
+        facts: {
+          id: 'facts',
+          type: 'Form',
+          v: 1,
+          props: {
+            title: 'Missing facts',
+            statePath: '/facts',
+            fields: [{ kind: 'text', name: 'hub', label: 'Hub' }],
+          },
+        },
+      },
+    };
+
+    it.each<[string, Surface]>([
+      ['a reply draft', DRAFT],
+      ['a form', FORM],
+    ])('asks first while the case view holds %s', async (_what, surface) => {
+      const user = showSignedIn(snapshot(1, 'awaiting_user', { surface }));
 
       await signOut(user);
 

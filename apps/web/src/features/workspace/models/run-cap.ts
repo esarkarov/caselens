@@ -1,4 +1,5 @@
-export type RunCap = 'daily_runs' | 'monthly_spend';
+/** `other_runs`: only the runs that are still working stand in the way. */
+export type RunCap = 'daily_runs' | 'monthly_spend' | 'other_runs';
 
 export interface RunCapReached {
   readonly cap: RunCap;

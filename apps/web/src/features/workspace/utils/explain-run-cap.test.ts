@@ -55,6 +55,12 @@ describe('describeRunCap', () => {
     );
   });
 
+  it('says that other runs hold the rest, without a time or an amount', () => {
+    expect(describeRunCap({ cap: 'other_runs', opensAt: null })).toBe(
+      "Not started: other agent runs are still working, and together they could reach this month's spending limit. Try again when one of them has finished.",
+    );
+  });
+
   it('falls back to the rule when the server gave no time', () => {
     expect(describeRunCap({ cap: 'daily_runs', opensAt: null })).toMatch(
       /start again after midnight UTC\.$/,

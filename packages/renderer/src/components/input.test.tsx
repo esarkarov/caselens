@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react';
+import type { JsonObject } from '@caselens/contracts';
+import { act, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -68,6 +69,73 @@ describe('input components', () => {
     await user.click(screen.getByRole('button', { name: 'Submit' }));
     expect(host.dispatched).toHaveLength(1);
     await expectNoSeriousA11yViolations(container);
+  });
+
+  describe('a form is marked for the host', () => {
+    const formView = (state: JsonObject = {}, rev = 1) =>
+      surfaceOf(
+        {
+          root: {
+            type: 'Form',
+            props: {
+              title: 'Missing facts',
+              statePath: '/facts',
+              fields: [
+                { kind: 'text', name: 'hub', label: 'Hub' },
+                { kind: 'checkbox', name: 'photos', label: 'Photos attached' },
+              ],
+            },
+          },
+        },
+        { state, rev },
+      );
+    const mark = () =>
+      document.querySelector('[data-unsent-form]')?.getAttribute('data-unsent-form') ?? null;
+    const hub = () => screen.getByLabelText('Hub');
+
+    it('only while its values differ from those it was shown with', async () => {
+      const user = userEvent.setup();
+      renderSurface(formView({ facts: { hub: 'East' } }));
+      expect(mark()).toBeNull();
+
+      await user.type(hub(), '!');
+      expect(mark()).toBe(JSON.stringify({ hub: 'East!', photos: false }));
+      await user.type(hub(), '{Backspace}');
+      expect(mark()).toBeNull();
+      await user.click(screen.getByLabelText('Photos attached'));
+      expect(mark()).toBe(JSON.stringify({ hub: 'East', photos: true }));
+    });
+
+    it('also after Submit, because the host may not have sent the values', async () => {
+      const user = userEvent.setup();
+      const { host, store } = renderSurface(formView());
+      await user.type(hub(), 'East');
+      await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+      expect(mark()).toBe(JSON.stringify(host.dispatched[0]?.payload));
+      await user.clear(hub());
+      expect(mark()).toBeNull();
+      await user.type(hub(), 'West');
+      expect(mark()).toBe(JSON.stringify({ hub: 'West', photos: false }));
+
+      await user.clear(hub());
+      act(() => {
+        store.replace(formView({ facts: { hub: 'North' } }, 2));
+      });
+      expect(mark()).toBe(JSON.stringify({ hub: null, photos: false }));
+    });
+
+    it('no longer once the server gave the form its values', async () => {
+      const user = userEvent.setup();
+      const { store } = renderSurface(formView());
+      await user.type(hub(), 'East');
+      await user.click(screen.getByRole('button', { name: 'Submit' }));
+      act(() => {
+        store.replace(formView({}, 2));
+      });
+      expect(hub()).toHaveValue('');
+      expect(mark()).toBeNull();
+    });
   });
 
   it('FilterBar writes filters to state and emits apply', async () => {

@@ -28,7 +28,9 @@ const REFUND = {
 } as const;
 const REPLY = { actionId: 'sendReply', args: { body: 'We refunded the order.' } } as const;
 const ESCALATE = { actionId: 'escalateCase', args: { reason: 'Locked account.' } } as const;
+const NOTE = { actionId: 'addNote', args: { body: 'Parcel was late.' } } as const;
 const REFUND_SUMMARY = 'Refund 57.00 EUR on order HG-1002';
+const NOTE_SUMMARY = 'Add this note to the case';
 const REPLY_SUMMARY = 'Send this email reply to the customer';
 const RATIONALE = 'The parcel arrived nine days late.';
 
@@ -75,6 +77,12 @@ const ELEMENTS: Surface['elements'] = {
       submitLabel: 'Send answers',
     },
   },
+  note: {
+    id: 'note',
+    type: 'DraftEditor',
+    v: 1,
+    props: { title: 'Note', channel: 'note', action: NOTE },
+  },
 };
 
 function view(children: readonly string[], rev = 1): Surface {
@@ -108,6 +116,14 @@ const replyOffer: Offer = {
   ...REPLY,
   args: { ...REPLY.args },
   summary: REPLY_SUMMARY,
+  requiredRole: null,
+  blocked: null,
+};
+const noteOffer: Offer = {
+  elementId: 'note',
+  ...NOTE,
+  args: { ...NOTE.args },
+  summary: NOTE_SUMMARY,
   requiredRole: null,
   blocked: null,
 };
@@ -581,6 +597,262 @@ describe('a command that starts a run beside a changed reply', () => {
     });
     const ids = server.posted.map(({ body }) => Interaction.parse(body).clientEventId);
     expect(new Set(ids).size).toBe(1);
+  });
+});
+
+describe('a command that starts a run beside a changed note or form', () => {
+  const asking = () => screen.queryByRole('dialog', { name: 'Start a new run?' });
+  const activity = () => within(screen.getByRole('region', { name: 'Activity' }));
+  const noteText = () =>
+    within(screen.getByRole('region', { name: 'Note' })).getByLabelText('Draft text');
+  const answer = () => screen.getByLabelText('Tracking number');
+  const sendAnswers = () => screen.getByRole('button', { name: 'Send answers' });
+  const revise = () => screen.getByRole('button', { name: 'Request revision' });
+  const stay = () => screen.getByRole('button', { name: 'Stay' });
+  const waiting = { ...record('pending_approval'), args: { ...REFUND.args } };
+
+  const changes = [
+    ['note', 'the note', noteText, `${NOTE.args.body} More.`],
+    ['facts', 'the form', answer, ' More.'],
+  ] as const;
+  const commands = [
+    [
+      'Investigate',
+      {},
+      async (user: ReturnType<typeof show>) => {
+        await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+        await user.click(screen.getByRole('button', { name: 'Investigate' }));
+      },
+    ],
+    [
+      'Retry run',
+      { run: 'interrupted' },
+      async (user: ReturnType<typeof show>) => {
+        await user.click(activity().getByRole('button', { name: 'Retry run' }));
+      },
+    ],
+    [
+      'the reject of a waiting request',
+      { actions: [waiting] },
+      async (user: ReturnType<typeof show>) => {
+        await user.click(screen.getByRole('button', { name: 'Reject this request' }));
+      },
+    ],
+  ] as const satisfies readonly (readonly [
+    string,
+    Shown,
+    (user: ReturnType<typeof show>) => Promise<void>,
+  ])[];
+
+  const everyPair = changes.flatMap((change) =>
+    commands.map((command) => [command[0], change[1], change, command] as const),
+  );
+
+  it.each(everyPair)('%s asks about %s, and Stay keeps it', async (_command, _what, ...pair) => {
+    const [[elementId, named, field, value], [, shown, start]] = pair;
+    const user = show(['refund', elementId], [refundOffer], shown);
+    await approveButton();
+    await user.type(field(), ' More.');
+    await start(user);
+
+    expect(asking()).toHaveAccessibleDescription(`Your changes to ${named} may be replaced.`);
+    expect(server.posted).toEqual([]);
+    await user.click(stay());
+    expect(asking()).not.toBeInTheDocument();
+    expect(field()).toHaveValue(value);
+    expect(server.posted).toEqual([]);
+  });
+
+  it.each(everyPair)('%s does not ask without a change to %s', async (...row) => {
+    const [, , [elementId, , field], [, shown, start]] = row;
+    const user = show(['refund', elementId], [refundOffer], shown);
+    await approveButton();
+    await user.type(field(), '!{Backspace}');
+    await start(user);
+    expect(asking()).not.toBeInTheDocument();
+  });
+
+  it('names everything that has changes', async () => {
+    const user = show(['reply', 'note', 'facts']);
+    await screen.findByRole('region', { name: 'Reply' });
+    for (const field of screen.getAllByLabelText('Draft text')) await user.type(field, '!');
+    await user.type(answer(), 'TRK-1');
+    await user.type(screen.getByLabelText('Question for the agent'), 'Why?');
+    await user.click(screen.getByRole('button', { name: 'Investigate' }));
+    expect(asking()).toHaveAccessibleDescription(
+      'Your changes to the reply, the note and the form may be replaced.',
+    );
+  });
+
+  it('a form does not ask about its own answers', async () => {
+    const user = show(['facts', 'note']);
+    await user.type(await screen.findByLabelText('Tracking number'), 'TRK-1');
+    await user.click(sendAnswers());
+    expect(asking()).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(server.posted).toHaveLength(1);
+    });
+    expect(server.posted[0]?.body).toMatchObject({ payload: { tracking: 'TRK-1' } });
+  });
+
+  it('a form asks about a changed note only, and after Stay its answers are still protected', async () => {
+    const user = show(['facts', 'note']);
+    await user.type(await screen.findByLabelText('Tracking number'), 'TRK-1');
+    await user.type(noteText(), '!');
+    await user.click(sendAnswers());
+    expect(asking()).toHaveAccessibleDescription('Your changes to the note may be replaced.');
+    await user.click(stay());
+    expect(answer()).toHaveValue('TRK-1');
+
+    await user.click(revise());
+    expect(asking()).toHaveAccessibleDescription('Your changes to the form may be replaced.');
+    await user.click(stay());
+    expect(noteText()).toHaveValue(`${NOTE.args.body}!`);
+    expect(server.posted).toEqual([]);
+
+    await waitFor(() => {
+      expect(sendAnswers()).not.toHaveAttribute('aria-disabled');
+    });
+    await user.click(sendAnswers());
+    await user.click(screen.getByRole('button', { name: 'Start run' }));
+    await waitFor(() => {
+      expect(server.posted).toHaveLength(1);
+    });
+    expect(server.posted[0]?.body).toMatchObject({ payload: { tracking: 'TRK-1' } });
+  });
+
+  it('a retry asks about answers that were changed after they went out', async () => {
+    server.lost = true;
+    const user = show(['facts']);
+    await user.type(await screen.findByLabelText('Tracking number'), 'TRK-1');
+    await user.click(sendAnswers());
+    const again = await screen.findByRole('button', { name: 'Retry the request' });
+    await user.click(again);
+    expect(asking()).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(server.posted).toHaveLength(2);
+      expect(again).not.toHaveAttribute('aria-disabled');
+    });
+
+    await user.type(answer(), '2');
+    await user.click(again);
+    expect(asking()).toHaveAccessibleDescription('Your changes to the form may be replaced.');
+    expect(server.posted).toHaveLength(2);
+  });
+});
+
+describe('the reading line while a decision is on its way', () => {
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  function hold() {
+    const late = Promise.withResolvers<undefined>();
+    server.held = late.promise;
+    return () =>
+      act(async () => {
+        late.resolve(undefined);
+        await late.promise;
+      });
+  }
+
+  async function approve(user: ReturnType<typeof show>) {
+    await user.click(await approveButton());
+    await user.click(within(dialog()).getByRole('button', { name: 'Approve' }));
+  }
+
+  it('leaves out an approved action, and keeps the other decisions', async () => {
+    const user = show(['refund', 'reply']);
+    await readingLine(`Decide: ${REFUND_SUMMARY}, ${REPLY_SUMMARY}`);
+    const release = hold();
+    await approve(user);
+    expect(line()).toHaveTextContent(new RegExp(`^Decide: ${REPLY_SUMMARY}$`));
+
+    server.actions = {
+      surfaceRev: 1,
+      offers: [{ ...refundOffer, blocked: 'already_requested' }, replyOffer],
+      actions: [record('executed')],
+    };
+    const shown = new Set<string | undefined>();
+    const observer = new MutationObserver(() => shown.add(line()?.textContent));
+    observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+    await release();
+    const proposed = screen.getByRole('list', { name: 'Proposed actions' });
+    await waitFor(() => {
+      expect(result()).toHaveTextContent(`Done: ${REFUND_SUMMARY}.`);
+      expect(proposed).toHaveTextContent(/Already/);
+    });
+    observer.disconnect();
+    expect([...shown]).toEqual([line()?.textContent]);
+    expect(line()).toHaveTextContent(new RegExp(`^Decide: ${REPLY_SUMMARY}$`));
+  });
+
+  it('is gone when nothing else is open, and back after an unknown result until its retry', async () => {
+    const user = show(['refund'], [refundOffer]);
+    await readingLine('Decide:');
+    const release = hold();
+    server.lost = true;
+    await approve(user);
+    expect(line()).not.toBeInTheDocument();
+
+    await release();
+    await waitFor(() => {
+      expect(result()).toHaveTextContent('Result not known');
+    });
+    await readingLine(`Decide: ${REFUND_SUMMARY}`);
+
+    hold();
+    await user.click(screen.getByRole('button', { name: 'Retry the request' }));
+    expect(line()).not.toBeInTheDocument();
+  });
+
+  it('shows what the server still lists after a refusal', async () => {
+    const user = show(['refund', 'reply']);
+    await readingLine('Decide:');
+    const release = hold();
+    server.answer = record('failed');
+    await approve(user);
+    expect(line()).toHaveTextContent(new RegExp(`^Decide: ${REPLY_SUMMARY}$`));
+    await release();
+    await readingLine(`Decide: ${REFUND_SUMMARY}, ${REPLY_SUMMARY}`);
+  });
+
+  it('leaves out a note that is being added', async () => {
+    const user = show(['refund', 'note'], [refundOffer, noteOffer]);
+    await readingLine(`Decide: ${REFUND_SUMMARY}, ${NOTE_SUMMARY}`);
+    hold();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Add note' })).not.toHaveAttribute('aria-disabled');
+    });
+    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(line()).toHaveTextContent(new RegExp(`^Decide: ${REFUND_SUMMARY}$`));
+  });
+
+  it('leaves out a proposal whose rejection is on its way, and says so once its dialog is closed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    show(['refund', 'reply']);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    await readingLine('Decide:');
+    const release = hold();
+    await user.click(screen.getByRole('button', { name: 'Reject' }));
+    await user.type(await screen.findByLabelText('Reason'), 'Wrong order');
+    await user.click(screen.getByRole('button', { name: 'Reject proposal' }));
+    expect(line()).toHaveTextContent(new RegExp(`^Decide: ${REPLY_SUMMARY}$`));
+    const sign = () => screen.getByRole('status', { name: 'Action in progress', hidden: true });
+    expect(sign()).toBeEmptyDOMElement();
+
+    await pass(10_000);
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(sign()).toHaveTextContent(
+      `In progress: rejecting the proposal “${REFUND_SUMMARY}”. The result is not known yet.`,
+    );
+    expect(line()).toHaveTextContent(new RegExp(`^Decide: ${REPLY_SUMMARY}$`));
+    await release();
+    await waitFor(() => {
+      expect(result()).toHaveTextContent(`Proposal rejected: ${REFUND_SUMMARY}.`);
+    });
+    expect(sign()).toBeEmptyDOMElement();
   });
 });
 

@@ -6,8 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { unbroken } from '@/shared/ui/unbroken';
 
-import { hasUnsentReply, passageAnchor, showPassage } from './passages';
+import { passageAnchor, showPassage, unsentChanges } from './passages';
 import { readingOrder, warningIds } from './reading-order';
+
+const NONE = { reply: 0, note: 0, form: 0 };
 
 const text = (id: string, tone: string, visibleWhen?: ViewElement['visibleWhen']): ViewElement => ({
   id,
@@ -137,9 +139,9 @@ describe('passages, as the renderer draws them', () => {
     };
     const view = { ...surface(), root: 'reply', elements: { reply } };
     render(<SurfaceRenderer store={createSurfaceStore(view)} host={host} />);
-    expect(hasUnsentReply()).toBe(false);
+    expect(unsentChanges()).toEqual(NONE);
     await user.type(screen.getByLabelText('Draft text'), '!');
-    expect(hasUnsentReply()).toBe(true);
+    expect(unsentChanges()).toEqual({ ...NONE, reply: 1 });
 
     const revision = (elementId: string, body: string): Interaction => ({
       surfaceId: 'case-view',
@@ -150,10 +152,64 @@ describe('passages, as the renderer draws them', () => {
       payload: { body },
       clientEventId: globalThis.crypto.randomUUID(),
     });
-    expect(hasUnsentReply(revision('reply', 'Hello.!'))).toBe(false);
-    expect(hasUnsentReply(revision('reply', 'Hello.'))).toBe(true);
-    expect(hasUnsentReply(revision('other', 'Hello.!'))).toBe(true);
-    expect(hasUnsentReply({ ...revision('reply', ''), payload: null })).toBe(true);
+    const changed = { ...NONE, reply: 1 };
+    expect(unsentChanges(revision('reply', 'Hello.!'))).toEqual(NONE);
+    expect(unsentChanges(revision('reply', 'Hello.'))).toEqual(changed);
+    expect(unsentChanges(revision('other', 'Hello.!'))).toEqual(changed);
+    expect(unsentChanges({ ...revision('reply', ''), payload: null })).toEqual(changed);
+  });
+
+  it('knows a changed note and a changed form in the same way', async () => {
+    const user = userEvent.setup();
+    const dispatched: Interaction[] = [];
+    const note: ViewElement = {
+      id: 'note',
+      type: 'DraftEditor',
+      v: 1,
+      props: {
+        title: 'Note',
+        channel: 'note',
+        action: { actionId: 'addNote', args: { body: 'Hello.' } },
+      },
+    };
+    const form: ViewElement = {
+      id: 'form',
+      type: 'Form',
+      v: 1,
+      props: {
+        title: 'Facts',
+        statePath: '/facts',
+        fields: [{ kind: 'text', name: 'hub', label: 'Hub' }],
+      },
+    };
+    const root: ViewElement = {
+      id: 'root',
+      type: 'Stack',
+      v: 1,
+      props: {},
+      children: ['note', 'form'],
+    };
+    const view = { ...surface(), state: {}, elements: { root, note, form } };
+    render(
+      <SurfaceRenderer
+        store={createSurfaceStore(view)}
+        host={{ ...host, dispatch: (interaction) => dispatched.push(interaction) }}
+      />,
+    );
+    expect(unsentChanges()).toEqual(NONE);
+    await user.type(screen.getByLabelText('Draft text'), '!');
+    await user.type(screen.getByLabelText('Hub'), 'East');
+    expect(unsentChanges()).toEqual({ reply: 0, note: 1, form: 1 });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    const [submitted] = dispatched;
+    if (submitted === undefined) throw new Error('Nothing was submitted');
+    expect(unsentChanges(submitted)).toEqual({ reply: 0, note: 1, form: 0 });
+    expect(unsentChanges()).toEqual({ reply: 0, note: 1, form: 1 });
+    expect(unsentChanges(null, submitted)).toEqual({ reply: 0, note: 1, form: 0 });
+    await user.type(screen.getByLabelText('Hub'), '!');
+    expect(unsentChanges(submitted)).toEqual({ reply: 0, note: 1, form: 1 });
+    expect(unsentChanges(null, submitted)).toEqual({ reply: 0, note: 1, form: 1 });
   });
 
   it('finds nothing without a view', () => {

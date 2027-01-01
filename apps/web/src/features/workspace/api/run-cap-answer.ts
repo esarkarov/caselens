@@ -13,6 +13,8 @@ const CAP_MESSAGES: Readonly<Record<string, RunCap>> = {
 /** A `429` that names an organization's run cap, as opposed to a short rate limit. */
 export function runCapReached(error: unknown, now: number = Date.now()): RunCapReached | null {
   if (!(error instanceof ApiError) || error.status !== 429) return null;
+  // Its `Retry-After` is a fixed wait, not the time at which runs can start again.
+  if (error.reason === 'other_runs_active') return { cap: 'other_runs', opensAt: null };
   const { body } = error;
   if (typeof body !== 'object' || body === null || !('error' in body)) return null;
   const envelope = body.error;

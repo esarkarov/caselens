@@ -47,6 +47,7 @@ const meta = {
       actions: [],
     },
     answered: new Set<string>(),
+    underway: null,
     doubted: new Set<string>(),
     onShow: () => undefined,
   },

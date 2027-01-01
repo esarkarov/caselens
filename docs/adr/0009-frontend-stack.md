@@ -302,3 +302,13 @@ Decided by the owner (backlog B143 and B144). The rules of the server do not cha
 - **The Approve dialog says the whole rule.** For a refund it replaces the sentence quoted above with "The server checks your limit. Within it, the refund runs at once. Above it, nothing runs before a person with a higher limit approves it." For an escalation: "No limit applies: it runs as soon as you approve."
 - **"Start a new run?"** now stands before every command that starts a run while a reply has unsent changes: "Investigate", "Retry run", the commands of a card, "Reject this request" and "Retry the request" when it starts a run. A revision that sends exactly the changed text does not ask about that text. "Stay" sends nothing and keeps everything; a retry keeps its id.
 - **Enforcement.** `decisions.test.tsx`, `actions-panel.test.tsx` and `passages.test.tsx` in `apps/web/src/features/workspace`; the journeys in `tests/e2e`.
+
+## Amendment (2027-01-02): notes and forms are protected, and a decision on its way is not asked for
+
+Decided by the owner (backlog B147, B151, B152).
+
+- **"Start a new run?"** also stands before a run that can replace a changed note or form, and its sentence names only what has changes, in the plural for two of a kind. This replaces "while a reply has unsent changes" in the amendment above. A form does not ask about the answers it sends, nor about answers that the server has accepted. Filters do not count.
+- **Sign-out** says that unsent text will be lost whenever the view has a draft or a form, changed or not.
+- **The reading line** leaves out an action, a note or a rejection that is on its way, until the server's list of actions was read again. After a refusal or an unknown result it shows what that list says.
+- **A rejection whose dialog was closed early** has the same line as Approve: "In progress: rejecting the proposal “…”. The result is not known yet." It takes the focus, which went back to the opener before.
+- **Enforcement.** `decisions.test.tsx`, `rejected-proposal.test.tsx`, `passages.test.tsx` and `investigation.test.tsx` in `apps/web/src/features/workspace`.

@@ -34,10 +34,10 @@ import { StartRunDialog } from './start-run-dialog';
 import { FIRST_PANES, WorkspacePanes, type PaneChoice } from './workspace-panes';
 import { ReadingLineSkeleton } from './workspace-skeleton';
 
-/** The renderer keeps the draft's text to itself; the surface says that a draft is shown. */
-const holdsReplyDraft = (surface: Surface | null): boolean =>
+/** The renderer keeps what is typed to itself; the surface says that a draft or a form is shown. */
+const holdsTypedText = (surface: Surface | null): boolean =>
   surface !== null &&
-  Object.values(surface.elements).some((element) => element.type === 'DraftEditor');
+  Object.values(surface.elements).some(({ type }) => type === 'DraftEditor' || type === 'Form');
 
 export interface InvestigationProps {
   readonly sessionId: string;
@@ -60,7 +60,7 @@ export function Investigation({
     sessionId,
     snapshot,
   );
-  const { beforeRun, question } = useRunQuestion();
+  const { beforeRun, accepted, question } = useRunQuestion();
   const {
     commands,
     notice,
@@ -72,10 +72,11 @@ export function Investigation({
     unsentReason,
     reasonInDoubt,
     approving,
+    offerUnderway,
     answeredOffers,
     describeFailed,
     describeAgain,
-  } = useWorkspaceCommands(sessionId, store, commanded, beforeRun);
+  } = useWorkspaceCommands(sessionId, store, commanded, beforeRun, accepted);
   const host = useRendererHost(sessionId, commands);
   const runCommands = useRunCommands(sessionId, session.run, commanded);
   const askedRunCommands: RunCommands = {
@@ -92,7 +93,7 @@ export function Investigation({
   const [choice, setChoice] = useState(firstPanes);
   const title = useRef<HTMLHeadingElement>(null);
   const surface = useSyncExternalStore(store.subscribe, store.get, store.get);
-  useUnsentWarning(holdsReplyDraft(surface));
+  useUnsentWarning(holdsTypedText(surface));
 
   const goToPassage = (elementId: string) => {
     // On a phone the passage is on the page only once its tab is open.
@@ -144,7 +145,13 @@ export function Investigation({
         <SessionStatus
           connection={status.connection}
           notice={notice}
-          inProgress={approving.inProgress}
+          inProgress={
+            approving.inProgress !== null
+              ? { kind: 'action', summary: approving.inProgress.summary }
+              : rejecting.inProgress !== null
+                ? { kind: 'rejection', summary: rejecting.inProgress.summary }
+                : null
+          }
           unsentReason={unsentReason}
           reasonInDoubt={reasonInDoubt}
           retryable={retryable}
@@ -161,6 +168,7 @@ export function Investigation({
             surface={surface}
             actions={actions.data}
             answered={answeredOffers}
+            underway={offerUnderway}
             doubted={doubted}
             onShow={goToPassage}
           />

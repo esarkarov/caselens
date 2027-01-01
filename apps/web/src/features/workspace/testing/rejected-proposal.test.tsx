@@ -568,11 +568,19 @@ describe('a rejection whose answer is slow', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(result()).toBeEmptyDOMElement();
+    const running = screen.getByRole('status', { name: 'Action in progress' });
+    expect(running).toHaveTextContent(
+      `In progress: rejecting the proposal “${REFUND_SUMMARY}”. The result is not known yet.`,
+    );
+    await pass(100);
+    expect(running).toHaveFocus();
     store();
     answer([200, { action: rejected() }]);
     await waitFor(() => {
       expect(result()).toHaveTextContent(`Proposal rejected: ${REFUND_SUMMARY}.`);
     });
+    expect(running).toBeEmptyDOMElement();
+    expect(result()).toHaveFocus();
     expect(declines()).toHaveLength(1);
   });
 
@@ -602,6 +610,7 @@ describe('a rejection whose answer is slow', () => {
       await waitFor(() => {
         expect(result()).toHaveTextContent(words);
       });
+      expect(screen.getByRole('status', { name: 'Action in progress' })).toBeEmptyDOMElement();
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(screen.getByLabelText(label)).toHaveValue(REASON);
     },

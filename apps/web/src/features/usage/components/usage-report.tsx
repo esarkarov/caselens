@@ -19,7 +19,7 @@ import { formatUtcDate } from '@/shared/utils/utc-time';
 
 import { usageQuery } from '../api/usage';
 import { UsageRange, type DayRange } from '../schemas/day-range';
-import { NOT_COMPLETE, usageByDay } from '../utils/usage-cost';
+import { NOT_COMPLETE, testRunWords, usageByDay } from '../utils/usage-cost';
 import { dayRangeOf, defaultRange } from '../utils/usage-range';
 import { utcDay } from '../utils/utc-day';
 import { CostChart } from './cost-chart';
@@ -75,6 +75,8 @@ interface SummaryProps {
 
 function Summary({ usage, days, updating }: SummaryProps) {
   const headingId = useId();
+  const { totals } = usage;
+  const testRuns = testRunWords(totals);
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <div className="flex items-center">
@@ -85,14 +87,21 @@ function Summary({ usage, days, updating }: SummaryProps) {
       </div>
       <p className="text-body text-ink2">For the runs started {rangeWords(days)}.</p>
       <dl className={METRICS}>
-        {SUMS.map(({ label, words }) => (
-          <div key={label} className={METRIC}>
-            <dt className="text-label text-ink2">{label}</dt>
-            <dd className="text-view-heading wrap-anywhere">{words(usage.totals)}</dd>
-          </div>
-        ))}
+        {SUMS.map(({ label, words, summary }) => {
+          const { amount, detail } = summary?.(totals) ?? { amount: words(totals), detail: null };
+          return (
+            <div key={label} className={METRIC}>
+              <dt className="text-label text-ink2">{label}</dt>
+              <dd className="text-view-heading wrap-anywhere">
+                {amount}
+                {detail === null ? null : <span className="text-body font-normal"> {detail}</span>}
+              </dd>
+            </div>
+          );
+        })}
       </dl>
-      {usage.totals.costMicros === null ? (
+      {testRuns === null ? null : <p className="text-body text-ink2">{testRuns}</p>}
+      {totals.costMicros === null && totals.runsWithoutCost === undefined ? (
         <p className="text-body text-ink2">
           “{NOT_COMPLETE}”: at least one run has no recorded cost. The server does not say how many,
           so the sum of the others is not shown as the cost.

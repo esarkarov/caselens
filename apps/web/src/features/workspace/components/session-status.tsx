@@ -16,8 +16,9 @@ import { titleAndDetail } from '@/shared/utils/title-and-detail';
 
 import type { CommandNotice } from '../models/command-notice';
 import type { Connection } from '../models/connection';
+import type { InProgress } from '../models/in-progress';
 import { awaitingUserWord } from '../utils/awaiting-user-word';
-import { describeOutcome, toneOf } from '../utils/explain-command';
+import { describeInProgress, describeOutcome, toneOf } from '../utils/explain-command';
 
 type RunState = NonNullable<SessionState['run']>['status'];
 
@@ -82,8 +83,8 @@ export interface CaseProblem {
 export interface SessionStatusProps {
   readonly connection: Connection;
   readonly notice: CommandNotice | null;
-  /** A confirmed action that still runs after its dialog was closed. */
-  readonly inProgress: { readonly summary: string | null } | null;
+  /** A confirmed action or rejection that is still on its way after its dialog was closed. */
+  readonly inProgress: InProgress | null;
   /** What the person typed for a reject that did not go through. */
   readonly unsentReason: string | null;
   /** The same for a reject of which nobody knows whether it went through. */
@@ -155,9 +156,13 @@ export function SessionStatus({
           inProgress && {
             id: 1,
             tone: 'sending',
-            text: describeOutcome({ kind: 'executing' }, inProgress.summary),
-            roomFor: titleAndDetail(describeOutcome({ kind: 'executed' }, inProgress.summary))
-              .detail,
+            text: describeInProgress(inProgress),
+            roomFor: titleAndDetail(
+              describeOutcome(
+                { kind: inProgress.kind === 'action' ? 'executed' : 'proposal_rejected' },
+                inProgress.summary,
+              ),
+            ).detail,
           }
         }
       />

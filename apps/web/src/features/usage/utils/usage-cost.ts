@@ -23,23 +23,89 @@ export function costWords(micros: number | null): string {
   return `${costAmount(micros)} USD`;
 }
 
+const count = (value: number) => value.toLocaleString('en');
+
+/** Such as "2 of 14 runs". */
+const share = (part: number, runs: number) =>
+  `${count(part)} of ${count(runs)} ${runs === 1 ? 'run' : 'runs'}`;
+
+/** No run may have cost anything or have an unknown cost, or the words would hide it. */
+const onlyTestRuns = ({ runs, costMicros, testRuns }: UsageSums): boolean =>
+  runs > 0 && testRuns === runs && costMicros === 0;
+
+export interface SummaryCost {
+  readonly amount: string;
+  /** The rest of the same sentence. */
+  readonly detail: string | null;
+}
+
+export function summaryCost(sums: UsageSums): SummaryCost {
+  const { runs, costMicros, runsWithoutCost } = sums;
+  if (costMicros === null && runsWithoutCost !== undefined) {
+    const have = runsWithoutCost === 1 ? 'has' : 'have';
+    return {
+      amount: `${NOT_COMPLETE}:`,
+      detail: `${share(runsWithoutCost, runs)} ${have} no recorded cost`,
+    };
+  }
+  const detail = onlyTestRuns(sums)
+    ? `(test ${runs === 1 ? 'run' : 'runs'}, no model was called)`
+    : null;
+  return { amount: costWords(costMicros), detail };
+}
+
+/** The same in short, for a row of the table. */
+export function rowCost(sums: UsageSums): string {
+  const { runs, costMicros, runsWithoutCost } = sums;
+  const words = costWords(costMicros);
+  if (costMicros === null && runsWithoutCost !== undefined) {
+    return `${words} (${count(runsWithoutCost)} of ${count(runs)})`;
+  }
+  return onlyTestRuns(sums) ? `${words} (test)` : words;
+}
+
+/** How many runs were test runs, where the cost itself does not say that all of them were. */
+export function testRunWords(sums: UsageSums): string | null {
+  const { runs, costMicros, testRuns = 0 } = sums;
+  if (testRuns === 0 || onlyTestRuns(sums)) return null;
+  const one = testRuns === 1;
+  const were = `${share(testRuns, runs)} ${one ? 'was a test run' : 'were test runs'}.`;
+  return costMicros === null
+    ? were
+    : `${were} ${one ? 'It' : 'They'} called no model and cost nothing.`;
+}
+
+/** A sum with a part that the server did not count is not known either. */
+const addCounts = (sum: number | undefined, next: number | undefined): number | undefined =>
+  sum === undefined || next === undefined ? undefined : sum + next;
+
+const NO_RUNS: UsageSums = {
+  runs: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  costMicros: 0,
+  runsWithoutCost: 0,
+  testRuns: 0,
+};
+
 /**
  * The sums of each day with a run, in the order of the rows. They are exact: the server refuses a
  * range whose totals a JSON number would round, and no day is larger than the total.
  */
 export function usageByDay(rows: readonly UsageRow[]): readonly UsageDay[] {
   const days = new Map<string, UsageDay>();
-  for (const { day, runs, inputTokens, outputTokens, costMicros } of rows) {
-    const sums = days.get(day);
+  for (const row of rows) {
+    const { day, runs, inputTokens, outputTokens, costMicros } = row;
+    const sums = days.get(day) ?? NO_RUNS;
     days.set(day, {
       day,
-      runs: (sums?.runs ?? 0) + runs,
-      inputTokens: (sums?.inputTokens ?? 0) + inputTokens,
-      outputTokens: (sums?.outputTokens ?? 0) + outputTokens,
+      runs: sums.runs + runs,
+      inputTokens: sums.inputTokens + inputTokens,
+      outputTokens: sums.outputTokens + outputTokens,
       costMicros:
-        costMicros === null || sums?.costMicros === null
-          ? null
-          : (sums?.costMicros ?? 0) + costMicros,
+        costMicros === null || sums.costMicros === null ? null : sums.costMicros + costMicros,
+      runsWithoutCost: addCounts(sums.runsWithoutCost, row.runsWithoutCost),
+      testRuns: addCounts(sums.testRuns, row.testRuns),
     });
   }
   return [...days.values()];

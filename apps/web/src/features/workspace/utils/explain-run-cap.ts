@@ -7,6 +7,9 @@ const OPENS_AT = new Intl.DateTimeFormat('en-GB', {
 });
 
 export function describeRunCap({ cap, opensAt }: RunCapReached): string {
+  if (cap === 'other_runs') {
+    return "Not started: other agent runs are still working, and together they could reach this month's spending limit. Try again when one of them has finished.";
+  }
   const reached =
     cap === 'daily_runs'
       ? 'your organization has reached its daily limit of agent runs'

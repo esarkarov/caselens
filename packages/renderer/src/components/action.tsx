@@ -400,6 +400,7 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
           maxLength={4000}
           value={text}
           data-unsent-reply={reply && edited ? '' : undefined}
+          data-unsent-note={!reply && edited ? '' : undefined}
           aria-describedby={readOnly ? undefined : `${baseId}-hint`}
           onChange={(event) => {
             setDraft({ base: body, text: event.target.value });

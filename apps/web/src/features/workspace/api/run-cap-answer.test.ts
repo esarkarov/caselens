@@ -28,6 +28,24 @@ describe('runCapReached', () => {
     expect(runCapReached(answer(429, message, null))).toEqual({ cap, opensAt: null });
   });
 
+  it('knows a refusal because of other runs by its reason, whatever its words', () => {
+    const refusal = (status: number) =>
+      new ApiError(
+        status,
+        {
+          error: {
+            code: 'too_many_requests',
+            message: 'Other words',
+            requestId: 'r',
+            reason: 'other_runs_active',
+          },
+        },
+        30,
+      );
+    expect(runCapReached(refusal(429))).toEqual({ cap: 'other_runs', opensAt: null });
+    expect(runCapReached(refusal(503))).toBeNull();
+  });
+
   it('counts Retry-After from now', () => {
     vi.useFakeTimers({ now: Date.parse('2026-12-24T09:30:00.000Z') });
 

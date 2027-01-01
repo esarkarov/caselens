@@ -78,7 +78,6 @@ Decisions (UI milestone M12b):
 
 Corrections (UI milestone M12c):
 
-- `components/question-form.tsx` asks "Start a new run?" first when a reply has unsent changes (`hasUnsentReply` in `utils/passages.ts`, which reads the renderer's mark).
 - `components/actions-panel.tsx` lists the proposals in the order of the view; those that are not on the screen come last. It takes nothing else from the view.
 - `components/case-header.tsx` puts the status under the title when the two do not fit on one line.
 - Server texts in the reading line, the record pane and dialogs go through `shared/ui/unbroken.tsx`.
@@ -125,11 +124,11 @@ Commands and the empty case (U3, 2027-01-01):
 - "Reject this request" says "Rejecting…" on the button of that request while the rejection is sent.
 - The dialog of a rejected proposal is locked while it is sent, for at most 10 seconds. Closed after that, the request runs on and the page says what became of it. A reason that was not stored, or perhaps not, stays below the notice to be copied (`unsentReason`, `reasonInDoubt`).
 
-Replies and new runs (U4, 2027-01-01; replaces the note above on `question-form.tsx`, which no longer asks itself):
+Replies and new runs (U4, 2027-01-01):
 
 - `components/approve-dialog.tsx` also confirms a reply: `PendingApproval` is an `action` or a `reply`, and the reply has its whole text in a region that scrolls. A note is sent without a question.
 - `hooks/use-run-question.ts` gives `beforeRun`, which `components/investigation.tsx` puts before every command that starts a run; `components/start-run-dialog.tsx` is the one dialog for all of them. `useWorkspaceCommands` takes it as a parameter.
-- `hasUnsentReply` takes the request that is about to go out: a changed text that this request sends as it stands does not count.
+- `unsentChanges` in `utils/passages.ts` counts the replies, notes and forms that the renderer marks as changed. Content that the request about to go out sends as it stands does not count, nor do the answers of a form that the server has accepted (`accepted` of the same hook). `utils/explain-unsent-changes.ts` names what has changes.
 - A retry asks only when the kept request starts a run (`pendingInteraction` of the service), and sends the same id.
 
 Waiting for the answer (B150, 2027-01-01):
@@ -137,3 +136,7 @@ Waiting for the answer (B150, 2027-01-01):
 - The dialog of Approve and of a reply stays open until the answer, locked for at most 10 seconds. Every answer closes it and is shown in the header. Closed early, the request runs on: `approving.inProgress` gives the line "In progress: …" in `session-status.tsx`, which takes the focus, and the cards stay locked.
 - After these 10 seconds "Cancel" says "Close" in this dialog and in that of a rejected proposal, because it does not stop the request. It is the same button, so the focus stays.
 - A command that goes out removes the notice and the retry button of an earlier one. A retry keeps its own button and the words that explain it.
+- `offerUnderway` of `hooks/use-workspace-commands.ts` is the offer whose decision is on its way, until the list of actions was read again. `components/reading-line.tsx` leaves it out.
+- A rejected proposal whose dialog was closed early has the same line (`rejecting.inProgress`), in words that say it is being rejected, not run.
+
+Other runs hold the ceiling (B153, 2027-01-02): a `429` with the reason `other_runs_active` is the `run_cap` outcome with the cap `other_runs`. `api/run-cap-answer.ts` knows it by the reason, not by its text, and no time is shown.

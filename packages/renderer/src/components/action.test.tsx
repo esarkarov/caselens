@@ -565,6 +565,29 @@ describe('an edited draft while the server changes the view', () => {
     await user.type(editor(), '{Backspace}');
     expect(mark()).toBeNull();
   });
+
+  it('has a mark of its own for a note', async () => {
+    const user = userEvent.setup();
+    renderSurface(
+      surfaceOf({
+        root: {
+          type: 'DraftEditor',
+          props: {
+            title: 'Note',
+            channel: 'note',
+            action: { actionId: 'addNote', args: { body: 'Hello.' } },
+          },
+        },
+      }),
+    );
+    const noteMark = () => document.querySelector('[data-unsent-note]');
+    expect(noteMark()).toBeNull();
+    await user.type(editor(), '!');
+    expect(noteMark()).toBe(editor());
+    expect(mark()).toBeNull();
+    await user.type(editor(), '{Backspace}');
+    expect(noteMark()).toBeNull();
+  });
 });
 
 describe('the closed draft', () => {

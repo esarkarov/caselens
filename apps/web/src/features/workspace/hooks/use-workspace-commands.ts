@@ -43,31 +43,35 @@ interface Sending {
   readonly rejects: string | null;
   /** The action that the person confirmed; its dialog waits for the answer. */
   readonly approves: PendingApproval | null;
+  /** The offer that it decides, by `offerKeyOf`. */
+  readonly offerKey: string | null;
 }
 
 /** A command that belongs to no dialog and no waiting request. */
-const ON_ITS_OWN: Sending = { rejects: null, approves: null };
+const ON_ITS_OWN: Omit<Sending, 'offerKey'> = { rejects: null, approves: null };
 
 /** The rejection of a proposal whose dialog stays open until the server has stored it. */
 interface Decline {
-  readonly sending: boolean;
+  readonly sending: { readonly offerKey: string | null; readonly summary: string | null } | null;
   /** What was sent last, so that the same reason goes out again as the same request. */
   readonly sent: { readonly interaction: Interaction; readonly reason: string } | null;
   readonly problem: DeclineProblem | null;
 }
 
-const NOT_DECLINED: Decline = { sending: false, sent: null, problem: null };
+const NOT_DECLINED: Decline = { sending: null, sent: null, problem: null };
 
 /**
  * Sends what the case view dispatches and says honestly what the server answered.
  * `commanded` refreshes the snapshot and follows any run the command started; it is told whether
- * the server accepted one. `beforeRun` may ask before a command that starts a run.
+ * the server accepted one. `beforeRun` may ask before a command that starts a run, and `accepted`
+ * is told what such a command brought to the server.
  */
 export function useWorkspaceCommands(
   sessionId: string,
   store: SurfaceStore,
   commanded: (runStarted?: boolean) => void,
   beforeRun: BeforeRun,
+  accepted: (interaction: Interaction) => void,
 ) {
   const client = useQueryClient();
   const [service] = useState(() => createWorkspaceCommandService(client, sessionId, store));
@@ -75,6 +79,8 @@ export function useWorkspaceCommands(
   const [retryable, setRetryable] = useState(false);
   const notices = useRef(0);
   const [sending, setSending] = useState<Sending | null>(null);
+  /** The offer that was just answered, until the list of actions that still shows it is read again. */
+  const [rereading, setRereading] = useState<string | null>(null);
   const [rejection, setRejection] = useState<PendingRejection | null>(null);
   const [decline, setDecline] = useState(NOT_DECLINED);
   /** The dialog of the rejection on its way was closed, so the page has to say what became of it. */
@@ -113,11 +119,16 @@ export function useWorkspaceCommands(
       const rejected = request.route === 'agent' && outcome.kind === 'reject_recorded';
       if (!rejected && isTerminal(outcome)) setUnsentReason(reasonOf(request));
       setAnsweredOffers(service.answered);
-      void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
+      const { offerKey } = request;
+      setRereading(offerKey);
+      void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) }).finally(() => {
+        setRereading((now) => (now === offerKey ? null : now));
+      });
+      if (request.route === 'agent' && startsRun(outcome)) accepted(request.interaction);
       commanded(startsRun(outcome));
       announce(outcome, request.summary);
     },
-    [announce, client, commanded, service, sessionId],
+    [accepted, announce, client, commanded, service, sessionId],
   );
 
   const run = useCallback(
@@ -153,8 +164,10 @@ export function useWorkspaceCommands(
   );
 
   const send = useCallback(
-    (draft: CommandDraft, what: Sending = ON_ITS_OWN) => {
-      if (!service.busy) void run(() => service.send(draft), what);
+    (draft: CommandDraft, what = ON_ITS_OWN) => {
+      if (!service.busy) {
+        void run(() => service.send(draft), { ...what, offerKey: draft.offerKey });
+      }
     },
     [run, service],
   );
@@ -399,7 +412,7 @@ export function useWorkspaceCommands(
   const showDeclineProblem = useCallback(
     (sent: NonNullable<Decline['sent']>, problem: DeclineProblem) => {
       if (!closedEarly.current) {
-        setDecline({ sending: false, sent, problem });
+        setDecline({ sending: null, sent, problem });
         return;
       }
       setDecline(NOT_DECLINED);
@@ -413,9 +426,11 @@ export function useWorkspaceCommands(
   const sendDecline = useCallback(
     async ({ offer, summary }: PendingRejection, interaction: Interaction, reason: string) => {
       const sent = { interaction, reason };
+      const surface = store.get();
+      const offerKey = surface === null ? null : offerKeyOf(surface, offer);
       closedEarly.current = false;
       setNotice(null);
-      setDecline({ sending: true, sent, problem: null });
+      setDecline({ sending: { offerKey, summary }, sent, problem: null });
       try {
         const result = await service.decline({ interaction, offer, reason });
         if (result === null) return;
@@ -439,7 +454,7 @@ export function useWorkspaceCommands(
         throw error;
       }
     },
-    [announce, client, commanded, service, sessionId, showDeclineProblem],
+    [announce, client, commanded, service, sessionId, showDeclineProblem, store],
   );
 
   const confirmDecline = useCallback(
@@ -509,7 +524,7 @@ export function useWorkspaceCommands(
     ...sessionActionsQuery(sessionId),
     enabled: false,
     select: (known) => {
-      if (rejection === null || decline.sending) return null;
+      if (rejection === null || decline.sending !== null) return null;
       const { sent } = decline;
       const stored = rejectionOf(rejection.interaction.elementId, rejection.offer, known);
       // The person's own rejection, whose answer got lost: the same request gets it again.
@@ -523,7 +538,7 @@ export function useWorkspaceCommands(
   const cancelReject = useCallback(() => {
     if (rejection === null) return;
     setRejection(null);
-    if (decline.sending) {
+    if (decline.sending !== null) {
       // The dialog allows this once the answer is slow. The request goes on.
       closedEarly.current = true;
       return;
@@ -541,7 +556,8 @@ export function useWorkspaceCommands(
   const retry = useCallback(() => {
     if (service.busy || !service.canRetry) return;
     const again = () => {
-      if (!service.busy) void run(() => service.retry(), ON_ITS_OWN, true);
+      if (service.busy) return;
+      void run(() => service.retry(), { ...ON_ITS_OWN, offerKey: service.pendingOfferKey }, true);
     };
     const carried = service.pendingInteraction;
     if (carried === null) again();
@@ -601,7 +617,9 @@ export function useWorkspaceCommands(
       /** Why the last try was not stored, while the same dialog can still send another. */
       problem: rejectEnded === null ? (problem?.words ?? null) : null,
       problemUnknown: problem?.unknown ?? false,
-      sending: decline.sending,
+      sending: decline.sending !== null,
+      /** The rejection on its way whose dialog was closed, so the page has to say so. */
+      inProgress: rejection === null ? decline.sending : null,
       requestReject,
       confirmReject,
       cancelReject,
@@ -635,6 +653,8 @@ export function useWorkspaceCommands(
     /** The same for a reject of which nobody knows whether it went through. */
     reasonInDoubt,
     approving,
+    /** The offer whose decision is on its way, by `offerKeyOf`; nobody has to decide it now. */
+    offerUnderway: sending?.offerKey ?? decline.sending?.offerKey ?? rereading,
     answeredOffers,
     /** A card could not learn what its action would do, because the read failed. */
     describeFailed: described.failed,

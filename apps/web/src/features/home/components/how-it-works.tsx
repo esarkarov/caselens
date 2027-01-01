@@ -32,7 +32,7 @@ const STEPS = [
     by: 'person',
     who: 'You',
     name: 'Decide',
-    text: 'You approve the action or reject it with a reason. A refund above your limit needs a colleague’s approval. After an approval, the server checks the action and runs it only if it is still allowed.',
+    text: 'You approve a refund or an escalation, or reject it with a reason. A reply goes out only after you confirm it. A refund above your limit needs a colleague’s approval. After an approval, the server checks the action and runs it only if it is still allowed.',
   },
 ] as const;
 

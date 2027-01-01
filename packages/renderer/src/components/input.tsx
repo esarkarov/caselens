@@ -200,7 +200,16 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
   const [draft, setDraft] = useState<Values | null>(null);
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [submitted, setSubmitted] = useSent<true>();
+  /** What the form was shown with, kept because Submit puts its values into the state. */
+  const [shownWith, setShownWith] = useState<{
+    readonly submitted: string;
+    readonly values: string;
+  } | null>(null);
   const values = draft ?? initialValues(props.fields, stored);
+  const jsonOf = (of: Values) => JSON.stringify(toJson(props.fields, of));
+  const current = jsonOf(values);
+  const inState = jsonOf(initialValues(props.fields, stored));
+  const first = shownWith?.submitted === inState ? shownWith.values : inState;
   const fieldId = (name: string) => `${baseId}-${name}`;
   const lockedId = useId();
 
@@ -222,6 +231,7 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
     }
     const payload = toJson(props.fields, values);
     store.setState(props.statePath, payload);
+    setShownWith({ submitted: current, values: first });
     setDraft(null);
     setSubmitted(true);
     emit('submit', payload);
@@ -232,6 +242,7 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
     <form
       noValidate
       aria-labelledby={`${baseId}-title`}
+      data-unsent-form={current === first ? undefined : current}
       onSubmit={submit}
       className={cx('flex flex-col gap-4', BOX)}
     >

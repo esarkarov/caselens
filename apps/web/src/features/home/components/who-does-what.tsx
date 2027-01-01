@@ -24,7 +24,7 @@ const HANDS = [
   {
     line: AUTHOR_LINE.record,
     does: 'The server executes.',
-    main: 'Before an action runs, the server checks the person’s role, the refund limit and the order.',
+    main: 'Before a refund runs, the server checks the person’s role, the refund limit and the order.',
     more: [
       'It refuses a request that differs from the proposal.',
       'Runs, decisions and results go into an audit log that the app can add to but not change.',
