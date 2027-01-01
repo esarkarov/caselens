@@ -10,7 +10,6 @@ import {
   type Message,
   type Principal,
   type Run,
-  type RunBudgets,
   type RunStatus,
   type RunUsage,
 } from '@caselens/contracts';
@@ -36,7 +35,17 @@ import type { OrganizationsService } from '../organizations';
 import type { PolicyService } from '../policy';
 import type { Session, SessionsService } from '../sessions';
 import type { SurfacesService } from '../surfaces';
-import { RunCapReachedError, utcDay, utcMonth, type RunCap, type Window } from './caps';
+import {
+  RunCapReachedError,
+  reservedCost,
+  utcDay,
+  utcMonth,
+  withInputBudget,
+  worstCaseUsage,
+  type AttemptBudgets,
+  type RunCap,
+  type Window,
+} from './caps';
 import { startRunExecutor, type RunContext, type RunEnv, type RunExecutor } from './executor';
 import { readInteraction, type StoredInteraction } from './interactions';
 import { ERROR_MESSAGES, PHASE_LABELS } from './messages';
@@ -92,7 +101,10 @@ export interface RunsDeps {
     'findOwnPendingRequest' | 'rejectOwnRequest' | 'listRecentDecisions' | 'readHistory'
   >;
   readonly cases: Pick<CasesService, 'getVisible'>;
-  readonly organizations: Pick<OrganizationsService, 'getSettings' | 'getRunCaps'>;
+  readonly organizations: Pick<
+    OrganizationsService,
+    'getSettings' | 'getRunCaps' | 'getRunMaxInputTokens'
+  >;
   readonly policy: Pick<PolicyService, 'getActiveVersion' | 'searchClauses'>;
   readonly events: Pick<EventsService, 'appendServerEvent'>;
   readonly surfaces: Pick<SurfacesService, 'publishSurface' | 'patchSurface' | 'getCurrent'>;
@@ -175,9 +187,14 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     throw serviceUnavailable(UNKNOWN_COST_MESSAGE, 'prices_not_set');
   };
 
+  /** Zero for the fake runner, whose tokens cost nothing, and with the kill switch on. */
+  const worstCaseCost = (budgets: Parameters<typeof worstCaseUsage>[0]): bigint =>
+    deps.modelCallsOff === true ? 0n : BigInt(deps.estimateCost?.(worstCaseUsage(budgets)) ?? 0);
+
   /**
    * The organization's caps, under its lock and after the session lock, in the transaction that
-   * starts the run (ADR 0014, D9). A refusal throws, so the transaction stores nothing.
+   * starts the run (ADR 0014, D9). Every active run counts with the most it can still cost, and
+   * the new attempt must fit beside them. A refusal throws, so the transaction stores nothing.
    */
   const checkCaps = async (
     tx: Transaction,
@@ -185,6 +202,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     sessionId: string,
     how: RunStartKind,
     requestId: string,
+    budgets: AttemptBudgets,
   ): Promise<{ readonly uncostedRuns: number }> => {
     const { organizationId } = principal;
     await repository.lockOrganizationRunStarts(tx, organizationId);
@@ -193,11 +211,17 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     const day = utcDay(at);
     const month = utcMonth(at);
     const started = await repository.countStarted(tx, organizationId, day.start, day.end);
-    const spent = await repository.sumCost(tx, organizationId, month.start, month.end);
+    const spent = await repository.readSpend(tx, organizationId, month.start, month.end);
+    const reserved = spent.active.reduce(
+      (total, run) => total + reservedCost(run, worstCaseCost(run)),
+      0n,
+    );
+    const committed = spent.endedCostMicros + reserved;
+    const ceiling = BigInt(caps.monthlySpendCeilingMicros);
     const reached: { cap: RunCap; window: Window } | undefined =
       started >= caps.dailyRunCap
         ? { cap: 'daily_runs', window: day }
-        : spent.costMicros >= BigInt(caps.monthlySpendCeilingMicros)
+        : committed >= ceiling || committed + worstCaseCost(budgets) > ceiling
           ? { cap: 'monthly_spend', window: month }
           : undefined;
     if (reached) {
@@ -212,6 +236,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
           start: how,
           cap: reached.cap,
           retryAfterSeconds: refused.retryAfterSeconds,
+          ...(reserved > 0n ? { reservingRuns: spent.active.length } : {}),
           ...(spent.uncosted > 0 ? { uncostedRuns: spent.uncosted } : {}),
         },
         'run start refused: an organization cap is reached',
@@ -392,9 +417,11 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     const { organizationId } = principal;
     const settings = await deps.organizations.getSettings(organizationId);
     const policyVersion = await deps.policy.getActiveVersion(organizationId);
-    const budgets: RunBudgets = {
+    const maxInputTokens = await deps.organizations.getRunMaxInputTokens(organizationId);
+    const budgets: AttemptBudgets = {
       maxSteps: settings.runMaxSteps,
       maxToolCalls: settings.runMaxToolCalls,
+      maxInputTokens,
       maxOutputTokens: settings.runMaxOutputTokens,
       timeoutMs: settings.runTimeoutMs,
       repairAttempts: settings.repairAttempts,
@@ -419,6 +446,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
           session.id,
           admission.how,
           admission.requestId,
+          budgets,
         );
         const startedAt = now();
         if (admission.beforeRun) {
@@ -603,6 +631,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     const notes = await deps.actions.listRecentDecisions(run.organizationId, run.sessionId);
     const history = await deps.actions.readHistory(run.organizationId, run.sessionId);
     const priorDatasets = await deps.datasets.listForRun(run.organizationId, run.sessionId, run.id);
+    const budgets = withInputBudget(run.budgets);
     requireKnownCost(run.organizationId, 'retry', requestId, principal.userId);
 
     let resumed: RunRow | undefined;
@@ -611,7 +640,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
         run.organizationId,
         run.sessionId,
         async (tx) => {
-          await checkCaps(tx, principal, run.sessionId, 'retry', requestId);
+          await checkCaps(tx, principal, run.sessionId, 'retry', requestId, budgets);
           const row = await repository.transition(tx, run.organizationId, run.id, {
             from: ['interrupted'],
             to: 'gathering',
@@ -662,7 +691,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       caseSummary: summary,
       userMessage: userMessage?.content ?? '',
       dataBlocks: blocksFor(userMessage?.interaction ?? null, notes, history),
-      budgets: run.budgets,
+      budgets,
       policyVersionId: run.policyVersionId,
       priorDatasets,
       baseUsage: { inputTokens: run.inputTokens, outputTokens: run.outputTokens },

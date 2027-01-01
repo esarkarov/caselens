@@ -169,7 +169,7 @@ function wire(modelId: string, replies: readonly Reply[]) {
   return { bodies, recorded, run };
 }
 
-const LIMITS = { maxSteps: 10, maxOutputTokens: 8_000 };
+const LIMITS = { maxSteps: 10, maxInputTokens: 200_000, maxOutputTokens: 8_000 };
 const NO_SURFACE: SurfaceIssue[] = [{ code: 'no_surface', path: '', message: 'Publish one.' }];
 
 const thought = (n: number): Block => ({

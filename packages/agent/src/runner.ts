@@ -46,7 +46,12 @@ export interface AgentHooks {
 export interface PhaseRequest {
   readonly phase: AgentPhase;
   readonly tools: readonly ToolName[];
-  readonly limits: { readonly maxSteps: number; readonly maxOutputTokens: number };
+  /** What is left of the run's budgets when the phase begins. */
+  readonly limits: {
+    readonly maxSteps: number;
+    readonly maxInputTokens: number;
+    readonly maxOutputTokens: number;
+  };
   readonly repairIssues?: readonly SurfaceIssue[];
 }
 

@@ -345,6 +345,32 @@ describe('agent runs with the SDK runner on a mock language model', () => {
     expect(summary).toMatchObject({ status: 'failed', errorCode: 'budget_exceeded' });
   });
 
+  it('sends no request that would pass the input budget when the context keeps growing', async () => {
+    await bed.setSettings({ runMaxInputTokens: 1_000 });
+    const model = scriptedModel(
+      [100, 200, 400, 800].map((inputTokens): ScriptEntry => ({ ...READS, inputTokens })),
+    );
+
+    const { summary } = await runWith(model);
+
+    expect(summary).toMatchObject({
+      status: 'failed',
+      errorCode: 'budget_exceeded',
+      inputTokens: 700,
+    });
+    expect(model.doStreamCalls).toHaveLength(3);
+  });
+
+  it('checks the input budget before the first request of a phase', async () => {
+    await bed.setSettings({ runMaxInputTokens: 1_000 });
+    const model = scriptedModel([{ text: 'I have what I need.', inputTokens: 600 }]);
+
+    const { summary } = await runWith(model);
+
+    expect(summary).toMatchObject({ status: 'failed', errorCode: 'budget_exceeded' });
+    expect(model.doStreamCalls).toHaveLength(1);
+  });
+
   it('cancels within a measured delay and keeps the surface unchanged', async () => {
     const runtime = bed.runtime(
       createSdkRunner({ model: hangingModel(), name: 'mock:hang', maxRetries: 0 }),

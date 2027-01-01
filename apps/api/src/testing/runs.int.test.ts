@@ -126,6 +126,7 @@ describe('agent runs with the fake runner', () => {
         budgets: {
           maxSteps: DEFAULT_ORGANIZATION_SETTINGS.runMaxSteps,
           maxToolCalls: DEFAULT_ORGANIZATION_SETTINGS.runMaxToolCalls,
+          maxInputTokens: 200_000,
           maxOutputTokens: DEFAULT_ORGANIZATION_SETTINGS.runMaxOutputTokens,
           timeoutMs: DEFAULT_ORGANIZATION_SETTINGS.runTimeoutMs,
           repairAttempts: DEFAULT_ORGANIZATION_SETTINGS.repairAttempts,
@@ -374,6 +375,7 @@ describe('agent runs with the fake runner', () => {
       ['steps (orchestrator enforces)', { runMaxSteps: 3 }, { scenario: 'runaway' }],
       ['tool calls (runner is refused)', { runMaxToolCalls: 2 }, { scenario: 'happy' }],
       ['tool calls (orchestrator enforces)', { runMaxToolCalls: 2 }, { scenario: 'runaway' }],
+      ['input tokens (runner stops itself)', { runMaxInputTokens: 300 }, { scenario: 'happy' }],
       ['output tokens (runner stops itself)', { runMaxOutputTokens: 100 }, { scenario: 'happy' }],
       [
         'output tokens (orchestrator enforces)',
@@ -394,6 +396,18 @@ describe('agent runs with the fake runner', () => {
       });
       expectGapFree(events);
       expect((await bed.rowsOf(summary.id, sessionId)).surface).toBeUndefined();
+    });
+
+    it('stops a runner that ignores the input budget at its first request past it', async () => {
+      await bed.setSettings({ runMaxInputTokens: 500 });
+
+      const { summary } = await runCase({ scenario: 'runaway' });
+
+      expect(summary).toMatchObject({
+        status: 'failed',
+        errorCode: 'budget_exceeded',
+        inputTokens: 600,
+      });
     });
 
     it('ends with timeout when the wall-clock budget is spent', async () => {

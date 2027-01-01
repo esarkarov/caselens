@@ -8,6 +8,7 @@ import type {
 
 import { PROPOSAL_SCENARIOS, buildProposalSurface, isProposalScenario } from './fake-proposals';
 import { buildCaseSurface, buildInvalidSurface, describeFindings } from './fake-surface';
+import { nextRequestPassesBudget } from './input-budget';
 import {
   AgentRunError,
   type AgentRunner,
@@ -183,13 +184,22 @@ class FakeSession implements AgentSession {
     ];
 
     let steps = 0;
+    let inputTokens = 0;
+    let previousRequestTokens = 0;
     let outputTokens = 0;
     for (const { tool, args } of plan) {
       if (this.datasets.has(tool)) continue;
       if (steps >= request.limits.maxSteps) return { stop: 'step_limit' };
       if (outputTokens >= request.limits.maxOutputTokens) return { stop: 'token_limit' };
+      if (
+        nextRequestPassesBudget(inputTokens, previousRequestTokens, request.limits.maxInputTokens)
+      ) {
+        return { stop: 'token_limit' };
+      }
       await this.step();
       steps += 1;
+      inputTokens += STEP_USAGE.inputTokens;
+      previousRequestTokens = STEP_USAGE.inputTokens;
       outputTokens += STEP_USAGE.outputTokens;
       const output = await this.call(request, tool, args);
       if (!output.ok) throw new AgentRunError('tool_failed', output.message);

@@ -25,9 +25,11 @@ function probe(externalRef: string, signal: AbortSignal): AgentSessionInput {
 describe('createRunner with fake settings', () => {
   const runner = createRunner(loadConfig({ ...ENV, AGENT_FAKE_SCENARIOS: 'HG-1003=stall' }).agent);
   const analyze = (externalRef: string, signal: AbortSignal) =>
-    runner
-      .createSession(probe(externalRef, signal))
-      .runPhase({ phase: 'gathering', tools: [], limits: { maxSteps: 0, maxOutputTokens: 0 } });
+    runner.createSession(probe(externalRef, signal)).runPhase({
+      phase: 'gathering',
+      tools: [],
+      limits: { maxSteps: 0, maxInputTokens: 0, maxOutputTokens: 0 },
+    });
 
   it('gives a listed case its scenario and every other case the happy path', async () => {
     const controller = new AbortController();

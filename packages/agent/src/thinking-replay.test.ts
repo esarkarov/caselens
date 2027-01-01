@@ -20,7 +20,7 @@ interface Reply {
   readonly calls?: readonly { readonly name: string; readonly input: unknown }[];
 }
 
-const LIMITS = { maxSteps: 10, maxOutputTokens: 10_000 };
+const LIMITS = { maxSteps: 10, maxInputTokens: 200_000, maxOutputTokens: 10_000 };
 
 const digest = (value: unknown): string =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');

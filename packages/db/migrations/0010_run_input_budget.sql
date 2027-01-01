@@ -1,0 +1,2 @@
+ALTER TABLE "organization_settings" ADD COLUMN "run_max_input_tokens" integer DEFAULT 200000 NOT NULL;--> statement-breakpoint
+ALTER TABLE "organization_settings" ADD CONSTRAINT "organization_settings_run_max_input_tokens_ck" CHECK ("organization_settings"."run_max_input_tokens" > 0);

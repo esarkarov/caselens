@@ -27,7 +27,7 @@ const input = {} as AgentSessionInput;
 const request: PhaseRequest = {
   phase: 'composing',
   tools: [],
-  limits: { maxSteps: 1, maxOutputTokens: 1 },
+  limits: { maxSteps: 1, maxInputTokens: 1, maxOutputTokens: 1 },
 };
 
 describe('provider failure line of agent:smoke', () => {

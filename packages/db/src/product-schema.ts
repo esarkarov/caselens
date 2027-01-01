@@ -52,7 +52,11 @@ const organizationId = () =>
 export const RUN_CAP_DEFAULTS = {
   dailyRunCap: 200,
   monthlySpendCeilingMicros: 50_000_000,
+  runMaxInputTokens: 200_000,
 } as const;
+
+/** What `runs.budgets` holds. Runs stored before migration 0010 have no input budget. */
+export type StoredRunBudgets = RunBudgets & { readonly maxInputTokens?: number };
 
 export const organizationSettings = pgTable(
   'organization_settings',
@@ -69,6 +73,9 @@ export const organizationSettings = pgTable(
     monthlySpendCeilingMicros: bigint('monthly_spend_ceiling_micros', { mode: 'number' })
       .notNull()
       .default(RUN_CAP_DEFAULTS.monthlySpendCeilingMicros),
+    runMaxInputTokens: integer('run_max_input_tokens')
+      .notNull()
+      .default(RUN_CAP_DEFAULTS.runMaxInputTokens),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -78,6 +85,7 @@ export const organizationSettings = pgTable(
       'organization_settings_monthly_spend_ceiling_ck',
       sql`${t.monthlySpendCeilingMicros} >= 0`,
     ),
+    check('organization_settings_run_max_input_tokens_ck', sql`${t.runMaxInputTokens} > 0`),
   ],
 );
 
@@ -293,7 +301,7 @@ export const runs = pgTable(
       .notNull(),
     model: text('model').notNull(),
     policyVersionId: text('policy_version_id'),
-    budgets: jsonb('budgets').$type<RunBudgets>().notNull(),
+    budgets: jsonb('budgets').$type<StoredRunBudgets>().notNull(),
     inputTokens: integer('input_tokens').notNull().default(0),
     outputTokens: integer('output_tokens').notNull().default(0),
     costMicros: bigint('cost_micros', { mode: 'number' }),

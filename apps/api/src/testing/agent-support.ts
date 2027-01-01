@@ -80,7 +80,10 @@ export interface AgentBed {
   runtime(runner: AgentRunner, options?: RuntimeOptions, logs?: LogCapture): AgentRuntime;
   principal(role: Role, tenant?: Tenant): Principal;
   newCase(base: string, tenant?: Tenant): Promise<{ caseId: string; sessionId: string }>;
-  setSettings(patch: Partial<OrganizationSettings>, tenant?: Tenant): Promise<void>;
+  setSettings(
+    patch: Partial<OrganizationSettings & { runMaxInputTokens: number }>,
+    tenant?: Tenant,
+  ): Promise<void>;
   eventsOf(
     sessionId: string,
   ): Promise<
@@ -201,6 +204,7 @@ export async function createAgentBed(): Promise<AgentBed> {
         organizationId: forTenant.organizationId,
         runMaxSteps: 12,
         runMaxToolCalls: 20,
+        runMaxInputTokens: 200_000,
         runMaxOutputTokens: 8000,
         runTimeoutMs: 120_000,
         repairAttempts: 2,

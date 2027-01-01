@@ -2,7 +2,6 @@ import {
   ACTIVE_RUN_STATUSES,
   type JsonObject,
   type MessageRole,
-  type RunBudgets,
   type RunErrorCode,
   type RunPhase,
   type RunStatus,
@@ -16,6 +15,8 @@ import {
   inArray,
   lt,
   messages,
+  or,
+  RUN_CAP_DEFAULTS,
   runs,
   sessions,
   sql,
@@ -23,6 +24,8 @@ import {
   type Executor,
   type Transaction,
 } from '@caselens/db';
+
+import type { ActiveSpend, AttemptBudgets } from './caps';
 
 export type RunRow = typeof runs.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;
@@ -33,8 +36,14 @@ export interface RunInsert {
   startedBy: string;
   model: string;
   policyVersionId: string | null;
-  budgets: RunBudgets;
+  budgets: AttemptBudgets;
   now: Date;
+}
+
+export interface MonthSpend {
+  readonly endedCostMicros: bigint;
+  readonly uncosted: number;
+  readonly active: readonly ActiveSpend[];
 }
 
 export interface RunTransition {
@@ -106,27 +115,48 @@ export function createRunsRepository() {
       return Number(row?.started ?? 0);
     },
 
-    /** The recorded cost of runs started in `[from, to)`, exact, and how many have none. */
-    async sumCost(
+    /**
+     * The recorded cost of the ended runs started in `[from, to)`, exact, how many of them have
+     * none, and every active run whenever it started. One statement: a run takes no organization
+     * lock when it ends, and between two reads it could be missing from both.
+     */
+    async readSpend(
       executor: Executor,
       organizationId: string,
       from: Date,
       to: Date,
-    ): Promise<{ readonly costMicros: bigint; readonly uncosted: number }> {
-      const [row] = await executor
+    ): Promise<MonthSpend> {
+      const isActive = inArray(runs.status, [...ACTIVE_RUN_STATUSES]);
+      const rows = await executor
         .select({
+          activeRunId: sql<string | null>`case when ${isActive} then ${runs.id} end`,
           costMicros: sql<string>`coalesce(sum(${runs.costMicros}), 0)::text`,
           uncosted: sql<string>`(count(*) - count(${runs.costMicros}))::text`,
+          attempt: sql<number>`max(${runs.attempt})`,
+          maxInputTokens: sql<number | null>`max((${runs.budgets} ->> 'maxInputTokens')::int)`,
+          maxOutputTokens: sql<number>`max((${runs.budgets} ->> 'maxOutputTokens')::int)`,
         })
         .from(runs)
         .where(
           and(
             eq(runs.organizationId, organizationId),
-            gte(runs.startedAt, from),
-            lt(runs.startedAt, to),
+            or(isActive, and(gte(runs.startedAt, from), lt(runs.startedAt, to))),
           ),
-        );
-      return { costMicros: BigInt(row?.costMicros ?? '0'), uncosted: Number(row?.uncosted ?? 0) };
+        )
+        .groupBy(sql`1`);
+      const ended = rows.find((row) => row.activeRunId === null);
+      return {
+        endedCostMicros: BigInt(ended?.costMicros ?? '0'),
+        uncosted: Number(ended?.uncosted ?? 0),
+        active: rows
+          .filter((row) => row.activeRunId !== null)
+          .map((row) => ({
+            attempt: row.attempt,
+            costMicros: BigInt(row.costMicros),
+            maxInputTokens: row.maxInputTokens ?? RUN_CAP_DEFAULTS.runMaxInputTokens,
+            maxOutputTokens: row.maxOutputTokens,
+          })),
+      };
     },
 
     async find(

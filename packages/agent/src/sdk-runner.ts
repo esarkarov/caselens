@@ -9,6 +9,7 @@ import type {
 } from 'ai';
 import { z } from 'zod';
 
+import { nextRequestPassesBudget } from './input-budget';
 import type { AgentLanguageModel } from './model';
 import { buildCaseMessage, buildPhaseMessage, buildSystemPrompt, wrapToolData } from './prompts';
 import { ProviderFailure } from './provider-failure';
@@ -102,6 +103,16 @@ const leaveErrorToStream = (): void => undefined;
 const sumOutput = (steps: readonly { usage: { outputTokens: number | undefined } }[]): number =>
   steps.reduce((total, step) => total + (step.usage.outputTokens ?? 0), 0);
 
+const inputBudgetSpent = (
+  steps: readonly { usage: { inputTokens: number | undefined } }[],
+  maxInputTokens: number,
+): boolean =>
+  nextRequestPassesBudget(
+    steps.reduce((total, step) => total + (step.usage.inputTokens ?? 0), 0),
+    steps.at(-1)?.usage.inputTokens ?? 0,
+    maxInputTokens,
+  );
+
 export function createSdkRunner(options: SdkRunnerOptions): AgentRunner {
   return {
     model: options.name,
@@ -152,8 +163,9 @@ class SdkSession implements AgentSession {
     const progress = { accepted: false };
     const tools = this.buildTools(request, progress);
     const surfaceAccepted: StopCondition<ToolSet> = () => progress.accepted;
-    const outputBudgetSpent: StopCondition<ToolSet> = ({ steps }) =>
-      sumOutput(steps) >= request.limits.maxOutputTokens;
+    const tokenBudgetSpent: StopCondition<ToolSet> = ({ steps }) =>
+      sumOutput(steps) >= request.limits.maxOutputTokens ||
+      inputBudgetSpent(steps, request.limits.maxInputTokens);
 
     const result = streamText({
       model: this.options.model,
@@ -168,7 +180,7 @@ class SdkSession implements AgentSession {
             }),
           }
         : {}),
-      stopWhen: [isStepCount(request.limits.maxSteps), surfaceAccepted, outputBudgetSpent],
+      stopWhen: [isStepCount(request.limits.maxSteps), surfaceAccepted, tokenBudgetSpent],
       maxOutputTokens: request.limits.maxOutputTokens,
       abortSignal: signal,
       maxRetries: this.options.maxRetries ?? DEFAULT_RETRIES,
@@ -192,9 +204,7 @@ class SdkSession implements AgentSession {
         return { stop: request.phase === 'composing' ? 'cut_off' : 'token_limit' };
       }
       if (last?.finishReason === 'tool-calls') {
-        return {
-          stop: sumOutput(steps) >= request.limits.maxOutputTokens ? 'token_limit' : 'step_limit',
-        };
+        return { stop: (await tokenBudgetSpent({ steps })) ? 'token_limit' : 'step_limit' };
       }
       return { stop: 'done' };
     } catch (error) {

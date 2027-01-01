@@ -96,7 +96,7 @@ async function publishedView(): Promise<{ view: Surface; stored: Map<ReadToolNam
     signal: new AbortController().signal,
   });
   for (const phase of ['gathering', 'analyzing', 'composing'] as const) {
-    const limits = { maxSteps: 10, maxOutputTokens: 10_000 };
+    const limits = { maxSteps: 10, maxInputTokens: 200_000, maxOutputTokens: 10_000 };
     await session.runPhase({ phase, tools: PHASE_TOOLS[phase], limits });
   }
   const [view] = accepted;

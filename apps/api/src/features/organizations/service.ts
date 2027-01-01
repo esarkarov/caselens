@@ -41,6 +41,14 @@ export function createOrganizationsService(db: Database) {
       };
     },
 
+    /** The input tokens one attempt of a run may use; not part of the settings contract. */
+    async getRunMaxInputTokens(organizationId: string): Promise<number> {
+      return (
+        (await repository.findSettings(organizationId))?.runMaxInputTokens ??
+        RUN_CAP_DEFAULTS.runMaxInputTokens
+      );
+    },
+
     /** How long an approval request stays open; not part of the settings contract. */
     async getApprovalTtlMs(organizationId: string): Promise<number> {
       return (

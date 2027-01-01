@@ -206,3 +206,9 @@ The organization lock of the [amendment of 2026-12-22](#amendment-2026-12-22-csr
 
 - **Release rule.** The web and the API can go out in either order, and either can be rolled back alone, because `MeResponse` ([ADR 0008](0008-generative-ui-runtime.md#amendment-2026-12-27-gate-a-the-persons-own-name-ui-milestone-m15)) is not a strict object and the field is optional: an older web drops the name, and a newer web shows the role alone when no name comes. Both directions are tested on the schema (`packages/contracts/src/platform.test.ts`), not with an older build.
 - **If `MeResponse` ever becomes strict,** the web that knows a new field has to go out before or with the API that sends it, as for the event payloads above. There is no deployed environment yet.
+
+## Status note (2027-01-01): what a run start reads under the organization lock (P7-S7a)
+
+- **Order unchanged:** session, organization, order, audit dedupe. No new lock.
+- **What changed:** under the organization lock a run start now also reads the organization's active runs and counts each with its worst case ([ADR 0014 amendment](0014-phase-7-security-observability.md#amendment-2027-01-01-active-runs-reserve-their-worst-case-and-input-has-a-budget-d9-b70-b72)). The new run is inserted before the lock is released, so the next start sees its reservation.
+- **A run that ends takes only its session lock.** A start that overlaps it reads the run either as active or as ended, in one statement. In the worst case the start is refused a moment before the place is free.

@@ -511,6 +511,57 @@ describe('migration 0001 (runs, messages, surfaces, tool executions)', () => {
     });
   });
 
+  describe('migration 0010 on a database with settings rows', () => {
+    it('gives an existing row the default input budget, keeps its caps and refuses zero', async () => {
+      await resetDatabase(adminUrl);
+      const previous = migrationsUpTo(9);
+      try {
+        await runMigrations(adminUrl, previous.folder);
+      } finally {
+        previous.dispose();
+      }
+      const auth = createAuth({
+        db: handle.db,
+        secret: config.auth.secret,
+        appBaseUrl: config.auth.appBaseUrl,
+      });
+      const userId = await auth.admin.ensureUser({
+        email: 'input-budget@it.example',
+        password: 'migration-test-password',
+        name: 'input-budget',
+      });
+      const organizationId = await auth.admin.ensureOrganization({
+        slug: 'input-budget',
+        name: 'input-budget',
+        creatorUserId: userId,
+      });
+      await handle.db.execute(sql`
+        insert into organization_settings (organization_id, run_max_steps, run_max_tool_calls,
+          run_max_output_tokens, run_timeout_ms, repair_attempts, retention_days, daily_run_cap,
+          monthly_spend_ceiling_micros)
+        values (${organizationId}, 12, 20, 8000, 120000, 2, 30, 7, 9000000)`);
+
+      await runMigrations(adminUrl);
+
+      const { rows } = await handle.db.execute(sql`
+        select daily_run_cap, monthly_spend_ceiling_micros::text as ceiling, run_max_input_tokens
+        from organization_settings where organization_id = ${organizationId}`);
+      expect(rows).toEqual([
+        { daily_run_cap: 7, ceiling: '9000000', run_max_input_tokens: 200_000 },
+      ]);
+      expect(
+        await violation(
+          handle.db.execute(sql`
+            update organization_settings set run_max_input_tokens = 0
+            where organization_id = ${organizationId}`),
+        ),
+      ).toMatchObject({
+        code: '23514',
+        constraint: 'organization_settings_run_max_input_tokens_ck',
+      });
+    });
+  });
+
   describe('from an empty database', () => {
     it('applies every migration and lets the application role use the new tables', async () => {
       await resetDatabase(adminUrl);
@@ -596,6 +647,15 @@ describe('migration 0001 (runs, messages, surfaces, tool executions)', () => {
           name: 'organization_settings_monthly_spend_ceiling_ck',
           definition: 'CHECK ((monthly_spend_ceiling_micros >= 0))',
         },
+      ]);
+    });
+
+    it('adds the input budget with its default (migration 0010)', async () => {
+      const column = await handle.db.execute(sql`
+        select data_type, is_nullable, column_default from information_schema.columns
+        where table_name = 'organization_settings' and column_name = 'run_max_input_tokens'`);
+      expect(column.rows).toEqual([
+        { data_type: 'integer', is_nullable: 'NO', column_default: '200000' },
       ]);
     });
   });

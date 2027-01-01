@@ -1,10 +1,18 @@
 import {
   createFakeRunner,
   createSdkRunner,
+  estimateCostMicros,
   scriptedModel,
   type AgentRunner,
+  type FakeScenario,
 } from '@caselens/agent';
-import { RunResponse, StartRunResponse, newId, type RunStatus } from '@caselens/contracts';
+import {
+  RunResponse,
+  StartRunResponse,
+  newId,
+  type RunStatus,
+  type RunUsage,
+} from '@caselens/contracts';
 import { and, cases, eq, messages, organizationSettings, runs, surfaces } from '@caselens/db';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -315,6 +323,175 @@ describe('run caps and the kill switch (ADR 0014, D9)', () => {
     expectCapRefusal(answers[1], 'monthly_spend', '2031-08-01T00:00:00.000Z');
     expect(await storedFor(one.sessionId)).toEqual({ messages: 0, runs: 0 });
     await settled(api, opener.sessionId);
+  });
+
+  describe('the reservation of active runs', () => {
+    const WORST_CASE = 559_990;
+    const ROOM_FOR_ONE = 1_000_000;
+    const estimateCost = (usage: RunUsage) =>
+      estimateCostMicros(usage, {
+        inputMicrosPerMillionTokens: 2_000_000,
+        outputMicrosPerMillionTokens: 10_000_000,
+      });
+
+    const withPaid = async (
+      scenario: FakeScenario,
+      work: (paid: Api) => Promise<void>,
+      options: { modelCallsOff?: boolean; estimateCost?: typeof estimateCost } = {},
+    ) => {
+      const paid = await serve(bed, createFakeRunner({ scenario }), {
+        logs,
+        runtimeOptions: { now: () => clock, estimateCost, ...options },
+      });
+      try {
+        await work(paid);
+      } finally {
+        await paid.close();
+      }
+    };
+
+    const end = async (runId: string) =>
+      db().update(runs).set({ status: 'completed' }).where(eq(runs.id, runId));
+
+    it('gives the last place under the ceiling to exactly one of two simultaneous starts', async () => {
+      clock = at('2033-01-10T10:00:00.000Z');
+      await setCaps({ dailyRunCap: 100, monthlySpendCeilingMicros: ROOM_FOR_ONE });
+      const one = await bed.newCase('HG-1001');
+      const two = await bed.newCase('HG-1001');
+      const linesBefore = refusalLines().length;
+
+      await withPaid('stall', async (paid) => {
+        const answers = await Promise.all([
+          message(paid, one.sessionId),
+          message(paid, two.sessionId),
+        ]);
+
+        expect(answers.map((answer) => answer.statusCode).sort()).toEqual([202, 429]);
+        const stored = await Promise.all([storedFor(one.sessionId), storedFor(two.sessionId)]);
+        expect(stored.map((rows) => rows.runs).sort()).toEqual([0, 1]);
+        expect(refusalLines().slice(linesBefore)).toEqual([
+          expect.objectContaining({ cap: 'monthly_spend', reservingRuns: 1 }),
+        ]);
+      });
+    });
+
+    it('frees what a run did not use when it ends', async () => {
+      clock = at('2033-02-10T10:00:00.000Z');
+      await setCaps({ dailyRunCap: 100, monthlySpendCeilingMicros: ROOM_FOR_ONE });
+      const one = await bed.newCase('HG-1001');
+      const two = await bed.newCase('HG-1001');
+
+      await withPaid('happy', async (paid) => {
+        const pause = pauseAtEvent(paid.runtime, 'run.finished');
+        const started = await message(paid, one.sessionId);
+        expect(started.statusCode, started.body).toBe(202);
+        await pause.reached;
+        const whileActive = await message(paid, two.sessionId);
+        pause.release();
+        await settled(paid, one.sessionId);
+
+        expectCapRefusal(whileActive, 'monthly_spend', '2033-03-01T00:00:00.000Z');
+        const [ended] = await db().select().from(runs).where(eq(runs.sessionId, one.sessionId));
+        expect(ended?.costMicros).toBe(840 * 2 + 280 * 10);
+        expect((await message(paid, two.sessionId)).statusCode).toBe(202);
+        await settled(paid, two.sessionId);
+      });
+    });
+
+    it('frees the reservation of a run that the reaper marks interrupted', async () => {
+      clock = at('2033-03-10T10:00:00.000Z');
+      await setCaps({ dailyRunCap: 100, monthlySpendCeilingMicros: ROOM_FOR_ONE });
+      const abandoned = await bed.newCase('HG-1001');
+      const next = await bed.newCase('HG-1001');
+      const runId = await plantRun(abandoned.sessionId, at('2033-03-10T09:59:00.000Z'), {
+        status: 'gathering',
+        costMicros: 1_000,
+      });
+
+      await withPaid('happy', async (paid) => {
+        expectCapRefusal(
+          await message(paid, next.sessionId),
+          'monthly_spend',
+          '2033-04-01T00:00:00.000Z',
+        );
+
+        expect(await paid.runtime.runs.reapInOrganization(bed.tenant.organizationId)).toBe(1);
+        const [row] = await db().select().from(runs).where(eq(runs.id, runId));
+        expect(row).toMatchObject({ status: 'interrupted', costMicros: 1_000 });
+
+        expect((await message(paid, next.sessionId)).statusCode).toBe(202);
+        await settled(paid, next.sessionId);
+      });
+    });
+
+    it('checks a retry against the reservation of another run', async () => {
+      clock = at('2033-04-10T10:00:00.000Z');
+      await setCaps({ dailyRunCap: 100, monthlySpendCeilingMicros: ROOM_FOR_ONE });
+      const resumable = await bed.newCase('HG-1001');
+      const other = await bed.newCase('HG-1001');
+      const interrupted = await plantRun(resumable.sessionId, at('2033-04-09T10:00:00.000Z'), {
+        status: 'interrupted',
+        costMicros: 1_000,
+      });
+      const holding = await plantRun(other.sessionId, clock, { status: 'analyzing' });
+
+      await withPaid('happy', async (paid) => {
+        expectCapRefusal(
+          await retry(paid, interrupted),
+          'monthly_spend',
+          '2033-05-01T00:00:00.000Z',
+        );
+        const [kept] = await db().select().from(runs).where(eq(runs.id, interrupted));
+        expect(kept).toMatchObject({ status: 'interrupted', attempt: 1 });
+
+        await end(holding);
+        expect((await retry(paid, interrupted)).statusCode).toBe(202);
+        await settled(paid, resumable.sessionId);
+      });
+    });
+
+    it('counts an active run of the month before, and lets the last exact place start', async () => {
+      clock = at('2033-06-01T00:00:10.000Z');
+      await setCaps({ dailyRunCap: 100, monthlySpendCeilingMicros: 2 * WORST_CASE - 1 });
+      const earlier = await bed.newCase('HG-1001');
+      const next = await bed.newCase('HG-1001');
+      const holding = await plantRun(earlier.sessionId, at('2033-05-31T23:59:50.000Z'), {
+        status: 'composing',
+      });
+
+      await withPaid('happy', async (paid) => {
+        expectCapRefusal(
+          await message(paid, next.sessionId),
+          'monthly_spend',
+          '2033-07-01T00:00:00.000Z',
+        );
+        await setCaps({ monthlySpendCeilingMicros: 2 * WORST_CASE });
+        expect((await message(paid, next.sessionId)).statusCode).toBe(202);
+        await settled(paid, next.sessionId);
+      });
+      await end(holding);
+    });
+
+    it.each([
+      ['the kill switch', { modelCallsOff: true }],
+      ['the fake runner', { estimateCost: () => 0 }],
+    ])('reserves nothing with %s', async (_name, options) => {
+      clock = at('2033-08-10T10:00:00.000Z');
+      await setCaps({ dailyRunCap: 100, monthlySpendCeilingMicros: 1 });
+      const earlier = await bed.newCase('HG-1001');
+      const next = await bed.newCase('HG-1001');
+      const holding = await plantRun(earlier.sessionId, clock, { status: 'gathering' });
+
+      await withPaid(
+        'happy',
+        async (paid) => {
+          expect((await message(paid, next.sessionId)).statusCode).toBe(202);
+          await settled(paid, next.sessionId);
+        },
+        options,
+      );
+      await end(holding);
+    });
   });
 
   describe('with the process in a time zone far from UTC', () => {

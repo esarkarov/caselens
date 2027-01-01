@@ -133,7 +133,7 @@ async function publishedSurface(): Promise<Surface> {
     await session.runPhase({
       phase,
       tools: PHASE_TOOLS[phase],
-      limits: { maxSteps: 20, maxOutputTokens: 10_000 },
+      limits: { maxSteps: 20, maxInputTokens: 200_000, maxOutputTokens: 10_000 },
     });
   }
   const result = catalog.validateSurface(published.at(-1));

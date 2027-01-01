@@ -5,7 +5,7 @@ import { createFakeRunner, type FakeScenario } from './fake-runner';
 import { AgentRunError, type AgentSession } from './runner';
 import { SUMMARY, createRecordedHooks, createRecordedPorts } from './test-ports';
 
-const LIMITS = { maxSteps: 50, maxOutputTokens: 100_000 };
+const LIMITS = { maxSteps: 50, maxInputTokens: 200_000, maxOutputTokens: 100_000 };
 
 function start(
   scenario: FakeScenario,
@@ -151,7 +151,7 @@ describe('fake runner: scripted failures', () => {
     const outcome = await session.runPhase({
       phase: 'composing',
       tools: PHASE_TOOLS.composing,
-      limits: { maxSteps: 3, maxOutputTokens: 100_000 },
+      limits: { ...LIMITS, maxSteps: 3 },
     });
 
     expect(outcome).toEqual({ stop: 'step_limit' });
@@ -170,7 +170,7 @@ describe('fake runner: scripted failures', () => {
   it('reports the step limit when gathering would exceed it', async () => {
     const { phase } = start('happy');
 
-    expect(await phase('gathering', { maxSteps: 2, maxOutputTokens: 100_000 })).toEqual({
+    expect(await phase('gathering', { ...LIMITS, maxSteps: 2 })).toEqual({
       stop: 'step_limit',
     });
   });
@@ -178,9 +178,18 @@ describe('fake runner: scripted failures', () => {
   it('reports the token limit when gathering would exceed it', async () => {
     const { phase } = start('happy');
 
-    expect(await phase('gathering', { maxSteps: 50, maxOutputTokens: 80 })).toEqual({
+    expect(await phase('gathering', { ...LIMITS, maxOutputTokens: 80 })).toEqual({
       stop: 'token_limit',
     });
+  });
+
+  it('stops before the step that would pass the input budget', async () => {
+    const { phase, hooks } = start('happy');
+
+    expect(await phase('gathering', { ...LIMITS, maxInputTokens: 300 })).toEqual({
+      stop: 'token_limit',
+    });
+    expect(hooks.steps).toHaveLength(2);
   });
 });
 
@@ -222,7 +231,7 @@ describe('fake runner: abort handling', () => {
       if (hooks.steps.length === 3) controller.abort(new Error('budget'));
     };
 
-    const gathering = phase('gathering', { maxSteps: 1, maxOutputTokens: 1 });
+    const gathering = phase('gathering', { maxSteps: 1, maxInputTokens: 1, maxOutputTokens: 1 });
 
     await expect(gathering).rejects.toThrow('budget');
     expect(hooks.steps).toHaveLength(3);

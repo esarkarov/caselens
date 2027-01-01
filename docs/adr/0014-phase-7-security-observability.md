@@ -320,3 +320,30 @@ The owner does not use it, so `/dev/components` no longer exists under `next dev
 - **The screen.** `/usage` writes "0.86 USD" and "less than 0.01 USD" and names USD in the chart. A sum that a run without a recorded cost is part of reads "Not complete", which replaces "Cost not available for some runs" in ADR 0013.
 - **No new setting and no API field.** The web writes "USD" itself (`apps/web/src/features/usage/usage-cost.ts`).
 - **Not enforced.** The API cannot tell the currency of a number. An operator who sets a price in another currency gets a wrong cost and a wrong ceiling; `.env.example`, the README and the [runbook](../runbook.md#agent-runs) say to convert it first.
+
+## Amendment (2027-01-01): active runs reserve their worst case, and input has a budget (D9, B70, B72)
+
+**By the owner, through the P7-S7 task.** This replaces the check of the monthly ceiling in D9 and in the P7-S6 note: a run start no longer counts only the recorded `cost_micros`.
+
+- **Input budget.** `organization_settings.run_max_input_tokens` (integer, default 200,000, `> 0`; migration `0010_run_input_budget`) limits the input tokens of one attempt. Before every model request, the tokens used so far plus the size of the previous request must not pass it; otherwise the request is not sent and the run ends `failed budget_exceeded`. The value is stored in `runs.budgets` as `maxInputTokens`, so a retry keeps the budget of its run.
+- **Reservation.** Under the organization lock, the month's spend is the recorded cost of the ended runs started this UTC month plus the worst case of every active run, whenever it started. The new attempt's own worst case must fit beside them. A retry is checked the same way. Once a run is no longer active, its recorded cost counts instead.
+- **Worst case of an attempt** = input budget × input price + (2 × output budget − 1) × output price. Output can reach almost twice its budget, because a response may start one token below it.
+- **Nothing is reserved** with the fake runner and with the kill switch on.
+
+## Status note (2027-01-01): P7-S7a built, and a correction of the overshoot above
+
+- **Correction.** The P7-S6 note assumes a context window of 200,000 tokens. The model in use allows 1,000,000 (by the owner, not checked against the provider here). Without an input budget one attempt could therefore cost up to 12 × 1,000,000 × 2 + 15,999 × 10 = 24,159,990 micros, about five times the 4,959,990 written there.
+- **Now, at 2 and 10 dollars per million tokens with the default settings:** one attempt reserves 200,000 × 2 + 15,999 × 10 = 559,990 micros (0.56 dollars). Under the default ceiling of 50,000,000 at most 89 runs are active at once. A ceiling below 559,990 lets no run of the real model start.
+- **How far the ceiling can still be passed.** Two ways are left:
+  - _The last request._ Its size is known only afterwards. It can be larger than the one before it by what the response and its lookups added: at most about 8,000 tokens of output and 20 lookups of about 16,000 characters, roughly 88,000 tokens or 0.18 dollars for each active run. With the highest number of active runs, 89, that is 89 × 176,000 = 15,664,000 micros, about 15.7 dollars above the ceiling of 50. **By the owner (2027-01-01): accepted for now.** This is an estimate at four characters per token. The first request of an attempt has nothing before it and is always sent.
+  - _A response that was stopped while it was streaming_ reports no usage (B73), so a cancelled, timed out or interrupted run can record less than the provider bills.
+- **No new column on `runs`.** The worst case follows from the stored budgets and the prices. The recorded cost does not say which part came from earlier attempts, so an active retried run counts with all of its recorded cost plus a whole attempt: too much while it runs, never too little.
+- **One statement reads ended and active runs together** (`readSpend`). A run takes no organization lock when it ends, so with two statements it could be missing from both.
+- **Interrupted runs.** A run whose process is gone holds its reservation until the reaper marks it `interrupted`: with the default settings about 45 seconds after its last heartbeat.
+- **Runs from before the migration** have no `maxInputTokens`. They count, and are retried, with 200,000.
+- **A retry of a run that started in an earlier month** is checked against this month, but its cost stays in the month in which the run started, as before (B154).
+- **The refusal line** has `reservingRuns`, the number of active runs, when a reservation counted. No amount is logged.
+- **The message for a refusal caused by reservations is not true (B153).** By the owner (2027-01-01), approved and not built yet: "Not started: other agent runs are still working, and together they could reach this month's spending limit. Try again when one of them has finished.", with a short `Retry-After`. The web knows the message before the API sends it.
+- **Gate A, approved by the owner (2027-01-01), not built yet (B122):** two optional fields on the usage rows and the totals. `runsWithoutCost` gives "Not complete: 2 of 14 runs have no recorded cost"; `testRuns`, the runs of the fake runner, gives "0.00 USD (test runs, no model was called)". Both only add, and the web accepts them before the API sends them.
+- **No trimming (B101, closed by the owner, 2027-01-01).** The input budget is enough; nothing is left out of what the model reads to stay within it.
+- **Tests.** `caps.test.ts` (the numbers above), `run-caps.int.test.ts` ("the reservation of active runs"), `sdk-runner.test.ts`, `sdk-runs.int.test.ts`, `runs.int.test.ts` (the input budget) and `migration.int.test.ts` (from empty, and from 0009 with a row).

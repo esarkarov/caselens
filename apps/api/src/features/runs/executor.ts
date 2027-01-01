@@ -1,5 +1,6 @@
 import {
   AgentRunError,
+  nextRequestPassesBudget,
   type AgentHooks,
   type AgentPorts,
   type AgentRunner,
@@ -15,7 +16,6 @@ import {
   newId,
   type AgentPhase,
   type CaseSummary,
-  type RunBudgets,
   type RunErrorCode,
   type RunPhase,
   type RunStatus,
@@ -35,6 +35,7 @@ import type { EventsService } from '../events';
 import type { PolicyService } from '../policy';
 import type { SessionsService } from '../sessions';
 import type { NotPatchable, SurfacesService } from '../surfaces';
+import type { AttemptBudgets } from './caps';
 import { ERROR_MESSAGES, FALLBACK_SURFACE_ID, PHASE_LABELS } from './messages';
 import { summarizeArgs } from './redact';
 import type { RunRow, createRunsRepository } from './repository';
@@ -69,7 +70,7 @@ export interface RunContext {
   readonly caseSummary: CaseSummary;
   readonly userMessage: string;
   readonly dataBlocks: readonly DataBlock[];
-  readonly budgets: RunBudgets;
+  readonly budgets: AttemptBudgets;
   readonly policyVersionId: string | null;
   readonly priorDatasets: readonly PriorDataset[];
   readonly baseUsage: RunUsage;
@@ -149,6 +150,7 @@ export function startRunExecutor(
     steps: 0,
     toolCalls: 0,
     inputTokens: 0,
+    previousRequestTokens: 0,
     outputTokens: 0,
     repairsUsed: 0,
     surfaceOk: false,
@@ -244,8 +246,12 @@ export function startRunExecutor(
 
   const isStopped = () => state.stop !== undefined;
 
+  const inputBudgetSpent = () =>
+    nextRequestPassesBudget(state.inputTokens, state.previousRequestTokens, budgets.maxInputTokens);
+
   const remaining = () => ({
     maxSteps: budgets.maxSteps - state.steps,
+    maxInputTokens: budgets.maxInputTokens - state.inputTokens,
     maxOutputTokens: budgets.maxOutputTokens - state.outputTokens,
   });
 
@@ -342,10 +348,14 @@ export function startRunExecutor(
     },
 
     async onStep(step) {
+      // True only when a runner sent this request although it had to stop before it.
+      const sentPastBudget = inputBudgetSpent();
       state.steps += 1;
       state.inputTokens += step.inputTokens;
+      state.previousRequestTokens = step.inputTokens;
       state.outputTokens += step.outputTokens;
       if (state.steps > budgets.maxSteps) stopRun({ kind: 'budget', detail: 'steps' });
+      else if (sentPastBudget) stopRun({ kind: 'budget', detail: 'input tokens' });
       else if (state.outputTokens > budgets.maxOutputTokens) {
         stopRun({ kind: 'budget', detail: 'output tokens' });
       }
@@ -450,6 +460,7 @@ export function startRunExecutor(
     const limits = remaining();
     if (limits.maxSteps <= 0) stopRun({ kind: 'budget', detail: 'steps' });
     else if (limits.maxOutputTokens <= 0) stopRun({ kind: 'budget', detail: 'output tokens' });
+    else if (inputBudgetSpent()) stopRun({ kind: 'budget', detail: 'input tokens' });
     if (isStopped()) return undefined;
     const outcome = await session.runPhase({
       phase,
