@@ -36,6 +36,22 @@ describe('Message', () => {
     );
   });
 
+  it('keeps the icon on the middle of the first line, also beside a higher button', () => {
+    const { container } = render(
+      <Message
+        tone="problem"
+        title="What happened."
+        action={<button type="button">Try again</button>}
+        live={{ role: 'alert' }}
+      />,
+    );
+
+    const line = container.querySelector('svg')?.parentElement;
+    expect(line).toHaveClass('absolute', 'top-0', 'h-lh', 'items-center');
+    expect(line?.parentElement).toBe(screen.getByRole('alert').parentElement);
+    expect(line?.parentElement).not.toContainElement(screen.getByRole('button'));
+  });
+
   it('announces the kind with the sentence', () => {
     render(<Message tone="problem" title="Not done." live={{ role: 'alert' }} />);
 

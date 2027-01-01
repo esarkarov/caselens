@@ -97,55 +97,55 @@ export function Message({
         tone === null
           ? 'sr-only'
           : cn(
-              'flex items-start gap-2.5 rounded-control text-body text-ink',
+              'rounded-control text-body text-ink',
               look?.box ?? 'border-[1.5px] border-transparent p-3 text-ink2',
               className,
             )
       }
     >
-      {look === null || Icon === undefined ? null : (
-        <Icon
-          aria-hidden="true"
-          className={cn('mt-0.5 size-5 shrink-0', look.ink)}
-          strokeWidth={1.7}
-        >
-          {icon === undefined && look.mark !== undefined ? <path d={look.mark} /> : null}
-        </Icon>
-      )}
-      {tone === 'sending' ? (
-        <span className="mt-0.5">
-          <Spinner size="large" />
-        </span>
-      ) : null}
-      <div className="flex min-w-0 grow flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
-        {/* A new element when the text starts to be announced, or it would not be heard. */}
-        <div
-          key={live?.role ?? 'silent'}
-          {...live}
-          data-room-for={roomFor}
-          className={cn(
-            'min-w-0 wrap-break-word',
-            roomFor !== undefined &&
-              'grid *:[grid-area:1/1] after:invisible after:pt-[1lh] after:content-[attr(data-room-for)] after:[grid-area:1/1]',
-            live?.className,
+      <div className="ml-7.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+        <div className="relative min-w-0">
+          {/* As high as the first line, so that it stays beside it, also next to a higher button. */}
+          {tone === null ? null : (
+            <span className="absolute top-0 -left-7.5 flex h-lh items-center">
+              {look === null || Icon === undefined ? (
+                <Spinner size="large" />
+              ) : (
+                <Icon aria-hidden="true" className={cn('size-5', look.ink)} strokeWidth={1.7}>
+                  {icon === undefined && look.mark !== undefined ? <path d={look.mark} /> : null}
+                </Icon>
+              )}
+            </span>
           )}
-        >
-          {look === null ? null : (
-            <>
-              <span className="sr-only">{look.word}:</span>{' '}
-            </>
-          )}
-          {title === undefined ? null : tone === 'sending' ? (
-            <span>{unbroken(title)}</span>
-          ) : (
-            <Title alone={detail === undefined}>{title}</Title>
-          )}
-          {detail === undefined ? null : (
-            <>
-              {' '}
-              <span className="block first-letter:uppercase">{breakable(detail)}</span>
-            </>
-          )}
+          {/* A new element when the text starts to be announced, or it would not be heard. */}
+          <div
+            key={live?.role ?? 'silent'}
+            {...live}
+            data-room-for={roomFor}
+            className={cn(
+              'min-w-0 wrap-break-word',
+              roomFor !== undefined &&
+                'grid *:[grid-area:1/1] after:invisible after:pt-[1lh] after:content-[attr(data-room-for)] after:[grid-area:1/1]',
+              live?.className,
+            )}
+          >
+            {look === null ? null : (
+              <>
+                <span className="sr-only">{look.word}:</span>{' '}
+              </>
+            )}
+            {title === undefined ? null : tone === 'sending' ? (
+              <span>{unbroken(title)}</span>
+            ) : (
+              <Title alone={detail === undefined}>{title}</Title>
+            )}
+            {detail === undefined ? null : (
+              <>
+                {' '}
+                <span className="block first-letter:uppercase">{breakable(detail)}</span>
+              </>
+            )}
+          </div>
         </div>
         {action}
       </div>
