@@ -232,7 +232,7 @@ Not enforced by a tool: what `config/` imports (no such folder exists yet), that
 - **Commands and dialogs (U3, 2027-01-01).**
   - The button of a command shows that it runs, also where the command starts in a dialog that has closed: the role of one member, one waiting request in the Record pane.
   - After a confirmation `Modal` gives the focus back to what opened it, unless the answer has already taken it. No caller needs an effect for that.
-  - A dialog that stays open for its request is locked until the answer, or until the answer is slow (`shared/hooks/use-is-slow.ts`, 10 s). Then it can be closed. The request runs on, and the page says what became of it.
+  - A dialog that stays open for its request is locked until the answer, or until the answer is slow (`shared/hooks/use-is-slow.ts`, 10 s). Then it can be closed. The request runs on, and the page says what became of it. Since B150 this holds for "Approve" and "Send reply" in the case view too, and a second `Notice` in the header says that the action still runs.
   - The account menu exists also when `/me` cannot be read: it is named "Account" and signs out as always.
 
 ## Homepage (added 2026-12-29)
