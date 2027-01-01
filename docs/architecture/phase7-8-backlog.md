@@ -619,3 +619,16 @@ New:
 - **B155, Low (end-to-end tests):** the first browser tests can fail while the servers are still slow after the start. In one of two full runs of the same code, two tests waited longer than their 5 seconds: `smoke.spec.ts` "a new visitor who opens the case list…", where `next dev` had not answered its first request for `/cases`, and `runs.spec.ts` "a run streams to completion…", whose run finished correctly after 6.7 seconds. 132 tests then did not run, because `journeys` and `policy` depend on `runs`. The second run passed all 162. That slow servers are the cause fits the traces and is not proven. **Proposal:** a longer wait, 15 seconds, for the first result in these two tests only; no retry and no longer general limit.
 
 Owner, 2027-01-01: B122 and B153 are built in the same later session as B147, B148, B149, B151 and B152, after P7-S7b and before the real-model run.
+
+## Closed and found in P7-S7b (2027-01-02)
+
+- **S1, closed.** `/readyz` answers `503` once the event feed has been down for more than 15 seconds. Evidence: `app.test.ts` (at the limit, past it, recovered, database down) and `event-stream.int.test.ts` (a real listener is cut off and comes back).
+- **B60, closed.** A failed start that is not a configuration error prints names, codes and stack frames, and no message. Evidence: `server.test.ts`.
+- **B61, closed.** The AI SDK prints nothing; the kind of a warning becomes a log line. Evidence: `sdk-runner.test.ts`, `log-leaks.int.test.ts`.
+- **B126, closed; cause proven.** Stopping the expiry sweep cleared its timer but did not wait for the pass still running, which then met the closed pool. A test that closes the pool during a pass was red before the change and is green now (`approvals.int.test.ts`). The product had the same gap at shutdown, not only the suite. Part of the lines had another cause: the setup of `actions.int.test.ts` left a pending approval on a rejected action in the test database at every run, and a full sweep logged each as a failure. The setup no longer does.
+- **Found and closed:** Better Auth and some of Fastify's own lines could print an error message, a query or a URL ([ADR 0014 note](../adr/0014-phase-7-security-observability.md#status-note-2027-01-02-p7-s7b-built-d6-s1-b60-b61-b126)).
+
+New:
+
+- **B156, Low (local test database only):** rows that earlier runs of `actions.int.test.ts` left behind stay in `caselens_test` on a developer's machine, and a full sweep still logs "approval could not be expired" for them. CI starts with an empty database. **Cost to close:** recreate the local test database once.
+- **B157, Phase 8:** how long logs are kept, who may read them, and sending them from the host to a store. Log lines hold ids of organizations, people and sessions, so retention is a data-protection question too.

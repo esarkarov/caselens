@@ -216,3 +216,11 @@ The budgets in _Phase machine, budgets, repair loop_ gain input tokens, and "A r
 - **Where it is checked.** `nextRequestPassesBudget` in `@caselens/agent` is the one rule. The orchestrator applies it before each phase and each composing repair; the SDK runner applies it between the requests of a phase (`stopWhen`) and returns `token_limit`. `PhaseRequest.limits` carries what is left as `maxInputTokens`. If a runner sends a request past the budget anyway, the orchestrator stops the run when the usage of that request arrives.
 - **A surface that was already accepted stays.** The check comes before a request, never after one, so a run whose last request published the view still ends `awaiting_user`.
 - **What the model reads is unchanged.** Nothing is shortened or left out to stay within the budget; a run that needs more ends `budget_exceeded`.
+
+## Status note (2027-01-02): a warning of the SDK reaches the log as a code (P7-S7b)
+
+This ends "The SDK's warnings still go to its global warning logger" in the P7-S1b amendment (backlog B61).
+
+- `createSdkRunner` sets `globalThis.AI_SDK_LOG_WARNINGS = false`, so the SDK prints nothing by itself. The setting is global to the process.
+- The runner hands the kinds of the warnings of a response to the optional hook `onModelWarnings`, as codes of a closed list (`MODEL_WARNING_CODES`), never their text. The executor writes one line, `the model SDK reported warnings`, with `warningCodes`.
+- No prompt, tool or phase changed.

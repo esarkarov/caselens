@@ -347,3 +347,17 @@ The owner does not use it, so `/dev/components` no longer exists under `next dev
 - **Gate A, approved by the owner (2027-01-01), not built yet (B122):** two optional fields on the usage rows and the totals. `runsWithoutCost` gives "Not complete: 2 of 14 runs have no recorded cost"; `testRuns`, the runs of the fake runner, gives "0.00 USD (test runs, no model was called)". Both only add, and the web accepts them before the API sends them.
 - **No trimming (B101, closed by the owner, 2027-01-01).** The input budget is enough; nothing is left out of what the model reads to stay within it.
 - **Tests.** `caps.test.ts` (the numbers above), `run-caps.int.test.ts` ("the reservation of active runs"), `sdk-runner.test.ts`, `sdk-runs.int.test.ts`, `runs.int.test.ts` (the input budget) and `migration.int.test.ts` (from empty, and from 0009 with a row).
+
+## Status note (2027-01-02): P7-S7b built (D6, S1, B60, B61, B126)
+
+Logging and readiness. Traces and counters of D6 stay with P7-S8.
+
+- **Fields.** `platform/logging/log-fields.ts` defines the names once. A line of a request has `requestId` and `route`, and `organizationId`, `userId`, `sessionId` and `runId` from when the request knows them; the finished line adds `status` and `durationMs`. A line of a run has `runId`, `sessionId`, `organizationId` and the `requestId` that started or retried it. Every other line has a fixed `component`. An `AsyncLocalStorage` scope adds them, so a service passes no logger around.
+- **`route` is the method and the pattern**, such as `GET /api/v1/sessions/:id`. The path as sent is no longer in any line, which goes further than the P7-S5 note, where only the query was left out. A path without a route is `GET (no route)`.
+- **Fewer lines.** `incoming request` and a successful health check are `debug`. A stream writes one line on open and one on close, with `reason` and `durationMs`.
+- **The never-log list** of D6, in the code's own terms, stands in the [logging README](../../apps/api/src/platform/logging/README.md) and above `createLogger`.
+- **Outputs that were not the logger.** A failed start that is not a configuration error prints the name, code and stack, without the message (B60). The AI SDK's global warning logger is off; the kind of a warning becomes a line (B61, [ADR 0010 note](0010-agent-integration.md#status-note-2027-01-02-a-warning-of-the-sdk-reaches-the-log-as-a-code-p7-s7b)). Found on the way: Better Auth printed whole errors, query and email possible, to the console, and some of Fastify's own lines held an error message or a URL. Both now write fixed texts.
+- **Readiness.** `/readyz` also answers `503 service_unavailable` once the event feed has been down for more than 15 seconds (`EVENT_FEED_DOWN_LIMIT_MS`). A shorter loss is normal: the feed reconnects, and open streams read the log again. The limit is fixed, not a setting. `/healthz` still checks nothing. Neither names a version, a host or an error.
+- **Sweeps.** `platform/sweep` runs the reaper and the approval expiry. Its `stop` waits for the pass still running, so no pass meets a closed pool (B126).
+- **Tests.** `log-leaks.int.test.ts` plants a sentence in each place a text can enter, drives a case through the real API at level `trace`, and finds none of them in the log, `stdout`, `stderr` or the console. Also `logging.test.ts`, `app.test.ts`, `server.test.ts`, `sweep.test.ts`, `event-stream.int.test.ts` and `approvals.int.test.ts`.
+- **Phase 8:** how long logs are kept, and sending them from the host to a store. The API only writes to `stdout`.

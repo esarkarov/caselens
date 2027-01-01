@@ -49,6 +49,21 @@ curl -i http://127.0.0.1:4000/api/v1/readyz   # readiness: runs `select 1` again
 
 `healthz` returns `200 {"status":"ok"}` without touching the database. `readyz` returns `200 {"status":"ready"}`, or `503` with `{"error":{"code":"service_unavailable",...}}` when the database is unreachable or slower than 2 s. Both send an `x-request-id` header. The Phase 1 `/api/v1/health` route no longer exists.
 
+`readyz` also answers `503` when the event feed (the `LISTEN` connection) has been down for more than 15 seconds. The feed reconnects by itself, and `readyz` is `200` again as soon as it listens. The log line `readiness check failed` says which one failed: `check` is `database` or `event-feed`.
+
+### Follow one request or one run in the log
+
+The API writes one JSON object per line to `stdout`; [the logging README](../apps/api/src/platform/logging/README.md) lists the fields. Every answer has an `x-request-id` header, and its value is the `requestId` of the lines.
+
+1. **A request:** keep the lines with its `requestId`. The last one is `request completed`, with `route`, `status` and `durationMs`.
+2. **The run it started:** the lines of the run have the same `requestId`, and a `runId`. A retry has the `requestId` of the retry, so search by `runId` to see every attempt.
+3. **A case session:** keep the lines with its `sessionId`.
+4. **Sweeps, the feed, start and shutdown:** no `requestId`; search by `component`, for example `run-reaper`, `approval-expiry` or `event-feed`.
+
+With the output in a file, in PowerShell: `Select-String -Path api.log -SimpleMatch '"runId":"<id>"'`.
+
+`LOG_LEVEL=debug` adds the start of every request and the successful health checks. No level writes case text, model text or the message of an error: take the ids from the line and read the case in the product. How long logs are kept, and sending them to a store, is Phase 8.
+
 ## Database: migrations, roles and seed
 
 | Command           | What it does                                                                                                                                                                                                                             |

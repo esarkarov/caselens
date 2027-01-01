@@ -212,3 +212,9 @@ The organization lock of the [amendment of 2026-12-22](#amendment-2026-12-22-csr
 - **Order unchanged:** session, organization, order, audit dedupe. No new lock.
 - **What changed:** under the organization lock a run start now also reads the organization's active runs and counts each with its worst case ([ADR 0014 amendment](0014-phase-7-security-observability.md#amendment-2027-01-01-active-runs-reserve-their-worst-case-and-input-has-a-budget-d9-b70-b72)). The new run is inserted before the lock is released, so the next start sees its reservation.
 - **A run that ends takes only its session lock.** A start that overlaps it reads the run either as active or as ended, in one statement. In the worst case the start is refused a moment before the place is free.
+
+## Status note (2027-01-02): stream lines, the feed in readiness, and sweeps at shutdown (P7-S7b)
+
+- **Stream lines.** The closing line also has `durationMs`. Both lines carry the fields of their request ([ADR 0014 note](0014-phase-7-security-observability.md#status-note-2027-01-02-p7-s7b-built-d6-s1-b60-b61-b126)). An open stream has no `request completed` line.
+- **The listener** reports how long it has been down (`downMs`). `/readyz` answers `503` after more than 15 seconds. Streams behave as before: they reconnect to the log and lose no event.
+- **Shutdown.** The reaper and the approval expiry sweep finish the pass they are in before the database pool closes; the order of _Shutdown_ above is unchanged.

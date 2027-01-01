@@ -84,7 +84,7 @@ Run the apps independently with `pnpm dev:api` and `pnpm dev:web`. Check that th
 ```sh
 curl -i http://127.0.0.1:4000/api/v1/healthz  # liveness, direct
 curl -i http://127.0.0.1:3000/api/v1/healthz  # liveness, via the web origin
-curl -i http://127.0.0.1:4000/api/v1/readyz   # readiness (checks the database; 503 when unreachable)
+curl -i http://127.0.0.1:4000/api/v1/readyz   # readiness (the database and the event feed; 503 when one is down)
 ```
 
 Seeded users (password = `SEED_PASSWORD`, default `caselens-dev-password`): `tier1@harbor.example`, `tier2@harbor.example`, `manager@harbor.example`, `admin@harbor.example` (organization _Harbor Goods_), and `admin@pine.example`, `tier1@pine.example` (_Pine Street Supply_). Sign in with `POST /api/v1/auth/sign-in/email`. The [runbook](docs/runbook.md#signing-in) has a curl example.

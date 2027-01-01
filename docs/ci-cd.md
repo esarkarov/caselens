@@ -215,10 +215,10 @@ push to main ─► CI (CI result green)
 
 ### Health checks
 
-| Endpoint              | Meaning                                                                             | Use                                                                              |
-| --------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `GET /api/v1/healthz` | Liveness. `200 {"status":"ok"}`; doesn't touch the database                         | Platform liveness probe; restart on failure                                      |
-| `GET /api/v1/readyz`  | Readiness. Runs `select 1`; `503` if the database is unreachable or slower than 2 s | Readiness probe and traffic gate; the deploy waits for it before the smoke suite |
+| Endpoint              | Meaning                                                                                                                                    | Use                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `GET /api/v1/healthz` | Liveness. `200 {"status":"ok"}`; doesn't touch the database                                                                                | Platform liveness probe; restart on failure                                      |
+| `GET /api/v1/readyz`  | Readiness. Runs `select 1`; `503` if the database is unreachable or slower than 2 s, or if the event feed has been down for more than 15 s | Readiness probe and traffic gate; the deploy waits for it before the smoke suite |
 
 Shutdown: the API drains on SIGTERM within `SHUTDOWN_TIMEOUT_MS` (default 10 s). The platform's stop grace period must be longer.
 
