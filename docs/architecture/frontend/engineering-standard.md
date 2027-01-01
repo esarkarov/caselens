@@ -80,6 +80,7 @@ Commands and the cache:
 - A command never changes the cache with a guess. After every answer, also after a failed one, the hook that sent it invalidates the keys it may have changed.
 - A fresh read after a conflict skips the cache: `client.query({ ...options, staleTime: 0 })` or a direct read.
 - No optimistic update for actions, approvals, rejections, refunds, roles, runs and sign-out. The server decides about money and permission.
+- The hook of a command returns what is on its way, not only that something is, so the page can show it on the button that was used (`changing` in `useRoleChange`, `rejectedRequest` in `useWorkspaceCommands`). This is for display and is no guard.
 - A hook that joins queries returns a value and not the query objects, as `useWaitingCount` does.
 
 ## 4. Mapper and repository

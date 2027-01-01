@@ -229,6 +229,11 @@ Not enforced by a tool: what `config/` imports (no such folder exists yet), that
   - `keepsContent` in `shared/api-client` decides whether a failed later read keeps the content: yes, unless the server answered for good (`400`, `403`, `404`) or the session ended.
   - "Try again" joins a request that is already on its way (`refetch({ cancelRefetch: false })`), so two fast clicks send one. It keeps filters, tab and input.
   - `app/(app)/error.tsx` shows the same words as `app/error.tsx`, but below the shell: an error in one page leaves the sidebar and the account menu. `loading.tsx` stays unused, because no page waits for data on the server.
+- **Commands and dialogs (U3, 2027-01-01).**
+  - The button of a command shows that it runs, also where the command starts in a dialog that has closed: the role of one member, one waiting request in the Record pane.
+  - After a confirmation `Modal` gives the focus back to what opened it, unless the answer has already taken it. No caller needs an effect for that.
+  - A dialog that stays open for its request is locked until the answer, or until the answer is slow (`shared/hooks/use-is-slow.ts`, 10 s). Then it can be closed. The request runs on, and the page says what became of it.
+  - The account menu exists also when `/me` cannot be read: it is named "Account" and signs out as always.
 
 ## Homepage (added 2026-12-29)
 

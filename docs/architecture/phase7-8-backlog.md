@@ -562,7 +562,12 @@ New:
 
 Loading, errors and empty states on every page. Closed: B129. New:
 
-- **B139, Low (web; words):** the line below the title of the case log shows the code of the status, "Status: closed". **Cost to close:** use the words of `@/entities/case`, with its tests.
-- **B140, Low (web):** while `/me` cannot be read, the account menu is missing, so a person cannot sign out. In the narrow sidebar (the rail) nothing says that the menu could not be loaded. **Cost to close:** the owner decides what the menu shows without a name and a role; then a small change with tests.
+- **B139, closed in U3 (2027-01-01)** (web; words): the line below the title of the case log showed the code of the status, "Status: closed". It uses the words of the case list now; tests in `case-log.test.tsx` and `journeys.spec.ts`.
+- **B140, closed in U3 (2027-01-01)** (web): while `/me` could not be read, the account menu was missing, so a person could not sign out, and the narrow sidebar (the rail) said nothing. The menu is now named "Account" and signs out as always, and the rail has the message with "Try again"; tests in `account-menu.test.tsx`, `app-shell.test.tsx` and `shell.spec.ts`.
 - **B141, Low (renderer; layout):** in a case view, a policy clause and the weekdays take one line while they load and then grow, so what is below them moves (layout shift of the page up to 0.11, measured in U2). **Cost to close:** room for the loaded content in `packages/renderer`, with the owner's approval.
 - **B142, Low (web):** when the questions of the runs cannot be read, each run in the case log says "Its question could not be loaded.", without "Try again". **Cost to close:** one button for this read, as for the summaries, with a test.
+
+## Found in U3 (2027-01-01)
+
+- **B143, Medium (renderer and web; by reading):** the button of a drafted reply says "Send for approval", and the card says "Sending asks the server for approval", but the server holds only refunds for approval (`decideAction` in `apps/api/src/features/actions/decide-action.ts`). A reply runs at once, and nothing asks first. The card also says "Sent for approval." before the server has answered. **Cost to close:** the owner decides between a confirmation in the web app, as for Approve, and other words in `packages/renderer`; or that a reply needs approval, which is a product rule.
+- **B144, Low (web; by reading):** "Investigate" asks "Start a new run?" when a reply has unsent changes, but "Retry run" and the commands of a card that start a run do not, and their run can replace the draft too. **Cost to close:** the same question at these places, with the owner's approval, and a test for each.
