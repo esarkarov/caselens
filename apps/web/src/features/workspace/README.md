@@ -124,3 +124,10 @@ Commands and the empty case (U3, 2027-01-01):
 - `components/no-case-view.tsx` shows "No case view yet." as soon as it is known: from the snapshot, or from a session read in this visit that has no event (`lastSeq` 0). Until then the middle pane has the shape of a view. A kept session is not trusted, because it may be older than the first run.
 - "Reject this request" says "Rejecting…" on the button of that request while the rejection is sent.
 - The dialog of a rejected proposal is locked while it is sent, for at most 10 seconds. Closed after that, the request runs on and the page says what became of it. A reason that was not stored, or perhaps not, stays below the notice to be copied (`unsentReason`, `reasonInDoubt`).
+
+Replies and new runs (U4, 2027-01-01; replaces the note above on `question-form.tsx`, which no longer asks itself):
+
+- `components/approve-dialog.tsx` also confirms a reply: `PendingApproval` is an `action` or a `reply`, and the reply has its whole text in a region that scrolls. A note is sent without a question.
+- `hooks/use-run-question.ts` gives `beforeRun`, which `components/investigation.tsx` puts before every command that starts a run; `components/start-run-dialog.tsx` is the one dialog for all of them. `useWorkspaceCommands` takes it as a parameter.
+- `hasUnsentReply` takes the request that is about to go out: a changed text that this request sends as it stands does not count.
+- A retry asks only when the kept request starts a run (`pendingInteraction` of the service), and sends the same id.

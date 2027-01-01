@@ -309,3 +309,14 @@ The owner approved one optional field through the M15 prompt, and confirms it by
 - **Release rule:** [ADR 0011 status note](0011-sse-gateway.md#status-note-2026-12-27-the-persons-own-name-on-me-m15).
 - **Enforcement.** `platform.test.ts` in `contracts`; `app.test.ts` and `platform.int.test.ts` in the API (every role, a blank and a very long name, nothing personal in the logs); `account-menu.test.tsx` in the web.
 - **Not approved, not built:** names of assignees in the case list (backlog B117).
+
+## Amendment (2027-01-01): loading and waiting in the renderer (U4)
+
+Approved by the owner. Exports, props, catalog schemas and the `RendererHost` interface are unchanged, so Gate A is not touched.
+
+- **No claim before the answer.** After a click on a card, a form or a filter bar, its buttons are locked and it says "Nothing is done until the result is shown." This replaces "Sent for approval.", "Revision requested from the agent.", "Your answers were sent to the agent." and "Wait for the answer.", also where the notes above quote them.
+- **No busy look on a command.** `dispatch` returns nothing, and a new `describeAction` only says that there is an answer. So the renderer cannot tell a dialog that is still open in the host from a request that runs. A card is locked and calm the whole time, without a spinner. Only a read that the component itself awaits, the next page of a table and more events of a timeline, shows "Loading…", a spinner and `aria-busy`.
+- **Honest words on a draft.** A reply has "Send reply…", and the host must confirm it before it sends ([ADR 0009](0009-frontend-stack.md), amendment of the same day). A note has "Add note" and runs at once.
+- **Room while loading.** Clause, weekdays, table, timeline, metric and effect keep room with still or slowly fading bars. The styling contract gains three names that the host defines: `animate-skeleton`, `seen-after-a-moment` and `animate-spin`, both animations only behind `motion-safe:`.
+- **Limit.** The renderer cannot know how many rows come. A timeline with two entries is lower than the room kept for it, so the view then moves up once.
+- **Enforcement.** `packages/renderer/src/components/loading.test.tsx`, `action.test.tsx` and `input.test.tsx`; `tests/repo/src/motion-safe.test.ts`.

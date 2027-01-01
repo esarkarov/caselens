@@ -571,3 +571,18 @@ Loading, errors and empty states on every page. Closed: B129. New:
 
 - **B143, Medium (renderer and web; by reading):** the button of a drafted reply says "Send for approval", and the card says "Sending asks the server for approval", but the server holds only refunds for approval (`decideAction` in `apps/api/src/features/actions/decide-action.ts`). A reply runs at once, and nothing asks first. The card also says "Sent for approval." before the server has answered. **Cost to close:** the owner decides between a confirmation in the web app, as for Approve, and other words in `packages/renderer`; or that a reply needs approval, which is a product rule.
 - **B144, Low (web; by reading):** "Investigate" asks "Start a new run?" when a reply has unsent changes, but "Retry run" and the commands of a card that start a run do not, and their run can replace the draft too. **Cost to close:** the same question at these places, with the owner's approval, and a test for each.
+
+## Closed and found in U4 (2027-01-01)
+
+Closed, each by the owner's decision of 1 January 2027:
+
+- **B141:** clause, weekdays, tables, timeline, metric and effect keep their room while they load. Layout shift of HG-1001 with every answer 0.5 seconds late: 0.0196 before and 0.0002 after at 1440 px, 0.0127 and 0 at 820 px. What is left is B145 and B146.
+- **B143:** "Send reply…" asks "Send this reply to the customer?" with the whole text, and no card claims a result before the answer (ADR 0008 and 0009, amendments of the same day).
+- **B144:** every command that starts a run asks "Start a new run?" while a reply has changes that the command does not send itself.
+
+New:
+
+- **B145, Low (web; layout):** the reading line in the header keeps one line on wide screens and two on a phone while the server check loads. HG-1003 needs one line more, and HG-1001 at 390 px one less, so the panes move by 28 px (56 px at 320 px). Layout shift 0.0418 at 1440 px and 0.0728 at 820 px. **Cost to close:** room from the number of proposals and warnings of the view, in `workspace-skeleton.tsx`.
+- **B146, Low (renderer; layout):** a timeline keeps room for a strip and several rows. HG-1002 has two scans, so its view moves up once: 0.0214 at 1440 px, where it was 0.0067. **Cost to close:** the number of rows before the first page, which the dataset reference in the view does not carry today.
+- **B147, Low (web and renderer; by reading):** only a changed reply counts as unsent. Changes to an internal note or to a form are replaced by a new run without a question. **Cost to close:** the same mark on both, by the owner's decision.
+- **B148, Low (catalog; words for the model):** the description of `DraftEditor` in `packages/catalog/src/components/action.ts` says "sending goes to the server for approval". The server holds only refunds. **Cost to close:** Gate A and a new catalog snapshot.

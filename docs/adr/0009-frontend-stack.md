@@ -292,3 +292,13 @@ The rest of these notes stays: one request, nothing cleared until the server con
 ## Status note (2027-01-01): a sign-out without an answer
 
 Decided by the owner. This replaces the sentence of the note above that a request that hangs keeps the dialog open until the page is reloaded. After 10 seconds without an answer the dialog says "This is taking longer than usual.", and "Stay", Escape and a click outside work again. The request has no time limit and runs on, and no second one is sent meanwhile. A late confirmation signs out as always. A late failure after "Stay" says nothing, and the person can sign out again.
+
+## Amendment (2027-01-01): a reply is confirmed, and every run that can replace it asks (U4)
+
+Decided by the owner (backlog B143 and B144). The rules of the server do not change: a reply, a note and an escalation run at once, and only a refund can wait for approval.
+
+- **A reply asks first.** "Send reply…" opens the dialog that Approve has: "Send this reply to the customer?", what happens, the complete text, "Cancel" first and focused, then "Send reply". Nothing is sent before that. The revision, the offer and the idempotency key are checked and kept as for Approve.
+- **The sentence says what this version does:** "It runs as soon as you confirm, and you cannot take it back. In this version sending is simulated: no message reaches the customer." "It is sent as soon as you confirm" would not be true while the executor is a mock. Real sending must change this sentence in the same change.
+- **The Approve dialog says the whole rule.** For a refund it replaces the sentence quoted above with "The server checks your limit. Within it, the refund runs at once. Above it, nothing runs before a person with a higher limit approves it." For an escalation: "No limit applies: it runs as soon as you approve."
+- **"Start a new run?"** now stands before every command that starts a run while a reply has unsent changes: "Investigate", "Retry run", the commands of a card, "Reject this request" and "Retry the request" when it starts a run. A revision that sends exactly the changed text does not ask about that text. "Stay" sends nothing and keeps everything; a retry keeps its id.
+- **Enforcement.** `decisions.test.tsx`, `actions-panel.test.tsx` and `passages.test.tsx` in `apps/web/src/features/workspace`; the journeys in `tests/e2e`.

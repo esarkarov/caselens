@@ -20,9 +20,9 @@ Every action shows its outcome in the **Actions** panel of the case. Only "Statu
 ### Journey 1: late delivery (Avery, tier 1)
 
 1. Open **HG-1001**. Ask "Why is order 8f3a21 late?" and choose **Investigate**. Expect the phases, the tool list with `getShipmentEvents`, shipment scans, a card **Refund the shipping fee** saying "Refund 6.00 USD on order ORD-8F3A21", and a reply draft.
-2. Add a sentence at the end of the draft. **Send for approval** becomes disabled; choose **Request revision**. Expect "Sent to the agent. It is working on it.", then a new draft ending with your sentence.
+2. Add a sentence at the end of the draft. **Send reply…** becomes disabled; choose **Request revision**. Expect "Sent to the agent. It is working on it.", then a new draft ending with your sentence.
 3. **Approve** the refund card. Expect "Done. The server ran the action." and the request "Status: Done".
-4. **Send for approval** on the draft. Expect a second request with "Status: Done" and nothing "Waiting".
+4. **Send reply…** on the draft, then **Send reply** in the dialog with the whole text. Expect a second request with "Status: Done" and nothing "Waiting".
 
 ### Journey 2: refund above the limit (Avery, then Blake, then Casey)
 
@@ -37,7 +37,7 @@ Reset first. Open **HG-1003**, ask "Why can the customer not sign in?". Expect a
 
 ### Journey 4: missing facts (Casey, manager)
 
-Open **HG-1004**, ask "Can we refund this customer?". Expect the form **Missing facts**. Enter order number `ORD-0A1B2C` and a purchase date; choose **Send to the agent**. Expect the form to go, "Provided by the reviewer" with your values, and an **Internal note** card. **Send for approval** on the note: "Status: Done".
+Open **HG-1004**, ask "Can we refund this customer?". Expect the form **Missing facts**. Enter order number `ORD-0A1B2C` and a purchase date; choose **Send to the agent**. Expect the form to go, "Provided by the reviewer" with your values, and an **Internal note** card. **Add note**: "Status: Done".
 
 ### Journey 5: review and audit (Casey, then Dana, then Avery)
 

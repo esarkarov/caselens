@@ -644,3 +644,7 @@ Decided by the owner on 2026-12-27. It replaces "A reject with nothing pending a
 - With the model switched off, a run calls no model, so the agent is told by the first run that does. The page can't know this in advance.
 - A `DraftEditor` has no Reject, and the route refuses it with `404`.
 - The same proposal may be made again by a later run, and can then be requested or rejected again.
+
+## Status note (2027-01-01): the words of a card and the confirmation of a reply (U4)
+
+The rules of this ADR stay. The card texts that an earlier note lists as shown between the click and the answer are gone: a card says "Nothing is done until the result is shown." A reply still runs at once on the server, and the web app now asks before it sends one ([ADR 0009](0009-frontend-stack.md), amendment of the same day).
