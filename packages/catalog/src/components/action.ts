@@ -24,7 +24,7 @@ export const DraftEditor = defineComponent({
   version: 1,
   group: 'action',
   description:
-    'A reply or note draft. The text shown is action.args.body, so what the user sends is what they read. Edits go back to you as a revision; sending goes to the server for approval.',
+    'A reply or note draft. The text shown is action.args.body, so what the user sends or adds is what they read. Edits go back to you as a revision. A reply is sent to the server only after the user confirms it. A note is added at once when the user chooses to add it. Neither waits for an approval; the server still checks both.',
   props: z.strictObject({
     title: text(120),
     channel: z.enum(['email', 'chat', 'note']).default('email'),

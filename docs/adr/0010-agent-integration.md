@@ -224,3 +224,7 @@ This ends "The SDK's warnings still go to its global warning logger" in the P7-S
 - `createSdkRunner` sets `globalThis.AI_SDK_LOG_WARNINGS = false`, so the SDK prints nothing by itself. The setting is global to the process.
 - The runner hands the kinds of the warnings of a response to the optional hook `onModelWarnings`, as codes of a closed list (`MODEL_WARNING_CODES`), never their text. The executor writes one line, `the model SDK reported warnings`, with `warningCodes`.
 - No prompt, tool or phase changed.
+
+## Status note (2027-01-02): what the model reads about a draft
+
+The catalog description of `DraftEditor`, which is part of what the model reads, no longer says that sending goes to the server for approval ([ADR 0008 amendment](0008-generative-ui-runtime.md#amendment-2027-01-02-gate-a-a-refusal-because-of-other-runs-counts-of-runs-and-the-words-of-drafteditor), backlog B148). No rule of the prompt, tool or phase changed. Not checked: how a real model reacts to the new words.
