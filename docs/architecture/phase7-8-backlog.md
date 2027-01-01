@@ -632,3 +632,24 @@ New:
 
 - **B156, Low (local test database only):** rows that earlier runs of `actions.int.test.ts` left behind stay in `caselens_test` on a developer's machine, and a full sweep still logs "approval could not be expired" for them. CI starts with an empty database. **Cost to close:** recreate the local test database once.
 - **B157, Phase 8:** how long logs are kept, who may read them, and sending them from the host to a store. Log lines hold ids of organizations, people and sessions, so retention is a data-protection question too.
+
+## Closed before the real-model run (2027-01-02)
+
+Words, Gate A additions and rules approved by the owner on 2 January 2027. "Approved, not built yet" in the entries above is answered here.
+
+- **B147, closed.** A changed note and a changed form are protected like a changed reply, and the question names what has changes: "Your changes to the reply, the note and the form may be replaced." Sending a form does not ask about its own answers. Sign-out also warns when the view has a form. Evidence: `decisions.test.tsx` ("a command that starts a run beside a changed note or form"), `passages.test.tsx`, `explain-unsent-changes.test.ts`, `investigation.test.tsx`; `input.test.tsx` and `action.test.tsx` in the renderer.
+- **B148, closed.** The description of `DraftEditor` says that a reply needs the user's confirmation, that a note is added at once and that neither waits for an approval. Evidence: the snapshot `draft-editor.v1.json`, one line.
+- **B149, closed.** The homepage says "Before a refund runs, the server checks …" and "You approve a refund or an escalation, or reject it with a reason. A reply goes out only after you confirm it."
+- **B151, closed.** The reading line leaves out a decision that is on its way, until the actions are read again. Evidence: `decisions.test.tsx`, "the reading line while a decision is on its way".
+- **B152, closed.** A rejection whose dialog was closed early says "In progress: rejecting the proposal “…”. The result is not known yet.", with the focus, until the result takes its place. Evidence: `rejected-proposal.test.tsx`.
+- **B153, closed.** A start that only other active runs hold back answers `429` with the reason `other_runs_active` and `Retry-After: 30`, and the page says the approved sentence without a time. Evidence: `caps.test.ts`, `run-caps.int.test.ts`, `run-cap-answer.test.ts`, `investigation.test.tsx`.
+- **B122, closed.** The usage answer has `runsWithoutCost` and `testRuns`, and the page says both. A test run is a run of the fake runner that was never retried and has no cost above zero. Evidence: `usage.int.test.ts`, `usage-cost.test.ts`, `usage-report.test.tsx`.
+- **B155, closed as proposed.** Two tests wait up to 15 seconds for their first result. That slow servers were the cause is still not proven.
+
+Accepted by the owner (2027-01-02) as known limits, no work planned: **B145, B146, B154 and B156**.
+
+New:
+
+- **B158, Low (web; seen in a picture):** while a confirmed action is on its way and its dialog was closed early, the Record pane still says "Can be sent" for it. Its button is locked, so it cannot go out twice. **Cost to close:** pass `offerUnderway` to `actions-panel.tsx` and choose the words.
+
+**B40, screen reader: not tested.** The owner decided (2027-01-02) that it is not needed for now ([owner checks](phase6-owner-checks.md#6-manual-checks-by-the-owner-recorded-2027-01-02)). The entry stays open.

@@ -86,3 +86,17 @@ This calls the real model provider and costs a little money. Claude Code did not
 
 - **Live smoke test (section 2), first run.** As the owner reported it in the P7-S1b task: model `claude-sonnet-5-6`, case HG-1001. Failed. Gathering ran five tools; the first analyzing request was refused with `400` (a replayed thinking block, "the tools list differs", `kind=tools_changed`); 0 publish attempts, so no repairs. Tokens and cost were not reported. Cause and fix: [ADR 0010 amendment](../adr/0010-agent-integration.md#amendment-2026-12-22-no-thinking-crosses-a-phase-and-a-provider-error-stays-in-the-package-p7-s1b). The owner reruns the smoke test after the fix; the printed summary was not handed over as a file (`_tasks/notes/owner-smoke.txt` did not exist), so nothing more is recorded.
 - **Click-through (section 1), GitHub (section 3):** no results handed over (`_tasks/notes/owner-checks.txt` did not exist). Still open for the owner; the backlog keeps B45 and B47 open.
+
+## 6. Manual checks by the owner (recorded 2027-01-02)
+
+As the owner reported them; no device, browser or version was named.
+
+| Check                | Result                               |
+| -------------------- | ------------------------------------ |
+| Keyboard only        | Works as expected                    |
+| A real phone         | Works as expected                    |
+| A password manager   | Works as expected                    |
+| 200 % zoom           | Works as expected                    |
+| A real screen reader | Not tested; not needed for now (B40) |
+
+So no document may say that the app was tested with a screen reader or is fully accessible.

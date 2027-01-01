@@ -33,7 +33,10 @@ test('a new visitor who opens the case list from the homepage signs in without a
   await page.goto('/');
   await page.getByRole('main').getByRole('link', { name: 'Open the case list' }).first().click();
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+  // The first page of the suite waits for the development server to compile it.
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByText(/session ended|signed out/i)).toHaveCount(0);
   await expect(page.getByRole('main').getByRole('status')).toHaveCount(0);

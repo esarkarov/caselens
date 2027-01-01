@@ -144,7 +144,8 @@ test('a run streams to completion and renders its case view', async ({ page, req
 
   await ask(page);
 
-  await expect(runStatus(page)).toHaveText('Ready for you to review');
+  // The first run of the suite waits for the development server to compile what it opens.
+  await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 15_000 });
   await expect(caption(page)).toHaveText(AGENT_CAPTION);
   await expect(investigation(page)).toHaveAttribute('data-connection', 'closed');
   await expect(connection(page)).toBeEmpty();
