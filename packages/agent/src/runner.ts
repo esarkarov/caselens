@@ -36,7 +36,19 @@ export type ToolDecision =
   | { readonly allowed: true }
   | { readonly allowed: false; readonly code: ToolErrorCode; readonly message: string };
 
+/** What a warning of the model SDK is about. Its text stays out: it can repeat provider text. */
+export const MODEL_WARNING_CODES = [
+  'unsupported',
+  'compatibility',
+  'deprecated',
+  'other',
+  'unknown',
+] as const;
+export type ModelWarningCode = (typeof MODEL_WARNING_CODES)[number];
+
 export interface AgentHooks {
+  /** Warnings of one model call, each kind once. */
+  onModelWarnings?(codes: readonly ModelWarningCode[]): void;
   onToolStarted(event: ToolStartEvent): Promise<ToolDecision>;
   onToolFinished(event: ToolFinishEvent): Promise<void>;
   onText(text: string): Promise<void>;

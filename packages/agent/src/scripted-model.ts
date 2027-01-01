@@ -9,6 +9,8 @@ export interface ScriptedStep {
   readonly inputTokens?: number;
   /** Parts of the totals above, as a provider reports them. */
   readonly details?: UsageDetails;
+  /** Texts the provider package warns with. */
+  readonly warnings?: readonly string[];
 }
 
 export interface UsageDetails {
@@ -39,6 +41,14 @@ export function usageOf(inputTokens = 100, outputTokens = 20, details: UsageDeta
 function chunksOf(step: ScriptedStep, offset: number) {
   const calls = step.calls ?? [];
   return [
+    ...(step.warnings === undefined
+      ? []
+      : [
+          {
+            type: 'stream-start' as const,
+            warnings: step.warnings.map((message) => ({ type: 'other' as const, message })),
+          },
+        ]),
     ...(step.text === undefined
       ? []
       : [

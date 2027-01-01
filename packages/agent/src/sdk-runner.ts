@@ -15,9 +15,11 @@ import { buildCaseMessage, buildPhaseMessage, buildSystemPrompt, wrapToolData } 
 import { ProviderFailure } from './provider-failure';
 import {
   AgentRunError,
+  MODEL_WARNING_CODES,
   type AgentRunner,
   type AgentSession,
   type AgentSessionInput,
+  type ModelWarningCode,
   type PhaseOutcome,
   type PhaseRequest,
 } from './runner';
@@ -100,6 +102,13 @@ function toRunError(error: unknown): Error {
 
 const leaveErrorToStream = (): void => undefined;
 
+function warningCodes(warnings: readonly { readonly type: string }[]): ModelWarningCode[] {
+  const codes = warnings.map(
+    ({ type }) => MODEL_WARNING_CODES.find((code) => code === type) ?? 'unknown',
+  );
+  return [...new Set(codes)];
+}
+
 const sumOutput = (steps: readonly { usage: { outputTokens: number | undefined } }[]): number =>
   steps.reduce((total, step) => total + (step.usage.outputTokens ?? 0), 0);
 
@@ -114,6 +123,8 @@ const inputBudgetSpent = (
   );
 
 export function createSdkRunner(options: SdkRunnerOptions): AgentRunner {
+  // Each call hands its warnings to `onWarning`; whatever else the SDK warns about stays silent.
+  globalThis.AI_SDK_LOG_WARNINGS = false;
   return {
     model: options.name,
     createSession: (input) =>
@@ -185,6 +196,9 @@ class SdkSession implements AgentSession {
       abortSignal: signal,
       maxRetries: this.options.maxRetries ?? DEFAULT_RETRIES,
       onError: leaveErrorToStream,
+      onWarning: ({ warnings }) => {
+        if (warnings.length > 0) hooks.onModelWarnings?.(warningCodes(warnings));
+      },
       onStepEnd: async (step) => {
         if (step.text.trim().length > 0) await hooks.onText(step.text);
       },

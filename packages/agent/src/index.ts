@@ -52,6 +52,7 @@ export type {
   AgentSessionInput,
   DataBlock,
   DataBlockName,
+  ModelWarningCode,
   PhaseOutcome,
   PhaseRequest,
   PhaseStop,

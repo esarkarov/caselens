@@ -1,6 +1,6 @@
 import { catalog } from '@caselens/catalog';
 import { PHASE_TOOLS, READ_TOOLS, UI_TOOLS } from '@caselens/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { EXAMPLE_SURFACE } from './prompts';
 import { AgentRunError } from './runner';
@@ -84,6 +84,22 @@ describe('sdk runner', () => {
 
     expect(await run('gathering')).toEqual({ stop: 'done' });
     expect(hooks.steps).toEqual([{ inputTokens: 1_000, outputTokens: 300 }]);
+  });
+
+  it('hands over the kind of an SDK warning and prints nothing (B61)', async () => {
+    const emitWarning = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { run, hooks } = start(
+      scriptedModel([{ text: 'Facts gathered.', warnings: [INJECTION, INJECTION] }]),
+    );
+
+    expect(await run('gathering')).toEqual({ stop: 'done' });
+
+    expect(hooks.warnings).toEqual([['other']]);
+    expect(globalThis.AI_SDK_LOG_WARNINGS).toBe(false);
+    expect(emitWarning).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 
   it('reports the usage of a response whose tool call stops the run before its step ends', async () => {

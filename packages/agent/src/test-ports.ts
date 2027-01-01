@@ -9,7 +9,13 @@ import {
 } from '@caselens/contracts';
 
 import type { AgentPorts, CurrentSurface } from './ports';
-import type { AgentHooks, ToolDecision, ToolFinishEvent, ToolStartEvent } from './runner';
+import type {
+  AgentHooks,
+  ModelWarningCode,
+  ToolDecision,
+  ToolFinishEvent,
+  ToolStartEvent,
+} from './runner';
 
 export const SUMMARY: CaseSummary = {
   id: newId('case'),
@@ -124,6 +130,7 @@ export interface RecordedHooks extends AgentHooks {
   readonly finished: ToolFinishEvent[];
   readonly texts: string[];
   readonly steps: RunUsage[];
+  readonly warnings: ModelWarningCode[][];
 }
 
 export function createRecordedHooks(
@@ -133,11 +140,16 @@ export function createRecordedHooks(
   const finished: ToolFinishEvent[] = [];
   const texts: string[] = [];
   const steps: RunUsage[] = [];
+  const warnings: ModelWarningCode[][] = [];
   return {
     started,
     finished,
     texts,
     steps,
+    warnings,
+    onModelWarnings: (codes) => {
+      warnings.push([...codes]);
+    },
     onToolStarted: (event) => {
       started.push(event);
       return Promise.resolve(decide ? decide(event) : { allowed: true });
