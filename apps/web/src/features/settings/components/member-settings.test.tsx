@@ -349,7 +349,7 @@ describe('MemberSettings', () => {
     [
       '500',
       refused(500, 'internal_error'),
-      'Not changed, or not known: the server could not answer.',
+      'The server could not answer, so it is not known whether the role was changed.',
     ],
   ])('says what a %s means and never claims a change', async (_case, response, text) => {
     server.change = () => response;
@@ -370,7 +370,9 @@ describe('MemberSettings', () => {
     await ask(user, 'Avery Tier1', 'Manager');
     await confirmChange(user);
 
-    await announced('Not changed, or not known: the server could not answer.');
+    await announced(
+      'The server could not answer, so it is not known whether the role was changed.',
+    );
   });
 
   it('works with the keyboard alone', async () => {

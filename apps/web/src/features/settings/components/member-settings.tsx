@@ -290,7 +290,7 @@ export function MemberSettings() {
         </div>
         <Modal
           open={asked !== null}
-          title="Change this member’s role"
+          title="Change this member’s role?"
           description={asked === null ? '' : confirmation(asked)}
           onDismiss={() => {
             setAsked(null);

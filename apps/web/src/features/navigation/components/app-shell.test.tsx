@@ -386,11 +386,16 @@ describe('the sidebar', () => {
     it('says that the menu could not be loaded, and reads it again with one request', async () => {
       stubWidth(1280);
       server.meStatus = 500;
-      show();
+      const { user } = show();
       const button = await within(sidebar()).findByRole('button', { name: 'Try again' });
-      const words = within(sidebar()).getByText('The menu could not be loaded.');
-      expect(words.closest('[class*="rail:hidden"], [class*="rail:sr-only"]')).toBeNull();
+      expect(within(sidebar()).getByText('The menu could not be loaded.')).toBeInTheDocument();
       expect(within(sidebar()).getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+      act(() => {
+        button.focus();
+      });
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('The menu could not be loaded.');
+      expect(button).toHaveAccessibleDescription('The menu could not be loaded.');
+      await user.keyboard('{Escape}');
       requested.length = 0;
       server.meStatus = 200;
 

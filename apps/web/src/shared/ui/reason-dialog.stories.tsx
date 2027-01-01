@@ -8,7 +8,7 @@ const meta = {
   component: ReasonDialog,
   args: {
     open: true,
-    title: 'Reject this proposal',
+    title: 'Reject this proposal?',
     description: 'Refund 12.00 USD on order EX-1001. Nothing is requested and nothing runs.',
     confirmLabel: 'Reject proposal',
     onConfirm: () => undefined,

@@ -26,7 +26,7 @@ export function describeRoleChange(outcome: RoleChangeOutcome): string {
     case 'rate_limited':
       return `Not changed: too many role changes in a short time. Try again ${outcome.wait}.`;
     case 'failed':
-      return 'Not changed, or not known: the server could not answer. The list shows the roles as they are now.';
+      return 'The server could not answer, so it is not known whether the role was changed. The list shows the roles as they are now.';
   }
 }
 

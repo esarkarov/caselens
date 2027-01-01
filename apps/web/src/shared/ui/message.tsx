@@ -142,7 +142,10 @@ export function Message({
             {detail === undefined ? null : (
               <>
                 {' '}
-                <span className="block first-letter:uppercase">{breakable(detail)}</span>
+                {/* In a narrow `@container/message` it also takes the room below the icon. */}
+                <span className="block first-letter:uppercase @max-[16rem]/message:-ml-7.5">
+                  {breakable(detail)}
+                </span>
               </>
             )}
           </div>

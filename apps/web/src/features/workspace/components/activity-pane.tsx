@@ -208,7 +208,7 @@ export function ActivityPane({
           {...(commands.failureTone === 'warning' ? resultNotKnown : titleAndDetail)(
             commands.failure,
           )}
-          className="mt-3"
+          className="@container/message mt-3"
           live={{ role: 'alert' }}
         />
       )}
