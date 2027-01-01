@@ -288,3 +288,7 @@ Decided by the owner. This replaces one sentence of the status note of 2026-12-2
 The dialog stays open until the answer comes: "Signing out…" is on its button, and "Stay", Escape and a click outside do nothing meanwhile. A problem is shown in the dialog, with "Try again" and "Stay". This replaces the status and the alert in a fixed region of the note of 2026-12-25. After a `5xx`, a lost connection or an unreadable answer the words are "Result not known", because the server may have ended the session; only a `4xx` says "Not signed out". Requests have no time limit, so one that hangs keeps the dialog open until the page is reloaded.
 
 The rest of these notes stays: one request, nothing cleared until the server confirms, one clearing, and the other tabs.
+
+## Status note (2027-01-01): a sign-out without an answer
+
+Decided by the owner. This replaces the sentence of the note above that a request that hangs keeps the dialog open until the page is reloaded. After 10 seconds without an answer the dialog says "This is taking longer than usual.", and "Stay", Escape and a click outside work again. The request has no time limit and runs on, and no second one is sent meanwhile. A late confirmation signs out as always. A late failure after "Stay" says nothing, and the person can sign out again.

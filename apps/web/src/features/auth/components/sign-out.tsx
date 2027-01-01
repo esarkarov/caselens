@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { ApiError, isRequestNotVerified } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
@@ -54,9 +54,27 @@ const giveFocus = (targets: readonly (HTMLElement | null)[]) => {
   }
 };
 
+const SLOW_AFTER_MS = 10_000;
+
+/** Whether the request that started at `submittedAt` still has no answer after a while. */
+function useIsSlow(pending: boolean, submittedAt: number): boolean {
+  const [slowSince, setSlowSince] = useState<number | null>(null);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => {
+      setSlowSince(submittedAt);
+    }, SLOW_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [pending, submittedAt]);
+  return pending && slowSince === submittedAt;
+}
+
 /**
  * Signs out only once the server confirms it; until then nothing is cleared. The dialog stays open
- * for the waiting and for a problem, and goes with the page when the session ends.
+ * for the waiting and for a problem, and goes with the page when the session ends. When the answer
+ * is slow the person may close it: the request runs on, and a late confirmation still signs out.
  */
 export function SignOutProvider({ children }: Readonly<{ children: ReactNode }>) {
   const { signedOut, hasUnsent } = useSessionControl();
@@ -65,6 +83,8 @@ export function SignOutProvider({ children }: Readonly<{ children: ReactNode }>)
   const [losesText, setLosesText] = useState(false);
   const focusTargets = useRef<readonly (HTMLElement | null)[]>([]);
   const sent = useRef(false);
+  const slow = useIsSlow(signOut.isPending, signOut.submittedAt);
+  const locked = signOut.isPending && !slow;
 
   const send = () => {
     // A second fast click comes before the button shows that the first one is on its way.
@@ -81,6 +101,8 @@ export function SignOutProvider({ children }: Readonly<{ children: ReactNode }>)
     request: (opener, fallback = null) => {
       focusTargets.current = [opener, fallback];
       setLosesText(hasUnsent());
+      // An earlier problem is not said again; a request that still runs is kept.
+      if (!sent.current) signOut.reset();
       setAsking(true);
     },
   };
@@ -93,22 +115,21 @@ export function SignOutProvider({ children }: Readonly<{ children: ReactNode }>)
         title="Sign out?"
         description="You will be signed out in every tab of this browser."
         warning={losesText ? 'Text you have not sent will be lost.' : undefined}
-        locked={signOut.isPending}
+        locked={locked}
         onDismiss={() => {
           setAsking(false);
-          signOut.reset();
         }}
         focusAfterDismiss={() => {
           giveFocus(focusTargets.current);
         }}
       >
-        <p role="status" className="sr-only">
-          {signOut.isPending ? 'Signing out…' : null}
+        <p role="status" className={slow ? 'text-ink2' : 'sr-only'}>
+          {slow ? 'This is taking longer than usual.' : signOut.isPending ? 'Signing out…' : null}
         </p>
         {signOut.error ? <SignOutProblem error={signOut.error} /> : null}
         <ModalActions>
           {/* First, so that it takes focus: a held Enter key must not sign out. */}
-          <ModalCancel locked={signOut.isPending}>Stay</ModalCancel>
+          <ModalCancel locked={locked}>Stay</ModalCancel>
           <Button pending={signOut.isPending} pendingWords="Signing out…" onClick={send}>
             {signOut.error ? 'Try again' : 'Sign out'}
           </Button>

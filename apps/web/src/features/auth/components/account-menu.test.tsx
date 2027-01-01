@@ -421,6 +421,197 @@ describe('AccountMenu', () => {
       expect(client.getQueryData(['cases', 'list'])).toBeDefined();
     });
 
+    describe('when the answer is slow', () => {
+      const SLOW = 'This is taking longer than usual.';
+      let finish: (answer: readonly [number, unknown]) => void = () => undefined;
+      const inDialog = (name: string) => within(dialog()).getByRole('button', { name });
+      const pass = (ms: number) =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(ms);
+        });
+      const press = (button: HTMLElement) => {
+        act(() => {
+          button.click();
+        });
+      };
+      const escape = () => {
+        act(() => {
+          document.activeElement?.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+          );
+        });
+      };
+      const sendAndWait = async (onFakeClock: () => void = () => undefined) => {
+        server.signOut = () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          });
+        const shown = show();
+        await chooseSignOut(shown.user);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        onFakeClock();
+        press(inDialog('Sign out'));
+        await pass(0);
+        expect(signOuts()).toHaveLength(1);
+        return shown;
+      };
+
+      afterEach(() => {
+        // First the stubs that stand on the controlled clock, then the clock itself.
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+      });
+
+      it('stays locked and says nothing more before 10 seconds', async () => {
+        await sendAndWait();
+
+        await pass(9_900);
+        press(inDialog('Stay'));
+        escape();
+
+        expect(dialog()).not.toHaveTextContent(SLOW);
+        expect(within(dialog()).getByRole('status')).toHaveTextContent('Signing out…');
+        expect(inDialog('Stay')).toHaveAttribute('aria-disabled', 'true');
+      });
+
+      it.each([
+        [
+          'Stay',
+          () => {
+            press(inDialog('Stay'));
+          },
+        ],
+        ['Escape', escape],
+      ])(
+        'after 10 seconds says so, offers no second request, and closes with %s',
+        async (_, stay) => {
+          await sendAndWait();
+
+          await pass(10_000);
+
+          expect(within(dialog()).getByRole('status')).toHaveTextContent(SLOW);
+          expect(within(dialog()).getByRole('status')).not.toHaveClass('sr-only');
+          press(inDialog('Signing out…'));
+          await pass(0);
+          expect(signOuts()).toHaveLength(1);
+          expect(inDialog('Stay')).not.toHaveAttribute('aria-disabled');
+          stay();
+          await pass(0);
+          expect(screen.queryByRole('dialog')).toBeNull();
+          expect(screen.getByRole('button', { name: 'Account: Manager' })).toHaveFocus();
+          expect(left).not.toHaveBeenCalled();
+        },
+      );
+
+      it('still waits for the same request when it is opened again', async () => {
+        const { user } = await sendAndWait();
+        await pass(10_000);
+        press(inDialog('Stay'));
+        vi.useRealTimers();
+
+        await chooseSignOut(user);
+
+        expect(dialog()).toHaveTextContent(SLOW);
+        await user.click(inDialog('Signing out…'));
+        expect(signOuts()).toHaveLength(1);
+      });
+
+      it('signs out as always when the server confirms it after the person stayed', async () => {
+        const { client } = await sendAndWait();
+        await pass(10_000);
+        press(inDialog('Stay'));
+
+        finish([200, { success: true }]);
+        await pass(0);
+        await pass(0);
+
+        expect(left.mock.calls).toEqual([['signed_out']]);
+        expect(announced).toHaveBeenCalledOnce();
+        expect(client.getQueryData(['cases', 'list'])).toBeUndefined();
+        expect(screen.queryByText('Case content')).toBeNull();
+      });
+
+      it('claims nothing when it fails after the person stayed, and signs out anew', async () => {
+        const { client, user } = await sendAndWait();
+        await pass(10_000);
+        press(inDialog('Stay'));
+
+        finish([500, { error: { code: 'internal_error', message: 'no', requestId: 'r' } }]);
+        await pass(0);
+        await pass(0);
+
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(left).not.toHaveBeenCalled();
+        expect(client.getQueryData(['cases', 'list'])).toBeDefined();
+        vi.useRealTimers();
+        server.signOut = () => [200, { success: true }];
+        await chooseSignOut(user);
+        expect(dialog()).not.toHaveTextContent(SLOW);
+        expect(within(dialog()).queryByRole('alert')).toBeNull();
+        await user.click(inDialog('Sign out'));
+        await waitFor(() => {
+          expect(left.mock.calls).toEqual([['signed_out']]);
+        });
+        expect(signOuts()).toHaveLength(2);
+      });
+
+      it('starts the 10 seconds anew for "Try again"', async () => {
+        await sendAndWait();
+        await pass(9_000);
+        finish([500, { error: { code: 'internal_error', message: 'no', requestId: 'r' } }]);
+        await pass(0);
+        await pass(0);
+        press(inDialog('Try again'));
+        await pass(0);
+
+        await pass(9_000);
+        expect(dialog()).not.toHaveTextContent(SLOW);
+
+        await pass(1_000);
+        expect(dialog()).toHaveTextContent(SLOW);
+      });
+
+      it.each([
+        [
+          'the answer has come',
+          async () => {
+            finish([500, { error: { code: 'internal_error', message: 'no', requestId: 'r' } }]);
+            await pass(0);
+            await pass(0);
+            press(inDialog('Stay'));
+          },
+        ],
+        [
+          'the page is gone',
+          () => {
+            cleanup();
+            return Promise.resolve();
+          },
+        ],
+      ])('leaves no timer behind once %s', async (_, close) => {
+        const timers = new Set<unknown>();
+        await sendAndWait(() => {
+          const { setTimeout: start, clearTimeout: stop } = globalThis;
+          vi.stubGlobal('setTimeout', (run: () => void, delay?: number) => {
+            const timer = start(run, delay);
+            if (delay === 10_000) timers.add(timer);
+            return timer;
+          });
+          vi.stubGlobal('clearTimeout', (timer?: ReturnType<typeof setTimeout>) => {
+            timers.delete(timer);
+            stop(timer);
+          });
+        });
+        expect(timers.size).toBe(1);
+
+        await close();
+
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(timers.size).toBe(0);
+      });
+    });
+
     it('says that unsent text will be lost only while there is some', async () => {
       const LOST = 'Text you have not sent will be lost.';
       const { user } = show({ unsent: false });
