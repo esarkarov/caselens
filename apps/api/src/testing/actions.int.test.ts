@@ -1,6 +1,17 @@
 import { createFakeRunner } from '@caselens/agent';
 import { ActionResponse, SessionActionsResponse, newId, type Role } from '@caselens/contracts';
-import { actions, and, asc, auditLog, cases, eq, events, sql, surfaces } from '@caselens/db';
+import {
+  actions,
+  and,
+  approvals,
+  asc,
+  auditLog,
+  cases,
+  eq,
+  events,
+  sql,
+  surfaces,
+} from '@caselens/db';
 import type { FixtureBusinessData } from '@caselens/fixtures';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -556,10 +567,16 @@ describe('POST and GET /sessions/:id/actions', () => {
         'already_requested',
       ]);
 
+      const { id: rejectedId } = ActionResponse.parse(pending.json()).action;
       await bed.harness.database.db
         .update(actions)
         .set({ status: 'rejected' })
-        .where(eq(actions.id, ActionResponse.parse(pending.json()).action.id));
+        .where(eq(actions.id, rejectedId));
+      // Left pending, every later expiry sweep of this database would log a failure for it.
+      await bed.harness.database.db
+        .update(approvals)
+        .set({ status: 'rejected' })
+        .where(eq(approvals.actionRecordId, rejectedId));
       const afterRejection = await act('tier1', sessionId, actionBody('b', card, rev));
       expect(afterRejection.statusCode, afterRejection.body).toBe(202);
 

@@ -4,6 +4,7 @@ import type { Logger } from 'pino';
 import { createAuth } from '../platform/auth';
 import { ConfigError, loadConfig, requireSeedPassword, type Config } from '../platform/config';
 import { createLogger, describeFailure } from '../platform/logging';
+import { startupFailureText } from '../server';
 import { seedFixtures } from './seed';
 
 export async function migrateAndBootstrap(config: Config, adminUrl: string, logger: Logger) {
@@ -37,12 +38,10 @@ export function runScript(name: string, run: (config: Config, logger: Logger) =>
     logger.info('done');
   };
   execute().catch((error: unknown) => {
-    if (
-      error instanceof ConfigError ||
-      error instanceof ResetRefusedError ||
-      logger === undefined
-    ) {
-      process.stderr.write(`${name}: ${error instanceof Error ? error.message : String(error)}\n`);
+    if (error instanceof ResetRefusedError) {
+      process.stderr.write(`${name}: ${error.message}\n`);
+    } else if (error instanceof ConfigError || logger === undefined) {
+      process.stderr.write(`${name}: ${startupFailureText(error)}\n`);
     } else {
       logger.error(describeFailure(error), 'failed');
     }

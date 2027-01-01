@@ -3,7 +3,7 @@ import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { FastifyRequest } from 'fastify';
 
 import { requestNotVerified, type RequestNotVerifiedError } from '../errors';
-import { createRefusalLog, type RefusalLog } from '../logging';
+import { createRefusalLog, routeOf, type RefusalLog } from '../logging';
 
 export const CSRF_HEADER = 'x-csrf-token';
 
@@ -112,7 +112,7 @@ export function createCsrfCheck(
     refusals(
       request.log,
       {
-        route: `${request.method} ${request.routeOptions.url ?? ''}`,
+        route: routeOf(request),
         reason: verdict,
         ...(request.principal ? { userId: request.principal.userId } : {}),
       },

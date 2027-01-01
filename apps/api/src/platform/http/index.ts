@@ -40,8 +40,16 @@ export function requireAllowedOrigin(allowedOrigin: string): onRequestHookHandle
   };
 }
 
+/**
+ * How long the event feed may be down before the API is not ready. A lost connection is retried
+ * within 5 seconds, each attempt taking at most 5 more, so a normal reconnect stays below it.
+ */
+export const EVENT_FEED_DOWN_LIMIT_MS = 15_000;
+
 export interface HealthRoutesOptions {
   checkDatabase: () => Promise<void>;
+  /** How long the event feed has been down; `0` while it listens. */
+  eventFeedDownMs: () => number;
 }
 
 function withTimeout(check: Promise<void>, timeoutMs: number): Promise<void> {
@@ -57,14 +65,21 @@ function withTimeout(check: Promise<void>, timeoutMs: number): Promise<void> {
 }
 
 export const healthRoutes: FastifyPluginCallback<HealthRoutesOptions> = (app, options, done) => {
-  app.get('/healthz', () => HealthResponse.parse({ status: 'ok' }));
+  const config = { probe: true };
 
-  app.get('/readyz', async (request) => {
+  app.get('/healthz', { config }, () => HealthResponse.parse({ status: 'ok' }));
+
+  app.get('/readyz', { config }, async (request) => {
     try {
       await withTimeout(options.checkDatabase(), READINESS_TIMEOUT_MS);
     } catch (err) {
-      request.log.warn(describeFailure(err), 'readiness check failed');
+      request.log.warn({ ...describeFailure(err), check: 'database' }, 'readiness check failed');
       throw serviceUnavailable('Database is not reachable');
+    }
+    const downMs = options.eventFeedDownMs();
+    if (downMs > EVENT_FEED_DOWN_LIMIT_MS) {
+      request.log.warn({ check: 'event-feed', downMs }, 'readiness check failed');
+      throw serviceUnavailable('Event feed is not connected');
     }
     return ReadyResponse.parse({ status: 'ready' });
   });

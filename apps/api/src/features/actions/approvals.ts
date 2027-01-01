@@ -19,6 +19,7 @@ import { AppError, actionDenied, conflict, forbidden, notFound } from '../../pla
 import { hashJson } from '../../platform/hashing';
 import { decodeCursor, encodeCursor, parseInput } from '../../platform/http';
 import { describeFailure } from '../../platform/logging';
+import { createSweep } from '../../platform/sweep';
 import type { AuditService } from '../audit';
 import type { CaseDataSource, CasesService } from '../cases';
 import type { EventsService } from '../events';
@@ -96,7 +97,6 @@ const keyOf = (stored: StoredAction, approvalId: string): ApprovalKey => ({
 
 export function createApprovalCommands(db: Database, deps: ApprovalDeps, shared: ApprovalShared) {
   const { repository, approvalsRepository, load, execute } = shared;
-  let expiryTimer: NodeJS.Timeout | undefined;
 
   const assertApprover = (principal: Principal): void => {
     if (!isApproverRole(principal.role)) throw forbidden();
@@ -143,7 +143,7 @@ export function createApprovalCommands(db: Database, deps: ApprovalDeps, shared:
       payload: { approvalId, actionRecordId: stored.row.id, status },
     });
 
-  const expire = async (organizationId?: string): Promise<number> => {
+  const expire = async (organizationId?: string, isStopping = () => false): Promise<number> => {
     const candidates = await approvalsRepository.findExpiredApprovals(
       db,
       EXPIRY_BATCH,
@@ -151,6 +151,7 @@ export function createApprovalCommands(db: Database, deps: ApprovalDeps, shared:
     );
     let expired = 0;
     for (const candidate of candidates) {
+      if (isStopping()) break;
       try {
         const done = await deps.sessions.inLockedTransaction(
           candidate.organizationId,
@@ -202,7 +203,16 @@ export function createApprovalCommands(db: Database, deps: ApprovalDeps, shared:
     return expired;
   };
 
-  const expireAllApprovals = (): Promise<number> => expire();
+  const expireAllApprovals = (isStopping: () => boolean): Promise<number> =>
+    expire(undefined, isStopping);
+
+  const expirySweep = createSweep({
+    component: 'approval-expiry',
+    pass: expireAllApprovals,
+    onError: (error) => {
+      deps.logger.error(describeFailure(error), 'approval expiry sweep failed');
+    },
+  });
 
   /**
    * The requester withdraws their own pending request with a reason. It writes inside the
@@ -516,19 +526,10 @@ export function createApprovalCommands(db: Database, deps: ApprovalDeps, shared:
 
     /** Started by `main.ts` only: the sweep reads across organizations (ADR 0007 amendment). */
     startExpirySweep(intervalMs: number): void {
-      if (expiryTimer) return;
-      const tick = () => {
-        expireAllApprovals().catch((err: unknown) => {
-          deps.logger.error(describeFailure(err), 'approval expiry sweep failed');
-        });
-      };
-      tick();
-      expiryTimer = setInterval(tick, intervalMs);
+      expirySweep.start(intervalMs);
     },
 
-    stopExpirySweep(): void {
-      if (expiryTimer) clearInterval(expiryTimer);
-      expiryTimer = undefined;
-    },
+    /** Waits for the sweep that is still running; the pool may close only after it. */
+    stopExpirySweep: (): Promise<void> => expirySweep.stop(),
   };
 }

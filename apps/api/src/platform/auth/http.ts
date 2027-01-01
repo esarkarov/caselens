@@ -11,7 +11,7 @@ import type {
 
 import { unauthenticated } from '../errors';
 import { SAFE_METHODS } from '../http';
-import { describeFailure } from '../logging';
+import { addLogFields, describeFailure } from '../logging';
 import { shownMemberName } from '../member-name';
 import type { LimitCharge, RateLimiter } from '../rate-limit';
 import { AUTH_BASE_PATH, type AuthModule, type AuthPort, type AuthSession } from './better-auth';
@@ -98,6 +98,7 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesOptions> = (app, option
         request.log.warn('sign-in audit skipped: the session has no organization');
         return;
       }
+      addLogFields({ organizationId: principal.organizationId, userId: principal.userId });
       await options.recordSignIn({
         userId: principal.userId,
         organizationId: principal.organizationId,
@@ -147,7 +148,7 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesOptions> = (app, option
 };
 
 export function authenticate(port: AuthPort): onRequestAsyncHookHandler {
-  return async (request, reply) => {
+  return async (request) => {
     const session = await port.resolveSession(request);
     const principal = session?.principal;
     if (!session || !principal) throw unauthenticated();
@@ -157,8 +158,7 @@ export function authenticate(port: AuthPort): onRequestAsyncHookHandler {
       expiresAt: session.expiresAt,
       userName: session.userName,
     };
-    request.log = request.log.child({ organizationId: principal.organizationId });
-    reply.log = request.log;
+    addLogFields({ organizationId: principal.organizationId, userId: principal.userId });
   };
 }
 

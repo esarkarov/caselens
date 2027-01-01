@@ -10,6 +10,7 @@ import {
   installProcessHandlers,
   reportStartupFailure,
   startServer,
+  startupFailureText,
   type ShutdownHook,
 } from './server';
 import { unitTestDeps } from './testing/unit-deps';
@@ -172,6 +173,32 @@ describe('reportStartupFailure', () => {
 
     expect(output).toContain('Invalid API configuration');
     expect(output).toMatch(/→ at DATABASE_URL\n/);
+  });
+
+  it('describes another failure by name, code and stack, never by its message (B60)', () => {
+    const planted = `planted-${randomUUID()}`;
+    const cause = Object.assign(new Error(`connect to ${planted}`), { code: 'ECONNREFUSED' });
+    const written: string[] = [];
+
+    reportStartupFailure(new TypeError(`cannot start with ${planted}`, { cause }), {
+      write: (chunk: string | Uint8Array) => {
+        written.push(String(chunk));
+        return true;
+      },
+    });
+
+    const output = written.join('');
+    expect(output).toMatch(
+      /^Start failed: errorName=TypeError causeName=Error errorCode=ECONNREFUSED\nat /,
+    );
+    expect(output).toContain('server.test.ts');
+    expect(output).not.toContain(planted);
+  });
+
+  it('prints nothing of a thrown value that is not an error', () => {
+    const planted = `planted-${randomUUID()}`;
+
+    expect(startupFailureText(planted)).toBe('Start failed: errorName=NonError');
   });
 
   it('names an invalid setting without printing its value', () => {

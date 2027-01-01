@@ -27,6 +27,7 @@ import { BUSINESS_DATA, ORGANIZATIONS, type FixtureBusinessData } from '@caselen
 
 import type { ActionExecutorPort } from '../features/actions';
 import { createAgentRuntime, type AgentRuntime } from '../runtime';
+import type { Config } from '../platform/config';
 import { createLogger } from '../platform/logging';
 import { createHarness, createTenant, type Harness, type Tenant } from './integration';
 
@@ -57,9 +58,10 @@ export interface RuntimeOptions {
 export interface LogCapture {
   readonly lines: Record<string, unknown>[];
   readonly stream: Writable;
+  readonly level: Config['log']['level'];
 }
 
-export function captureLogs(): LogCapture {
+export function captureLogs(level: LogCapture['level'] = 'info'): LogCapture {
   const lines: Record<string, unknown>[] = [];
   const stream = new Writable({
     write(chunk: Buffer, _encoding, done) {
@@ -69,7 +71,7 @@ export function captureLogs(): LogCapture {
       done();
     },
   });
-  return { lines, stream };
+  return { lines, stream, level };
 }
 
 export interface AgentBed {
@@ -150,7 +152,7 @@ export async function createAgentBed(): Promise<AgentBed> {
     runtime(runner, options = {}, logs) {
       return createAgentRuntime({
         db,
-        logger: createLogger({ log: { level: 'info' } }, logs?.stream),
+        logger: createLogger({ log: { level: logs?.level ?? 'info' } }, logs?.stream),
         runner,
         members: harness.auth.port,
         heartbeatIntervalMs: options.heartbeatIntervalMs ?? 200,

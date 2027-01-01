@@ -8,7 +8,14 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { createLogger, describeFailure, describeRequest, generateRequestId } from './index';
+import {
+  addLogFields,
+  createLogger,
+  describeFailure,
+  describeRequest,
+  generateRequestId,
+  withLogFields,
+} from './index';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -192,21 +199,97 @@ describe('error logging in the API source', () => {
 });
 
 describe('describeRequest', () => {
-  it('logs the path of a request without its query string', () => {
-    expect(
-      describeRequest({
-        method: 'GET',
-        url: `/api/v1/audit?type=${encodeURIComponent(SENTENCE)}&to=2026-12-01`,
-        host: 'api.test',
-        ip: '127.0.0.1',
-      }),
-    ).toEqual({
+  it('leaves out the URL, whose path holds ids and whose query holds free text', () => {
+    const request = {
       method: 'GET',
-      url: '/api/v1/audit',
+      url: `/api/v1/audit?type=${encodeURIComponent(SENTENCE)}&to=2026-12-01`,
+      host: 'api.test',
+      ip: '127.0.0.1',
+    };
+
+    expect(describeRequest(request)).toEqual({
+      method: 'GET',
       host: 'api.test',
       remoteAddress: '127.0.0.1',
     });
-    expect(describeRequest({ method: 'GET', url: '/readyz' }).url).toBe('/readyz');
+  });
+});
+
+describe('the fields of a line', () => {
+  const capture = () => {
+    const raw: string[] = [];
+    const logger = createLogger(
+      { log: { level: 'info' } },
+      {
+        write: (line: string) => {
+          raw.push(line);
+        },
+      },
+    );
+    return { logger, raw, lines: () => raw.map((line) => JSON.parse(line) as object) };
+  };
+
+  it('come from the scope, also after an await, and end with it', async () => {
+    const { logger, lines } = capture();
+
+    await withLogFields({ component: 'run-reaper' }, async () => {
+      await Promise.resolve();
+      addLogFields({ sessionId: 's1' });
+      logger.info('inside');
+    });
+    logger.info('outside');
+
+    expect(lines()[0]).toMatchObject({ component: 'run-reaper', sessionId: 's1' });
+    expect(lines()[1]).not.toHaveProperty('component');
+  });
+
+  it('do not mix with those of an outer scope', () => {
+    const { logger, lines } = capture();
+
+    withLogFields({ requestId: 'r1', route: 'POST /x' }, () => {
+      withLogFields({ requestId: 'r1', runId: 'run1' }, () => {
+        logger.info('run line');
+      });
+    });
+
+    expect(lines()[0]).toMatchObject({ requestId: 'r1', runId: 'run1' });
+    expect(lines()[0]).not.toHaveProperty('route');
+  });
+
+  it('are written once when the logger, the scope and the line all name one', () => {
+    const { logger, raw } = capture();
+
+    withLogFields({ requestId: 'r1' }, () => {
+      logger.child({ requestId: 'r1' }).info({ requestId: 'r1' }, 'once');
+    });
+
+    expect(raw.join('').match(/"requestId"/g)).toHaveLength(1);
+  });
+});
+
+describe('an error passed without a text', () => {
+  const failure = new Error(SENTENCE);
+
+  it.each<[string, unknown, string | undefined]>([
+    ['alone', failure, undefined],
+    ['under err', { err: failure }, undefined],
+    ['with a text', failure, 'a fixed text'],
+  ])('never lends the line its message: %s', (_name, value, text) => {
+    const raw: string[] = [];
+    const logger = createLogger(
+      { log: { level: 'info' } },
+      {
+        write: (line: string) => {
+          raw.push(line);
+        },
+      },
+    );
+
+    logger.error(value, text);
+
+    expect(raw).toHaveLength(1);
+    expect(raw[0]).not.toContain(SENTENCE);
+    expect(raw[0]).toContain('"errorName":"Error"');
   });
 });
 

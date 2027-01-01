@@ -48,7 +48,7 @@ export async function serve(
   const { logs, runtimeOptions = {}, ...overrides } = options;
   const runtime = bed.runtime(runner, runtimeOptions, logs);
   const app = buildApp({
-    logger: createLogger({ log: { level: logs ? 'info' : 'silent' } }, logs?.stream),
+    logger: createLogger({ log: { level: logs?.level ?? 'silent' } }, logs?.stream),
     database: bed.harness.database,
     auth: bed.harness.auth,
     appBaseUrl: bed.harness.config.auth.appBaseUrl,

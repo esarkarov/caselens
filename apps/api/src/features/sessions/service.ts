@@ -2,6 +2,7 @@ import { newId, type Principal, type Session as SessionView } from '@caselens/co
 import type { Database, Executor, Transaction } from '@caselens/db';
 
 import { AppError, notFound } from '../../platform/errors';
+import { addLogFields } from '../../platform/logging';
 import type { CasesService } from '../cases';
 import { createSessionsRepository, type SessionRow } from './repository';
 
@@ -78,7 +79,9 @@ export function createSessionsService(
 
     async openForCase(principal: Principal, caseId: string): Promise<Session> {
       await cases.getVisible(principal, caseId);
-      return getOrCreateSession(principal.organizationId, caseId, principal.userId);
+      const session = await getOrCreateSession(principal.organizationId, caseId, principal.userId);
+      addLogFields({ sessionId: session.id });
+      return session;
     },
 
     lockSession,
@@ -93,6 +96,7 @@ export function createSessionsService(
         if (error instanceof AppError && error.code === 'not_found') throw notFound('Session');
         throw error;
       }
+      addLogFields({ sessionId: session.id });
       return session;
     },
 

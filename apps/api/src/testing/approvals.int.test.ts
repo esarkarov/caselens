@@ -7,12 +7,25 @@ import {
   type ActionRecord,
   type Role,
 } from '@caselens/contracts';
-import { actions, and, approvals, asc, auditLog, cases, eq, member, runs, sql } from '@caselens/db';
+import {
+  actions,
+  and,
+  approvals,
+  asc,
+  auditLog,
+  cases,
+  createDatabase,
+  eq,
+  member,
+  runs,
+  sql,
+} from '@caselens/db';
 import type { FixtureBusinessData } from '@caselens/fixtures';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createActionsService, createMockActionExecutor } from '../features/actions';
+import { createSessionsService } from '../features/sessions';
 import { AppError } from '../platform/errors';
 import { API_PREFIX } from '../platform/http';
 import { createLogger } from '../platform/logging';
@@ -823,7 +836,7 @@ describe('approvals: queue, decisions and expiry', () => {
           return a.approval?.status === 'expired' && b.approval?.status === 'expired';
         });
       } finally {
-        api.runtime.actions.stopExpirySweep();
+        await api.runtime.actions.stopExpirySweep();
       }
 
       for (const planted of [own, theirs]) {
@@ -833,6 +846,44 @@ describe('approvals: queue, decisions and expiry', () => {
       const theirAudit = (await auditOf(theirs.sessionId)).at(-1);
       expect(theirAudit?.organizationId).toBe(other.organizationId);
       expect((await rowsOf(fresh.action.id)).approval?.status).toBe('pending');
+    });
+
+    it('ends before the pool closes, without a failure line, and leaves the rest pending (B126)', async () => {
+      const planted = [await pendingRefund(), await pendingRefund(), await pendingRefund()];
+      for (const { approvalId } of planted) await expireNow(approvalId, CENTURY_SECONDS);
+      const { runtime } = api;
+      const pool = createDatabase(bed.harness.appUrl, { maxConnections: 2 });
+      const logs = captureLogs();
+      const entered = Promise.withResolvers<undefined>();
+      const gate = Promise.withResolvers<undefined>();
+      const sweeper = createActionsService(pool.db, {
+        ...runtime,
+        sessions: createSessionsService(pool.db, { cases: runtime.cases }),
+        logger: createLogger({ log: { level: 'info' } }, logs.stream),
+        members: bed.harness.auth.port,
+        executor: createMockActionExecutor(),
+        events: {
+          appendServerEvent: async (tx, event) => {
+            entered.resolve(undefined);
+            await gate.promise;
+            return runtime.events.appendServerEvent(tx, event);
+          },
+        },
+      });
+
+      sweeper.startExpirySweep(3_600_000);
+      await entered.promise;
+      const closed = sweeper.stopExpirySweep().then(() => pool.close());
+      gate.resolve(undefined);
+      await closed;
+
+      const statuses = await Promise.all(
+        planted.map(async ({ action }) => (await rowsOf(action.id)).approval?.status),
+      );
+      expect(logs.lines).toEqual([]);
+      expect(statuses.toSorted()).toEqual(['expired', 'pending', 'pending']);
+
+      await runtime.actions.expireApprovalsInOrganization(bed.tenant.organizationId);
     });
 
     it('keeps sweeping after one approval fails, and logs it with ids and an error code', async () => {

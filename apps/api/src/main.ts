@@ -5,7 +5,7 @@ import { createDatabaseEventFeed } from './features/events';
 import { createAgentRuntime, createRunner, logRunCostPolicy, runCostPolicy } from './runtime';
 import { createAuth } from './platform/auth';
 import { loadConfig } from './platform/config';
-import { createLogger, describeFailure } from './platform/logging';
+import { createLogger, describeFailure, type LogFields } from './platform/logging';
 import { createRateLimiter } from './platform/rate-limit';
 import { installProcessHandlers, reportStartupFailure, startServer } from './server';
 
@@ -14,18 +14,21 @@ const APPROVAL_EXPIRY_INTERVAL_MS = 60_000;
 async function main(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger(config);
+  const startupLog = logger.child({ component: 'startup' } satisfies LogFields);
+  const databaseLog = logger.child({ component: 'database' } satisfies LogFields);
   const database = createDatabase(config.database.url, {
     onPoolError: (err) => {
-      logger.error(describeFailure(err), 'idle database client failed');
+      databaseLog.error(describeFailure(err), 'idle database client failed');
     },
   });
   const auth = createAuth({
     db: database.db,
     secret: config.auth.secret,
     appBaseUrl: config.auth.appBaseUrl,
+    logger,
   });
   const costPolicy = runCostPolicy(config.agent);
-  logRunCostPolicy(logger, costPolicy);
+  logRunCostPolicy(startupLog, costPolicy);
   const runtime = createAgentRuntime({
     db: database.db,
     logger,
@@ -52,19 +55,13 @@ async function main(): Promise<void> {
     logger,
     hooks: [
       { name: 'database', close: () => database.close() },
-      {
-        name: 'approval expiry',
-        close: () => {
-          actions.stopExpirySweep();
-          return Promise.resolve();
-        },
-      },
+      { name: 'approval expiry', close: () => actions.stopExpirySweep() },
     ],
   });
   runs.startReaper(config.runs.reaperIntervalMs);
   actions.startExpirySweep(APPROVAL_EXPIRY_INTERVAL_MS);
   installProcessHandlers(process, server, logger);
-  logger.info({ address: server.address }, 'api ready');
+  startupLog.info({ address: server.address }, 'api ready');
 }
 
 main().catch((error: unknown) => {

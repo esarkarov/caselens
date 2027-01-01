@@ -3,7 +3,7 @@ import type { FastifyRequest, onRequestAsyncHookHandler } from 'fastify';
 
 import type { RateLimitSettings } from '../config';
 import { RateLimitedError, unauthenticated } from '../errors';
-import { createRefusalLog } from '../logging';
+import { createRefusalLog, routeOf } from '../logging';
 import { createMemoryStore, type CounterStore, type Receipt } from './store';
 
 export { createMemoryStore, type CounterStore, type Receipt } from './store';
@@ -155,7 +155,7 @@ export function createRateLimiter({
       const limit = isLimitName(taken.counter) ? taken.counter : charges[0]?.limit;
       if (limit === undefined) throw new Error('A refused take names no limit');
       logRefusal(request, {
-        route: `${request.method} ${request.routeOptions.url ?? ''}`,
+        route: routeOf(request),
         limit,
         ...(who ? { userId: who.userId, organizationId: who.organizationId } : {}),
       });

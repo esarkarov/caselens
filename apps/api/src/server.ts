@@ -2,15 +2,21 @@ import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 
 import { ConfigError, type Config } from './platform/config';
-import { describeFailure } from './platform/logging';
+import { describeFailure, type LogFields } from './platform/logging';
 
-/** What the operator reads when the API cannot start: a `ConfigError` names the setting. */
+/**
+ * What the operator reads when the API cannot start. A `ConfigError` names the setting; any other
+ * failure is described without its message, which could hold a value such as a connection string.
+ */
+export function startupFailureText(error: unknown): string {
+  if (error instanceof ConfigError) return error.message;
+  const { stack, ...fields } = describeFailure(error);
+  const described = Object.entries(fields).map(([name, value]) => `${name}=${String(value)}`);
+  return [`Start failed: ${described.join(' ')}`, ...(stack ? [stack] : [])].join('\n');
+}
+
 export function reportStartupFailure(error: unknown, stderr: Pick<NodeJS.WriteStream, 'write'>) {
-  const message = error instanceof ConfigError ? error.message : String(error);
-  stderr.write(`${message}\n`);
-  if (!(error instanceof ConfigError) && error instanceof Error && error.stack) {
-    stderr.write(`${error.stack}\n`);
-  }
+  stderr.write(`${startupFailureText(error)}\n`);
 }
 
 export interface ShutdownHook {
@@ -61,10 +67,11 @@ interface CloseOptions {
 async function closeGracefully({
   app,
   hooks,
-  logger,
+  logger: parent,
   reason,
   timeoutMs,
 }: CloseOptions): Promise<number> {
+  const logger = parent.child({ component: 'shutdown' } satisfies LogFields);
   logger.info({ reason }, 'shutting down');
 
   let timer: NodeJS.Timeout | undefined;
@@ -115,8 +122,9 @@ export interface ProcessLike {
 export function installProcessHandlers(
   proc: ProcessLike,
   server: Pick<RunningServer, 'shutdown'>,
-  logger: Logger,
+  parent: Logger,
 ): void {
+  const logger = parent.child({ component: 'process' } satisfies LogFields);
   const stop = (reason: string, minimumExitCode: number) => {
     void server.shutdown(reason).then((exitCode) => {
       proc.exit(Math.max(exitCode, minimumExitCode));

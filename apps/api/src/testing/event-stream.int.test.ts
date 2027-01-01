@@ -34,7 +34,7 @@ function manualFeed() {
   const feed: EventFeed = {
     start(given) {
       handlers = given;
-      return { ready: Promise.resolve(), close: () => Promise.resolve() };
+      return { ready: Promise.resolve(), downMs: () => 0, close: () => Promise.resolve() };
     },
   };
   return {
@@ -618,6 +618,39 @@ describe('GET /sessions/:id/events', () => {
       expect(listenersAtAppend).toBe(0);
       expect(await listeners()).toBe(1);
       expect(stream.seqs()).toEqual([1, 2, 3]);
+    });
+
+    it('count how long the feed is down, from its loss until it listens again', async () => {
+      const name = `it-listener-${randomUUID().slice(0, 8)}`;
+      const logs = captureLogs();
+      const subscription = createDatabaseEventFeed({
+        url: bed.harness.appUrl,
+        logger: createLogger({ log: { level: 'info' } }, logs.stream),
+        applicationName: name,
+        minDelayMs: 300,
+      }).start({ onAppend: () => undefined, onReset: () => undefined });
+      try {
+        await subscription.ready;
+        expect(subscription.downMs()).toBe(0);
+
+        await bed.harness.database.db.execute(
+          sql`select pg_terminate_backend(pid) from pg_stat_activity where application_name = ${name}`,
+        );
+        await waitFor(() => subscription.downMs() > 50, 5_000, 5);
+        await waitFor(() => subscription.downMs() === 0, 5_000, 5);
+
+        expect(logs.lines).toMatchObject([
+          { component: 'event-feed', msg: 'listening for new events' },
+          {
+            component: 'event-feed',
+            msg: 'event listener lost, reconnecting',
+            errorCode: '57P01',
+          },
+          { component: 'event-feed', msg: 'listening for new events' },
+        ]);
+      } finally {
+        await subscription.close();
+      }
     });
 
     it('back off exponentially up to a limit while the database is unreachable', async () => {

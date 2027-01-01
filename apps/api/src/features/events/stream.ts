@@ -82,6 +82,7 @@ function within(work: Promise<unknown>, timeoutMs: number): Promise<boolean> {
 export function openEventStream(input: EventStreamInput): EventStream {
   const { response, log, sessionId, settings } = input;
   const ended = Promise.withResolvers<undefined>();
+  const openedAt = performance.now();
   let cursor = input.after;
   let runId = input.runId;
   let dirty = false;
@@ -113,6 +114,7 @@ export function openEventStream(input: EventStreamInput): EventStream {
         resumeAfter: input.after,
         lastSeq: cursor,
         reason: reason === 'settled' && input.isShuttingDown() ? 'shutdown' : reason,
+        durationMs: Math.round(performance.now() - openedAt),
       },
       'event stream closed',
     );

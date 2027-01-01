@@ -3,9 +3,22 @@ import type { IncomingMessage } from 'node:http';
 
 import type { Principal } from '@caselens/contracts';
 import type { FastifyBaseLogger, FastifyRequest, FastifyServerOptions } from 'fastify';
-import { pino, type DestinationStream, type Logger } from 'pino';
+import { pino, type DestinationStream, type LogFn, type Logger, type LoggerOptions } from 'pino';
 
 import type { Config } from '../config';
+import { describeFailure } from './describe-failure';
+import { currentLogFields, type LogFields } from './log-fields';
+import { routeOf } from './request-log';
+
+export { describeFailure, type FailureFields } from './describe-failure';
+export { addLogFields, withLogFields, type LogComponent, type LogFields } from './log-fields';
+export {
+  RequestLogController,
+  logAbortedRequest,
+  openLogScope,
+  resumeLogScope,
+  routeOf,
+} from './request-log';
 
 export const REQUEST_ID_HEADER = 'x-request-id';
 
@@ -33,10 +46,7 @@ export function logSensitiveRead(
   request: Pick<FastifyRequest, 'log' | 'method' | 'routeOptions'>,
   principal: Pick<Principal, 'userId'>,
 ): void {
-  request.log.info(
-    { userId: principal.userId, route: `${request.method} ${request.routeOptions.url ?? ''}` },
-    'sensitive read',
-  );
+  request.log.info({ userId: principal.userId, route: routeOf(request) }, 'sensitive read');
 }
 
 /** Logs a refusal; past its lines per minute it counts them and reports the count on the next. */
@@ -76,25 +86,17 @@ export function createRefusalLog({
 
 interface LoggedRequest {
   readonly method?: string;
-  readonly url?: string;
   readonly host?: string;
   readonly ip?: string;
 }
 
-/** Fastify's request fields with the path only: a query string can hold free text (ADR 0014, D6). */
+/** Fastify's request fields without the URL: its path holds ids and its query free text. */
 export function describeRequest(request: LoggedRequest) {
-  const url = request.url ?? '';
-  const query = url.indexOf('?');
-  return {
-    method: request.method,
-    url: query === -1 ? url : url.slice(0, query),
-    host: request.host,
-    remoteAddress: request.ip,
-  };
+  return { method: request.method, host: request.host, remoteAddress: request.ip };
 }
 
-/** Gives each request's logger `describeRequest`, which Fastify's own request lines then use. */
-export const requestLoggerWithoutQuery: NonNullable<FastifyServerOptions['childLoggerFactory']> = (
+/** Gives each request's logger `describeRequest`. */
+export const requestLoggerWithoutUrl: NonNullable<FastifyServerOptions['childLoggerFactory']> = (
   logger,
   bindings,
   options,
@@ -104,143 +106,56 @@ export const requestLoggerWithoutQuery: NonNullable<FastifyServerOptions['childL
     serializers: { ...options.serializers, req: describeRequest },
   });
 
+interface LineContext {
+  readonly bound: object;
+  readonly scope: LogFields;
+}
+
+/** The scope's fields, then the line's own; a name the logger already carries is not repeated. */
+function mergeFields(line: object, context: object): object {
+  const { bound, scope } = context as LineContext;
+  return Object.fromEntries(
+    Object.entries({ ...scope, ...line }).filter(([name]) => !Object.hasOwn(bound, name)),
+  );
+}
+
+const NO_TEXT = 'a failure was logged without a text';
+
+/** pino takes an error's message as the text of a line that has none; such a line gets this one. */
+function withoutErrorMessage(this: Logger, args: Parameters<LogFn>, method: LogFn): void {
+  const [first, text] = args;
+  if (first instanceof Error) {
+    method.call(this, describeFailure(first), text ?? NO_TEXT);
+  } else if (text === undefined && typeof first === 'object' && first !== null && 'err' in first) {
+    method.call(this, first, NO_TEXT);
+  } else {
+    method.apply(this, args);
+  }
+}
+
+/**
+ * The only way out of the API for a line of text. Never given to it (ADR 0014, D6):
+ * - `config` secrets, the `cookie`, `set-cookie` and `x-csrf-token` headers, a password, an email,
+ *   a person's name;
+ * - `messages.content` and `messages.interaction`, a surface or a patch, a prompt, the model's text;
+ * - a tool's arguments and result, a dataset's rows;
+ * - `actions.args`, `summary` and `decisionReason`, `approvals.reason`;
+ * - `request.url`, `query`, `params` and `body`; an error's `message`, query, values and `detail`.
+ */
 export function createLogger(config: Pick<Config, 'log'>, destination?: DestinationStream): Logger {
-  const options = {
+  const options: LoggerOptions = {
     level: config.log.level,
     base: { service: 'caselens-api' },
     redact: { paths: REDACTED_PATHS, censor: '[REDACTED]' },
     serializers: { err: describeFailure, error: describeFailure },
+    mixin: (_line, _level, logger): LineContext => ({
+      bound: logger.bindings(),
+      scope: currentLogFields(),
+    }),
+    mixinMergeStrategy: mergeFields,
+    hooks: { logMethod: withoutErrorMessage },
   };
   return destination ? pino(options, destination) : pino(options);
-}
-
-export interface FailureFields {
-  readonly errorName: string;
-  readonly causeName?: string;
-  readonly errorCode?: string;
-  readonly constraint?: string;
-  readonly table?: string;
-  readonly issueCodes?: readonly string[];
-  readonly providerStatus?: number;
-  readonly providerErrorType?: string;
-  readonly providerRequestId?: string;
-  readonly providerReason?: string;
-  readonly stack?: string;
-}
-
-const MAX_CAUSES = 10;
-const IDENTIFIER = /^[\w.$-]{1,128}$/;
-
-const identifier = (value: unknown): string | undefined =>
-  typeof value === 'string' && IDENTIFIER.test(value) ? value : undefined;
-
-const nameOf = (error: Error): string =>
-  identifier(error.name === 'Error' ? error.constructor.name : error.name) ?? 'Error';
-
-function causesOf(error: Error): Error[] {
-  const chain = [error];
-  for (let cause = error.cause; cause instanceof Error && chain.length < MAX_CAUSES;) {
-    chain.push(cause);
-    cause = cause.cause;
-  }
-  return chain;
-}
-
-/** The frames only. The header repeats the message, which may hold any text, so it is cut. */
-function framesOf(error: Error): string | undefined {
-  const { stack, message } = error;
-  if (typeof stack !== 'string') return undefined;
-  const at = message === '' ? stack.indexOf('\n') : stack.indexOf(message);
-  if (at === -1) return undefined;
-  const frames = stack
-    .slice(at + (message === '' ? 0 : message.length))
-    .split('\n')
-    .filter((line) => /^\s+at \S/.test(line))
-    .map((line) => line.trim());
-  return frames.length > 0 ? frames.join('\n') : undefined;
-}
-
-function issueCodesOf(chain: readonly Error[]): string[] | undefined {
-  for (const error of chain) {
-    const { issues } = error as { issues?: unknown };
-    if (Array.isArray(issues)) {
-      return issues.flatMap((issue: unknown) => {
-        const code = identifier((issue as { code?: unknown } | null)?.code);
-        return code === undefined ? [] : [code];
-      });
-    }
-  }
-  return undefined;
-}
-
-type ProviderFields = Pick<
-  FailureFields,
-  'providerStatus' | 'providerErrorType' | 'providerRequestId' | 'providerReason'
->;
-
-const PROVIDER_REASON = /^[a-z_]{1,32}$/;
-
-/**
- * The status, error type, request id and reason `@caselens/agent` keeps of a model provider
- * failure. The reason is a value from that package's fixed list, never provider text.
- */
-function providerFieldsOf(chain: readonly Error[]): ProviderFields {
-  const link = chain.find((error) => error.name === 'ProviderFailure');
-  if (link === undefined) return {};
-  const { providerStatus, providerErrorType, providerRequestId, providerReason } = link as {
-    providerStatus?: unknown;
-    providerErrorType?: unknown;
-    providerRequestId?: unknown;
-    providerReason?: unknown;
-  };
-  const status =
-    typeof providerStatus === 'number' &&
-    Number.isInteger(providerStatus) &&
-    providerStatus >= 100 &&
-    providerStatus <= 599
-      ? providerStatus
-      : undefined;
-  const type = identifier(providerErrorType);
-  const requestId = identifier(providerRequestId);
-  const reason =
-    typeof providerReason === 'string' && PROVIDER_REASON.test(providerReason)
-      ? providerReason
-      : undefined;
-  return {
-    ...(status === undefined ? {} : { providerStatus: status }),
-    ...(type === undefined ? {} : { providerErrorType: type }),
-    ...(requestId === undefined ? {} : { providerRequestId: requestId }),
-    ...(reason === undefined ? {} : { providerReason: reason }),
-  };
-}
-
-/**
- * What a log line may say about a failure (ADR 0014, D6): names, codes, identifiers and stack
- * frames. Never a message: a message, a cause's message, a query and its parameters, and the
- * PostgreSQL `detail`, `where` and `hint` fields can each carry case or customer text.
- */
-export function describeFailure(error: unknown): FailureFields {
-  if (!(error instanceof Error)) return { errorName: 'NonError' };
-  const chain = causesOf(error);
-  const coded = chain.findLast((link) => identifier((link as { code?: unknown }).code));
-  const innermost = chain.at(-1);
-  const fields = coded as { code?: unknown; constraint?: unknown; table?: unknown } | undefined;
-  const causeName = innermost && innermost !== error ? nameOf(innermost) : undefined;
-  const errorCode = identifier(fields?.code);
-  const constraint = identifier(fields?.constraint);
-  const table = identifier(fields?.table);
-  const issueCodes = issueCodesOf(chain);
-  const stack = framesOf(error);
-  return {
-    errorName: nameOf(error),
-    ...(causeName === undefined ? {} : { causeName }),
-    ...(errorCode === undefined ? {} : { errorCode }),
-    ...(constraint === undefined ? {} : { constraint }),
-    ...(table === undefined ? {} : { table }),
-    ...(issueCodes === undefined ? {} : { issueCodes }),
-    ...providerFieldsOf(chain),
-    ...(stack === undefined ? {} : { stack }),
-  };
 }
 
 export function generateRequestId(req: Pick<IncomingMessage, 'headers'>): string {

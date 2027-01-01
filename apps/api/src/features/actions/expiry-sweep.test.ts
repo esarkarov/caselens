@@ -75,7 +75,7 @@ describe('approval expiry timer', () => {
     expect(
       error.mock.calls.every(([, message]) => message === 'approval expiry sweep failed'),
     ).toBe(true);
-    actions.stopExpirySweep();
+    await actions.stopExpirySweep();
   });
 
   it('keeps a single timer when started twice, and none after it stops', async () => {
@@ -86,7 +86,7 @@ describe('approval expiry timer', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(queries).toHaveBeenCalledTimes(3);
 
-    actions.stopExpirySweep();
+    await actions.stopExpirySweep();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(queries).toHaveBeenCalledTimes(3);
     expect(vi.getTimerCount()).toBe(0);

@@ -13,13 +13,15 @@ import {
   type Database,
   type Executor,
 } from '@caselens/db';
-import { betterAuth } from 'better-auth';
+import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { fromNodeHeaders } from 'better-auth/node';
 import { organization as organizationPlugin } from 'better-auth/plugins';
 import { createAccessControl } from 'better-auth/plugins/access';
 import { defaultStatements } from 'better-auth/plugins/organization/access';
+import type { Logger } from 'pino';
 
+import { describeFailure, type LogFields } from '../logging';
 import { assertMemberName } from '../member-name';
 import { createCsrfTokens, type CsrfTokens, type TokenSession } from './csrf';
 
@@ -91,6 +93,31 @@ export interface AuthOptions {
   db: Database;
   secret: string;
   appBaseUrl: string;
+  /** Without one, as in a script or a test, what Better Auth reports is dropped. */
+  logger?: Logger;
+}
+
+type BetterAuthLogger = NonNullable<BetterAuthOptions['logger']>;
+
+/**
+ * Better Auth writes to the console by default: whole errors, with the query and its values. Here
+ * its text never passes. A failed sign-in has its own line, so of the warnings only the one about
+ * the secret is kept.
+ */
+function betterAuthLogger(logger: Logger | undefined): BetterAuthLogger {
+  if (!logger) return { disabled: true };
+  const log = logger.child({ component: 'auth' } satisfies LogFields);
+  return {
+    level: 'warn',
+    log(level, message, ...details: unknown[]) {
+      if (level === 'error') {
+        const failure = details.find((detail) => detail instanceof Error);
+        log.error(failure ? describeFailure(failure) : {}, 'better auth reported an error');
+      } else if (level === 'warn' && message.includes('low-entropy')) {
+        log.warn('BETTER_AUTH_SECRET is weak: use a randomly generated one');
+      }
+    },
+  };
 }
 
 /** The bound of `Member.email` in `contracts`. */
@@ -116,8 +143,11 @@ function withProductRole<T extends { role: string }>(
 const accessControl = createAccessControl(defaultStatements);
 const noOrganizationPermissions = accessControl.newRole({});
 
-function createBetterAuth({ db, secret, appBaseUrl }: AuthOptions) {
+function createBetterAuth({ db, secret, appBaseUrl, logger }: AuthOptions) {
   return betterAuth({
+    logger: betterAuthLogger(logger),
+    // Otherwise its router prints an unexpected error; thrown, it reaches the API's error handler.
+    onAPIError: { throw: true },
     appName: 'CaseLens',
     basePath: AUTH_BASE_PATH,
     baseURL: appBaseUrl,

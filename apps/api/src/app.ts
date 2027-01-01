@@ -1,5 +1,5 @@
 import type { Database } from '@caselens/db';
-import Fastify, { LogController, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 
 import { actionsRoutes } from './features/actions';
 import { auditRoutes } from './features/audit';
@@ -30,8 +30,12 @@ import { registerErrorHandling } from './platform/errors';
 import { API_PREFIX, SECURITY_HEADERS, healthRoutes, requireAllowedOrigin } from './platform/http';
 import {
   REQUEST_ID_HEADER,
+  RequestLogController,
   generateRequestId,
-  requestLoggerWithoutQuery,
+  logAbortedRequest,
+  openLogScope,
+  requestLoggerWithoutUrl,
+  resumeLogScope,
 } from './platform/logging';
 import { limitPrincipalRequests, type RateLimiter } from './platform/rate-limit';
 import type { AgentRuntime } from './runtime';
@@ -73,15 +77,19 @@ export function buildApp({
     loggerInstance: logger,
     genReqId: generateRequestId,
     requestIdHeader: false,
-    logController: new LogController({ requestIdLogLabel: 'requestId' }),
-    childLoggerFactory: requestLoggerWithoutQuery,
+    logController: new RequestLogController(),
+    childLoggerFactory: requestLoggerWithoutUrl,
     return503OnClosing: true,
   });
 
   app.decorateRequest('principal', null);
   app.decorateRequest('authSession', null);
   app.decorateRequest('rateLimitReceipt', null);
+  app.decorateRequest('logScope', null);
   const checkToken = createCsrfCheck(auth.csrf);
+  app.addHook('onRequest', openLogScope);
+  app.addHook('preValidation', resumeLogScope);
+  app.addHook('onRequestAbort', logAbortedRequest);
   app.addHook('onRequest', (request, reply, done) => {
     void reply.header(REQUEST_ID_HEADER, request.id).headers(SECURITY_HEADERS);
     done();
@@ -147,6 +155,7 @@ export function buildApp({
   void app.register(healthRoutes, {
     prefix: API_PREFIX,
     checkDatabase: () => database.ping(),
+    eventFeedDownMs: () => feed?.downMs() ?? 0,
   });
   void app.register(authRoutes, {
     auth,

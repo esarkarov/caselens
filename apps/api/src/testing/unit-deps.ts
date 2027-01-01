@@ -59,7 +59,7 @@ export function fakeAuthPort(
 }
 
 export const silentEventFeed: EventFeed = {
-  start: () => ({ ready: Promise.resolve(), close: () => Promise.resolve() }),
+  start: () => ({ ready: Promise.resolve(), downMs: () => 0, close: () => Promise.resolve() }),
 };
 
 export function unitTestDeps(overrides: Partial<AppDeps> = {}): AppDeps {

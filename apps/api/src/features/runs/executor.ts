@@ -256,6 +256,10 @@ export function startRunExecutor(
   });
 
   const hooks: AgentHooks = {
+    onModelWarnings(warningCodes) {
+      log.warn({ warningCodes }, 'the model SDK reported warnings');
+    },
+
     async onToolStarted(event) {
       pending.set(event.toolCallId, {
         argsHash: hashJson(event.args),

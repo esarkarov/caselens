@@ -25,7 +25,14 @@ import {
   validationFailed,
 } from '../../platform/errors';
 import { canonicalJson } from '../../platform/hashing';
-import { createRefusalLog, describeFailure } from '../../platform/logging';
+import {
+  addLogFields,
+  createRefusalLog,
+  describeFailure,
+  withLogFields,
+  type LogFields,
+} from '../../platform/logging';
+import { createSweep } from '../../platform/sweep';
 import type { ActionsService, DecisionNote } from '../actions';
 import type { AuditService } from '../audit';
 import type { CaseDataSource, CasesService } from '../cases';
@@ -147,7 +154,6 @@ export function createRunsService(db: Database, deps: RunsDeps) {
   const active = new Map<string, RunExecutor>();
   const admissions = new Set<Promise<unknown>>();
   let closing = false;
-  let reaperTimer: NodeJS.Timeout | undefined;
 
   const env: RunEnv = {
     db,
@@ -295,6 +301,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     const session = await deps.sessions.getSessionForOrg(principal.organizationId, run.sessionId);
     try {
       const found = await deps.cases.getVisible(principal, session.caseId);
+      addLogFields({ sessionId: session.id, runId: run.id });
       return { run, caseId: session.caseId, summary: CaseSummary.parse(found) };
     } catch (error) {
       if (error instanceof AppError && error.code === 'not_found') throw notFound('Run');
@@ -330,19 +337,35 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     return run ? duplicateHandle(run, message) : undefined;
   };
 
-  const runLog = (run: Pick<RunRow, 'id' | 'organizationId' | 'sessionId'>, requestId: string) =>
-    deps.logger.child({
-      requestId,
-      runId: run.id,
-      organizationId: run.organizationId,
-      sessionId: run.sessionId,
-    });
+  const runFields = (run: Pick<RunRow, 'id' | 'organizationId' | 'sessionId'>): LogFields => ({
+    runId: run.id,
+    organizationId: run.organizationId,
+    sessionId: run.sessionId,
+  });
 
-  const reap = async (organizationId?: string): Promise<number> => {
+  /** Starts the executor outside the request's log scope: a run outlives its request. */
+  const drive = (
+    row: RunRow,
+    context: Omit<RunContext, 'log'>,
+    options: Parameters<typeof startRunExecutor>[2],
+    started: (log: Logger) => void,
+  ): Promise<RunSummary> => {
+    addLogFields({ runId: row.id });
+    const fields: LogFields = { requestId: context.requestId, ...runFields(row) };
+    return withLogFields(fields, () => {
+      const log = deps.logger.child(fields);
+      started(log);
+      return track(row.id, startRunExecutor(env, { ...context, log }, options));
+    });
+  };
+
+  const reap = async (organizationId?: string, isStopping = () => false): Promise<number> => {
     const cutoff = new Date(now().getTime() - deps.staleAfterMs);
     const stale = await repository.findStale(db, cutoff, REAP_BATCH, organizationId);
     let reaped = 0;
     for (const candidate of stale) {
+      if (isStopping()) break;
+      const log = deps.logger.child(runFields(candidate));
       try {
         let abandoned: RunExecutor | undefined;
         const interrupted = await deps.sessions.inLockedTransaction(
@@ -378,21 +401,29 @@ export function createRunsService(db: Database, deps: RunsDeps) {
         );
         if (interrupted) {
           reaped += 1;
-          runLog(candidate, 'reaper').warn('stale run marked interrupted');
+          log.warn('stale run marked interrupted');
           if (abandoned) {
             abandoned.stop({ kind: 'lost' });
             release(candidate.id, abandoned);
           }
         }
       } catch (error) {
-        runLog(candidate, 'reaper').error(describeFailure(error), 'stale run could not be reaped');
+        log.error(describeFailure(error), 'stale run could not be reaped');
       }
     }
     return reaped;
   };
 
   /** Every organization: the process reaper only (ADR 0007 amendment). */
-  const reapAll = (): Promise<number> => reap();
+  const reapAll = (isStopping?: () => boolean): Promise<number> => reap(undefined, isStopping);
+
+  const reaper = createSweep({
+    component: 'run-reaper',
+    pass: reapAll,
+    onError: (error) => {
+      deps.logger.error(describeFailure(error), 'run reaper failed');
+    },
+  });
 
   const blocksFor = (
     interaction: JsonObject | null,
@@ -515,7 +546,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     if (!row) throw notFound('Run');
     const notes = await deps.actions.listRecentDecisions(organizationId, session.id);
     const history = await deps.actions.readHistory(organizationId, session.id);
-    const context: RunContext = {
+    const context: Omit<RunContext, 'log'> = {
       organizationId,
       sessionId: session.id,
       caseId: session.caseId,
@@ -530,13 +561,11 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       policyVersionId: policyVersion?.id ?? null,
       priorDatasets: [],
       baseUsage: { inputTokens: 0, outputTokens: 0 },
-      log: runLog(row, admission.requestId),
     };
-    context.log.info(
-      admitted.uncostedRuns > 0 ? { uncostedRunsThisMonth: admitted.uncostedRuns } : {},
-      'run started',
-    );
-    const done = track(runId, startRunExecutor(env, context, { enterGathering: true }));
+    const { uncostedRuns } = admitted;
+    const done = drive(row, context, { enterGathering: true }, (log) => {
+      log.info(uncostedRuns > 0 ? { uncostedRunsThisMonth: uncostedRuns } : {}, 'run started');
+    });
     return { run: toRunSummary(row), messageId, duplicate: false, done };
   };
 
@@ -680,7 +709,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     }
     if (!resumed) throw conflict('Only an interrupted run can be retried');
 
-    const context: RunContext = {
+    const context: Omit<RunContext, 'log'> = {
       organizationId: run.organizationId,
       sessionId: run.sessionId,
       caseId,
@@ -695,10 +724,10 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       policyVersionId: run.policyVersionId,
       priorDatasets,
       baseUsage: { inputTokens: run.inputTokens, outputTokens: run.outputTokens },
-      log: runLog(run, requestId),
     };
-    context.log.info({ datasets: priorDatasets.length }, 'run retried');
-    const done = track(run.id, startRunExecutor(env, context, { enterGathering: false }));
+    const done = drive(resumed, context, { enterGathering: false }, (log) => {
+      log.info({ datasets: priorDatasets.length }, 'run retried');
+    });
     return {
       run: toRunSummary(resumed),
       messageId: userMessage?.id ?? '',
@@ -720,7 +749,7 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       const { run } = await loadVisibleRun(principal, runId);
       const local = holder(run);
       if (local) {
-        runLog(run, requestId).info('cancelling run');
+        deps.logger.info({ requestId, ...runFields(run) }, 'cancelling run');
         local.stop({ kind: 'cancelled', by: { userId: principal.userId, requestId } });
         const row = await local.done;
         if (!row) throw notFound('Run');
@@ -777,20 +806,12 @@ export function createRunsService(db: Database, deps: RunsDeps) {
     reapInOrganization: (organizationId: string): Promise<number> => reap(organizationId),
 
     startReaper(intervalMs: number): void {
-      if (reaperTimer) return;
-      const tick = () => {
-        reapAll().catch((err: unknown) => {
-          deps.logger.error(describeFailure(err), 'run reaper failed');
-        });
-      };
-      tick();
-      reaperTimer = setInterval(tick, intervalMs);
+      reaper.start(intervalMs);
     },
 
     async shutdown(graceMs: number): Promise<void> {
       closing = true;
-      if (reaperTimer) clearInterval(reaperTimer);
-      reaperTimer = undefined;
+      const reaperStopped = reaper.stop();
       let timer: NodeJS.Timeout | undefined;
       const timedOut = new Promise<void>((resolve) => {
         timer = setTimeout(resolve, graceMs);
@@ -799,7 +820,8 @@ export function createRunsService(db: Database, deps: RunsDeps) {
         await Promise.race([Promise.allSettled([...admissions]), timedOut]);
         const executors = [...active.values()];
         for (const executor of executors) executor.stop({ kind: 'shutdown' });
-        await Promise.race([Promise.allSettled(executors.map((e) => e.done)), timedOut]);
+        const ended = Promise.allSettled([reaperStopped, ...executors.map((e) => e.done)]);
+        await Promise.race([ended, timedOut]);
       } finally {
         clearTimeout(timer);
       }

@@ -2,7 +2,7 @@ import { listenOnChannel, notifyChannel, type Executor } from '@caselens/db';
 import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
 
-import { describeFailure } from '../../platform/logging';
+import { describeFailure, type LogFields } from '../../platform/logging';
 
 export const EVENT_CHANNEL = 'caselens_events';
 export const EVENT_LISTENER_NAME = 'caselens-event-listener';
@@ -33,6 +33,8 @@ export interface EventFeedHandlers {
 
 export interface EventFeedSubscription {
   readonly ready: Promise<void>;
+  /** How long no notice could arrive, in milliseconds; `0` while it listens. */
+  downMs(): number;
   close(): Promise<void>;
 }
 
@@ -49,10 +51,14 @@ export interface DatabaseEventFeedOptions {
 }
 
 export function createDatabaseEventFeed(options: DatabaseEventFeedOptions): EventFeed {
-  const { logger, applicationName = EVENT_LISTENER_NAME, ...connection } = options;
+  const { applicationName = EVENT_LISTENER_NAME, logger: parent, ...connection } = options;
+  const logger = parent.child({ component: 'event-feed' } satisfies LogFields);
   return {
     start(handlers) {
-      return listenOnChannel({
+      let downSince: number | undefined = performance.now();
+      const downMs = () =>
+        downSince === undefined ? 0 : Math.round(performance.now() - downSince);
+      const listener = listenOnChannel({
         ...connection,
         applicationName,
         channel: EVENT_CHANNEL,
@@ -62,13 +68,19 @@ export function createDatabaseEventFeed(options: DatabaseEventFeedOptions): Even
           else logger.warn('ignored a malformed event notice');
         },
         onListening() {
-          logger.info('listening for new events');
+          logger.info({ downMs: downMs() }, 'listening for new events');
+          downSince = undefined;
           handlers.onReset();
         },
         onError(err) {
-          logger.warn(describeFailure(err), 'event listener lost, reconnecting');
+          downSince ??= performance.now();
+          logger.warn(
+            { ...describeFailure(err), downMs: downMs() },
+            'event listener lost, reconnecting',
+          );
         },
       });
+      return { ready: listener.ready, downMs, close: () => listener.close() };
     },
   };
 }
