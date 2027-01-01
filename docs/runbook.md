@@ -143,6 +143,21 @@ select coalesce(sum(cost_micros), 0) as spent, count(*) - count(cost_micros) as 
 
 The next start reads the new values; no restart is needed. The insert's other columns are the defaults of the run budgets; with a row already there only the two caps change.
 
+**Input budget and reservations (P7-S7a).** This replaces "The ceiling is checked at the start only, so runs already running can pass it by their own limits" above. `organization_settings.run_max_input_tokens` (default 200,000, more than 0) limits the input tokens of one attempt of a run; a request that would clearly pass it is not sent, and the run ends `failed budget_exceeded`. At a run start every active run counts with the most it can still cost, and the new run must fit beside them. When a run ends, its recorded cost counts instead. At 2 and 10 dollars per million tokens one run reserves 559,990 micro-units (0.56 dollars), so the default ceiling allows 89 active runs, and a ceiling below 559,990 lets no run of the real model start. What can still pass the ceiling is in the [ADR 0014 status note](adr/0014-phase-7-security-observability.md#status-note-2027-01-01-p7-s7a-built-and-a-correction-of-the-overshoot-above).
+
+- **A start is refused although less than the ceiling was spent:** look at the line `run start refused: an organization cap is reached`. With `reservingRuns`, other active runs hold a part of the ceiling; a place is free as soon as one of them ends. The message on the page and `Retry-After` still name the next month (backlog B153).
+- **A run whose process is gone** holds its part until the reaper marks it `interrupted`, with the default settings about 45 seconds after its last heartbeat.
+- **Order of an update:** stop the API, run `pnpm db:migrate`, then start the new API. The new API reads the new column with every read of the settings, so on a database without it no run starts and no approval is requested.
+
+```sql
+-- The input budget of one organization that has a settings row:
+update organization_settings set run_max_input_tokens = 300000 where organization_id = '<organizationId>';
+-- The active runs, which the check counts with their worst case:
+select id, status, attempt, cost_micros, budgets ->> 'maxInputTokens' as max_input_tokens from runs
+  where organization_id = '<organizationId>'
+    and status in ('queued', 'gathering', 'analyzing', 'composing', 'validating');
+```
+
 **Kill switch.** `AGENT_KILL_SWITCH=on` turns every model call off. The API starts without `AGENT_MODEL` or `AGENT_API_KEY` and logs `kill switch on (AGENT_KILL_SWITCH=on): …` once at start. A run still starts and counts toward the daily cap: it enters `gathering`, says in the run's text and in an agent message that the view was made from the case facts without the AI model, publishes the template fallback and ends `awaiting_user` with 0 tokens and a cost of 0. No request leaves for the provider. `pnpm agent:smoke` honours it too. The setting is read at start: change it in `.env`, then restart. The restart is a graceful shutdown, so runs active at that moment end `interrupted`; a retry after the restart runs under the new setting (with the switch on, it publishes the fallback).
 
 **Interrupted runs.** After an API crash the reaper marks the run `interrupted` (event `run.error {interrupted}`) once its heartbeat is stale; a graceful shutdown does it at once. A run holds the session's single active slot until it ends or is interrupted. Retry (`POST /runs/:id/retry`) resumes an interrupted run from `gathering` and keeps the datasets already stored. To inspect, query `runs` where `status = 'interrupted'`. The API must be started after `pnpm db:migrate` (the reaper reads `runs`).
