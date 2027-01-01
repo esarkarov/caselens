@@ -284,11 +284,12 @@ describe('a reply that was written before a rejection', () => {
     mount();
     await screen.findByText(WARNING);
 
-    const send = screen.getByRole('button', { name: 'Send for approval' });
+    const send = screen.getByRole('button', { name: 'Send reply…' });
     await waitFor(() => {
       expect(send).not.toHaveAttribute('aria-disabled');
     });
     await user.click(send);
+    await user.click(screen.getByRole('button', { name: 'Send reply' }));
 
     expect(server.sent.filter((path) => path.endsWith('/actions'))).toHaveLength(1);
     await waitFor(() => {

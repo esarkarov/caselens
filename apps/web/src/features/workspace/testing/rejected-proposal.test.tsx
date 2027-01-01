@@ -143,7 +143,7 @@ function mount() {
 }
 
 const decided = () => screen.findByRole('group', { name: 'Decided by a person' });
-const dialog = () => screen.getByRole('dialog', { name: 'Reject this proposal' });
+const dialog = () => screen.getByRole('dialog', { name: 'Reject this proposal?' });
 const confirm = () => within(dialog()).getByRole('button', { name: 'Reject proposal' });
 const field = () => within(dialog()).getByLabelText('Reason');
 const result = () => screen.getByRole('status', { name: 'Action result' });

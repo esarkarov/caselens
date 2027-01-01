@@ -1,3 +1,5 @@
+import type { Interaction } from '@caselens/contracts';
+
 /**
  * The renderer's own rules for passages (`packages/renderer/src/passages.ts`), which it does not
  * export. `passages.test.tsx` renders a view and holds the two together.
@@ -13,5 +15,18 @@ export function showPassage(elementId: string): void {
     ?.dispatchEvent(new Event(SHOW_PASSAGE, { bubbles: true }));
 }
 
-/** Whether a person has changed a reply draft; the renderer marks the field and keeps its text. */
-export const hasUnsentReply = (): boolean => document.querySelector('[data-unsent-reply]') !== null;
+const carries = ({ elementId, payload }: Interaction, field: HTMLTextAreaElement): boolean =>
+  document.getElementById(passageAnchor(elementId))?.contains(field) === true &&
+  payload !== null &&
+  typeof payload === 'object' &&
+  'body' in payload &&
+  payload.body === field.value;
+
+/**
+ * Whether a person has changed a reply draft; the renderer marks the field and keeps its text. A
+ * text that the `carried` request sends as it stands does not count: the agent works with it.
+ */
+export const hasUnsentReply = (carried: Interaction | null = null): boolean =>
+  [...document.querySelectorAll<HTMLTextAreaElement>('textarea[data-unsent-reply]')].some(
+    (field) => carried === null || !carries(carried, field),
+  );

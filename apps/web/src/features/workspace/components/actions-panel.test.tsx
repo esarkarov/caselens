@@ -266,10 +266,12 @@ async function approve(user: ReturnType<typeof userEvent.setup>) {
 
 const isRefund = (body: unknown) => ActionRequest.parse(body).elementId === 'refund';
 
-const sendButton = () => screen.getByRole('button', { name: 'Send for approval' });
+const sendButton = () => screen.getByRole('button', { name: 'Send reply…' });
 
 async function sendDraft(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await usable('Send for approval'));
+  await user.click(await usable('Send reply…'));
+  const asked = screen.getByRole('dialog', { name: 'Send this reply to the customer?' });
+  await user.click(within(asked).getByRole('button', { name: 'Send reply' }));
 }
 
 const ANSWERED = 'Not available: the server already answered this proposal.';
@@ -295,7 +297,7 @@ type RejectSource = 'card' | 'panel';
 const NOUNS = { card: 'proposal', panel: 'request' } as const;
 
 const dialog = (source: RejectSource = 'panel') =>
-  screen.getByRole('dialog', { name: `Reject this ${NOUNS[source]}` });
+  screen.getByRole('dialog', { name: `Reject this ${NOUNS[source]}?` });
 const confirmReject = (source: RejectSource) =>
   within(dialog(source)).getByRole('button', { name: `Reject ${NOUNS[source]}` });
 

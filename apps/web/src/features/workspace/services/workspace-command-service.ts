@@ -58,6 +58,11 @@ export class WorkspaceCommandService {
     return this.#pending !== null;
   }
 
+  /** What `retry` would send, if that starts a run. */
+  get pendingInteraction(): Interaction | null {
+    return this.#pending?.route === 'agent' ? this.#pending.interaction : null;
+  }
+
   /** The offers that the server has settled, by `offerKeyOf`. */
   get answered(): ReadonlySet<string> {
     return this.#answered;

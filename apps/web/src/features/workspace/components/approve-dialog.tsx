@@ -1,8 +1,11 @@
 'use client';
 
-import { useRef } from 'react';
+import type { ActionId } from '@caselens/contracts';
+import { useId, useRef } from 'react';
 
 import { Button } from '@/shared/ui/button';
+import { cn } from '@/shared/ui/cn';
+import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { Modal, ModalActions, ModalCancel } from '@/shared/ui/modal';
 import { unbroken } from '@/shared/ui/unbroken';
 
@@ -20,7 +23,48 @@ export interface ApproveDialogProps {
   readonly onShow: (elementId: string) => void;
 }
 
-/** The last look before an action that may run at once. Nothing is sent before Approve. */
+/** What the server does once the person confirms: only a refund has a limit. */
+const AFTER_CONFIRMING: Readonly<Record<ActionId, string>> = {
+  issueRefund:
+    'The server checks your limit. Within it, the refund runs at once. Above it, nothing runs before a person with a higher limit approves it.',
+  sendReply:
+    'It runs as soon as you confirm, and you cannot take it back. In this version sending is simulated: no message reaches the customer.',
+  escalateCase: 'No limit applies: it runs as soon as you approve.',
+  addNote: 'No limit applies: it runs as soon as you approve.',
+};
+
+/** The reply as the customer would get it. A long one scrolls here, so the buttons stay in sight. */
+function ReplyText({ children }: Readonly<{ children: string }>) {
+  const label = useId();
+  return (
+    <div className="flex min-h-0 flex-col gap-1">
+      <p id={label} className="text-label font-semibold text-ink">
+        Text of the reply
+      </p>
+      <div
+        role="region"
+        aria-labelledby={label}
+        // A region that scrolls has to be reached with the keyboard.
+        tabIndex={0}
+        className={cn(
+          'max-h-[40dvh] overflow-y-auto rounded-control border border-line bg-pane p-3 wrap-break-word whitespace-pre-line text-ink',
+          FOCUS_RING,
+        )}
+      >
+        {unbroken(children)}
+      </div>
+    </div>
+  );
+}
+
+const AgentReason = ({ children }: Readonly<{ children: string }>) => (
+  <div>
+    <p className="text-label font-semibold text-ink">Agent&apos;s reason</p>
+    <p className="wrap-break-word whitespace-pre-line text-ink2">{unbroken(children)}</p>
+  </div>
+);
+
+/** The last look before an action that may run at once. Nothing is sent before it is confirmed. */
 export function ApproveDialog({
   approval,
   warnings,
@@ -31,11 +75,12 @@ export function ApproveDialog({
   const cancel = useRef<HTMLButtonElement>(null);
   const [firstWarning] = warnings;
   const one = warnings.length === 1;
+  const reply = approval?.kind === 'reply';
   return (
     <Modal
       open={approval !== null}
-      title={`${approval?.summary ?? ''}?`}
-      description="The server checks your limit. Within it, the action runs at once."
+      title={reply ? 'Send this reply to the customer?' : `${approval?.summary ?? ''}?`}
+      description={approval === null ? '' : AFTER_CONFIRMING[approval.offer.actionId]}
       initialFocus={cancel}
       onDismiss={onCancel}
       focusAfterDismiss={(opener) => {
@@ -44,14 +89,10 @@ export function ApproveDialog({
         else if (approval !== null) showPassage(approval.elementId);
       }}
     >
-      {approval?.reason == null ? null : (
-        <div>
-          <p className="text-label font-semibold text-ink">Agent&apos;s reason</p>
-          <p className="wrap-break-word whitespace-pre-line text-ink2">
-            {unbroken(approval.reason)}
-          </p>
-        </div>
-      )}
+      {approval?.kind === 'reply' ? <ReplyText>{approval.text}</ReplyText> : null}
+      {approval?.kind === 'action' && approval.reason !== null ? (
+        <AgentReason>{approval.reason}</AgentReason>
+      ) : null}
       {firstWarning === undefined ? null : (
         <p>
           <PassageLink elementId={firstWarning} onShow={onShow}>
@@ -62,7 +103,7 @@ export function ApproveDialog({
       )}
       <ModalActions>
         <ModalCancel ref={cancel} />
-        <Button onClick={onConfirm}>Approve</Button>
+        <Button onClick={onConfirm}>{reply ? 'Send reply' : 'Approve'}</Button>
       </ModalActions>
     </Modal>
   );

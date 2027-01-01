@@ -1,5 +1,6 @@
 import {
   ActionRequest,
+  Interaction,
   newId,
   type ActionRecord,
   type ActionStatus,
@@ -13,13 +14,20 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Investigation } from '../components/investigation';
-import { FakeEventSource, caseRecord, sessionId, snapshot } from './fake-event-source';
+import {
+  FakeEventSource,
+  caseRecord,
+  sessionId,
+  snapshot,
+  type SnapshotRunStatus,
+} from './fake-event-source';
 
 const REFUND = {
   actionId: 'issueRefund',
   args: { orderId: 'HG-1002', amountMinor: 5700, currency: 'EUR' },
 } as const;
 const REPLY = { actionId: 'sendReply', args: { body: 'We refunded the order.' } } as const;
+const ESCALATE = { actionId: 'escalateCase', args: { reason: 'Locked account.' } } as const;
 const REFUND_SUMMARY = 'Refund 57.00 EUR on order HG-1002';
 const REPLY_SUMMARY = 'Send this email reply to the customer';
 const RATIONALE = 'The parcel arrived nine days late.';
@@ -44,6 +52,29 @@ const ELEMENTS: Surface['elements'] = {
     props: { text: 'The promised date was a holiday.', tone: 'warning' },
   },
   words: { id: 'words', type: 'Text', v: 1, props: { text: 'Warning: only words.' } },
+  escalate: {
+    id: 'escalate',
+    type: 'ApprovalCard',
+    v: 1,
+    props: { title: 'Escalate the case', rationale: 'The account is locked.', action: ESCALATE },
+  },
+  second: {
+    id: 'second',
+    type: 'DraftEditor',
+    v: 1,
+    props: { title: 'Second reply', channel: 'email', action: REPLY },
+  },
+  facts: {
+    id: 'facts',
+    type: 'Form',
+    v: 1,
+    props: {
+      title: 'Missing facts',
+      statePath: '/facts',
+      fields: [{ kind: 'text', name: 'tracking', label: 'Tracking number' }],
+      submitLabel: 'Send answers',
+    },
+  },
 };
 
 function view(children: readonly string[], rev = 1): Surface {
@@ -100,11 +131,14 @@ const server: {
   snapshot: SessionSnapshot;
   actions: SessionActionsResponse;
   answer: ActionRecord;
+  /** A request arrives, and its answer gets lost. */
+  lost: boolean;
   posted: { readonly path: string; readonly body: unknown }[];
 } = {
   snapshot: snapshot(0),
   actions: { surfaceRev: null, offers: [], actions: [] },
   answer: record('executed'),
+  lost: false,
   posted: [],
 };
 
@@ -122,10 +156,19 @@ const started = () => ({
   duplicate: false,
 });
 
-function show(children: readonly string[], offers: Offer[] = [refundOffer, replyOffer]) {
+interface Shown {
+  readonly actions?: ActionRecord[];
+  readonly run?: SnapshotRunStatus;
+}
+
+function show(
+  children: readonly string[],
+  offers: Offer[] = [refundOffer, replyOffer],
+  { actions = [], run }: Shown = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  server.snapshot = snapshot(1, null, { surface: view(children) });
-  server.actions = { surfaceRev: 1, offers, actions: [] };
+  server.snapshot = snapshot(1, run ?? null, { surface: view(children) });
+  server.actions = { surfaceRev: 1, offers, actions };
   render(
     <QueryClientProvider client={client}>
       <Investigation sessionId={sessionId} snapshot={server.snapshot} caseRecord={caseRecord} />
@@ -150,6 +193,7 @@ async function readingLine(text: string) {
 beforeEach(() => {
   server.posted = [];
   server.answer = record('executed');
+  server.lost = false;
   FakeEventSource.instances = [];
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal('EventSource', FakeEventSource);
@@ -159,7 +203,9 @@ beforeEach(() => {
       const path = new URL(request.url).pathname;
       let body: unknown = path.endsWith('/actions') ? server.actions : server.snapshot;
       if (request.method === 'POST') {
-        server.posted.push({ path, body: JSON.parse(await request.text()) as unknown });
+        const text = await request.text();
+        server.posted.push({ path, body: text === '' ? null : (JSON.parse(text) as unknown) });
+        if (server.lost) throw new TypeError('Failed to fetch');
         body = path.endsWith('/actions')
           ? { action: server.answer }
           : path.endsWith('/actions/decline')
@@ -384,13 +430,255 @@ describe('an edited reply beside another action', () => {
   });
 });
 
+describe('a command that starts a run beside a changed reply', () => {
+  const MORE = ' Sorry.';
+  const CHANGED = `${REPLY.args.body}${MORE}`;
+  const asking = () => screen.queryByRole('dialog', { name: 'Start a new run?' });
+  const activity = () => within(screen.getByRole('region', { name: 'Activity' }));
+  const requests = () => within(screen.getByRole('region', { name: 'Record' }));
+  const reply = () => screen.getByRole('region', { name: 'Reply' });
+  const draft = () => within(reply()).getByLabelText('Draft text');
+  const inSecond = () => within(screen.getByRole('region', { name: 'Second reply' }));
+  const waiting = { ...record('pending_approval'), args: { ...REFUND.args } };
+  const rejectRequest = () => requests().getByRole('button', { name: 'Reject this request' });
+
+  const commands = [
+    [
+      'Retry run',
+      ['reply'],
+      { run: 'interrupted' },
+      () => activity().getByRole('button', { name: 'Retry run' }),
+      '/retry',
+    ],
+    [
+      'the answers of a form',
+      ['reply', 'facts'],
+      {},
+      () => screen.getByRole('button', { name: 'Send answers' }),
+      '/interactions',
+    ],
+    [
+      'the revision of another reply',
+      ['reply', 'second'],
+      {},
+      () => inSecond().getByRole('button', { name: 'Request revision' }),
+      '/interactions',
+    ],
+  ] as const satisfies readonly (readonly [
+    string,
+    readonly string[],
+    Shown,
+    () => HTMLElement,
+    string,
+  ])[];
+
+  /** A revision needs a changed text, which it sends, so that text alone asks nothing. */
+  async function prepare(user: ReturnType<typeof show>, children: readonly string[]) {
+    if (children.includes('second')) await user.type(inSecond().getByLabelText('Draft text'), MORE);
+  }
+
+  it.each(commands)('%s asks first, and Stay keeps everything', async (...command) => {
+    const [, children, shown, button] = command;
+    const user = show(children, undefined, shown);
+    await screen.findByRole('region', { name: 'Reply' });
+    await prepare(user, children);
+    await user.type(draft(), MORE);
+    const opener = button();
+    await user.click(opener);
+
+    expect(asking()).toHaveAccessibleDescription('Your changes to the reply may be replaced.');
+    expect(server.posted).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Stay' }));
+
+    expect(asking()).not.toBeInTheDocument();
+    expect(draft()).toHaveValue(CHANGED);
+    await waitFor(() => {
+      expect(opener).toHaveFocus();
+      expect(opener).not.toHaveAttribute('aria-disabled');
+    });
+    expect(server.posted).toEqual([]);
+  });
+
+  it.each(commands)('%s goes out once after Start run', async (...command) => {
+    const [, children, shown, button, path] = command;
+    const user = show(children, undefined, shown);
+    await screen.findByRole('region', { name: 'Reply' });
+    await prepare(user, children);
+    await user.type(draft(), MORE);
+    await user.click(button());
+    await user.dblClick(screen.getByRole('button', { name: 'Start run' }));
+
+    await waitFor(() => {
+      expect(server.posted).toHaveLength(1);
+    });
+    expect(server.posted[0]?.path.endsWith(path)).toBe(true);
+    expect(asking()).not.toBeInTheDocument();
+  });
+
+  it.each(commands)('%s does not ask without a change', async (...command) => {
+    const [, children, shown, button] = command;
+    const user = show(children, undefined, shown);
+    await screen.findByRole('region', { name: 'Reply' });
+    await prepare(user, children);
+    await user.click(button());
+
+    expect(asking()).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(server.posted).toHaveLength(1);
+    });
+  });
+
+  it('the reject of a waiting request asks before the reason is typed', async () => {
+    const user = show(['refund', 'reply'], undefined, { actions: [waiting] });
+    await user.type(await screen.findByLabelText('Draft text'), MORE);
+    await user.click(rejectRequest());
+    expect(asking()).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Stay' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(rejectRequest());
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    const reason = await screen.findByRole('dialog', { name: 'Reject this request?' });
+    await user.click(within(reason).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => {
+      expect(rejectRequest()).toHaveFocus();
+    });
+    expect(server.posted).toEqual([]);
+    expect(draft()).toHaveValue(CHANGED);
+  });
+
+  it('a retry after a lost answer asks only for what it does not carry, and keeps its id', async () => {
+    server.lost = true;
+    const user = show(['reply']);
+    await user.type(await screen.findByLabelText('Draft text'), MORE);
+    await user.click(screen.getByRole('button', { name: 'Request revision' }));
+    const again = await screen.findByRole('button', { name: 'Retry the request' });
+    expect(asking()).not.toBeInTheDocument();
+
+    await user.click(again);
+    await waitFor(() => {
+      expect(server.posted).toHaveLength(2);
+    });
+    await waitFor(() => {
+      expect(again).not.toHaveAttribute('aria-disabled');
+    });
+
+    await user.type(draft(), ' Really.');
+    await user.click(again);
+    expect(asking()).toBeInTheDocument();
+    expect(server.posted).toHaveLength(2);
+    server.lost = false;
+    await user.click(screen.getByRole('button', { name: 'Start run' }));
+    await waitFor(() => {
+      expect(server.posted).toHaveLength(3);
+    });
+    const ids = server.posted.map(({ body }) => Interaction.parse(body).clientEventId);
+    expect(new Set(ids).size).toBe(1);
+  });
+});
+
+describe('the confirmation before a reply is sent', () => {
+  const sendButton = () => screen.getByRole('button', { name: 'Send reply…' });
+  const confirmation = () =>
+    screen.getByRole('dialog', { name: 'Send this reply to the customer?' });
+  const confirm = () => within(confirmation()).getByRole('button', { name: 'Send reply' });
+
+  async function open() {
+    const user = show(['reply'], [replyOffer]);
+    await waitFor(() => {
+      expect(sendButton()).not.toHaveAttribute('aria-disabled');
+    });
+    await user.click(sendButton());
+    return user;
+  }
+
+  it('shows the whole text, says what happens, and sends nothing yet', async () => {
+    await open();
+
+    expect(confirmation()).toHaveAccessibleDescription(
+      'It runs as soon as you confirm, and you cannot take it back. In this version sending is simulated: no message reaches the customer.',
+    );
+    expect(
+      within(confirmation()).getByRole('region', { name: 'Text of the reply' }),
+    ).toHaveTextContent(REPLY.args.body);
+    expect(within(confirmation()).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    expect(server.posted).toEqual([]);
+  });
+
+  it.each(['Cancel', '{Escape}'])('sends nothing on %s, and can be sent again', async (way) => {
+    const user = await open();
+    if (way === 'Cancel') {
+      await user.click(within(confirmation()).getByRole('button', { name: way }));
+    } else await user.keyboard(way);
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(sendButton()).toHaveFocus();
+      expect(sendButton()).not.toHaveAttribute('aria-disabled');
+    });
+    expect(server.posted).toEqual([]);
+    expect(result()).toBeEmptyDOMElement();
+  });
+
+  it('sends one request for two fast clicks, and names it in the result', async () => {
+    server.answer = record('executed', REPLY_SUMMARY);
+    await open();
+    const button = confirm();
+    act(() => {
+      button.click();
+      button.click();
+    });
+
+    await waitFor(() => {
+      expect(result()).toHaveTextContent(`Done: ${REPLY_SUMMARY}.`);
+    });
+    expect(server.posted).toHaveLength(1);
+    expect(ActionRequest.parse(server.posted[0]?.body)).toMatchObject({
+      elementId: 'reply',
+      args: REPLY.args,
+      surfaceRev: 1,
+    });
+  });
+
+  it('keeps an unknown result unknown, and its key for the retry', async () => {
+    server.lost = true;
+    const user = await open();
+    await user.click(confirm());
+    await waitFor(() => {
+      expect(result()).toHaveTextContent('No answer from the server, so nothing is shown as done.');
+    });
+    expect(result()).not.toHaveTextContent(/Done:|Not done/);
+
+    await user.click(await screen.findByRole('button', { name: 'Retry the request' }));
+    await waitFor(() => {
+      expect(server.posted).toHaveLength(2);
+    });
+    const keys = server.posted.map(({ body }) => ActionRequest.parse(body).idempotencyKey);
+    expect(new Set(keys).size).toBe(1);
+  });
+});
+
 describe('the confirmation before Approve', () => {
+  it('promises no limit for an escalation, which has none', async () => {
+    const summary = 'Escalate this case. Reason: locked account.';
+    const user = show(
+      ['escalate'],
+      [{ elementId: 'escalate', ...ESCALATE, summary, requiredRole: null, blocked: null }],
+    );
+    await user.click(await screen.findByRole('button', { name: `Approve ${summary}` }));
+
+    expect(screen.getByRole('dialog', { name: `${summary}?` })).toHaveAccessibleDescription(
+      'No limit applies: it runs as soon as you approve.',
+    );
+  });
+
   it('says what the server would do, with the agent’s reason apart, and focuses Cancel', async () => {
     const user = show(['refund', 'warning'], [refundOffer]);
     await user.click(await approveButton());
 
     expect(dialog()).toHaveAccessibleDescription(
-      'The server checks your limit. Within it, the action runs at once.',
+      'The server checks your limit. Within it, the refund runs at once. Above it, nothing runs before a person with a higher limit approves it.',
     );
     expect(dialog()).toHaveTextContent(`Agent's reason${RATIONALE}`);
     expect(dialog()).toHaveTextContent('1 warning in this view. Read it before you decide.');
@@ -505,18 +793,5 @@ describe('the confirmation before Approve', () => {
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(server.posted).toEqual([]);
-  });
-
-  it('is not asked before a reply is sent for approval', async () => {
-    server.answer = record('pending_approval', REPLY_SUMMARY);
-    const user = show(['reply'], [replyOffer]);
-    await readingLine('Decide:');
-    await user.click(screen.getByRole('button', { name: 'Send for approval' }));
-    await waitFor(() => {
-      expect(result()).toHaveTextContent(
-        `Waiting for approval: ${REPLY_SUMMARY}. Nothing has run yet.`,
-      );
-    });
-    expect(server.posted).toHaveLength(1);
   });
 });

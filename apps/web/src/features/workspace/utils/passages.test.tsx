@@ -1,4 +1,4 @@
-import type { Element as ViewElement, JsonObject, Surface } from '@caselens/contracts';
+import type { Element as ViewElement, Interaction, JsonObject, Surface } from '@caselens/contracts';
 import { SurfaceRenderer, createSurfaceStore, type RendererHost } from '@caselens/renderer';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -140,6 +140,20 @@ describe('passages, as the renderer draws them', () => {
     expect(hasUnsentReply()).toBe(false);
     await user.type(screen.getByLabelText('Draft text'), '!');
     expect(hasUnsentReply()).toBe(true);
+
+    const revision = (elementId: string, body: string): Interaction => ({
+      surfaceId: 'case-view',
+      rev: 1,
+      elementId,
+      event: 'revise',
+      route: 'agent',
+      payload: { body },
+      clientEventId: globalThis.crypto.randomUUID(),
+    });
+    expect(hasUnsentReply(revision('reply', 'Hello.!'))).toBe(false);
+    expect(hasUnsentReply(revision('reply', 'Hello.'))).toBe(true);
+    expect(hasUnsentReply(revision('other', 'Hello.!'))).toBe(true);
+    expect(hasUnsentReply({ ...revision('reply', ''), payload: null })).toBe(true);
   });
 
   it('finds nothing without a view', () => {

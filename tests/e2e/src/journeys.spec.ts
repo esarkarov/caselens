@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Browser, Locator, Page } from '@playwright/test';
 
-import { approveCard, confirmation } from './approve-card';
+import { approveCard, confirmReply, confirmation } from './approve-card';
 import { expect, test } from './policy-watch';
 import {
   HARNESS_URL,
@@ -219,7 +219,7 @@ test('journey 1: late delivery, the draft is edited and revised, the refund and 
   await draft.click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type(addition);
-  await expect(button(reply, 'Send for approval')).toBeDisabled();
+  await expect(button(reply, 'Send reply…')).toBeDisabled();
   await (await enabled(button(reply, 'Request revision'))).click();
   await expect(result(page)).toHaveText('Information: Sent to the agent. It is working on it.');
   await expect(runStatus(page)).toHaveText('Ready for you to review', { timeout: 30_000 });
@@ -232,7 +232,8 @@ test('journey 1: late delivery, the draft is edited and revised, the refund and 
   await expectDone(page, 'Refund 6.00 USD on order ORD-8F3A21');
   await expect(caseView(page)).toContainText('Done: Refund 6.00 USD on order ORD-8F3A21');
 
-  await (await enabled(button(card(page, 'Reply to the customer'), 'Send for approval'))).click();
+  await (await enabled(button(card(page, 'Reply to the customer'), 'Send reply…'))).click();
+  await confirmReply(page, addition.trim());
   await expectDone(page, 'Send this reply to the customer by email');
   await expect(result(page)).toHaveText('Success: Done: Send this reply to the customer by email.');
   await expect(requests(page).getByRole('listitem')).toHaveCount(2);
@@ -351,7 +352,7 @@ test('journey 1 with the keyboard only: the refund is approved and a revision of
   await tabTo(page, reply.getByLabel('Draft text'));
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' Thank you!');
-  await expect(button(reply, 'Send for approval')).toBeDisabled();
+  await expect(button(reply, 'Send reply…')).toBeDisabled();
   await page.keyboard.press('Tab');
   await expect(button(reply, 'Request revision')).toBeFocused();
   await page.keyboard.press('Enter');
@@ -523,7 +524,8 @@ test('journey 3: account access flag, escalation instead of a refund, no sensiti
   await approveCard(page, 'Escalate to tier 2');
   await expectDone(page, 'Escalate this case');
   await expect(result(page)).toHaveText(/^Success: Done: Escalate this case\. /);
-  await (await enabled(button(card(page, 'Reply to the customer'), 'Send for approval'))).click();
+  await (await enabled(button(card(page, 'Reply to the customer'), 'Send reply…'))).click();
+  await confirmReply(page, /\S/);
   await expectDone(page, 'Send this reply to the customer by email');
   await expect(result(page)).toHaveText('Success: Done: Send this reply to the customer by email.');
 
@@ -577,7 +579,7 @@ test('journey 4: missing facts, a form, a re-plan of the same surface, then a no
 
   const note = card(page, 'Internal note');
   await expect(note).toContainText('Add this note to the case');
-  await (await enabled(button(note, 'Send for approval'))).click();
+  await (await enabled(button(note, 'Add note'))).click();
   await expectDone(page, 'Add this note to the case');
   await expect(result(page)).toHaveText('Success: Done: Add this note to the case.');
 

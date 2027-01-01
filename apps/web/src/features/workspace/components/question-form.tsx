@@ -1,13 +1,10 @@
 'use client';
 
-import { useId, useRef, useState, type SubmitEvent } from 'react';
+import { useId, useState, type SubmitEvent } from 'react';
 
 import { useUnsentWarning } from '@/features/auth';
 import { Button } from '@/shared/ui/button';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
-import { Modal, ModalActions, ModalCancel } from '@/shared/ui/modal';
-
-import { hasUnsentReply } from '../utils/passages';
 
 export interface QuestionFormProps {
   /** A run works: the question can be typed but not sent. */
@@ -19,8 +16,6 @@ export interface QuestionFormProps {
 
 export function QuestionForm({ busy, starting, onAsk }: QuestionFormProps) {
   const [question, setQuestion] = useState('');
-  const [asking, setAsking] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
   const fieldId = useId();
   const content = question.trim();
   useUnsentWarning(content !== '');
@@ -31,7 +26,8 @@ export function QuestionForm({ busy, starting, onAsk }: QuestionFormProps) {
       ? 'Type a question to start a run.'
       : null;
 
-  const send = () => {
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
     if (reason !== null || starting) return;
     onAsk(content, () => {
       // What was typed while the question was being sent stays.
@@ -39,59 +35,29 @@ export function QuestionForm({ busy, starting, onAsk }: QuestionFormProps) {
     });
   };
 
-  const submit = (event: SubmitEvent) => {
-    event.preventDefault();
-    if (reason === null && !starting && hasUnsentReply()) setAsking(true);
-    else send();
-  };
-
   return (
-    <>
-      <form className="mt-3 flex flex-col items-start gap-2" onSubmit={submit}>
-        <label htmlFor={fieldId} className={FIELD_LABEL}>
-          Question for the agent
-        </label>
-        <textarea
-          id={fieldId}
-          className={`${FIELD} w-full`}
-          rows={3}
-          maxLength={4000}
-          value={question}
-          onChange={(event) => {
-            setQuestion(event.target.value);
-          }}
-        />
-        <Button
-          ref={button}
-          type="submit"
-          pending={starting}
-          pendingWords="Starting…"
-          {...(reason === null || starting ? {} : { disabledReason: reason })}
-        >
-          Investigate
-        </Button>
-      </form>
-      <Modal
-        open={asking}
-        title="Start a new run?"
-        description="Your changes to the reply may be replaced."
-        onDismiss={() => {
-          setAsking(false);
+    <form className="mt-3 flex flex-col items-start gap-2" onSubmit={submit}>
+      <label htmlFor={fieldId} className={FIELD_LABEL}>
+        Question for the agent
+      </label>
+      <textarea
+        id={fieldId}
+        className={`${FIELD} w-full`}
+        rows={3}
+        maxLength={4000}
+        value={question}
+        onChange={(event) => {
+          setQuestion(event.target.value);
         }}
-        focusAfterDismiss={() => button.current?.focus()}
+      />
+      <Button
+        type="submit"
+        pending={starting}
+        pendingWords="Starting…"
+        {...(reason === null || starting ? {} : { disabledReason: reason })}
       >
-        <ModalActions>
-          <ModalCancel>Stay</ModalCancel>
-          <Button
-            onClick={() => {
-              setAsking(false);
-              send();
-            }}
-          >
-            Start run
-          </Button>
-        </ModalActions>
-      </Modal>
-    </>
+        Investigate
+      </Button>
+    </form>
   );
 }

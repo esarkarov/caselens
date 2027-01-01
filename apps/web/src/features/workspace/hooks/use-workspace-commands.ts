@@ -18,18 +18,24 @@ import { isTerminal, startsRun } from '../utils/explain-command';
 import { listedOffer } from '../utils/listed-offer';
 import { allRefusals, NOT_ACCEPTED, refusalOf } from '../utils/offer-refusal';
 import { rejectionEnd, type PendingRejection } from '../utils/rejection-end';
-import { rationaleOf, reasonOf } from '../utils/request-content';
+import { rationaleOf, reasonOf, replyTextOf } from '../utils/request-content';
+import type { BeforeRun } from './use-run-question';
 
-/** An approve waiting for the person's confirmation; nothing was sent for it. */
-export interface PendingApproval {
+/** An action waiting for the person's confirmation; nothing was sent for it. */
+export type PendingApproval = {
   readonly elementId: string;
-  /** What the person saw when they chose Approve; another view or offer by now is not it. */
+  /** What the person saw when they chose the button; another view or offer by now is not it. */
   readonly surfaceRev: number;
   readonly offer: ActionRef;
-  readonly summary: string;
-  /** The agent's own words, from the card. */
-  readonly reason: string | null;
-}
+} & (
+  | {
+      readonly kind: 'action';
+      readonly summary: string;
+      /** The agent's own words, from the card. */
+      readonly reason: string | null;
+    }
+  | { readonly kind: 'reply'; readonly summary: string | null; readonly text: string }
+);
 
 /** The rejection of a proposal whose dialog stays open until the server has stored it. */
 interface Decline {
@@ -44,12 +50,13 @@ const NOT_DECLINED: Decline = { sending: false, sent: null, problem: null };
 /**
  * Sends what the case view dispatches and says honestly what the server answered.
  * `commanded` refreshes the snapshot and follows any run the command started; it is told whether
- * the server accepted one.
+ * the server accepted one. `beforeRun` may ask before a command that starts a run.
  */
 export function useWorkspaceCommands(
   sessionId: string,
   store: SurfaceStore,
   commanded: (runStarted?: boolean) => void,
+  beforeRun: BeforeRun,
 ) {
   const client = useQueryClient();
   const [service] = useState(() => createWorkspaceCommandService(client, sessionId, store));
@@ -71,6 +78,11 @@ export function useWorkspaceCommands(
   const announce = useCallback((outcome: Outcome, summary: string | null = null) => {
     setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, outcome, summary }));
     // Cards keep what they showed after a click until they are asked to look again.
+    setDescribed((now) => ({ ...now, attempt: now.attempt + 1 }));
+  }, []);
+
+  /** Being asked for a description again, a card can be used again; nothing else changes. */
+  const unlockCards = useCallback(() => {
     setDescribed((now) => ({ ...now, attempt: now.attempt + 1 }));
   }, []);
 
@@ -226,7 +238,12 @@ export function useWorkspaceCommands(
       }
 
       if (interaction.route === 'agent') {
-        send({ route: 'agent', interaction, offerKey: null, summary: null });
+        beforeRun(
+          () => {
+            send({ route: 'agent', interaction, offerKey: null, summary: null });
+          },
+          { carried: interaction, onStay: unlockCards },
+        );
         return;
       }
 
@@ -241,6 +258,12 @@ export function useWorkspaceCommands(
       }
       const { elementId } = interaction;
       const summary = knownSummary(elementId, offer);
+      const asked = { elementId, surfaceRev: surface.rev, offer };
+      const text = replyTextOf(offer);
+      if (text !== null) {
+        setApproval({ ...asked, kind: 'reply', summary, text });
+        return;
+      }
       if (interaction.event !== 'approve') {
         sendAction(surface, elementId, offer, summary);
         return;
@@ -250,15 +273,15 @@ export function useWorkspaceCommands(
         return;
       }
       setApproval({
-        elementId,
-        surfaceRev: surface.rev,
-        offer,
+        ...asked,
+        kind: 'action',
         summary,
         reason: rationaleOf(surface, elementId),
       });
     },
     [
       announce,
+      beforeRun,
       knownBlock,
       knownRequest,
       knownSummary,
@@ -267,6 +290,7 @@ export function useWorkspaceCommands(
       sendAction,
       service,
       store,
+      unlockCards,
     ],
   );
 
@@ -289,9 +313,8 @@ export function useWorkspaceCommands(
 
   const cancelApprove = useCallback(() => {
     setApproval(null);
-    // Being asked for a description again, the card can be decided again; nothing else changes.
-    setDescribed((now) => ({ ...now, attempt: now.attempt + 1 }));
-  }, []);
+    unlockCards();
+  }, [unlockCards]);
 
   /** The actions panel's reject of a request waiting for approval, sent as its card's event. */
   const requestReject = useCallback(
@@ -310,23 +333,26 @@ export function useWorkspaceCommands(
         refuseChanged();
         return;
       }
-      setRejection({
-        interaction: {
-          surfaceId: surface.surfaceId,
-          rev: surface.rev,
-          elementId: record.elementId,
-          event: 'reject',
-          route: 'agent',
-          payload: { actionId: record.actionId },
-          clientEventId: globalThis.crypto.randomUUID(),
-        },
-        source: 'panel',
-        requestId: record.id,
-        offer: { actionId: record.actionId, args: record.args },
-        summary: record.summary,
-      });
+      const askReason = () => {
+        setRejection({
+          interaction: {
+            surfaceId: surface.surfaceId,
+            rev: surface.rev,
+            elementId: record.elementId,
+            event: 'reject',
+            route: 'agent',
+            payload: { actionId: record.actionId },
+            clientEventId: globalThis.crypto.randomUUID(),
+          },
+          source: 'panel',
+          requestId: record.id,
+          offer: { actionId: record.actionId, args: record.args },
+          summary: record.summary,
+        });
+      };
+      beforeRun(askReason, { confirmLabel: 'Continue' });
     },
-    [announce, refuseChanged, service, store],
+    [announce, beforeRun, refuseChanged, service, store],
   );
 
   /** Says on the page why a rejection whose dialog is closed was not stored, or may have been. */
@@ -485,8 +511,14 @@ export function useWorkspaceCommands(
   }, [announce, decline, problem, rejectEnded, rejection, reportDecline]);
 
   const retry = useCallback(() => {
-    if (!service.busy && service.canRetry) void run(() => service.retry());
-  }, [run, service]);
+    if (service.busy || !service.canRetry) return;
+    const again = () => {
+      if (!service.busy) void run(() => service.retry());
+    };
+    const carried = service.pendingInteraction;
+    if (carried === null) again();
+    else beforeRun(again, { carried });
+  }, [beforeRun, run, service]);
 
   /** The server-written summary of an offer the card may still send, or why it may not. */
   const describeAction = useCallback(

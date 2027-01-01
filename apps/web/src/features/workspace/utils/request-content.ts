@@ -1,4 +1,4 @@
-import type { ActionRequest, Interaction, Surface } from '@caselens/contracts';
+import type { ActionRef, ActionRequest, Interaction, Surface } from '@caselens/contracts';
 
 import { canonicalJson } from '@/entities/session/rules';
 
@@ -22,6 +22,13 @@ export const reasonOf = (request: Pending): string | null => {
 export const rationaleOf = (surface: Surface, elementId: string): string | null => {
   const rationale = surface.elements[elementId]?.props['rationale'];
   return typeof rationale === 'string' ? rationale : null;
+};
+
+/** What the customer would get, or null for any other action. */
+export const replyTextOf = ({ actionId, args }: ActionRef): string | null => {
+  if (actionId !== 'sendReply') return null;
+  const { body } = args;
+  return typeof body === 'string' ? body : '';
 };
 
 export const sameRequest = (a: Omit<ActionRequest, 'idempotencyKey'>, b: ActionRequest): boolean =>

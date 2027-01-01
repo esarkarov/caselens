@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
 
-import { approveCard, confirmation } from './approve-card';
+import { approveCard, confirmReply, confirmation } from './approve-card';
 import { expect, test } from './policy-watch';
 import { QUESTION, questionWeekday, stubTenWeekdays } from './questioned-weekday';
 import {
@@ -197,7 +197,7 @@ test('Cancel sends no request, Approve sends one, and the result names the actio
   await approve.focus();
   await page.keyboard.press('Enter');
   await expect(dialog).toContainText(
-    'The server checks your limit. Within it, the action runs at once.',
+    'The server checks your limit. Within it, the refund runs at once.',
   );
   await expect(button(dialog, 'Cancel')).toBeFocused();
   // Nothing of the page may lie over the dialog, whatever sticks to its top.
@@ -237,7 +237,7 @@ test('on a phone the draft is opened, edited, kept through tabs and widths, and 
   const reply = card(page, 'Reply to the customer');
   const opener = button(reply, 'Read and edit the draft');
   const draft = reply.getByLabel('Draft text');
-  const send = button(reply, 'Send for approval');
+  const send = button(reply, 'Send reply…');
 
   await expect(opener).toBeVisible();
   await expect(draft).toBeHidden();
@@ -271,6 +271,7 @@ test('on a phone the draft is opened, edited, kept through tabs and widths, and 
   await expect(draft).toHaveValue(/ Thank you for waiting\.$/);
   await expect(send).toBeEnabled();
   await send.click();
+  await confirmReply(page, 'Thank you for waiting.');
   await expect(result(page)).toHaveText(`Success: Done: ${REPLY}.`);
   await page.context().close();
 });
@@ -362,6 +363,8 @@ test('the label stands in a margin where there is room, in the case and in its r
     .first()
     .click();
   await expect(card(page, 'Refund the full order')).toContainText('Effect, written by the server');
+  // A passage that still loads keeps room with a label nobody sees.
+  await expect(page.locator('[id^="passage-"] [aria-busy="true"]')).toHaveCount(0);
   await expectMargin('replay');
   await page.context().close();
 });
@@ -454,7 +457,8 @@ for (const width of [1440, 390]) {
     if (width === 390) await button(reply, 'Read and edit the draft').click();
     await expect(draft).toHaveValue(edited);
     const action = posted('/actions');
-    await button(reply, 'Send for approval').click();
+    await button(reply, 'Send reply…').click();
+    await confirmReply(page, /\S/);
     expect((await action).postData()).toContain(JSON.stringify(edited));
     await expect(result(page)).toHaveText(`Success: Done: ${REPLY}.`);
     await page.context().close();
@@ -654,7 +658,7 @@ test('a rejected proposal is a decision of a person, in both open tabs, the repl
     if (request.method() === 'POST') started.push(new URL(request.url()).pathname);
   });
   await button(card(page, 'Refund the shipping fee'), 'Reject').click();
-  const dialog = page.getByRole('dialog', { name: 'Reject this proposal' });
+  const dialog = page.getByRole('dialog', { name: 'Reject this proposal?' });
   await dialog.getByLabel('Reason').fill(why);
   await button(dialog, 'Reject proposal').dblclick();
 

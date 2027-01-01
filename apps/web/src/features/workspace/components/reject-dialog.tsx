@@ -20,12 +20,12 @@ export interface RejectDialogProps {
 /** A card rejects a proposal nobody requested; the panel rejects a request that is waiting. */
 const WORDS = {
   card: {
-    title: 'Reject this proposal',
+    title: 'Reject this proposal?',
     ask: 'Say why you reject it. Nothing runs and no run is started. Your reason is stored in the case, and the next run is told.',
     confirm: 'Reject proposal',
   },
   panel: {
-    title: 'Reject this request',
+    title: 'Reject this request?',
     ask: 'Say why you reject it. Nothing runs, and the agent is told your reason.',
     confirm: 'Reject request',
   },

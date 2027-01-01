@@ -14,7 +14,8 @@ import { useUnsentWarning } from '@/features/auth';
 
 import { useDoubtedReplies } from '../hooks/use-doubted-replies';
 import { useRendererHost } from '../hooks/use-renderer-host';
-import { useRunCommands } from '../hooks/use-run-commands';
+import { useRunCommands, type RunCommands } from '../hooks/use-run-commands';
+import { useRunQuestion } from '../hooks/use-run-question';
 import { useSessionActions } from '../hooks/use-session-actions';
 import { useSessionStream } from '../hooks/use-session-stream';
 import { useWorkspaceCommands } from '../hooks/use-workspace-commands';
@@ -29,6 +30,7 @@ import { ReadingLine } from './reading-line';
 import { RecordPane } from './record-pane';
 import { RejectDialog } from './reject-dialog';
 import { RunStatus, SessionStatus, type CaseProblem } from './session-status';
+import { StartRunDialog } from './start-run-dialog';
 import { FIRST_PANES, WorkspacePanes, type PaneChoice } from './workspace-panes';
 import { ReadingLineSkeleton } from './workspace-skeleton';
 
@@ -58,6 +60,7 @@ export function Investigation({
     sessionId,
     snapshot,
   );
+  const { beforeRun, question } = useRunQuestion();
   const {
     commands,
     notice,
@@ -72,9 +75,20 @@ export function Investigation({
     answeredOffers,
     describeFailed,
     describeAgain,
-  } = useWorkspaceCommands(sessionId, store, commanded);
+  } = useWorkspaceCommands(sessionId, store, commanded, beforeRun);
   const host = useRendererHost(sessionId, commands);
   const runCommands = useRunCommands(sessionId, session.run, commanded);
+  const askedRunCommands: RunCommands = {
+    ...runCommands,
+    start: (content, onStarted) => {
+      beforeRun(() => {
+        runCommands.start(content, onStarted);
+      });
+    },
+    retry: () => {
+      beforeRun(runCommands.retry);
+    },
+  };
   const [choice, setChoice] = useState(firstPanes);
   const title = useRef<HTMLHeadingElement>(null);
   const surface = useSyncExternalStore(store.subscribe, store.get, store.get);
@@ -171,7 +185,7 @@ export function Investigation({
                   origin={surfaceOrigin}
                   store={store}
                   host={host}
-                  commands={runCommands}
+                  commands={askedRunCommands}
                 />
               </DoubtedRepliesContext>
             </StoredRejectionsContext>
@@ -197,11 +211,12 @@ export function Investigation({
               runEvents={runEvents}
               authors={authors}
               messages={snapshot.messages}
-              commands={runCommands}
+              commands={askedRunCommands}
             />
           }
         />
       </div>
+      <StartRunDialog {...question} />
       <RejectDialog
         rejection={rejecting.rejection}
         ended={rejecting.ended}

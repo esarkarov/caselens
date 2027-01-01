@@ -16,6 +16,7 @@ import { sessionActionsQuery } from '@/entities/session';
 
 import { sessionId, snapshot } from '../testing/fake-event-source';
 import { unhandledDuring } from '../testing/unexpected-errors';
+import type { BeforeRun } from './use-run-question';
 import { useWorkspaceCommands } from './use-workspace-commands';
 
 type Answer = readonly [number, unknown];
@@ -32,18 +33,18 @@ const view = (rev = 1, body = 'We refunded the order.'): Surface => ({
   rev,
   root: 'root',
   elements: {
-    root: { id: 'root', type: 'Stack', v: 1, props: {}, children: ['refund', 'reply'] },
+    root: { id: 'root', type: 'Stack', v: 1, props: {}, children: ['refund', 'note'] },
     refund: {
       id: 'refund',
       type: 'ApprovalCard',
       v: 1,
       props: { title: 'Refund', rationale: 'Late.', action: REFUND },
     },
-    reply: {
-      id: 'reply',
+    note: {
+      id: 'note',
       type: 'DraftEditor',
       v: 1,
-      props: { title: 'Reply', action: { actionId: 'sendReply', args: { body } } },
+      props: { title: 'Note', action: { actionId: 'addNote', args: { body } } },
     },
   },
   state: {},
@@ -81,14 +82,19 @@ const actions: SessionActionsResponse = {
 const interaction = (patch: Partial<Interaction>): Interaction => ({
   surfaceId: 'case-view',
   rev: 1,
-  elementId: 'reply',
+  elementId: 'note',
   event: 'submit',
   route: 'action',
   payload: null,
   clientEventId: globalThis.crypto.randomUUID(),
   ...patch,
 });
-const sendReply = () => interaction({});
+/** Runs at once, without the confirmation that a reply and an approve have. */
+const addNote = () => interaction({});
+/** Nothing in these tests was changed by hand, so no run waits for a question. */
+const startAtOnce: BeforeRun = (start) => {
+  start();
+};
 const askAgent = (body = 'Shorter, please.') =>
   interaction({ event: 'revise', route: 'agent', payload: { body } });
 
@@ -132,11 +138,14 @@ function setup() {
   client.setQueryData(sessionActionsQuery(sessionId).queryKey, actions);
   const store = createSurfaceStore(view());
   const commanded = vi.fn();
-  const { result, rerender } = renderHook(() => useWorkspaceCommands(sessionId, store, commanded), {
-    wrapper: ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    ),
-  });
+  const { result, rerender } = renderHook(
+    () => useWorkspaceCommands(sessionId, store, commanded, startAtOnce),
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
+  );
   const settled = (notices: number) =>
     waitFor(() => {
       expect(result.current.notice?.id).toBe(notices);
@@ -199,19 +208,19 @@ describe('the idempotency key of an action', () => {
     answers = [NO_ANSWER, NO_ANSWER, NO_ANSWER, NO_ANSWER];
 
     await run(() => {
-      dispatch(sendReply());
+      dispatch(addNote());
     }, 1);
     await run(() => {
       result.current.retry();
     }, 2);
     await run(() => {
-      dispatch(sendReply());
+      dispatch(addNote());
     }, 3);
     act(() => {
       store.replace(view(2, 'Another text.'));
     });
     await run(() => {
-      dispatch(sendReply());
+      dispatch(addNote());
     }, 4);
 
     const sent = keys();
@@ -273,7 +282,7 @@ describe('the client event id', () => {
 
 describe('two fast clicks', () => {
   it.each([
-    ['an action', sendReply, '/actions', failed],
+    ['an action', addNote, '/actions', failed],
     ['an agent card', askAgent, '/interactions', started],
   ] as const)('send one command for %s', async (_what, click, route, answer) => {
     const { run, dispatch } = setup();
@@ -310,7 +319,7 @@ describe('two fast clicks', () => {
 
 describe('a conflict', () => {
   it.each([
-    ['an action', sendReply, '/actions', '/snapshot', 'key_reused'],
+    ['an action', addNote, '/actions', '/snapshot', 'key_reused'],
     ['an agent card', askAgent, '/interactions', '/actions', 'stale'],
   ] as const)(
     'of %s reads once and never sends again',
@@ -330,7 +339,7 @@ describe('a conflict', () => {
   );
 
   it.each([
-    ['an action', sendReply, '/actions', 'key_reused', failed],
+    ['an action', addNote, '/actions', 'key_reused', failed],
     ['an agent card', askAgent, '/interactions', 'agent_refused', started],
   ] as const)(
     'of %s frees the hook also when the second read fails',
@@ -388,7 +397,7 @@ describe('the rejection of a proposal', () => {
 
     for (const [index, command] of [
       () => {
-        dispatch(sendReply());
+        dispatch(addNote());
       },
       () => {
         dispatch(askAgent());
@@ -425,7 +434,7 @@ describe('the rejection of a proposal', () => {
   });
 
   it.each([
-    ['an action', sendReply, failed, keys],
+    ['an action', addNote, failed, keys],
     ['an agent card', askAgent, started, eventIds],
   ] as const)(
     'leaves the retry of %s without an answer as it was',
@@ -459,9 +468,9 @@ describe('what `commanded` is told of a run', () => {
     ['an accepted agent card', askAgent, started, true],
     ['a refused agent card', askAgent, () => refused(403, 'forbidden'), false],
     ['an agent card without an answer', askAgent, NO_ANSWER, false],
-    ['an answered action', sendReply, failed, false],
-    ['a refused action', sendReply, () => refused(403, 'forbidden'), false],
-    ['an action without an answer', sendReply, NO_ANSWER, false],
+    ['an answered action', addNote, failed, false],
+    ['a refused action', addNote, () => refused(403, 'forbidden'), false],
+    ['an action without an answer', addNote, NO_ANSWER, false],
   ] as const)('after %s: %s', async (_what, click, answer, runStarted) => {
     const { commanded, run, dispatch } = setup();
     answers = [answer];
@@ -483,12 +492,12 @@ describe('an unexpected failure', () => {
     const { result, store, run, dispatch } = setup();
     answers = [NO_ANSWER, failed, failed];
     await run(() => {
-      dispatch(sendReply());
+      dispatch(addNote());
     }, 1);
     act(() => {
       store.replace(view(2, 'Another text.'));
     });
-    const changed = sendReply();
+    const changed = addNote();
     const broken = vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementationOnce(() => {
       throw new Error('No key');
     });
@@ -525,7 +534,7 @@ describe('an unexpected failure', () => {
     await rejectInPanel('Wrong order', 1);
     expect(result.current.rejecting.rejection).toBeNull();
     expect(result.current.unsentReason).toBe('Wrong order');
-    const click = sendReply();
+    const click = addNote();
     const broken = vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementationOnce(() => {
       throw BROKEN;
     });
@@ -543,7 +552,7 @@ describe('an unexpected failure', () => {
   });
 
   it.each([
-    ['an action', sendReply, failed, keys],
+    ['an action', addNote, failed, keys],
     ['an agent card', askAgent, started, eventIds],
   ] as const)(
     'of the answer to %s, which breaks the contract, keeps the request and its key',
@@ -579,7 +588,7 @@ describe('after an unexpected error', () => {
 
     const errors = await unhandledDuring(async () => {
       act(() => {
-        dispatch(sendReply());
+        dispatch(addNote());
       });
       await waitFor(() => {
         expect(result.current.retryable).toBe(true);
@@ -683,7 +692,7 @@ describe('the identity of the commands', () => {
     rerender();
     expect(result.current.commands).toBe(commands);
     await run(() => {
-      dispatch(sendReply());
+      dispatch(addNote());
     }, 1);
 
     expect(result.current.commands.dispatch).toBe(commands.dispatch);
