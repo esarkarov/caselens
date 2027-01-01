@@ -1,7 +1,7 @@
 'use client';
 
 import type { ActionId } from '@caselens/contracts';
-import { useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { Button } from '@/shared/ui/button';
 import { cn } from '@/shared/ui/cn';
@@ -36,14 +36,32 @@ const AFTER_CONFIRMING: Readonly<Record<ActionId, string>> = {
 /** The reply as the customer would get it. A long one scrolls here, so the buttons stay in sight. */
 function ReplyText({ children }: Readonly<{ children: string }>) {
   const label = useId();
+  const more = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
+
+  useEffect(() => {
+    const element = box.current;
+    if (element === null) return undefined;
+    const observer = new ResizeObserver(() => {
+      setCut(element.scrollHeight > element.clientHeight);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
   return (
     <div className="flex min-h-0 flex-col gap-1">
       <p id={label} className="text-label font-semibold text-ink">
         Text of the reply
       </p>
       <div
+        ref={box}
         role="region"
         aria-labelledby={label}
+        aria-describedby={cut ? more : undefined}
         // A region that scrolls has to be reached with the keyboard.
         tabIndex={0}
         className={cn(
@@ -53,6 +71,11 @@ function ReplyText({ children }: Readonly<{ children: string }>) {
       >
         {unbroken(children)}
       </div>
+      {cut ? (
+        <p id={more} className="text-label text-ink2">
+          Scroll to read the whole text.
+        </p>
+      ) : null}
     </div>
   );
 }
