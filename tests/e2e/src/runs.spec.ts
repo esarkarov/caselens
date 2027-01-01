@@ -211,7 +211,9 @@ test('a dropped connection resumes with no event lost or repeated', async ({ pag
   await harness(request, 'hold', session);
   await harness(request, 'drop', session);
   await expect(investigation(page)).toHaveAttribute('data-connection', 'reconnecting');
-  await expect(connection(page)).toHaveText('Updates paused. What you see may be out of date.');
+  await expect(connection(page)).toHaveText(
+    'Warning: Updates paused. What you see may be out of date.',
+  );
   const cancelled = page.waitForResponse((response) => response.url().endsWith('/cancel'));
   await button(page, 'Cancel run').click();
   expect((await cancelled).status()).toBe(200);
@@ -295,13 +297,13 @@ test('sign-in names a 429 and its wait, alike for any email', async ({ page, req
       await page.getByLabel('Password').fill('not-the-password');
       await button(page, 'Sign in').click();
     };
-    const limited = 'Too many attempts. Try again in 1 minute.';
+    const limited = 'Error: Too many attempts. Try again in 1 minute.';
     const problem = page.getByRole('main').getByRole('alert');
     await page.goto('/sign-in');
 
     for (const email of [USERS.tier2.email, 'nobody@harbor.example']) {
       await attempt(email);
-      await expect(problem).toHaveText('Email or password is not correct.');
+      await expect(problem).toHaveText('Error: Email or password is not correct.');
       const refused = page.waitForResponse((response) => response.url().endsWith('/sign-in/email'));
       await attempt(email);
       expect((await refused).status()).toBe(429);
@@ -594,7 +596,7 @@ test('a wrong password says so on the sign-in page, with no redirect and nothing
   await button(page, 'Sign in').click();
 
   await expect(page.getByRole('main').getByRole('alert')).toHaveText(
-    'Email or password is not correct.',
+    'Error: Email or password is not correct.',
   );
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByLabel('Email')).toHaveValue(USERS.tier1.email);

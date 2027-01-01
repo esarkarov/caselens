@@ -787,7 +787,7 @@ test(
     ).toHaveCount(0);
     await page.goto(`/cases/${caseId}/log`);
     await expect(page.getByRole('main').getByRole('alert')).toHaveText(
-      'This case does not exist, or you cannot see it.',
+      'Information: This case does not exist, or you cannot see it.',
     );
     await expect(steps(page)).toHaveCount(0);
     for (const read of ['log', 'audit']) {

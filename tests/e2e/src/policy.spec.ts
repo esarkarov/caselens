@@ -87,8 +87,19 @@ test('every page a journey reaches, not-found and the error page carry the polic
 
   // A date past year 9999 has no four-digit day, so the usage screen throws while it renders.
   await page.clock.setFixedTime(new Date('+010000-01-01T00:00:00.000Z'));
+  const logged: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') logged.push(message.text());
+  });
   expectPagePolicy(await page.goto('/usage'));
   await expect(page.getByRole('heading', { level: 1, name: 'Something went wrong' })).toBeVisible();
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect.poll(() => logged.join('\n'), 'the error reaches the console').toMatch(/Error/);
+
+  // The error takes one page away, and the way to the others stays.
+  const menu = page.getByRole('navigation', { name: 'Main' });
+  await menu.getByRole('link', { name: 'Policies' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Policies' })).toBeVisible();
 });
 
 test('each document gets a new nonce, on every script the page sends', async ({ page }) => {

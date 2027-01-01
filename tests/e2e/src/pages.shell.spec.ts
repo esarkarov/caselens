@@ -86,7 +86,7 @@ test('a person signs in with the keyboard alone, after a wrong password', async 
   await expect(button(page, 'Sign in')).toBeFocused();
   await page.keyboard.press('Enter');
 
-  await expect(problem(page)).toHaveText('Email or password is not correct.');
+  await expect(problem(page)).toHaveText('Error: Email or password is not correct.');
   await expect(page.getByLabel('Password')).toBeFocused();
   await expect(page.getByLabel('Password')).toHaveValue('');
   await expect(page.getByLabel('Email')).toHaveValue(USERS.tier2.email);
@@ -183,7 +183,7 @@ test('sign-in from an address that is not accepted names that address, and nobod
 
   expect((await refused).status()).toBe(403);
   await expect(problem(page)).toHaveText(
-    `Sign-in is not accepted from this address: ${elsewhere}. Open CaseLens at the address you were given.`,
+    `Error: Sign-in is not accepted from this address: ${elsewhere}. Open CaseLens at the address you were given.`,
   );
   await expect(problem(page)).toBeFocused();
   await expect(page.getByText(new URL(WEB_ORIGIN).host)).toHaveCount(0);
