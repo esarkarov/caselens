@@ -35,6 +35,31 @@ export function reservedCost(run: ActiveSpend, attemptCost: bigint): bigint {
   return run.costMicros > attemptCost ? run.costMicros : attemptCost;
 }
 
+export interface MonthlySpend {
+  /** What the month's runs, active ones included, have cost so far. */
+  readonly recorded: bigint;
+  /** The same with the worst case of every active run in place of its cost. */
+  readonly committed: bigint;
+  /** The worst case of the attempt that wants to start. */
+  readonly attempt: bigint;
+  readonly ceiling: bigint;
+}
+
+/**
+ * Why the attempt does not fit under the ceiling, or null if it does. Only when the real cost
+ * leaves room for it do the other active runs alone stand in the way.
+ */
+export function spendRefusal({
+  recorded,
+  committed,
+  attempt,
+  ceiling,
+}: MonthlySpend): 'monthly_spend' | 'other_runs_active' | null {
+  const fitsBeside = (spent: bigint) => spent < ceiling && spent + attempt <= ceiling;
+  if (fitsBeside(committed)) return null;
+  return fitsBeside(recorded) ? 'other_runs_active' : 'monthly_spend';
+}
+
 export type RunCap = 'daily_runs' | 'monthly_spend';
 
 /** Which cap, never its amount: every role that can start a run reads these (ADR 0014, D9). */
@@ -74,5 +99,19 @@ export class RunCapReachedError extends RateLimitedError {
     now: Date,
   ) {
     super(CAP_MESSAGES[cap], Math.max(1, Math.ceil((window.end.getTime() - now.getTime()) / 1000)));
+  }
+}
+
+const OTHER_RUNS_MESSAGE =
+  "Other agent runs are still working, and together they could reach this month's spending limit. Try again when one of them has finished.";
+/** Fixed, so that it says nothing about when another person's run ends. */
+const OTHER_RUNS_RETRY_SECONDS = 30;
+
+/** Only the reservations of other active runs stand in the way, so it opens when one of them ends. */
+export class OtherRunsActiveError extends RateLimitedError {
+  readonly cap: RunCap = 'monthly_spend';
+
+  constructor() {
+    super(OTHER_RUNS_MESSAGE, OTHER_RUNS_RETRY_SECONDS, 'other_runs_active');
   }
 }

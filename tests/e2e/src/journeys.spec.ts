@@ -803,26 +803,24 @@ test(
   },
 );
 
+interface UsageSums {
+  readonly runs: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly costMicros: number | null;
+  readonly runsWithoutCost: number;
+  readonly testRuns: number;
+}
+
 interface UsageAnswer {
-  readonly rows: readonly {
-    readonly name: string;
-    readonly day: string;
-    readonly runs: number;
-    readonly inputTokens: number;
-    readonly outputTokens: number;
-    readonly costMicros: number | null;
-  }[];
-  readonly totals: {
-    readonly runs: number;
-    readonly inputTokens: number;
-    readonly outputTokens: number;
-    readonly costMicros: number | null;
-  };
+  readonly rows: readonly (UsageSums & { readonly name: string; readonly day: string })[];
+  readonly totals: UsageSums;
 }
 
 /** The same words the screen uses, written here again so the test does not trust the screen. */
-const costText = (micros: number | null): string => {
-  if (micros === null) return 'Not complete';
+const costText = ({ costMicros: micros, runs, runsWithoutCost, testRuns }: UsageSums): string => {
+  if (micros === null) return `Not complete (${String(runsWithoutCost)} of ${String(runs)})`;
+  if (micros === 0 && testRuns === runs) return '0.00 USD (test)';
   if (micros > 0 && micros < 10_000) return 'less than 0.01 USD';
   const dollars = (Math.round(micros / 10_000) / 100).toLocaleString('en', {
     minimumFractionDigits: 2,
@@ -903,7 +901,7 @@ async function usageOnScreen(page: Page): Promise<UsageAnswer> {
       countText(row.runs),
       countText(row.inputTokens),
       countText(row.outputTokens),
-      costText(row.costMicros),
+      costText(row),
     ]);
   }
   const { totals } = usage;
@@ -912,8 +910,9 @@ async function usageOnScreen(page: Page): Promise<UsageAnswer> {
     countText(totals.runs),
     countText(totals.inputTokens),
     countText(totals.outputTokens),
-    costText(totals.costMicros),
+    costText(totals),
   ]);
+  expect(totals.testRuns).toBe(totals.runs);
   const costless = usage.rows.filter(({ costMicros }) => costMicros === null).length;
   process.stdout.write(
     `[measured] usage rows without a cost: ${String(costless)} of ${String(usage.rows.length)}; totals cost ${totals.costMicros === null ? 'null' : 'recorded'}\n`,

@@ -3,7 +3,7 @@ import { DEFAULT_ORGANIZATION_SETTINGS } from '@caselens/contracts';
 import { RUN_CAP_DEFAULTS } from '@caselens/db';
 import { describe, expect, it } from 'vitest';
 
-import { reservedCost, withInputBudget, worstCaseUsage } from './caps';
+import { reservedCost, spendRefusal, withInputBudget, worstCaseUsage } from './caps';
 
 const PRICES = { inputMicrosPerMillionTokens: 2_000_000, outputMicrosPerMillionTokens: 10_000_000 };
 
@@ -34,6 +34,27 @@ describe('reservedCost', () => {
     ['a retried run, with its earlier cost', 2, 40n, 140n],
   ])('counts %s', (_name, attempt, costMicros, expected) => {
     expect(reservedCost({ ...run, attempt, costMicros }, 100n)).toBe(expected);
+  });
+});
+
+describe('spendRefusal', () => {
+  const spend = { recorded: 300n, committed: 300n, attempt: 100n };
+
+  it.each([
+    ['room for the attempt to the last unit', {}, 400n, null],
+    ['only the reservations', { committed: 301n }, 400n, 'other_runs_active'],
+    ['only the real cost', { recorded: 301n, committed: 301n }, 400n, 'monthly_spend'],
+    ['both', { recorded: 301n, committed: 900n }, 400n, 'monthly_spend'],
+    ['a ceiling that is reached, for a free attempt', { attempt: 0n }, 300n, 'monthly_spend'],
+    [
+      'no cost and a ceiling of zero',
+      { recorded: 0n, committed: 0n, attempt: 0n },
+      0n,
+      'monthly_spend',
+    ],
+    ['an attempt larger than the ceiling', { recorded: 0n, committed: 0n }, 99n, 'monthly_spend'],
+  ])('%s', (_name, patch, ceiling, expected) => {
+    expect(spendRefusal({ ...spend, ...patch, ceiling })).toBe(expected);
   });
 });
 

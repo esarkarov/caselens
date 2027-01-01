@@ -43,15 +43,15 @@ import type { PolicyService } from '../policy';
 import type { Session, SessionsService } from '../sessions';
 import type { SurfacesService } from '../surfaces';
 import {
+  OtherRunsActiveError,
   RunCapReachedError,
   reservedCost,
+  spendRefusal,
   utcDay,
   utcMonth,
   withInputBudget,
   worstCaseUsage,
   type AttemptBudgets,
-  type RunCap,
-  type Window,
 } from './caps';
 import { startRunExecutor, type RunContext, type RunEnv, type RunExecutor } from './executor';
 import { readInteraction, type StoredInteraction } from './interactions';
@@ -222,16 +222,21 @@ export function createRunsService(db: Database, deps: RunsDeps) {
       (total, run) => total + reservedCost(run, worstCaseCost(run)),
       0n,
     );
-    const committed = spent.endedCostMicros + reserved;
-    const ceiling = BigInt(caps.monthlySpendCeilingMicros);
-    const reached: { cap: RunCap; window: Window } | undefined =
+    const spend = spendRefusal({
+      recorded: spent.active.reduce((total, run) => total + run.costMicros, spent.endedCostMicros),
+      committed: spent.endedCostMicros + reserved,
+      attempt: worstCaseCost(budgets),
+      ceiling: BigInt(caps.monthlySpendCeilingMicros),
+    });
+    const refused =
       started >= caps.dailyRunCap
-        ? { cap: 'daily_runs', window: day }
-        : committed >= ceiling || committed + worstCaseCost(budgets) > ceiling
-          ? { cap: 'monthly_spend', window: month }
-          : undefined;
-    if (reached) {
-      const refused = new RunCapReachedError(reached.cap, reached.window, at);
+        ? new RunCapReachedError('daily_runs', day, at)
+        : spend === 'monthly_spend'
+          ? new RunCapReachedError('monthly_spend', month, at)
+          : spend === 'other_runs_active'
+            ? new OtherRunsActiveError()
+            : null;
+    if (refused) {
       refusals(
         deps.logger,
         {
@@ -240,7 +245,8 @@ export function createRunsService(db: Database, deps: RunsDeps) {
           userId: principal.userId,
           sessionId,
           start: how,
-          cap: reached.cap,
+          cap: refused.cap,
+          ...(refused.reason === undefined ? {} : { reason: refused.reason }),
           retryAfterSeconds: refused.retryAfterSeconds,
           ...(reserved > 0n ? { reservingRuns: spent.active.length } : {}),
           ...(spent.uncosted > 0 ? { uncostedRuns: spent.uncosted } : {}),

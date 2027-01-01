@@ -39,6 +39,8 @@ interface Sums {
   outputTokens: bigint;
   /** `null` once any run has no recorded cost. */
   costMicros: bigint | null;
+  runsWithoutCost: bigint;
+  testRuns: bigint;
 }
 
 const sumsOf = (row: StoredUsageRow): Sums => ({
@@ -47,6 +49,8 @@ const sumsOf = (row: StoredUsageRow): Sums => ({
   outputTokens: BigInt(row.outputTokens),
   costMicros:
     row.costMicros !== null && row.costedRuns === row.runs ? BigInt(row.costMicros) : null,
+  runsWithoutCost: BigInt(row.runs) - BigInt(row.costedRuns),
+  testRuns: BigInt(row.testRuns),
 });
 
 const add = (a: Sums, b: Sums): Sums => ({
@@ -54,13 +58,26 @@ const add = (a: Sums, b: Sums): Sums => ({
   inputTokens: a.inputTokens + b.inputTokens,
   outputTokens: a.outputTokens + b.outputTokens,
   costMicros: a.costMicros === null || b.costMicros === null ? null : a.costMicros + b.costMicros,
+  runsWithoutCost: a.runsWithoutCost + b.runsWithoutCost,
+  testRuns: a.testRuns + b.testRuns,
 });
+
+const NO_RUNS: Sums = {
+  runs: 0n,
+  inputTokens: 0n,
+  outputTokens: 0n,
+  costMicros: 0n,
+  runsWithoutCost: 0n,
+  testRuns: 0n,
+};
 
 const reported = (sums: Sums) => ({
   runs: exact(sums.runs),
   inputTokens: exact(sums.inputTokens),
   outputTokens: exact(sums.outputTokens),
   costMicros: sums.costMicros === null ? null : exact(sums.costMicros),
+  runsWithoutCost: exact(sums.runsWithoutCost),
+  testRuns: exact(sums.testRuns),
 });
 
 const dayStart = (day: string) => new Date(`${day}T00:00:00.000Z`);
@@ -79,7 +96,7 @@ export function createUsageService(db: Database, { rowsMax = USAGE_ROWS_MAX } = 
           `The range holds more than ${rowsMax.toLocaleString('en')} rows; choose fewer days`,
         );
       }
-      let totals: Sums = { runs: 0n, inputTokens: 0n, outputTokens: 0n, costMicros: 0n };
+      let totals = NO_RUNS;
       const rows = stored.map((row): UsageRow => {
         const sums = sumsOf(row);
         totals = add(totals, sums);

@@ -4,6 +4,7 @@ import { eq, runs, user } from '@caselens/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createUsageService } from '../features/usage';
+import { MODEL_CALLS_OFF } from '../platform/config';
 import { API_PREFIX } from '../platform/http';
 import { createAgentBed, type AgentBed } from './agent-support';
 import { serve, type Api } from './api-support';
@@ -26,6 +27,9 @@ interface Planted {
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly costMicros: number | null;
+  /** A real model unless it says otherwise. */
+  readonly model?: string;
+  readonly attempt?: number;
 }
 
 const WINDOW = { from: '2026-03-01', to: '2026-03-04' };
@@ -72,6 +76,9 @@ const HOME_RUNS: readonly Planted[] = [
   { by: 'tier2', at: '2026-03-04T00:00:00.000Z', inputTokens: 9, outputTokens: 9, costMicros: 9 },
 ];
 
+/** Real runs with a recorded cost, unless the sums say otherwise. */
+const counted = <T extends object>(sums: T) => ({ runsWithoutCost: 0, testRuns: 0, ...sums });
+
 const queryOf = (query: Readonly<Record<string, string>>) =>
   `${API_PREFIX}/usage?${new URLSearchParams(query).toString()}`;
 
@@ -90,7 +97,8 @@ describe('usage, read', () => {
         sessionId,
         startedBy: tenant.users[run.by].id,
         status: 'awaiting_user' as const,
-        model: 'fake',
+        model: run.model ?? 'anthropic:some-model',
+        attempt: run.attempt ?? 1,
         budgets: BUDGETS,
         inputTokens: run.inputTokens,
         outputTokens: run.outputTokens,
@@ -116,7 +124,7 @@ describe('usage, read', () => {
     sums: Omit<UsageRow, 'userId' | 'name' | 'day'>,
   ): UsageRow => {
     const userId = tenant.users[by].id;
-    return { userId, name: names.get(userId) ?? '', day, ...sums };
+    return { userId, name: names.get(userId) ?? '', day, ...counted(sums) };
   };
 
   const read = async (role: Role, query: Readonly<Record<string, string>>, tenant?: Tenant) => {
@@ -174,6 +182,7 @@ describe('usage, read', () => {
         inputTokens: 50,
         outputTokens: 5,
         costMicros: null,
+        runsWithoutCost: 1,
       }),
       rowOf(bed.tenant, 'manager', '2026-03-03', {
         runs: 1,
@@ -192,7 +201,14 @@ describe('usage, read', () => {
     it('gives a manager every member of the organization, by UTC day of the start', async () => {
       expect(await read('manager', WINDOW)).toEqual({
         rows: everyRow(),
-        totals: { runs: 6, inputTokens: 1_352, outputTokens: 137, costMicros: null },
+        totals: {
+          runs: 6,
+          inputTokens: 1_352,
+          outputTokens: 137,
+          costMicros: null,
+          runsWithoutCost: 1,
+          testRuns: 0,
+        },
       });
     });
 
@@ -203,14 +219,21 @@ describe('usage, read', () => {
     it('holds a tier 1 agent to their own runs', async () => {
       expect(await read('tier1', WINDOW)).toEqual({
         rows: everyRow().filter(({ userId }) => userId === bed.tenant.users.tier1.id),
-        totals: { runs: 3, inputTokens: 350, outputTokens: 35, costMicros: null },
+        totals: {
+          runs: 3,
+          inputTokens: 350,
+          outputTokens: 35,
+          costMicros: null,
+          runsWithoutCost: 1,
+          testRuns: 0,
+        },
       });
     });
 
     it('holds a tier 2 agent to their own runs', async () => {
       expect(await read('tier2', WINDOW)).toEqual({
         rows: everyRow().filter(({ userId }) => userId === bed.tenant.users.tier2.id),
-        totals: { runs: 2, inputTokens: 1_001, outputTokens: 101, costMicros: 14 },
+        totals: counted({ runs: 2, inputTokens: 1_001, outputTokens: 101, costMicros: 14 }),
       });
     });
 
@@ -235,7 +258,7 @@ describe('usage, read', () => {
             costMicros: 5,
           }),
         ],
-        totals: { runs: 1, inputTokens: 5, outputTokens: 5, costMicros: 5 },
+        totals: counted({ runs: 1, inputTokens: 5, outputTokens: 5, costMicros: 5 }),
       });
     });
   });
@@ -247,13 +270,76 @@ describe('usage, read', () => {
         inputTokens: 2,
         outputTokens: 2,
         costMicros: LARGE_COST + 7,
+        runsWithoutCost: 0,
+        testRuns: 0,
       });
+    });
+
+    it.each<[string, string, Pick<Planted, 'model' | 'attempt' | 'costMicros'>, number, number]>([
+      ['a test run', '01', { model: 'fake', costMicros: 0 }, 0, 1],
+      ['a test run without a cost yet', '02', { model: 'fake', costMicros: null }, 1, 1],
+      ['a real run with a cost of zero', '03', { costMicros: 0 }, 0, 0],
+      ['a real run without a cost', '04', { costMicros: null }, 1, 0],
+      ['a run with the kill switch on', '05', { model: MODEL_CALLS_OFF, costMicros: 0 }, 0, 0],
+      [
+        'a test run that was retried, at no cost',
+        '06',
+        { model: 'fake', attempt: 2, costMicros: 0 },
+        0,
+        0,
+      ],
+      [
+        'a test run that was retried, with a cost',
+        '07',
+        { model: 'fake', attempt: 2, costMicros: 4_200 },
+        0,
+        0,
+      ],
+      ['a test run from before its cost was zero', '08', { model: 'fake', costMicros: 90 }, 0, 0],
+    ])('counts %s', async (_name, day, run, runsWithoutCost, testRuns) => {
+      const date = `2026-06-${day}`;
+      await plant(bed.tenant, [
+        { by: 'tier1', at: `${date}T10:00:00.000Z`, inputTokens: 1, outputTokens: 1, ...run },
+      ]);
+      const sums = {
+        runs: 1,
+        inputTokens: 1,
+        outputTokens: 1,
+        costMicros: run.costMicros,
+        runsWithoutCost,
+        testRuns,
+      };
+      const to = `2026-06-${String(Number(day) + 1).padStart(2, '0')}`;
+      expect(await read('tier1', { from: date, to })).toEqual({
+        rows: [rowOf(bed.tenant, 'tier1', date, sums)],
+        totals: sums,
+      });
+    });
+
+    it('counts test runs, real runs and runs without a cost apart when all are mixed', async () => {
+      const mixed = { by: 'tier1', inputTokens: 1, outputTokens: 1 } as const;
+      await plant(bed.tenant, [
+        { ...mixed, at: '2026-07-01T08:00:00.000Z', model: 'fake', costMicros: 0 },
+        { ...mixed, at: '2026-07-01T09:00:00.000Z', model: 'fake', costMicros: 0 },
+        { ...mixed, at: '2026-07-01T10:00:00.000Z', costMicros: 500 },
+        { ...mixed, by: 'tier2', at: '2026-07-01T11:00:00.000Z', costMicros: null },
+        { ...mixed, by: 'tier2', at: '2026-07-02T11:00:00.000Z', model: 'fake', costMicros: 0 },
+      ]);
+      const { rows, totals } = await read('manager', { from: '2026-07-01', to: '2026-07-03' });
+      expect(
+        rows.map((row) => [row.runs, row.costMicros, row.runsWithoutCost, row.testRuns]),
+      ).toEqual([
+        [3, 500, 0, 2],
+        [1, null, 1, 0],
+        [1, 0, 0, 1],
+      ]);
+      expect(totals).toMatchObject({ runs: 5, costMicros: null, runsWithoutCost: 1, testRuns: 3 });
     });
 
     it('answers an empty range with no rows and zero totals', async () => {
       expect(await read('manager', { from: '2025-01-01', to: '2025-01-02' })).toEqual({
         rows: [],
-        totals: { runs: 0, inputTokens: 0, outputTokens: 0, costMicros: 0 },
+        totals: counted({ runs: 0, inputTokens: 0, outputTokens: 0, costMicros: 0 }),
       });
     });
 

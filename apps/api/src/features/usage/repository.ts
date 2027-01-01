@@ -1,3 +1,4 @@
+import { FAKE_MODEL } from '@caselens/agent';
 import { and, eq, gte, lt, runs, sql, user, type Executor, type SQL } from '@caselens/db';
 
 export interface UsageFilter {
@@ -20,7 +21,15 @@ export interface StoredUsageRow {
   readonly outputTokens: string;
   readonly costMicros: string | null;
   readonly costedRuns: string;
+  readonly testRuns: string;
 }
+
+/**
+ * Surely a run that called no model and cost nothing. A retry keeps the model name of the first
+ * attempt but may run on a real model, so a retried run is none. Nor is one with a cost: fake runs
+ * were priced before December 2026.
+ */
+const isTestRun = sql`${runs.model} = ${FAKE_MODEL} and ${runs.attempt} = 1 and coalesce(${runs.costMicros}, 0) = 0`;
 
 /** One row per person and UTC day of the start of a run, oldest day first. */
 export function selectUsageRows(
@@ -45,6 +54,7 @@ export function selectUsageRows(
       outputTokens: sql<string>`sum(${runs.outputTokens})::text`,
       costMicros: sql<string | null>`sum(${runs.costMicros})::text`,
       costedRuns: sql<string>`count(${runs.costMicros})::text`,
+      testRuns: sql<string>`(count(*) filter (where ${isTestRun}))::text`,
     })
     .from(runs)
     .innerJoin(user, eq(user.id, runs.startedBy))

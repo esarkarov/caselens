@@ -361,3 +361,17 @@ Logging and readiness. Traces and counters of D6 stay with P7-S8.
 - **Sweeps.** `platform/sweep` runs the reaper and the approval expiry. Its `stop` waits for the pass still running, so no pass meets a closed pool (B126).
 - **Tests.** `log-leaks.int.test.ts` plants a sentence in each place a text can enter, drives a case through the real API at level `trace`, and finds none of them in the log, `stdout`, `stderr` or the console. Also `logging.test.ts`, `app.test.ts`, `server.test.ts`, `sweep.test.ts`, `event-stream.int.test.ts` and `approvals.int.test.ts`.
 - **Phase 8:** how long logs are kept, and sending them from the host to a store. The API only writes to `stdout`.
+
+## Status note (2027-01-02): a refusal because of other runs, and what a usage cost covers (B153, B122)
+
+Both were approved and "not built yet" in the amendment of 2027-01-01. They are built.
+
+- **When only other runs stand in the way.** The daily cap is checked first. Then the new attempt's worst case must fit beside the worst case of every active run. If it does not, but would fit beside what the month has really cost so far, the cost of active runs included, the answer is `429 too_many_requests` with the reason `other_runs_active`. Otherwise it is the message of the ceiling, as before. A retry follows the same rule (`spendRefusal` in `runs/caps.ts`).
+- **The words.** "Other agent runs are still working, and together they could reach this month's spending limit. Try again when one of them has finished." They name no amount, like the other two.
+- **`Retry-After` is always 30 seconds.** It does not say when another person's run ends, and the page shows no time. The web knows the refusal by its reason, never by its text.
+- **The log line** stays `run start refused: an organization cap is reached` with `cap: monthly_spend`, and gains `reason: other_runs_active`.
+- **`runsWithoutCost`** counts the runs without a stored cost in a row and in the totals.
+- **`testRuns`** counts only runs that surely called no model: stored with the fake runner's model, never retried, and with no cost above zero. A retry keeps the stored model but may run on a real one, and fake runs had a price until P7-S6. So the count can be too low, never too high. A run with the kill switch on is not a test run.
+- **Enforcement.** `caps.test.ts`, `run-caps.int.test.ts` and `usage.int.test.ts`.
+
+**Screen reader.** The pass that this ADR gives to the owner was not done, and the owner decided on 2027-01-02 that it is not needed for now ([owner checks](../architecture/phase6-owner-checks.md#6-manual-checks-by-the-owner-recorded-2027-01-02)).

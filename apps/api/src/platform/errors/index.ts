@@ -22,8 +22,9 @@ export class RateLimitedError extends AppError {
   constructor(
     message: string,
     readonly retryAfterSeconds: number,
+    reason?: ErrorReason,
   ) {
-    super('too_many_requests', 429, message);
+    super('too_many_requests', 429, message, undefined, reason);
   }
 }
 
@@ -86,7 +87,7 @@ export function registerErrorHandling(app: FastifyInstance): void {
       return reply
         .status(status)
         .header('retry-after', String(error.retryAfterSeconds))
-        .send(envelope(error.code, error.message, request.id));
+        .send(envelope(error.code, error.message, request.id, undefined, error.reason));
     }
     if (error instanceof RequestNotVerifiedError) {
       return reply.status(status).send(envelope(error.code, error.message, request.id));

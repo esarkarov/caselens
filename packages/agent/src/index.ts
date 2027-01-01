@@ -31,7 +31,7 @@ export {
   type ScriptEntry,
   type ScriptedStep,
 } from './scripted-model';
-export { FAKE_SCENARIOS, createFakeRunner } from './fake-runner';
+export { FAKE_MODEL, FAKE_SCENARIOS, createFakeRunner } from './fake-runner';
 export type { FakeRunnerOptions, FakeScenario } from './fake-runner';
 export type {
   AgentPorts,

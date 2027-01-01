@@ -88,9 +88,12 @@ function resolveScenario(options: FakeRunnerOptions, summary: CaseSummary): Fake
   return typeof scenario === 'function' ? scenario(summary) : scenario;
 }
 
+/** What a run of the fake runner stores as its model. A real one has its provider in front. */
+export const FAKE_MODEL = 'fake';
+
 export function createFakeRunner(options: FakeRunnerOptions = {}): AgentRunner {
   return {
-    model: 'fake',
+    model: FAKE_MODEL,
     createSession: (input) => new FakeSession(input, options),
   };
 }
