@@ -12,7 +12,12 @@ export function ApprovalsForMe() {
   return (
     <ApprovalQueue
       person={me.data?.principal}
-      personProblem={me.error ? { error: me.error, onRetry: () => void me.refetch() } : null}
+      personProblem={
+        me.error
+          ? // A second fast click joins the request of the first.
+            { error: me.error, onRetry: () => void me.refetch({ cancelRefetch: false }) }
+          : null
+      }
     />
   );
 }

@@ -77,6 +77,8 @@ export interface SkeletonColumn {
   readonly cell?: string;
   /** The classes of the line in this column, one after another down the rows. */
   readonly lines: readonly string[];
+  /** Drawn instead of a line where the cell holds more than one, such as a field and a button. */
+  readonly draw?: ReactNode;
 }
 
 export const SkeletonTableRow = ({
@@ -84,9 +86,9 @@ export const SkeletonTableRow = ({
   index,
 }: Readonly<{ columns: readonly SkeletonColumn[]; index: number }>) => (
   <tr className={TABLE_ROW}>
-    {columns.map(({ name, cell, lines }) => (
+    {columns.map(({ name, cell, lines, draw }) => (
       <td key={name} className={cell}>
-        <SkeletonLine className={lines[index % lines.length] ?? ''} />
+        {draw ?? <SkeletonLine className={lines[index % lines.length] ?? ''} />}
       </td>
     ))}
   </tr>

@@ -8,14 +8,14 @@ import { useRef, type ReactNode, type Ref } from 'react';
 
 import { casesQuery } from '@/entities/case';
 import { meQuery } from '@/entities/person';
-import { isFinalAnswer, isUnauthenticated } from '@/shared/api-client';
+import { isFinalAnswer, keepsContent } from '@/shared/api-client';
 import { CASE_STATUS_WORDS } from '@/shared/constants/case-words';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { Button } from '@/shared/ui/button';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
-import { Updating } from '@/shared/ui/updating';
+import { UpdatingBeside } from '@/shared/ui/updating';
 
 import { CaseListSkeleton } from './case-list-skeleton';
 import { CaseCards, CaseTable } from './case-rows';
@@ -77,13 +77,7 @@ const Head = ({ tally, filter, updating = false }: HeadProps) => (
       <p role="status" className="min-h-6 text-body text-ink2">
         {tally ?? <span className="seen-after-a-moment inline-block">Loading cases…</span>}
       </p>
-      {/* It gets only what the count leaves: without room for its word it wraps out of sight. */}
-      {updating ? (
-        <div className="flex h-6 w-0 grow flex-wrap overflow-hidden">
-          <span className="h-6 w-px" />
-          <Updating className="ml-2 h-6" />
-        </div>
-      ) : null}
+      {updating ? <UpdatingBeside /> : null}
     </div>
     {/* On a phone always a line of its own, or a longer count would push it down. */}
     {filter === null ? null : <div className="max-sm:w-full">{filter}</div>}
@@ -175,9 +169,7 @@ export function CaseList() {
 
   const failed = waitingForMe && me.error ? me : cases.error ? cases : null;
   // What the server refused for good, or shows only to a signed-in person, does not stay.
-  const kept =
-    cases.data !== undefined &&
-    !(failed && (isFinalAnswer(failed.error) || isUnauthenticated(failed.error)));
+  const kept = cases.data !== undefined && (failed === null || keepsContent(failed.error));
   const problem = failed && (
     <RequestProblem
       error={failed.error}

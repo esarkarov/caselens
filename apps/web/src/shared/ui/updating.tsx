@@ -17,3 +17,14 @@ export const Updating = ({ className }: Readonly<{ className?: string }>) => (
     Updating…
   </span>
 );
+
+/**
+ * `Updating` beside a count or a heading, in a flex row. It gets only what the other leaves: without
+ * room for its word it wraps out of sight.
+ */
+export const UpdatingBeside = () => (
+  <div className="flex h-6 w-0 grow flex-wrap overflow-hidden">
+    <span className="h-6 w-px" />
+    <Updating className="ml-2 h-6" />
+  </div>
+);

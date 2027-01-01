@@ -157,9 +157,13 @@
   }
 }
 
-/* Design system section 2: the focus ring on the sidebar is the light teal in both themes. */
+/*
+ * Design system section 2: the focus ring on the sidebar is the light teal in both themes. A
+ * skeleton draws its bars with the line colour, which there is the raised colour of the sidebar.
+ */
 [data-nav-surface] {
   --color-focus: #86dccf;
+  --color-line: var(--color-nav2);
 }
 
 /* Chromium paints this text in the system colour but still reports the light ink of the sidebar. */
