@@ -383,6 +383,28 @@ describe('the sidebar', () => {
       expect(link).toHaveFocus();
     });
 
+    it('says that the menu could not be loaded, and reads it again with one request', async () => {
+      stubWidth(1280);
+      server.meStatus = 500;
+      show();
+      const button = await within(sidebar()).findByRole('button', { name: 'Try again' });
+      const words = within(sidebar()).getByText('The menu could not be loaded.');
+      expect(words.closest('[class*="rail:hidden"], [class*="rail:sr-only"]')).toBeNull();
+      expect(within(sidebar()).getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+      requested.length = 0;
+      server.meStatus = 200;
+
+      act(() => {
+        button.click();
+        button.click();
+      });
+
+      expect(await within(sidebar()).findByRole('link', { name: 'Cases' })).toBeInTheDocument();
+      expect(within(sidebar()).queryByText('The menu could not be loaded.')).toBeNull();
+      expect(requested).toEqual(['/api/v1/me']);
+      expect(document.body).not.toHaveFocus();
+    });
+
     it('shows no tooltip when the sidebar is expanded', async () => {
       stubWidth(1440);
       show();

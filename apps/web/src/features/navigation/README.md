@@ -17,4 +17,4 @@ The signed-in shell's navigation, built from the principal (`GET /api/v1/me`).
 - `utils/page-name.ts` — the top bar's name for a path. `hooks/use-viewport.ts` — the two widths as `phone`, `desktop` or `wide` for script (`null` on the server).
 - Links are filtered for convenience only; the server decides access.
 - `components/open-navigation-name.tsx` (M14) — the name of the phone's menu button: "Open navigation. Approvals, 1 waiting", with the count marker, for roles that have the Approvals link.
-- `components/sidebar-skeleton.tsx` (U2) — the shape of the links and of the account before `/me` answers. When `/me` fails, the sidebar and the drawer say so with "Try again". It is not announced, because the page may say the same.
+- `components/sidebar-skeleton.tsx` (U2) — the shape of the links and of the account before `/me` answers. When `/me` fails, the sidebar, the rail (U3) and the drawer say so with "Try again". It is not announced, because the page may say the same. In the rail the sign, the words and the button stand below each other.

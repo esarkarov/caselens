@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { OctagonAlert } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 
 import { meQuery } from '@/entities/person';
@@ -10,26 +11,35 @@ import { Logo } from '@/shared/ui/logo';
 import { Message } from '@/shared/ui/message';
 import { Skeleton, SkeletonLine } from '@/shared/ui/skeleton';
 
+import { useShellPlace } from '../hooks/use-shell-place';
 import { AppNavigation } from './app-navigation';
 import { NavigationSkeleton } from './sidebar-skeleton';
 
+const MENU_PROBLEM = 'The menu could not be loaded.';
+
 /**
- * The page beside it may say the same of `/me`, so this is seen and not announced. The rail has no
- * room for it.
+ * The page beside it may say the same of `/me`, so this is seen and not announced. The rail is
+ * narrower than a message with its margins, so it has the same sign, words and button below each
+ * other.
  */
-const MenuProblem = ({ onRetry }: Readonly<{ onRetry: () => void }>) => (
-  <div className="rail:hidden">
-    <Message
-      tone="problem"
-      title="The menu could not be loaded."
-      action={
-        <Button variant="outline" size="small" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    />
-  </div>
-);
+function MenuProblem({ onRetry }: Readonly<{ onRetry: () => void }>) {
+  const { rail } = useShellPlace();
+  const again = (className?: string) => (
+    <Button variant="outline" size="small" className={className} onClick={onRetry}>
+      Try again
+    </Button>
+  );
+  if (!rail) return <Message tone="problem" title={MENU_PROBLEM} action={again()} />;
+  return (
+    <div className="-mx-1 flex flex-col items-center gap-2 rounded-control border-2 border-bad bg-sheet px-0.5 py-2 text-center text-detail text-ink">
+      <OctagonAlert aria-hidden="true" className="size-5 fill-bad text-sheet" strokeWidth={1.7}>
+        <path d="M12 8v4M12 16h.01" />
+      </OctagonAlert>
+      <p className="font-bold">{MENU_PROBLEM}</p>
+      {again('w-full px-0 text-detail whitespace-normal')}
+    </div>
+  );
+}
 
 /**
  * Brand, organization, the role's links, then the controls at the foot. Before `/me` answers it

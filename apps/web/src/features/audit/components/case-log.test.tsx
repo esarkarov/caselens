@@ -188,7 +188,7 @@ describe('CaseLog', () => {
       );
     }
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Log and replay: HG-1006');
-    expect(screen.getByText(/Status: closed/)).toBeInTheDocument();
+    expect(screen.getByText(/Status: Closed$/)).toBeInTheDocument();
   });
 
   it('shows the server’s words for an action, never the label the agent gave its card', async () => {

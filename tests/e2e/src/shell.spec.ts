@@ -431,6 +431,68 @@ for (const [where, width] of [
   });
 }
 
+for (const [where, width] of [
+  ['the sidebar', 1440],
+  ['the rail', 1280],
+  ['the drawer', 390],
+] as const) {
+  test(`when the person cannot be loaded, ${where} says so and still signs out`, async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const context = await newContext(browser, { viewport: { width, height: 800 } });
+    const page = await context.newPage();
+    await signIn(page, USERS.tier2.email);
+    let reads = 0;
+    await page.route('**/api/v1/me', (route) => {
+      reads++;
+      return route.fulfill({
+        status: 500,
+        json: { error: { code: 'internal_error', message: 'x', requestId: crypto.randomUUID() } },
+      });
+    });
+    await page.goto('/policies');
+    const fromDrawer = where === 'the drawer';
+    const place = fromDrawer ? drawer(page) : sidebar(page);
+    const openPlace = async () => {
+      if (fromDrawer) await button(page, 'Open navigation').click();
+    };
+    const account = place.getByRole('button', { name: 'Account', exact: true });
+
+    await openPlace();
+    const problem = place.getByText('The menu could not be loaded.');
+    await expect(problem).toBeVisible({ timeout: 30_000 });
+    await expect(account).toBeInViewport({ ratio: 1 });
+    await expectNoSeriousViolations(page, `${where}: no person`);
+    const fits = await place.evaluate((element) => element.scrollWidth <= element.clientWidth);
+    expect(fits, `${where} does not scroll sideways`).toBe(true);
+
+    const before = reads;
+    await button(place, 'Try again').click();
+    await expect.poll(() => reads).toBeGreaterThan(before);
+    await expect(problem).toBeVisible({ timeout: 30_000 });
+
+    const question = signOutQuestion(page);
+    const askHere = async () => {
+      await account.click();
+      await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    };
+    await askHere();
+    await expect(button(question, 'Stay')).toBeFocused();
+    await button(question, 'Stay').click();
+    await expect(question).toHaveCount(0);
+    await expect(fromDrawer ? button(page, 'Open navigation') : account).toBeFocused();
+
+    await openPlace();
+    await askHere();
+    const sent = page.waitForRequest('**/api/v1/auth/sign-out');
+    await button(question, 'Sign out').click();
+    expect((await sent).method()).toBe('POST');
+    await expect(page).toHaveURL(/\/sign-in\?reason=signed-out$/);
+    await context.close();
+  });
+}
+
 test('the next person to sign in sees only their own links, role and count', async ({
   browser,
 }) => {

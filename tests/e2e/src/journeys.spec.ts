@@ -623,7 +623,7 @@ test(
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       `Log and replay: ${JOURNEY_CASES.closed}`,
     );
-    await expect(page.getByText('Status: closed')).toBeVisible();
+    await expect(page.getByText(/Status: Closed$/)).toBeVisible();
 
     await expect(steps(page).getByRole('listitem').first()).toContainText(
       `${USERS.tier1.name} (person)`,

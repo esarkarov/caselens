@@ -9,6 +9,7 @@ import { useMemo, useRef, type RefObject } from 'react';
 import { CaseBreadcrumb, caseQuery } from '@/entities/case';
 import { sessionActionsQuery, sessionQuery } from '@/entities/session';
 import { isFinalAnswer, keepsContent } from '@/shared/api-client';
+import { CASE_STATUS_WORDS } from '@/shared/constants/case-words';
 import { usePageReference } from '@/shared/hooks/use-page-reference';
 import { Button } from '@/shared/ui/button';
 import { EmptyState } from '@/shared/ui/empty-state';
@@ -294,7 +295,7 @@ export function CaseLog({ caseId }: Readonly<{ caseId: string }>) {
       </h1>
       {found.data ? (
         <p className="text-body text-ink2">
-          {unbroken(found.data.subject)} · Status: {found.data.status}
+          {unbroken(found.data.subject)} · Status: {CASE_STATUS_WORDS[found.data.status]}
         </p>
       ) : failed ? null : (
         <SubjectSkeleton />

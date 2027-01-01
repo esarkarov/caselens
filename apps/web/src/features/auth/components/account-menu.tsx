@@ -1,12 +1,14 @@
 'use client';
 
+import type { MeResponse } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronsUpDown, LogOut } from 'lucide-react';
+import { Check, ChevronsUpDown, LogOut, UserRound } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useRef } from 'react';
 
 import { meQuery } from '@/entities/person';
 import { AccountSkeleton, RailTooltip, SIDEBAR_ITEM, useShellPlace } from '@/features/navigation';
+import { isUnauthenticated } from '@/shared/api-client';
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { cn } from '@/shared/ui/cn';
 import { useTheme } from '@/shared/ui/theme-provider';
@@ -30,48 +32,60 @@ const ITEM =
 const initialOf = (words: string) =>
   Array.from(new Intl.Segmenter().segment(words))[0]?.segment.toUpperCase();
 
+interface AccountWords {
+  /** The bold line, or the only one. */
+  readonly title: string;
+  readonly role: string | null;
+  readonly fullName: string;
+}
+
+function wordsOf(me: MeResponse | undefined): AccountWords {
+  if (me === undefined) return { title: 'Account', role: null, fullName: 'Account' };
+  const role = ROLE_LABELS[me.principal.role];
+  return me.name === undefined
+    ? { title: role, role: null, fullName: `Account: ${role}` }
+    : { title: me.name, role, fullName: `Account: ${me.name}, ${role}` };
+}
+
 /**
- * Theme and sign-out, opened from the person's own name and role, or the role alone when `/me`
- * has no name. In the rail the button shows an initial and keeps its full name.
+ * Theme and sign-out, opened from the person's own name and role, from the role alone when `/me`
+ * has no name, or from "Account" when `/me` could not be read: a person can always sign out. In the
+ * rail the button shows an initial, or a figure without a person, and keeps its full name.
  */
 export function AccountMenu() {
-  const { data: me, isPending } = useQuery(meQuery());
+  const { data: me, error, errorUpdateCount } = useQuery(meQuery());
   const { choice, choose } = useTheme();
   const { request } = useSignOutRequest();
   const { rail, inDrawer, closeDrawer, drawerButton } = useShellPlace();
   const trigger = useRef<HTMLButtonElement>(null);
-  if (!me) return isPending ? <AccountSkeleton /> : null;
-  const role = ROLE_LABELS[me.principal.role];
-  const person = me.name;
-  const name = `Account: ${person === undefined ? role : `${person}, ${role}`}`;
+  // Once it has failed the menu stays while `/me` is read again, so it never closes by itself.
+  if (!me && errorUpdateCount === 0) return <AccountSkeleton />;
+  // The session has ended, and the page leaves.
+  if (!me && isUnauthenticated(error)) return null;
+  const { title, role, fullName } = wordsOf(me);
 
   return (
     <DropdownMenu.Root modal={false}>
-      <RailTooltip label={name}>
+      <RailTooltip label={fullName}>
         <DropdownMenu.Trigger
           ref={trigger}
-          aria-label={name}
+          aria-label={fullName}
           className={cn(SIDEBAR_ITEM, 'h-auto min-h-11 py-1.5')}
         >
           <span
             aria-hidden="true"
             className="hidden size-7 shrink-0 items-center justify-center rounded-full border border-navmut text-label font-bold text-navink rail:flex"
           >
-            {initialOf(person ?? role)}
+            {me ? initialOf(title) : <UserRound className="size-4" strokeWidth={1.7} />}
           </span>
           <span className="flex min-w-0 flex-col text-left rail:sr-only">
-            {person === undefined ? null : (
-              <span className="truncate text-side-pane font-bold text-navink">{person}</span>
-            )}{' '}
-            <span
-              className={
-                person === undefined
-                  ? 'truncate text-side-pane font-bold text-navink'
-                  : 'truncate text-label font-normal text-navmut'
-              }
-            >
-              {role}
-            </span>
+            <span className="truncate text-side-pane font-bold text-navink">{title}</span>
+            {role === null ? null : (
+              <>
+                {' '}
+                <span className="truncate text-label font-normal text-navmut">{role}</span>
+              </>
+            )}
           </span>
           <ChevronsUpDown
             aria-hidden="true"

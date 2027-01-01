@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { meQuery } from '@/entities/person';
 import { ThemeProvider } from '@/shared/ui/theme-provider';
 import type { ExplicitTheme } from '@/shared/utils/theme';
 
@@ -27,10 +28,12 @@ type Answer = readonly [number, unknown] | 'no answer' | Promise<readonly [numbe
 const server: {
   role: Role;
   name?: string;
+  me: () => Answer;
   signOut: () => Answer;
   sent: { path: string; token: string | null }[];
 } = {
   role: 'manager',
+  me: () => [200, me()],
   signOut: () => [200, { success: true }],
   sent: [],
 };
@@ -99,6 +102,7 @@ describe('AccountMenu', () => {
     server.sent = [];
     server.role = 'manager';
     delete server.name;
+    server.me = () => [200, me()];
     server.signOut = () => [200, { success: true }];
     token = globalThis.crypto.randomUUID();
     document.cookie = `caselens-csrf=${token}`;
@@ -111,7 +115,7 @@ describe('AccountMenu', () => {
           path === '/api/v1/auth/sign-out'
             ? server.signOut()
             : path === '/api/v1/me'
-              ? ([200, me()] as const)
+              ? server.me()
               : ([200, {}] as const);
         if (answer === 'no answer') throw new TypeError('Failed to fetch');
         const [status, body] = await answer;
@@ -194,6 +198,74 @@ describe('AccountMenu', () => {
       show();
 
       expect(screen.queryByRole('button')).toBeNull();
+    });
+  });
+
+  describe('when the person cannot be loaded', () => {
+    const plainButton = () => screen.findByRole('button', { name: 'Account' });
+
+    beforeEach(() => {
+      server.me = () => refused(500, 'internal_error');
+    });
+
+    it('still has its place, named "Account", with the theme and "Sign out"', async () => {
+      const { user } = show();
+
+      const button = await plainButton();
+      expect(button).toHaveTextContent(/^Account$/);
+      await user.click(button);
+
+      const menu = screen.getByRole('menu');
+      expect(within(menu).getByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument();
+      expect(within(menu).getByRole('menuitemradio', { name: 'System' })).toBeChecked();
+    });
+
+    it('asks as always, goes back to the button after Stay, and signs out with one request', async () => {
+      const { user } = show();
+      await user.click(await plainButton());
+      await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+      expect(within(dialog()).getByRole('button', { name: 'Stay' })).toHaveFocus();
+      expect(signOuts()).toEqual([]);
+
+      await user.click(within(dialog()).getByRole('button', { name: 'Stay' }));
+      expect(await plainButton()).toHaveFocus();
+
+      await user.click(await plainButton());
+      await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+      await user.click(within(dialog()).getByRole('button', { name: 'Sign out' }));
+
+      await waitFor(() => {
+        expect(left.mock.calls).toEqual([['signed_out']]);
+      });
+      expect(signOuts()).toEqual([{ path: '/api/v1/auth/sign-out', token }]);
+      expect(announced).toHaveBeenCalledOnce();
+    });
+
+    it('stays the same button, with its focus, while the person is read again and is there', async () => {
+      const { client, user } = show();
+      const button = await plainButton();
+      let answer: (value: readonly [number, unknown]) => void = () => undefined;
+      server.me = () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        });
+      button.focus();
+
+      act(() => {
+        void client.refetchQueries({ queryKey: meQuery().queryKey });
+      });
+      await waitFor(() => {
+        expect(client.getQueryState(meQuery().queryKey)?.fetchStatus).toBe('fetching');
+      });
+      expect(await plainButton()).toBe(button);
+      await act(async () => {
+        answer([200, me()]);
+        await Promise.resolve();
+      });
+
+      expect(await accountButton()).toBe(button);
+      expect(button).toHaveFocus();
+      await openMenu(user);
     });
   });
 
