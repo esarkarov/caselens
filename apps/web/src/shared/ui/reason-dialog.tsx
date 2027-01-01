@@ -2,18 +2,25 @@
 
 import { useId, useRef, useState, type SyntheticEvent } from 'react';
 
+import { useIsSlow } from '@/shared/hooks/use-is-slow';
 import type { Tone } from '@/shared/models/tone';
 import { Button } from '@/shared/ui/button';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
 import { FieldProblem } from '@/shared/ui/field-problem';
 import { Message } from '@/shared/ui/message';
-import { Modal, ModalActions, ModalCancel, type ModalProps } from '@/shared/ui/modal';
+import {
+  Modal,
+  ModalActions,
+  ModalCancel,
+  ModalProgress,
+  type ModalProps,
+} from '@/shared/ui/modal';
 import { resultNotKnown, titleAndDetail } from '@/shared/utils/title-and-detail';
 
 /** The bound of a reject reason on the server: 1 to 500 characters after trimming. */
 export const MAX_REASON = 500;
 
-export interface ReasonDialogProps extends Omit<ModalProps, 'children'> {
+export interface ReasonDialogProps extends Omit<ModalProps, 'children' | 'locked'> {
   readonly confirmLabel: string;
   /** Receives the trimmed reason, which is never empty. */
   readonly onConfirm: (reason: string) => void;
@@ -25,7 +32,10 @@ export interface ReasonDialogProps extends Omit<ModalProps, 'children'> {
   readonly problem?: string | null;
   /** The server may have stored that confirmation all the same. */
   readonly problemUnknown?: boolean;
-  /** A confirmation is on its way: the text can't change and nothing is sent twice. */
+  /**
+   * A confirmation is on its way: the text can't change, nothing is sent twice, and the dialog can
+   * be closed only once the answer is slow.
+   */
   readonly sending?: boolean;
 }
 
@@ -37,10 +47,12 @@ function ReasonForm({
   problem = null,
   problemUnknown = false,
   sending = false,
+  slow,
 }: Pick<
   ReasonDialogProps,
   'confirmLabel' | 'onConfirm' | 'ended' | 'endedTone' | 'problem' | 'problemUnknown' | 'sending'
->) {
+> &
+  Readonly<{ slow: boolean }>) {
   const [reason, setReason] = useState('');
   const [missing, setMissing] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -100,8 +112,9 @@ function ReasonForm({
       {missing && ended === null ? (
         <FieldProblem id={errorId}>Enter a reason before you reject.</FieldProblem>
       ) : null}
+      <ModalProgress words={sending ? 'Rejecting…' : null} slow={slow} />
       <ModalActions>
-        <ModalCancel>{ended === null ? 'Cancel' : 'Close'}</ModalCancel>
+        <ModalCancel locked={sending && !slow}>{ended === null ? 'Cancel' : 'Close'}</ModalCancel>
         {ended === null ? (
           <Button type="submit" variant="outline" pending={sending} pendingWords="Rejecting…">
             {confirmLabel}
@@ -120,11 +133,12 @@ export function ReasonDialog({
   endedTone = 'problem',
   problem,
   problemUnknown,
-  sending,
+  sending = false,
   ...modal
 }: ReasonDialogProps) {
+  const slow = useIsSlow(sending);
   return (
-    <Modal {...modal}>
+    <Modal {...modal} locked={sending && !slow}>
       <ReasonForm
         confirmLabel={confirmLabel}
         onConfirm={onConfirm}
@@ -132,7 +146,8 @@ export function ReasonDialog({
         endedTone={endedTone}
         problem={problem ?? null}
         problemUnknown={problemUnknown ?? false}
-        sending={sending ?? false}
+        sending={sending}
+        slow={slow}
       />
     </Modal>
   );

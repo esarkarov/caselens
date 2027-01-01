@@ -1,11 +1,12 @@
 'use client';
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 
 import { ApiError, isRequestNotVerified } from '@/shared/api-client';
+import { useIsSlow } from '@/shared/hooks/use-is-slow';
 import { Button } from '@/shared/ui/button';
 import { Message } from '@/shared/ui/message';
-import { Modal, ModalActions, ModalCancel } from '@/shared/ui/modal';
+import { Modal, ModalActions, ModalCancel, ModalProgress } from '@/shared/ui/modal';
 import { resultNotKnown, titleAndDetail } from '@/shared/utils/title-and-detail';
 
 import { useSessionControl } from '../hooks/use-session-control';
@@ -54,23 +55,6 @@ const giveFocus = (targets: readonly (HTMLElement | null)[]) => {
   }
 };
 
-const SLOW_AFTER_MS = 10_000;
-
-/** Whether the request that started at `submittedAt` still has no answer after a while. */
-function useIsSlow(pending: boolean, submittedAt: number): boolean {
-  const [slowSince, setSlowSince] = useState<number | null>(null);
-  useEffect(() => {
-    if (!pending) return;
-    const timer = setTimeout(() => {
-      setSlowSince(submittedAt);
-    }, SLOW_AFTER_MS);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [pending, submittedAt]);
-  return pending && slowSince === submittedAt;
-}
-
 /**
  * Signs out only once the server confirms it; until then nothing is cleared. The dialog stays open
  * for the waiting and for a problem, and goes with the page when the session ends. When the answer
@@ -83,7 +67,7 @@ export function SignOutProvider({ children }: Readonly<{ children: ReactNode }>)
   const [losesText, setLosesText] = useState(false);
   const focusTargets = useRef<readonly (HTMLElement | null)[]>([]);
   const sent = useRef(false);
-  const slow = useIsSlow(signOut.isPending, signOut.submittedAt);
+  const slow = useIsSlow(signOut.isPending);
   const locked = signOut.isPending && !slow;
 
   const send = () => {
@@ -123,9 +107,7 @@ export function SignOutProvider({ children }: Readonly<{ children: ReactNode }>)
           giveFocus(focusTargets.current);
         }}
       >
-        <p role="status" className={slow ? 'text-ink2' : 'sr-only'}>
-          {slow ? 'This is taking longer than usual.' : signOut.isPending ? 'Signing out…' : null}
-        </p>
+        <ModalProgress words={signOut.isPending ? 'Signing out…' : null} slow={slow} />
         {signOut.error ? <SignOutProblem error={signOut.error} /> : null}
         <ModalActions>
           {/* First, so that it takes focus: a held Enter key must not sign out. */}

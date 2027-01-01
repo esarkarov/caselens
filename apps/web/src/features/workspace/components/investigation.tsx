@@ -63,9 +63,11 @@ export function Investigation({
     notice,
     retryable,
     sending,
+    rejectedRequest,
     retry,
     rejecting,
     unsentReason,
+    reasonInDoubt,
     approving,
     answeredOffers,
     describeFailed,
@@ -129,6 +131,7 @@ export function Investigation({
           connection={status.connection}
           notice={notice}
           unsentReason={unsentReason}
+          reasonInDoubt={reasonInDoubt}
           retryable={retryable}
           sending={sending}
           onRetry={retry}
@@ -179,6 +182,7 @@ export function Investigation({
               caseRecord={caseRecord}
               surface={surface}
               answered={answeredOffers}
+              rejectedRequest={rejectedRequest}
               onReject={rejecting.requestReject}
               runEvents={runEvents}
               run={

@@ -17,7 +17,10 @@ export interface ModalProps {
   readonly onDismiss: () => void;
   /** Its request is on its way: it cannot be dismissed until the answer comes. */
   readonly locked?: boolean;
-  /** Places focus after a dismissal; without it, and after a confirmation, the caller does. */
+  /**
+   * Places focus after a dismissal. Without it, and after a confirmation, the focus goes back to
+   * the opener, unless something has taken it.
+   */
   readonly focusAfterDismiss?: (opener: HTMLElement | null) => void;
   /** Takes the focus when the dialog opens; without it, the first control does. */
   readonly initialFocus?: RefObject<HTMLElement | null>;
@@ -61,7 +64,9 @@ export function Modal({
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            dismissed.current?.(opener.current);
+            if (dismissed.current !== undefined) dismissed.current(opener.current);
+            // After a confirmation the answer may already have taken the focus.
+            else if (document.activeElement === document.body) opener.current?.focus();
             opener.current = null;
           }}
         >
@@ -85,6 +90,20 @@ export function Modal({
  */
 export const ModalActions = ({ children }: Readonly<{ children: ReactNode }>) => (
   <div className="flex max-w-full flex-wrap gap-2.5 self-end *:grow">{children}</div>
+);
+
+interface ModalProgressProps {
+  /** What is happening, announced and not seen, because the button shows it; null while nothing is. */
+  readonly words: string | null;
+  /** The answer takes long, and the dialog can be closed again. */
+  readonly slow: boolean;
+}
+
+/** The live region of a dialog that waits for its request. It is there before the request goes out. */
+export const ModalProgress = ({ words, slow }: ModalProgressProps) => (
+  <p role="status" className={slow ? 'text-ink2' : 'sr-only'}>
+    {slow ? 'This is taking longer than usual.' : words}
+  </p>
 );
 
 /** Dismisses the surrounding `Modal`. In a `locked` one it is shown as unavailable. */

@@ -71,5 +71,6 @@ This replaces the still bars of M17c and the three tones of M10.
 - `button.tsx` — `pending` and `pendingWords`: a spinner and a word, the same width, the focus stays and a click does nothing. The guard against a second request stays with the code that sends.
 - `empty-state.tsx`, `field-problem.tsx`, `updating.tsx` — an empty place, the problem of one field, a slow reload. `UpdatingBeside` (U2) puts "Updating…" beside a count, where it moves nothing.
 - `spinner.tsx` — the only spinner, in three sizes: `small` beside a label, `normal` in buttons, `large` in the line of a decision that is sent. Always beside words, and never alone for a page that loads: that has a skeleton.
-- `modal.tsx` — `warning` says below the description what would be lost. `locked` keeps the dialog open while its request is on its way.
+- `modal.tsx` — `warning` says below the description what would be lost. `locked` keeps the dialog open while its request is on its way. After a confirmation the focus goes back to the opener, unless something has taken it (U3). `ModalProgress` (U3) is the live region of a dialog that waits: it announces the word of the button, and says when the answer is slow.
+- `reason-dialog.tsx` (U3) — locked while `sending`, until the answer or until it is slow (`shared/hooks/use-is-slow.ts`).
 - `tab-list.tsx` — the small gaps are only for less than 390 px.

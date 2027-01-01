@@ -55,8 +55,9 @@ export function RejectDialog({
       onConfirm={onConfirm}
       onDismiss={onCancel}
       focusAfterDismiss={(opener) => {
-        // A cancel from the card is answered by the notice, which takes focus itself.
-        if (rejection?.source === 'panel') opener?.focus();
+        // A cancel from the card is answered by the notice, which takes focus itself; while the
+        // rejection is still on its way there is no answer yet.
+        if (rejection?.source === 'panel' || sending) opener?.focus();
       }}
     />
   );

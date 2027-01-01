@@ -17,9 +17,14 @@ import { RequestProblem } from '@/shared/ui/request-problem';
 import { ScrollRegion } from '@/shared/ui/scroll-region';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 import { UpdatingBeside } from '@/shared/ui/updating';
+import { titleAndDetail } from '@/shared/utils/title-and-detail';
 
 import { membersQuery } from '../api/members';
-import { useRoleChange } from '../hooks/use-role-change';
+import {
+  useRoleChange,
+  type RoleChangeNotice,
+  type SentRoleChange,
+} from '../hooks/use-role-change';
 import { describeRoleChange, toneOfRoleChange } from '../utils/explain-role-change';
 import { MemberSkeleton } from './member-skeleton';
 import { RolePermissionsTable } from './role-permissions-table';
@@ -34,18 +39,41 @@ interface Asked {
 const confirmation = ({ member, role }: Asked) =>
   `Change ${member.name} from ${ROLE_LABELS[member.role]} to ${ROLE_LABELS[role]}? The new role applies from their next request.`;
 
+const noticeOf = (
+  { id, outcome }: RoleChangeNotice,
+  changing: SentRoleChange | null,
+  members: readonly Member[],
+) => {
+  const member = members.find((known) => known.id === changing?.memberId);
+  return {
+    id,
+    tone: toneOfRoleChange(outcome),
+    text: describeRoleChange(outcome),
+    roomFor:
+      outcome.kind === 'sending' && changing !== null && member !== undefined
+        ? titleAndDetail(
+            describeRoleChange({ kind: 'changed', member: { ...member, role: changing.role } }),
+          ).detail
+        : undefined,
+  };
+};
+
 interface RoleChoiceProps {
   readonly member: Member;
+  /** The change of this member is on its way. */
+  readonly changing: boolean;
+  /** A change of any member is on its way, so no other starts. */
   readonly sending: boolean;
   /** Another administrator who is the last one, as after the viewer's own role was changed. */
   readonly onlyAdmin: boolean;
   readonly onAsk: (role: Role) => void;
 }
 
-function RoleChoice({ member, sending, onlyAdmin, onAsk }: RoleChoiceProps) {
+function RoleChoice({ member, changing, sending, onlyAdmin, onAsk }: RoleChoiceProps) {
   const [role, setRole] = useState<Role>(member.role);
   const selectId = useId();
   const refusal = () => {
+    if (changing) return null;
     if (sending) return 'Wait for the answer to the last change.';
     if (role === member.role) return 'Choose another role first.';
     return onlyAdmin ? 'The only administrator. The organization must keep one.' : null;
@@ -59,6 +87,7 @@ function RoleChoice({ member, sending, onlyAdmin, onAsk }: RoleChoiceProps) {
       <select
         id={selectId}
         value={role}
+        disabled={changing}
         onChange={(event) => {
           const chosen = ROLES.find((known) => known === event.target.value);
           if (chosen !== undefined) setRole(chosen);
@@ -74,7 +103,9 @@ function RoleChoice({ member, sending, onlyAdmin, onAsk }: RoleChoiceProps) {
       <Button
         variant="outline"
         size="small"
-        aria-label={`Change role: ${member.name}`}
+        aria-label={changing ? undefined : `Change role: ${member.name}`}
+        pending={changing}
+        pendingWords="Changing…"
         {...(disabledReason === null ? {} : { disabledReason })}
         onClick={() => {
           onAsk(role);
@@ -138,7 +169,7 @@ export function MemberSettings() {
   const Members = useMinWidth('640px') ? MemberTable : MemberCards;
   const me = useQuery(meQuery());
   const members = useQuery(membersQuery());
-  const { notice, sending, change } = useRoleChange();
+  const { notice, changing, sending, change } = useRoleChange();
   const [asked, setAsked] = useState<Asked | null>(null);
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -212,6 +243,7 @@ export function MemberSettings() {
       <RoleChoice
         key={member.role}
         member={member}
+        changing={member.id === changing?.memberId}
         sending={sending}
         onlyAdmin={onlyAdmin}
         onAsk={(role) => {
@@ -241,16 +273,7 @@ export function MemberSettings() {
           request. Members are not invited or removed here.
         </p>
         {loaded ? (
-          <Notice
-            label="Role change result"
-            notice={
-              notice && {
-                id: notice.id,
-                tone: toneOfRoleChange(notice.outcome),
-                text: describeRoleChange(notice.outcome),
-              }
-            }
-          />
+          <Notice label="Role change result" notice={notice && noticeOf(notice, changing, rows)} />
         ) : null}
         <div ref={place} tabIndex={-1} className={`flex flex-col gap-4 ${FOCUS_RING}`}>
           {problem}

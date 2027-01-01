@@ -1,5 +1,5 @@
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
-import type { Tone } from '@/shared/models/tone';
+import type { NoticeTone } from '@/shared/models/tone';
 
 import type { RoleChangeOutcome } from '../models/role-change-outcome';
 
@@ -30,10 +30,10 @@ export function describeRoleChange(outcome: RoleChangeOutcome): string {
   }
 }
 
-export function toneOfRoleChange(outcome: RoleChangeOutcome): Tone {
+export function toneOfRoleChange(outcome: RoleChangeOutcome): NoticeTone {
   switch (outcome.kind) {
     case 'sending':
-      return 'progress';
+      return 'sending';
     case 'changed':
       return 'success';
     case 'invalid':

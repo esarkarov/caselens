@@ -1,16 +1,31 @@
+import type { SessionSnapshot } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { sessionQuery } from '@/entities/session';
 
 import { FakeEventSource, caseId, caseRecord, snapshot } from '../testing/fake-event-source';
 import { CaseWorkspace } from './case-workspace';
 
-const server: { caseAnswer: [number, unknown] } = { caseAnswer: [200, caseRecord] };
+const never = new Promise<Response>(() => undefined);
+const server: {
+  caseAnswer: [number, unknown];
+  session: SessionSnapshot['session'];
+  snapshot: SessionSnapshot;
+  held: string | null;
+} = {
+  caseAnswer: [200, caseRecord],
+  session: snapshot(0).session,
+  snapshot: snapshot(0),
+  held: null,
+};
 const refused = (code: string) => ({ error: { code, message: 'no', requestId: 'r' } });
 
-function show() {
+function show(seed: (client: QueryClient) => void = () => undefined) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  seed(client);
   render(
     <QueryClientProvider client={client}>
       <CaseWorkspace caseId={caseId} />
@@ -22,16 +37,20 @@ function show() {
 describe('CaseWorkspace', () => {
   beforeEach(() => {
     server.caseAnswer = [200, caseRecord];
+    server.session = snapshot(0).session;
+    server.snapshot = snapshot(0);
+    server.held = null;
     FakeEventSource.instances = [];
     vi.stubGlobal('EventSource', FakeEventSource);
     vi.stubGlobal(
       'fetch',
       vi.fn((request: Request) => {
         const path = new URL(request.url).pathname;
+        if (server.held !== null && path.endsWith(server.held)) return never;
         const [status, body]: [number, unknown] = path.endsWith('/snapshot')
-          ? [200, snapshot(0)]
+          ? [200, server.snapshot]
           : path.endsWith('/session')
-            ? [200, { session: snapshot(0).session }]
+            ? [200, { session: server.session }]
             : path.endsWith('/actions')
               ? [200, { surfaceRev: null, offers: [], actions: [] }]
               : path.endsWith('/policies')
@@ -106,6 +125,58 @@ describe('CaseWorkspace', () => {
 
     await screen.findByLabelText('Question for the agent');
     expect(screen.queryByText('Loading the case…')).toBeNull();
+  });
+
+  describe('the middle pane while the rest still loads', () => {
+    const NO_VIEW = 'No case view yet.';
+    const middle = () => screen.getByRole('region', { name: 'Case view' });
+    const settle = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    const withEvents = { ...snapshot(0).session, lastSeq: 4 };
+
+    it('says that there is no view as soon as the session has no event', async () => {
+      server.held = '/snapshot';
+      show();
+
+      expect(await within(middle()).findByText(NO_VIEW)).toBeInTheDocument();
+      expect(middle().querySelector('.bg-line')).toBeNull();
+      expect(screen.getByText('Loading the case…')).toBeInTheDocument();
+    });
+
+    it('says so from the snapshot while the case itself is still read', async () => {
+      server.held = `/cases/${caseId}`;
+      server.session = withEvents;
+      show();
+
+      expect(await within(middle()).findByText(NO_VIEW)).toBeInTheDocument();
+    });
+
+    it.each<[string, string, SessionSnapshot]>([
+      ['the session has events and its view is not known', '/snapshot', snapshot(4)],
+      ['a run is making a view', `/cases/${caseId}`, snapshot(4, 'gathering')],
+    ])('keeps the shape of a view while %s', async (_, held, known) => {
+      server.held = held;
+      server.session = withEvents;
+      server.snapshot = known;
+      show();
+      await settle();
+
+      expect(within(middle()).queryByText(NO_VIEW)).toBeNull();
+      expect(middle().querySelector('.bg-line')).not.toBeNull();
+    });
+
+    it('does not trust the number of events of an earlier visit', async () => {
+      server.held = '/snapshot';
+      const { client } = show((seeded) => {
+        seeded.setQueryData(sessionQuery(caseId).queryKey, { session: snapshot(0).session });
+      });
+      await settle();
+
+      expect(client.getQueryData(sessionQuery(caseId).queryKey)).toBeDefined();
+      expect(within(middle()).queryByText(NO_VIEW)).toBeNull();
+    });
   });
 
   it('reads the case again when asked, with one request for two fast clicks', async () => {

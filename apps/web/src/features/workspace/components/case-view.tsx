@@ -2,18 +2,17 @@
 
 import type { SurfaceOrigin } from '@caselens/contracts';
 import { SurfaceRenderer, type RendererHost, type SessionState } from '@caselens/renderer';
-import { Inbox } from 'lucide-react';
 import type { ComponentProps } from 'react';
 
 import { caseViewRegistry } from '@/entities/session';
 import { SURFACE_CAPTIONS, type Author } from '@/entities/session/rules';
 import { Button } from '@/shared/ui/button';
-import { EmptyState } from '@/shared/ui/empty-state';
 import { Message } from '@/shared/ui/message';
 import { titleAndDetail } from '@/shared/utils/title-and-detail';
 
 import type { RunCommands } from '../hooks/use-run-commands';
 import { isActiveRun } from '../utils/run-status';
+import { NoCaseView } from './no-case-view';
 import { ViewSkeleton } from './workspace-skeleton';
 
 export interface CaseViewProps {
@@ -83,9 +82,7 @@ export function CaseView({ run, author, published, origin, store, host, commands
           <ViewSkeleton />
         </>
       ) : (
-        <EmptyState icon={Inbox} detail="Ask the agent a question to start.">
-          No case view yet.
-        </EmptyState>
+        <NoCaseView />
       )}
     </div>
   );

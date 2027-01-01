@@ -51,7 +51,7 @@ const server: {
   snapshot: SessionSnapshot;
   actions: SessionActionsResponse;
   onAction: (body: unknown) => Answer | Promise<Answer>;
-  onInteraction: (body: unknown) => Answer;
+  onInteraction: (body: unknown) => Answer | Promise<Answer>;
   onDecline: (body: unknown) => Answer;
 } = {
   snapshot: snapshot(0),
@@ -336,7 +336,7 @@ describe('workspace actions', () => {
         if (request.method === 'POST' && path.endsWith('/actions')) {
           answer = await server.onAction(body);
         } else if (request.method === 'POST' && path.endsWith('/interactions')) {
-          answer = server.onInteraction(body);
+          answer = await server.onInteraction(body);
         } else if (request.method === 'POST' && path.endsWith('/actions/decline')) {
           answer = server.onDecline(body);
         } else if (path.endsWith('/actions')) {
@@ -875,7 +875,7 @@ describe('draft editor and missing facts', () => {
             : request.method === 'POST' && path.endsWith('/actions/decline')
               ? server.onDecline(body)
               : request.method === 'POST'
-                ? server.onInteraction(body)
+                ? await server.onInteraction(body)
                 : path.endsWith('/actions')
                   ? [200, server.actions]
                   : [200, server.snapshot];
@@ -1172,6 +1172,31 @@ describe('draft editor and missing facts', () => {
       });
     });
 
+    it('says on the button of the request that it is being rejected, and keeps the focus there', async () => {
+      server.actions = pending();
+      const user = show();
+      let answer: (value: Answer) => void = () => undefined;
+      server.onInteraction = () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        });
+      await rejectFromPanel(user);
+
+      await giveReason(user, 'Duplicate of an earlier refund');
+
+      const button = await within(panel()).findByRole('button', { name: 'Rejecting…' });
+      expect(button).toHaveAttribute('aria-busy', 'true');
+      await waitFor(() => {
+        expect(button).toHaveFocus();
+      });
+      expect(result()).toBeEmptyDOMElement();
+      await user.click(button);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      answer(started());
+      await announced(REJECTED);
+      expect(rejectsSent()).toHaveLength(1);
+    });
+
     const replanned = (rev: number, amountMinor: number): Surface => {
       const view = surface(rev);
       const action = { ...REFUND, args: { ...REFUND.args, amountMinor } };
@@ -1448,6 +1473,7 @@ describe('ActionsPanel polling', () => {
           sessionId={sessionId}
           surface={null}
           answered={new Set()}
+          rejectedRequest={null}
           onReject={vi.fn()}
         />
       </QueryClientProvider>,

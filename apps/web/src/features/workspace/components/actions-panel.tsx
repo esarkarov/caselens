@@ -71,8 +71,13 @@ function OfferItem({ offer, refusal }: Readonly<{ offer: ActionOffer; refusal: s
 
 function RecordItem({
   record,
+  rejecting,
   onReject,
-}: Readonly<{ record: ActionRecord; onReject: (record: ActionRecord) => void }>) {
+}: Readonly<{
+  record: ActionRecord;
+  rejecting: boolean;
+  onReject: (record: ActionRecord) => void;
+}>) {
   const { approval } = record;
   const waiting = record.status === 'pending_approval';
   return (
@@ -115,6 +120,8 @@ function RecordItem({
           variant="outline"
           size="small"
           className="mt-1 self-start"
+          pending={rejecting}
+          pendingWords="Rejecting…"
           onClick={() => {
             onReject(record);
           }}
@@ -148,6 +155,8 @@ export interface ActionsPanelProps {
   readonly surface: Surface | null;
   /** The offers the server has already answered in this view. */
   readonly answered: ReadonlySet<string>;
+  /** The id of the waiting request whose rejection is on its way. */
+  readonly rejectedRequest: string | null;
   /** Rejects a request waiting for approval; the server allows only its requester. */
   readonly onReject: (record: ActionRecord) => void;
 }
@@ -156,7 +165,13 @@ export interface ActionsPanelProps {
  * What the server says of each proposal, and the session's requests as it records them. No word of
  * the agent's surface is shown here, so a card the model wrote cannot pass for it.
  */
-export function ActionsPanel({ sessionId, surface, answered, onReject }: ActionsPanelProps) {
+export function ActionsPanel({
+  sessionId,
+  surface,
+  answered,
+  rejectedRequest,
+  onReject,
+}: ActionsPanelProps) {
   const { data, error, isFetching, refetch } = useSessionActions(sessionId);
   const place = useRef<HTMLDivElement>(null);
   const isAnswered = (offer: ActionOffer) =>
@@ -212,7 +227,12 @@ export function ActionsPanel({ sessionId, surface, answered, onReject }: Actions
       ) : (
         <ul aria-label="Requests" className="flex flex-col divide-y divide-line">
           {requests.map((record) => (
-            <RecordItem key={record.id} record={record} onReject={onReject} />
+            <RecordItem
+              key={record.id}
+              record={record}
+              rejecting={record.id === rejectedRequest}
+              onReject={onReject}
+            />
           ))}
         </ul>
       )}

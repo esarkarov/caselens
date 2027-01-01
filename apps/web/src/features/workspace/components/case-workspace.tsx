@@ -10,8 +10,10 @@ import { usePageReference } from '@/shared/hooks/use-page-reference';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { snapshotQuery } from '../api/session-reads';
+import { isActiveRun } from '../utils/run-status';
 import { CaseHeader } from './case-header';
 import { Investigation } from './investigation';
+import { NoCaseView } from './no-case-view';
 import { FIRST_PANES, WorkspacePanes, type PaneChoice } from './workspace-panes';
 import { ActivitySkeleton, RecordSkeleton, ViewSkeleton } from './workspace-skeleton';
 
@@ -24,16 +26,20 @@ function isMissing({ data, error }: { readonly data: unknown; readonly error: un
   return refused || (data === undefined && error !== null);
 }
 
+interface LoadingPanesProps {
+  readonly choice: PaneChoice;
+  readonly onChoose: (choice: PaneChoice) => void;
+  /** It is already known that the case has no view, so the pane does not take the shape of one. */
+  readonly noView: boolean;
+}
+
 /** The panes at their final size while the case is loading. */
-function LoadingPanes({
-  choice,
-  onChoose,
-}: Readonly<{ choice: PaneChoice; onChoose: (choice: PaneChoice) => void }>) {
+function LoadingPanes({ choice, onChoose, noView }: LoadingPanesProps) {
   return (
     <WorkspacePanes
       choice={choice}
       onChoose={onChoose}
-      caseView={<ViewSkeleton />}
+      caseView={noView ? <NoCaseView /> : <ViewSkeleton />}
       record={<RecordSkeleton />}
       activity={<ActivitySkeleton />}
     />
@@ -49,6 +55,11 @@ export function CaseWorkspace({ caseId }: Readonly<{ caseId: string }>) {
     ...snapshotQuery(sessionId ?? ''),
     enabled: sessionId !== undefined,
   });
+  // A session without an event has neither a view nor a run. Only an answer of this visit counts: a
+  // kept one may be older than the first run.
+  const noView = snapshot.data
+    ? snapshot.data.surface === null && !isActiveRun(snapshot.data.run?.status)
+    : session.isFetchedAfterMount && session.data?.session.lastSeq === 0;
   const main = useRef<HTMLElement>(null);
   // The stream reports its own state, so a snapshot that was read once stays.
   const failed =
@@ -104,7 +115,7 @@ export function CaseWorkspace({ caseId }: Readonly<{ caseId: string }>) {
             Loading the case…
           </p>
           <CaseHeader caseId={caseId} caseRecord={caseRecord} loading />
-          <LoadingPanes choice={firstPanes} onChoose={setFirstPanes} />
+          <LoadingPanes choice={firstPanes} onChoose={setFirstPanes} noView={noView} />
         </>
       )}
     </main>

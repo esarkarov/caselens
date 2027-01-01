@@ -3,7 +3,7 @@
 import type { ActionRecord, ActionRef, Interaction, Surface } from '@caselens/contracts';
 import type { SurfaceStore } from '@caselens/renderer';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { actionKeys, sessionActionsQuery } from '@/entities/session';
 import { offerAt, offerKeyOf, rejectionOf, sameOffer } from '@/entities/session/rules';
@@ -55,10 +55,14 @@ export function useWorkspaceCommands(
   const [service] = useState(() => createWorkspaceCommandService(client, sessionId, store));
   const [notice, setNotice] = useState<CommandNotice | null>(null);
   const [retryable, setRetryable] = useState(false);
-  const [sending, setSending] = useState(false);
+  /** What is on its way, with the waiting request that it rejects, if it is one. */
+  const [sending, setSending] = useState<{ readonly rejects: string | null } | null>(null);
   const [rejection, setRejection] = useState<PendingRejection | null>(null);
   const [decline, setDecline] = useState(NOT_DECLINED);
+  /** The dialog of the rejection on its way was closed, so the page has to say what became of it. */
+  const closedEarly = useRef(false);
   const [unsentReason, setUnsentReason] = useState<string | null>(null);
+  const [reasonInDoubt, setReasonInDoubt] = useState<string | null>(null);
   const [approval, setApproval] = useState<PendingApproval | null>(null);
   const [described, setDescribed] = useState({ attempt: 0, failed: false });
   /** A copy for rendering; the service answers a click that comes before the next render. */
@@ -93,14 +97,17 @@ export function useWorkspaceCommands(
   );
 
   const run = useCallback(
-    async (start: () => Promise<SentCommand | null>) => {
-      setSending(true);
+    async (start: () => Promise<SentCommand | null>, rejects: string | null = null) => {
+      setSending({ rejects });
       let wentOut = false;
       try {
         const started = start();
         // Without a new key nothing goes out, and an earlier reason stays to be copied.
         wentOut = service.busy;
-        if (wentOut) setUnsentReason(null);
+        if (wentOut) {
+          setUnsentReason(null);
+          setReasonInDoubt(null);
+        }
         const sent = await started;
         if (sent !== null) report(sent);
       } catch (error) {
@@ -110,15 +117,15 @@ export function useWorkspaceCommands(
         throw error;
       } finally {
         setRetryable(service.canRetry);
-        setSending(false);
+        setSending(null);
       }
     },
     [announce, describeAgain, report, service],
   );
 
   const send = useCallback(
-    (draft: CommandDraft) => {
-      if (!service.busy) void run(() => service.send(draft));
+    (draft: CommandDraft, rejects: string | null = null) => {
+      if (!service.busy) void run(() => service.send(draft), rejects);
     },
     [run, service],
   );
@@ -322,31 +329,63 @@ export function useWorkspaceCommands(
     [announce, refuseChanged, service, store],
   );
 
+  /** Says on the page why a rejection whose dialog is closed was not stored, or may have been. */
+  const reportDecline = useCallback(
+    (problem: DeclineProblem | null) => {
+      if (problem === UNEXPECTED_PROBLEM) {
+        announce({ kind: 'unexpected' });
+        return;
+      }
+      const known = problem !== null && !problem.unknown;
+      announce({ kind: known ? 'reject_not_stored' : 'result_not_known' });
+    },
+    [announce],
+  );
+
+  /** The dialog shows the problem, or the page does if the person has closed it meanwhile. */
+  const showDeclineProblem = useCallback(
+    (sent: NonNullable<Decline['sent']>, problem: DeclineProblem) => {
+      if (!closedEarly.current) {
+        setDecline({ sending: false, sent, problem });
+        return;
+      }
+      setDecline(NOT_DECLINED);
+      (problem.unknown ? setReasonInDoubt : setUnsentReason)(sent.reason);
+      reportDecline(problem);
+    },
+    [reportDecline],
+  );
+
   /** Stores the rejection of a proposal nobody requested; the dialog keeps the reason until then. */
   const sendDecline = useCallback(
     async ({ offer, summary }: PendingRejection, interaction: Interaction, reason: string) => {
       const sent = { interaction, reason };
+      closedEarly.current = false;
       setDecline({ sending: true, sent, problem: null });
       try {
         const result = await service.decline({ interaction, offer, reason });
         if (result === null) return;
         const { problem } = result;
-        setDecline(problem === null ? NOT_DECLINED : { sending: false, sent, problem });
         void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
         commanded();
-        if (problem !== null) return;
+        if (problem !== null) {
+          showDeclineProblem(sent, problem);
+          return;
+        }
+        setDecline(NOT_DECLINED);
         setAnsweredOffers(service.answered);
         setRejection(null);
         setUnsentReason(null);
+        setReasonInDoubt(null);
         announce({ kind: 'proposal_rejected' }, summary);
       } catch (error) {
         // The dialog keeps the reason, and the same request can go again.
-        setDecline({ sending: false, sent, problem: UNEXPECTED_PROBLEM });
+        showDeclineProblem(sent, UNEXPECTED_PROBLEM);
         void client.invalidateQueries({ queryKey: actionKeys.session(sessionId) });
         throw error;
       }
     },
-    [announce, client, commanded, service, sessionId],
+    [announce, client, commanded, service, sessionId, showDeclineProblem],
   );
 
   const confirmDecline = useCallback(
@@ -395,15 +434,18 @@ export function useWorkspaceCommands(
         refuseChanged();
         return;
       }
-      send({
-        route: 'agent',
-        interaction: {
-          ...rejection.interaction,
-          payload: { actionId: offer.actionId, reason: reason.trim() },
+      send(
+        {
+          route: 'agent',
+          interaction: {
+            ...rejection.interaction,
+            payload: { actionId: offer.actionId, reason: reason.trim() },
+          },
+          offerKey: offerKeyOf(surface, offer),
+          summary: rejection.summary,
         },
-        offerKey: offerKeyOf(surface, offer),
-        summary: rejection.summary,
-      });
+        rejection.requestId,
+      );
     },
     [announce, confirmDecline, refuseChanged, rejection, send, service, store],
   );
@@ -425,22 +467,22 @@ export function useWorkspaceCommands(
   const rejectEnded = settledMeanwhile ?? (problem?.final === true ? problem.words : null);
 
   const cancelReject = useCallback(() => {
-    if (rejection === null || decline.sending) return;
+    if (rejection === null) return;
     setRejection(null);
-    setDecline(NOT_DECLINED);
-    if (problem === UNEXPECTED_PROBLEM) {
-      announce({ kind: 'unexpected' });
+    if (decline.sending) {
+      // The dialog allows this once the answer is slow. The request goes on.
+      closedEarly.current = true;
       return;
     }
+    setDecline(NOT_DECLINED);
     if (decline.sent !== null) {
-      const known = problem !== null && !problem.unknown;
-      announce({ kind: known ? 'reject_not_stored' : 'result_not_known' });
+      reportDecline(problem);
       return;
     }
     // The card already shows its own "sent" text; a new look and the notice say otherwise. A
     // settled request has no button left in the panel, so the notice takes the focus there too.
     if (rejection.source === 'card' || rejectEnded !== null) announce({ kind: 'reject_cancelled' });
-  }, [announce, decline, problem, rejectEnded, rejection]);
+  }, [announce, decline, problem, rejectEnded, rejection, reportDecline]);
 
   const retry = useCallback(() => {
     if (!service.busy && service.canRetry) void run(() => service.retry());
@@ -515,11 +557,15 @@ export function useWorkspaceCommands(
     commands,
     notice,
     retryable,
-    sending,
+    sending: sending !== null,
+    /** The waiting request whose rejection is on its way. */
+    rejectedRequest: sending?.rejects ?? null,
     retry,
     rejecting,
     /** The reason of a reject that did not go through, for the person to copy. */
     unsentReason,
+    /** The same for a reject of which nobody knows whether it went through. */
+    reasonInDoubt,
     approving,
     answeredOffers,
     /** A card could not learn what its action would do, because the read failed. */

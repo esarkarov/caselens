@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
+import { useId, useRef, useState, type SubmitEvent } from 'react';
 
 import { useUnsentWarning } from '@/features/auth';
 import { Button } from '@/shared/ui/button';
@@ -20,7 +20,6 @@ export interface QuestionFormProps {
 export function QuestionForm({ busy, starting, onAsk }: QuestionFormProps) {
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
-  const confirmed = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
   const fieldId = useId();
   const content = question.trim();
@@ -31,13 +30,6 @@ export function QuestionForm({ busy, starting, onAsk }: QuestionFormProps) {
     : content === ''
       ? 'Type a question to start a run.'
       : null;
-
-  // After a confirmation the dialog leaves the focus alone; it goes back once the dialog is gone.
-  useEffect(() => {
-    if (asking || !confirmed.current) return;
-    confirmed.current = false;
-    button.current?.focus();
-  }, [asking]);
 
   const send = () => {
     if (reason !== null || starting) return;
@@ -92,7 +84,6 @@ export function QuestionForm({ busy, starting, onAsk }: QuestionFormProps) {
           <ModalCancel>Stay</ModalCancel>
           <Button
             onClick={() => {
-              confirmed.current = true;
               setAsking(false);
               send();
             }}

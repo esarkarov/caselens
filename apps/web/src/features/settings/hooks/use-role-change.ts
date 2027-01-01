@@ -12,6 +12,12 @@ export interface RoleChangeNotice {
   readonly outcome: RoleChangeOutcome;
 }
 
+/** The change on its way; until its answer and the fresh list are there, no other is sent. */
+export interface SentRoleChange {
+  readonly memberId: string;
+  readonly role: Role;
+}
+
 async function outcomeOf(memberId: string, role: Role): Promise<RoleChangeOutcome> {
   try {
     return { kind: 'changed', member: (await changeMemberRole(memberId, role)).member };
@@ -24,14 +30,14 @@ async function outcomeOf(memberId: string, role: Role): Promise<RoleChangeOutcom
 export function useRoleChange() {
   const client = useQueryClient();
   const [notice, setNotice] = useState<RoleChangeNotice | null>(null);
-  const [sending, setSending] = useState(false);
+  const [changing, setChanging] = useState<SentRoleChange | null>(null);
   const busy = useRef(false);
 
   const change = useCallback(
     async (memberId: string, role: Role) => {
       if (busy.current) return;
       busy.current = true;
-      setSending(true);
+      setChanging({ memberId, role });
       const announce = (outcome: RoleChangeOutcome) => {
         setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, outcome }));
       };
@@ -51,11 +57,11 @@ export function useRoleChange() {
       } finally {
         // Safe after an unexpected error too: the server writes nothing for a role already set.
         busy.current = false;
-        setSending(false);
+        setChanging(null);
       }
     },
     [client],
   );
 
-  return { notice, sending, change };
+  return { notice, changing, sending: changing !== null, change };
 }

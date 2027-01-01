@@ -118,3 +118,9 @@ Loading and failures (U2, 2027-01-01):
 - `components/workspace-skeleton.tsx` has the shape of the header and of each pane. A run never has a skeleton: it shows its real phases.
 - A failed later read of the case, the server check or the refund limits keeps what is on the page, with a warning and "Try again" for that read only.
 - A run command that failed is a message beside its button. `toneOfRunCommandProblem` in `utils/explain-run-command.ts` gives its tone: a result that is not known is a warning, a run that somebody else already changed is information.
+
+Commands and the empty case (U3, 2027-01-01):
+
+- `components/no-case-view.tsx` shows "No case view yet." as soon as it is known: from the snapshot, or from a session read in this visit that has no event (`lastSeq` 0). Until then the middle pane has the shape of a view. A kept session is not trusted, because it may be older than the first run.
+- "Reject this request" says "Rejecting…" on the button of that request while the rejection is sent.
+- The dialog of a rejected proposal is locked while it is sent, for at most 10 seconds. Closed after that, the request runs on and the page says what became of it. A reason that was not stored, or perhaps not, stays below the notice to be copied (`unsentReason`, `reasonInDoubt`).

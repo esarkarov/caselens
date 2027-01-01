@@ -694,4 +694,23 @@ describe('when the action offers cannot be read (B87)', () => {
     expect(within(pane('Case view')).getByRole('textbox')).toBe(draft);
     expect(draft).toHaveValue('Hello. Edited');
   });
+
+  it('asks the server once for two fast clicks on "Try again"', async () => {
+    server.actions = [500, refused(500)];
+    show(snapshot(1, null, { surface: VIEW, surfaceOrigin: 'agent' }));
+    const button = await screen.findByRole('button', { name: 'Try again' });
+    const requests = vi.mocked(fetch);
+    requests.mockClear();
+    server.actions = [200, OFFERS];
+
+    act(() => {
+      button.click();
+      button.click();
+    });
+
+    await within(pane('Case view')).findByText('Send this email reply to the customer');
+    expect(
+      requests.mock.calls.filter(([request]) => (request as Request).url.endsWith('/actions')),
+    ).toHaveLength(1);
+  });
 });

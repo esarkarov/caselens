@@ -293,6 +293,13 @@ describe('MemberSettings', () => {
     await confirmChange(user);
 
     await announced('Sending the role change…');
+    expect(result()).not.toHaveTextContent('Information');
+    const row = within(await rowOf('Avery Tier1'));
+    const pending = row.getByRole('button', { name: 'Changing…' });
+    expect(pending).toHaveAttribute('aria-busy', 'true');
+    expect(pending).toHaveAccessibleDescription('');
+    expect(row.getByLabelText('New role for Avery Tier1')).toBeDisabled();
+    expect(row.getByLabelText('New role for Avery Tier1')).toHaveDisplayValue('Tier 2 agent');
     await user.selectOptions(screen.getByLabelText('New role for Casey Manager'), 'Tier 1 agent');
     const other = screen.getByRole('button', { name: 'Change role: Casey Manager' });
     expect(other).toHaveAccessibleDescription('Wait for the answer to the last change.');

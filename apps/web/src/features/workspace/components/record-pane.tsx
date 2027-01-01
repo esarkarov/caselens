@@ -103,6 +103,8 @@ export interface RecordPaneProps extends ReadInRunProps {
   /** Only for the order of the proposals; none of its words are shown here. */
   readonly surface: Surface | null;
   readonly answered: ReadonlySet<string>;
+  /** The id of the waiting request whose rejection is on its way. */
+  readonly rejectedRequest: string | null;
   readonly onReject: (record: ActionRecord) => void;
 }
 
@@ -112,6 +114,7 @@ export function RecordPane({
   caseRecord,
   surface,
   answered,
+  rejectedRequest,
   onReject,
   ...read
 }: RecordPaneProps) {
@@ -123,6 +126,7 @@ export function RecordPane({
         sessionId={sessionId}
         surface={surface}
         answered={answered}
+        rejectedRequest={rejectedRequest}
         onReject={onReject}
       />
       <PartHeading>Case</PartHeading>

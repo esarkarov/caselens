@@ -12,5 +12,6 @@ The `/settings` screen, for `admin` only. It holds the organization's members an
 - M16: below 640 px the members are cards. A change that is not possible has its reason beside the button (no other role chosen, a change still open, the only administrator), and the own row says so in words.
 - `constants/role-permissions.ts` (M16): what each role may do, in codes. `tests/repo/src/role-permissions.test.ts` runs the API's rules and fails when a row differs; change both together. `components/role-permissions-table.tsx` shows it with the refund limits of the active policy, without a currency.
 - U2: the heading, the introduction and the role table are there at once; `components/member-skeleton.tsx` is the shape of the members. When a later read of the members or of `/me` fails, the list stays with a warning (B129), except after a refusal. "Try again" reads only what failed.
+- U3: while a role change is sent, the button of that member says "Changing…", and the result is a quiet line that keeps the place of the answer. The buttons of the other members wait.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

@@ -83,6 +83,8 @@ export interface SessionStatusProps {
   readonly notice: CommandNotice | null;
   /** What the person typed for a reject that did not go through. */
   readonly unsentReason: string | null;
+  /** The same for a reject of which nobody knows whether it went through. */
+  readonly reasonInDoubt: string | null;
   readonly retryable: boolean;
   readonly sending: boolean;
   readonly onRetry: () => void;
@@ -105,11 +107,19 @@ export function RunStatus({
   );
 }
 
+const TypedReason = ({ words, reason }: Readonly<{ words: string; reason: string }>) => (
+  <label className="flex max-w-xl flex-col gap-1 text-label font-semibold">
+    {words}
+    <textarea readOnly rows={2} value={reason} className={`font-normal ${FIELD}`} />
+  </label>
+);
+
 /** The part of the header that the session changes; seen in every layout, whatever pane is open. */
 export function SessionStatus({
   connection,
   notice,
   unsentReason,
+  reasonInDoubt,
   retryable,
   sending,
   onRetry,
@@ -146,10 +156,16 @@ export function SessionStatus({
         }
       />
       {unsentReason === null ? null : (
-        <label className="flex max-w-xl flex-col gap-1 text-label font-semibold">
-          The reason you typed was not saved. You can copy it.
-          <textarea readOnly rows={2} value={unsentReason} className={`font-normal ${FIELD}`} />
-        </label>
+        <TypedReason
+          words="The reason you typed was not saved. You can copy it."
+          reason={unsentReason}
+        />
+      )}
+      {reasonInDoubt === null ? null : (
+        <TypedReason
+          words="It is not known whether your reason was saved. You can copy it."
+          reason={reasonInDoubt}
+        />
       )}
       {retryable ? (
         <Button

@@ -506,6 +506,85 @@ describe('rejecting a proposal', () => {
   });
 });
 
+describe('a rejection whose answer is slow', () => {
+  const SLOW = 'This is taking longer than usual.';
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const cancel = () => within(dialog()).getByRole('button', { name: 'Cancel' });
+
+  async function sendAndWait() {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    const late = Promise.withResolvers<Answer>();
+    server.onDecline = () => late.promise;
+    mount();
+    await typeReason(user);
+    await user.click(confirm());
+    return { user, answer: late.resolve };
+  }
+
+  it('cannot be closed at first, and says so on Cancel', async () => {
+    const { user } = await sendAndWait();
+
+    expect(within(dialog()).getByRole('status')).toHaveTextContent(/^Rejecting…$/);
+    expect(cancel()).toHaveAttribute('aria-disabled', 'true');
+    await user.click(cancel());
+
+    expect(dialog()).not.toHaveTextContent(SLOW);
+    expect(field()).toHaveValue(REASON);
+  });
+
+  it('can be closed after 10 seconds, sends nothing more, and still says that it was stored', async () => {
+    const { user, answer } = await sendAndWait();
+    await pass(10_000);
+    expect(within(dialog()).getByRole('status')).toHaveTextContent(SLOW);
+
+    await user.click(cancel());
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(result()).toBeEmptyDOMElement();
+    store();
+    answer([200, { action: rejected() }]);
+    await waitFor(() => {
+      expect(result()).toHaveTextContent(`Proposal rejected: ${REFUND_SUMMARY}.`);
+    });
+    expect(declines()).toHaveLength(1);
+  });
+
+  it.each<[string, Answer, string, string]>([
+    [
+      'was refused',
+      refused(400, 'validation_failed'),
+      'Error: Not rejected: the server did not store the rejection.',
+      'The reason you typed was not saved. You can copy it.',
+    ],
+    [
+      'is not known',
+      refused(500, 'internal'),
+      'Warning: Result not known.',
+      'It is not known whether your reason was saved. You can copy it.',
+    ],
+  ])(
+    'says on the page that a rejection that was closed %s, and keeps its reason',
+    async (...row) => {
+      const [, late, words, label] = row;
+      const { user, answer } = await sendAndWait();
+      await pass(10_000);
+      await user.click(cancel());
+
+      answer(late);
+
+      await waitFor(() => {
+        expect(result()).toHaveTextContent(words);
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByLabelText(label)).toHaveValue(REASON);
+    },
+  );
+});
+
 describe('a rejection by another person', () => {
   it('appears without a reload, and ends a reason that is being typed', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
