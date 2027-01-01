@@ -499,8 +499,36 @@ describe('Investigation', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(SERVER_ERROR);
+    expect(alert).toHaveTextContent(/^Warning: Result not known\./);
     expect(alert).not.toHaveTextContent(/did not work|nothing was/i);
   });
+
+  it.each([
+    ['Investigate', null, 'Starting…'],
+    ['Cancel run', 'gathering', 'Cancelling…'],
+    ['Retry run', 'interrupted', 'Retrying…'],
+  ] as const)(
+    '"%s" says what it does while it waits, and keeps the focus',
+    async (name, status, words) => {
+      const user = show(status === null ? snapshot(0) : snapshot(4, status));
+      const answer = Promise.withResolvers<[number, unknown]>();
+      server.command = () => answer.promise;
+      await type(user, name);
+
+      await user.click(activity().getByRole('button', { name }));
+
+      const button = await activity().findByRole('button', { name: words });
+      expect(button).toHaveFocus();
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      await act(async () => {
+        answer.resolve(refused(409, 'conflict'));
+        await answer.promise;
+      });
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /^Information: The run changed in the meantime\.$/,
+      );
+    },
+  );
 
   describe('before a sign-out', () => {
     const DRAFT = {

@@ -350,6 +350,24 @@ describe('the record pane', () => {
     expect(record.includes('In the currency of the order.')).toBe(explained);
   });
 
+  it('shows the shape of the limits while they load, and reads only them again after a failure', async () => {
+    server.policies = [500, refused(500)];
+    const user = show(snapshot(0));
+    const record = within(pane('Record'));
+    const heading = record.getByRole('heading', { name: 'Refund limits' });
+    expect(heading.nextElementSibling).toHaveAttribute('aria-hidden', 'true');
+
+    expect(await record.findByRole('alert')).toHaveTextContent(
+      'The refund limits could not be loaded.',
+    );
+    server.policies = [200, POLICIES];
+    await user.click(record.getByRole('button', { name: 'Try again' }));
+
+    expect(await record.findByText('Tier 1 agent')).toBeInTheDocument();
+    expect(record.queryByRole('alert')).toBeNull();
+    expect(document.body).not.toHaveFocus();
+  });
+
   it('shows no limits and no error to a role that may not read policies', async () => {
     server.policies = [403, refused(403)];
     show(snapshot(0));
@@ -564,15 +582,16 @@ describe('the states of the case view', () => {
     expect(view()).toHaveTextContent('Ask the agent a question to start.');
   });
 
-  it('running without a view shows still bars', () => {
+  it('running without a view shows the shape of one, which moves only if a person accepts motion', () => {
     show(snapshot(1, 'composing'));
 
     expect(view()).toHaveTextContent(
       'The agent is building the case view. Nothing is shown until the server accepts it.',
     );
-    const bars = within(view()).getByTestId('still-bars');
-    expect(bars).toHaveAttribute('aria-hidden', 'true');
-    expect(bars.innerHTML).not.toMatch(/animate|transition/);
+    const shape = within(view()).getByText(/^The agent is building/).nextElementSibling;
+    expect(shape).toHaveAttribute('aria-hidden', 'true');
+    expect(shape?.innerHTML).toContain('motion-safe:animate-skeleton');
+    expect(shape?.innerHTML).not.toMatch(/(?<!motion-safe:)animate|transition/);
   });
 
   it('running with a view keeps it', () => {
@@ -592,24 +611,28 @@ describe('the states of the case view', () => {
   it('interrupted updates are said once, in the header, and taken back', () => {
     show(snapshot(1, 'gathering'));
     const [source] = FakeEventSource.instances;
-    const words = 'Updates paused. What you see may be out of date.';
+    const first = 'Updates paused';
+    const connection = () => screen.getByRole('status', { name: 'Connection' });
     act(() => {
       source?.open();
     });
-    expect(count(words)).toBe(0);
+    expect(count(first)).toBe(0);
     act(() => {
       source?.drop();
     });
-    expect(count(words)).toBe(1);
-    expect(screen.getByRole('status', { name: 'Connection' })).toHaveTextContent(words);
+    expect(count(first)).toBe(1);
+    expect(connection()).toHaveTextContent(
+      /^Warning: Updates paused\. What you see may be out of date\.$/,
+    );
     act(() => {
       source?.open();
     });
-    expect(count(words)).toBe(1);
+    expect(count(first)).toBe(1);
     act(() => {
       source?.send(2, events.text);
     });
-    expect(count(words)).toBe(0);
+    expect(count(first)).toBe(0);
+    expect(connection()).toBeEmptyDOMElement();
   });
 
   it.each([

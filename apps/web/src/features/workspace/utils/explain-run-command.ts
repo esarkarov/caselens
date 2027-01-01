@@ -1,7 +1,28 @@
 import { RESULT_NOT_KNOWN, SERVER_ERROR_NOT_KNOWN } from '@/shared/constants/result-not-known';
+import type { Tone } from '@/shared/models/tone';
 
 import type { RunCommandProblem } from '../models/run-command-problem';
 import { describeRunCap } from './explain-run-cap';
+
+/** A `warning` is a result that nobody knows; it is never called a failure. */
+export function toneOfRunCommandProblem({ kind }: RunCommandProblem): Tone {
+  switch (kind) {
+    case 'result_not_known':
+    case 'server_error':
+    case 'unreached':
+      return 'warning';
+    case 'run_changed':
+    case 'signed_out':
+      return 'progress';
+    case 'run_cap':
+    case 'rate_limited':
+    case 'prices_not_set':
+    case 'unavailable_not_started':
+    case 'not_verified':
+    case 'refused':
+      return 'problem';
+  }
+}
 
 export function describeRunCommandProblem(problem: RunCommandProblem): string {
   switch (problem.kind) {

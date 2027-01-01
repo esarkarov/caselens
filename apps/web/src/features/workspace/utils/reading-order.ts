@@ -32,6 +32,16 @@ export function readingOrder(surface: Surface | null): string[] {
   return [...found];
 }
 
+/**
+ * The cards a person may have to decide, before the server said so. Only for the room they need:
+ * what can be decided comes from the server.
+ */
+export const proposalIds = (surface: Surface | null): string[] =>
+  readingOrder(surface).filter((id) => {
+    const type = surface?.elements[id]?.type;
+    return type === 'ApprovalCard' || type === 'DraftEditor';
+  });
+
 /** A warning is a `Text` with tone `warning`. The words of a passage never make it one. */
 export const warningIds = (surface: Surface | null): string[] =>
   readingOrder(surface).filter((id) => {

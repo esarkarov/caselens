@@ -80,7 +80,53 @@ describe('CaseWorkspace', () => {
 
     expect(screen.getByLabelText('Question for the agent')).toBe(field);
     expect(field).toHaveValue('Why?');
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Warning: The case could not be refreshed, so its details may be out of date.',
+    );
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Where is my lamp?');
+
+    server.caseAnswer = [200, caseRecord];
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+    expect(field).toHaveValue('Why?');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it('has the shape of every pane while the case loads, and announces it once', async () => {
+    show();
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the case…');
+    expect(screen.queryByText('Loading…')).toBeNull();
+    for (const name of ['Case view', 'Record', 'Activity']) {
+      const region = screen.getByRole('region', { name });
+      expect(region.querySelector('[aria-hidden=true] .bg-line')).not.toBeNull();
+    }
+
+    await screen.findByLabelText('Question for the agent');
+    expect(screen.queryByText('Loading the case…')).toBeNull();
+  });
+
+  it('reads the case again when asked, with one request for two fast clicks', async () => {
+    server.caseAnswer = [500, refused('internal_error')];
+    show();
+    const button = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.getByRole('alert')).toHaveTextContent('The case could not be loaded.');
+    const requests = vi.mocked(fetch);
+    requests.mockClear();
+    server.caseAnswer = [200, caseRecord];
+
+    act(() => {
+      button.click();
+      button.click();
+    });
+
+    expect(await screen.findByLabelText('Question for the agent')).toBeInTheDocument();
+    const paths = requests.mock.calls.map(
+      ([request]) => new URL((request as Request).url).pathname,
+    );
+    expect(paths.filter((path) => path === `/api/v1/cases/${caseRecord.id}`)).toHaveLength(1);
   });
 
   it.each([

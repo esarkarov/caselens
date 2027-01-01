@@ -19,7 +19,7 @@ import { useSessionActions } from '../hooks/use-session-actions';
 import { useSessionStream } from '../hooks/use-session-stream';
 import { useWorkspaceCommands } from '../hooks/use-workspace-commands';
 import { showPassage } from '../utils/passages';
-import { warningIds } from '../utils/reading-order';
+import { proposalIds, warningIds } from '../utils/reading-order';
 import { isActiveRun } from '../utils/run-status';
 import { ActivityPane } from './activity-pane';
 import { ApproveDialog } from './approve-dialog';
@@ -28,8 +28,9 @@ import { CaseView } from './case-view';
 import { ReadingLine } from './reading-line';
 import { RecordPane } from './record-pane';
 import { RejectDialog } from './reject-dialog';
-import { RunStatus, SessionStatus } from './session-status';
+import { RunStatus, SessionStatus, type CaseProblem } from './session-status';
 import { FIRST_PANES, WorkspacePanes, type PaneChoice } from './workspace-panes';
+import { ReadingLineSkeleton } from './workspace-skeleton';
 
 /** The renderer keeps the draft's text to itself; the surface says that a draft is shown. */
 const holdsReplyDraft = (surface: Surface | null): boolean =>
@@ -40,6 +41,7 @@ export interface InvestigationProps {
   readonly sessionId: string;
   readonly snapshot: SessionSnapshot;
   readonly caseRecord: Case;
+  readonly caseProblem?: CaseProblem | null;
   /** What the person had already chosen while the case was loading. */
   readonly firstPanes?: PaneChoice;
 }
@@ -49,6 +51,7 @@ export function Investigation({
   sessionId,
   snapshot,
   caseRecord,
+  caseProblem = null,
   firstPanes = FIRST_PANES,
 }: InvestigationProps) {
   const { store, session, surfaceOrigin, runEvents, status, commanded } = useSessionStream(
@@ -71,6 +74,7 @@ export function Investigation({
   const host = useRendererHost(sessionId, commands);
   const runCommands = useRunCommands(sessionId, session.run, commanded);
   const [choice, setChoice] = useState(firstPanes);
+  const title = useRef<HTMLHeadingElement>(null);
   const surface = useSyncExternalStore(store.subscribe, store.get, store.get);
   useUnsentWarning(holdsReplyDraft(surface));
 
@@ -118,6 +122,7 @@ export function Investigation({
       <CaseHeader
         caseId={caseRecord.id}
         caseRecord={caseRecord}
+        titleRef={title}
         runStatus={<RunStatus run={session.run} surfaceOrigin={surfaceOrigin} />}
       >
         <SessionStatus
@@ -128,14 +133,20 @@ export function Investigation({
           sending={sending}
           onRetry={retry}
           checkProblem={unchecked ? { error: actions.error, onRetry: describeAgain } : null}
+          caseProblem={caseProblem}
+          titleRef={title}
         />
-        <ReadingLine
-          surface={surface}
-          actions={actions.data}
-          answered={answeredOffers}
-          doubted={doubted}
-          onShow={goToPassage}
-        />
+        {actions.isPending && proposalIds(surface).length > 0 ? (
+          <ReadingLineSkeleton />
+        ) : (
+          <ReadingLine
+            surface={surface}
+            actions={actions.data}
+            answered={answeredOffers}
+            doubted={doubted}
+            onShow={goToPassage}
+          />
+        )}
       </CaseHeader>
       <div
         className="flex flex-1 flex-col"

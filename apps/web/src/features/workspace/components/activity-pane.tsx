@@ -1,13 +1,15 @@
 'use client';
 
-import type { Message, SequencedEvent } from '@caselens/contracts';
+import type { Message as CaseMessage, SequencedEvent } from '@caselens/contracts';
 import type { SessionState } from '@caselens/renderer';
 import type { ReactNode } from 'react';
 
 import { AUTHOR_LABELS, type Author } from '@/entities/session/rules';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
+import { Message } from '@/shared/ui/message';
 import { unbroken } from '@/shared/ui/unbroken';
+import { resultNotKnown, titleAndDetail } from '@/shared/utils/title-and-detail';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
 import type { RunCommands } from '../hooks/use-run-commands';
@@ -37,7 +39,7 @@ const Sentence = ({ author, children }: Readonly<{ author: string; children: str
   </div>
 );
 
-const Questions = ({ messages }: Readonly<{ messages: readonly Message[] }>) =>
+const Questions = ({ messages }: Readonly<{ messages: readonly CaseMessage[] }>) =>
   messages.map((message) => (
     <p
       key={message.id}
@@ -82,7 +84,7 @@ interface LatestRunProps {
   readonly run: NonNullable<SessionState['run']>;
   readonly runEvents: readonly SequencedEvent[];
   readonly authors: ReadonlyMap<number, Author>;
-  readonly messages: readonly Message[];
+  readonly messages: readonly CaseMessage[];
   readonly commands: RunCommands;
 }
 
@@ -128,14 +130,20 @@ function LatestRun({ session, run, runEvents, authors, messages, commands }: Lat
       {active || interrupted ? (
         <div className="flex flex-wrap gap-2">
           {interrupted ? (
-            <Button size="small" disabled={commands.retrying} onClick={commands.retry}>
+            <Button
+              size="small"
+              pending={commands.retrying}
+              pendingWords="Retrying…"
+              onClick={commands.retry}
+            >
               Retry run
             </Button>
           ) : null}
           <Button
             variant="outline"
             size="small"
-            disabled={commands.cancelling}
+            pending={commands.cancelling}
+            pendingWords="Cancelling…"
             onClick={commands.cancel}
           >
             Cancel run
@@ -160,8 +168,8 @@ function LatestRun({ session, run, runEvents, authors, messages, commands }: Lat
 }
 
 /** The messages of each run, the newest run first. */
-function byRun(messages: readonly Message[]): readonly (readonly Message[])[] {
-  const runs = new Map<string, Message[]>();
+function byRun(messages: readonly CaseMessage[]): readonly (readonly CaseMessage[])[] {
+  const runs = new Map<string, CaseMessage[]>();
   for (const message of messages) {
     const key = message.runId ?? message.id;
     runs.set(key, [...(runs.get(key) ?? []), message]);
@@ -173,7 +181,7 @@ export interface ActivityPaneProps {
   readonly session: SessionState;
   readonly runEvents: readonly SequencedEvent[];
   readonly authors: ReadonlyMap<number, Author>;
-  readonly messages: readonly Message[];
+  readonly messages: readonly CaseMessage[];
   readonly commands: RunCommands;
 }
 
@@ -189,11 +197,20 @@ export function ActivityPane({
 
   return (
     <>
-      <QuestionForm busy={commands.starting || isActiveRun(run?.status)} onAsk={commands.start} />
+      <QuestionForm
+        busy={isActiveRun(run?.status)}
+        starting={commands.starting}
+        onAsk={commands.start}
+      />
       {commands.failure === null ? null : (
-        <p role="alert" className="mt-3 text-bad">
-          {commands.failure}
-        </p>
+        <Message
+          tone={commands.failureTone}
+          {...(commands.failureTone === 'warning' ? resultNotKnown : titleAndDetail)(
+            commands.failure,
+          )}
+          className="mt-3"
+          live={{ role: 'alert' }}
+        />
       )}
       {run === null ? null : (
         <section aria-label="Latest run">

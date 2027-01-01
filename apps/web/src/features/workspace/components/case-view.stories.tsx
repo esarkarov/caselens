@@ -74,6 +74,7 @@ const meta = {
       cancelling: false,
       retrying: false,
       failure: null,
+      failureTone: 'problem',
       start: () => undefined,
       cancel: () => undefined,
       retry: () => undefined,

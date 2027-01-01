@@ -55,7 +55,6 @@ Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barr
 
 ## Polish (M17c)
 
-- `loading-rows.tsx` — `LoadingRows`, still bars while a page is read. They are hidden from screen readers, so a sentence with `role="status"` stands before them.
 - `modal.tsx` — `ModalActions` holds the buttons of every dialog: on the right, or each in a line of its own in full width when they don't fit beside each other. Their order in the code is their order for the keyboard.
 - `tab-list.tsx` — four short tabs fit at 320 px. When they don't fit, the list scrolls until the chosen tab and its focus ring are whole.
 - Icons from `lucide-react` have a line of 1.7. Loading bars have square corners; `rounded-control` is for controls.
@@ -64,13 +63,13 @@ Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barr
 
 This replaces the still bars of M17c and the three tones of M10.
 
-- `skeleton.tsx` — the parts of a skeleton: line, heading, icon, button, field, table row, table and panel. A page combines them in its feature. They are hidden from screen readers and fade slowly, only behind `motion-safe`. `loading-rows.tsx` is built from them and stays until every page has its own skeleton.
+- `skeleton.tsx` — the parts of a skeleton: line, heading, icon, button, field, table row, table and panel. A page combines them in its feature. They are hidden from screen readers and fade slowly, only behind `motion-safe`, so a sentence with `role="status"` stands before them. A column with `draw` shows a control instead of lines. U2 removed `loading-rows.tsx`: every page has its own skeleton.
 - `seen-after-a-moment` and `seen-when-slow` in `src/app/globals.css` — a skeleton shows after 250 ms, "Updating…" after 2 s. Not behind `motion-safe`, because a wait is no movement.
 - `message.tsx` — `Message`, the look of success, information (`progress`), warning and error (`problem`): an icon and a frame that differ without colour, and a hidden word for screen readers. `title` is the bold first line, `detail` the second. A result that is not known is a `warning`. The tone `sending` is a quiet line with a spinner and no box; `roomFor` keeps the place of the answer.
 - `notice.tsx` — announces a `Message` and takes the focus. It cuts the first line from the text (`shared/utils/title-and-detail.ts`); a `warning` starts with "Result not known".
-- `request-problem.tsx` — with `kept` the content is still on the page, so the message is a warning and the button stays while it tries again. Without it, `focusAfter` gets the focus when the message goes. What the server answered for good (no access, not found, signed out) is information and no error.
+- `request-problem.tsx` — with `kept` the content is still on the page, so the message is a warning and the button stays while it tries again. Without it, `focusAfter` gets the focus when the message goes. What the server answered for good (no access, not found, signed out) is information and no error. `words` (U2) are the page's own words for `403` and `404`, which know who has access. Without `onRetry` there is no button, for a page that has one of its own.
 - `button.tsx` — `pending` and `pendingWords`: a spinner and a word, the same width, the focus stays and a click does nothing. The guard against a second request stays with the code that sends.
-- `empty-state.tsx`, `field-problem.tsx`, `updating.tsx` — an empty place, the problem of one field, a slow reload.
+- `empty-state.tsx`, `field-problem.tsx`, `updating.tsx` — an empty place, the problem of one field, a slow reload. `UpdatingBeside` (U2) puts "Updating…" beside a count, where it moves nothing.
 - `spinner.tsx` — the only spinner, in three sizes: `small` beside a label, `normal` in buttons, `large` in the line of a decision that is sent. Always beside words, and never alone for a page that loads: that has a skeleton.
 - `modal.tsx` — `warning` says below the description what would be lost. `locked` keeps the dialog open while its request is on its way.
 - `tab-list.tsx` — the small gaps are only for less than 390 px.

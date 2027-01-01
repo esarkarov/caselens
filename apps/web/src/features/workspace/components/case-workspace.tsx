@@ -1,27 +1,27 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { caseQuery } from '@/entities/case';
 import { sessionQuery } from '@/entities/session';
-import { ApiError } from '@/shared/api-client';
+import { ApiError, isFinalAnswer } from '@/shared/api-client';
 import { usePageReference } from '@/shared/hooks/use-page-reference';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import { snapshotQuery } from '../api/session-reads';
 import { CaseHeader } from './case-header';
-import { CaseViewLoading } from './case-view';
 import { Investigation } from './investigation';
 import { FIRST_PANES, WorkspacePanes, type PaneChoice } from './workspace-panes';
+import { ActivitySkeleton, RecordSkeleton, ViewSkeleton } from './workspace-skeleton';
 
 /**
  * What to show instead of the case. A background refresh that fails keeps what is on screen, with
  * the text the person typed, unless the server now refuses the case to this person.
  */
-function problemOf({ data, error }: { readonly data: unknown; readonly error: unknown }): unknown {
+function isMissing({ data, error }: { readonly data: unknown; readonly error: unknown }): boolean {
   const refused = error instanceof ApiError && (error.status === 403 || error.status === 404);
-  return data === undefined || refused ? error : null;
+  return refused || (data === undefined && error !== null);
 }
 
 /** The panes at their final size while the case is loading. */
@@ -29,14 +29,13 @@ function LoadingPanes({
   choice,
   onChoose,
 }: Readonly<{ choice: PaneChoice; onChoose: (choice: PaneChoice) => void }>) {
-  const loading = <p className="mt-3 text-ink2">Loading…</p>;
   return (
     <WorkspacePanes
       choice={choice}
       onChoose={onChoose}
-      caseView={<CaseViewLoading />}
-      record={loading}
-      activity={loading}
+      caseView={<ViewSkeleton />}
+      record={<RecordSkeleton />}
+      activity={<ActivitySkeleton />}
     />
   );
 }
@@ -50,21 +49,37 @@ export function CaseWorkspace({ caseId }: Readonly<{ caseId: string }>) {
     ...snapshotQuery(sessionId ?? ''),
     enabled: sessionId !== undefined,
   });
+  const main = useRef<HTMLElement>(null);
   // The stream reports its own state, so a snapshot that was read once stays.
-  const error = problemOf(found) ?? problemOf(session) ?? (snapshot.data ? null : snapshot.error);
-  const caseRecord = error ? undefined : found.data;
+  const failed =
+    [found, session].find(isMissing) ??
+    (snapshot.data === undefined && snapshot.error ? snapshot : undefined);
+  const caseRecord = failed ? undefined : found.data;
   const reference = caseRecord?.externalRef ?? null;
   usePageReference(reference, reference);
 
   return (
     <main
+      ref={main}
       id="content"
       tabIndex={-1}
       className="flex min-h-[calc(100dvh-3.5rem)] flex-col outline-none lg:min-h-dvh"
     >
-      {error ? (
+      {failed ? (
         <CaseHeader caseId={caseId} caseRecord={undefined}>
-          <RequestProblem error={error} />
+          <RequestProblem
+            error={failed.error}
+            {...(isFinalAnswer(failed.error)
+              ? {}
+              : {
+                  retry: {
+                    missing: 'The case could not be loaded.',
+                    // A second fast click joins the request of the first.
+                    onRetry: () => void failed.refetch({ cancelRefetch: false }),
+                    focusAfter: main,
+                  },
+                })}
+          />
         </CaseHeader>
       ) : caseRecord && sessionId !== undefined && snapshot.data ? (
         <Investigation
@@ -72,11 +87,23 @@ export function CaseWorkspace({ caseId }: Readonly<{ caseId: string }>) {
           sessionId={sessionId}
           snapshot={snapshot.data}
           caseRecord={caseRecord}
+          caseProblem={
+            found.error
+              ? {
+                  error: found.error,
+                  retrying: found.isFetching,
+                  onRetry: () => void found.refetch({ cancelRefetch: false }),
+                }
+              : null
+          }
           firstPanes={firstPanes}
         />
       ) : (
         <>
-          <CaseHeader caseId={caseId} caseRecord={caseRecord} />
+          <p role="status" className="sr-only">
+            Loading the case…
+          </p>
+          <CaseHeader caseId={caseId} caseRecord={caseRecord} loading />
           <LoadingPanes choice={firstPanes} onChoose={setFirstPanes} />
         </>
       )}

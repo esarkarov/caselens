@@ -112,3 +112,9 @@ A reply written before a rejection (2026-12-27):
 - `utils/reply-doubt.ts` finds a reply that can still be sent beside a proposal that was rejected, or beside a request from this view that an approver rejected, that expired or that the requester withdrew. It never reads the reply's words.
 - `hooks/use-doubted-replies.ts` asks the session's log which came first, the reply or the decision, and reads it only when both exist. When the log cannot be read, a proposal that the view shows as rejected keeps its warning and a request gets none.
 - `entities/session/components/reply-warning.tsx` is the marked sentence under the decision. It counts in "Read first" and blocks nothing. Only `components/investigation.tsx` gives it something to say, so the replay stays without it.
+
+Loading and failures (U2, 2027-01-01):
+
+- `components/workspace-skeleton.tsx` has the shape of the header and of each pane. A run never has a skeleton: it shows its real phases.
+- A failed later read of the case, the server check or the refund limits keeps what is on the page, with a warning and "Try again" for that read only.
+- A run command that failed is a message beside its button. `toneOfRunCommandProblem` in `utils/explain-run-command.ts` gives its tone: a result that is not known is a warning, a run that somebody else already changed is information.

@@ -5,10 +5,12 @@ import type { SessionState } from '@caselens/renderer';
 import { useMutation } from '@tanstack/react-query';
 import { useRef } from 'react';
 
+import type { Tone } from '@/shared/models/tone';
+
 import { runCommandProblem } from '../api/run-command-error';
 import { cancelRun, retryRun, startRun } from '../api/runs';
-import type { RunCommand } from '../models/run-command-problem';
-import { describeRunCommandProblem } from '../utils/explain-run-command';
+import type { RunCommand, RunCommandProblem } from '../models/run-command-problem';
+import { describeRunCommandProblem, toneOfRunCommandProblem } from '../utils/explain-run-command';
 
 /**
  * Starts, retries and cancels the session's run, for the panes that offer it.
@@ -48,13 +50,18 @@ export function useRunCommands(
     if (!underway.current.has('retry')) retry.reset();
   };
 
-  const wordsFor = (error: Error | null, command: RunCommand): string[] =>
-    error === null ? [] : [describeRunCommandProblem(runCommandProblem(error, command))];
-  const failures = new Set([
-    ...wordsFor(cancel.error, 'cancel'),
-    ...wordsFor(retry.error, 'retry'),
-    ...wordsFor(start.error, 'start'),
-  ]);
+  const problemOf = (error: Error | null, command: RunCommand): RunCommandProblem[] =>
+    error === null ? [] : [runCommandProblem(error, command)];
+  const problems = [
+    ...problemOf(cancel.error, 'cancel'),
+    ...problemOf(retry.error, 'retry'),
+    ...problemOf(start.error, 'start'),
+  ];
+  const failures = new Set(problems.map(describeRunCommandProblem));
+  const tones = problems.map(toneOfRunCommandProblem);
+  // Of several, the one that leaves most open: what nobody knows, then what went wrong.
+  const failureTone: Tone =
+    (['warning', 'problem'] as const).find((tone) => tones.includes(tone)) ?? 'progress';
 
   return {
     starting: start.isPending,
@@ -62,6 +69,7 @@ export function useRunCommands(
     retrying: retry.isPending,
     /** Two commands can fail together when one was pressed while the other waited. */
     failure: failures.size === 0 ? null : [...failures].join(' '),
+    failureTone,
 
     start: (content: string, onStarted: () => void) => {
       sendOnce('start', () => {

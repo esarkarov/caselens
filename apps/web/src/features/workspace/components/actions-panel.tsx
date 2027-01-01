@@ -7,18 +7,23 @@ import type {
   ApprovalStatus,
   Surface,
 } from '@caselens/contracts';
+import { useRef } from 'react';
 
 import { isRejectedProposal, offerKeyOf } from '@/entities/session/rules';
+import { isFinalAnswer } from '@/shared/api-client';
 import { ACTION_LABELS, DENIAL_WORDS } from '@/shared/constants/action-words';
 import { ROLE_WORDS } from '@/shared/constants/role-labels';
 import { Button } from '@/shared/ui/button';
+import { FOCUS_RING } from '@/shared/ui/focus-ring';
+import { RequestProblem } from '@/shared/ui/request-problem';
 import { unbroken } from '@/shared/ui/unbroken';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
 import { useSessionActions } from '../hooks/use-session-actions';
 import { refusalOf } from '../utils/offer-refusal';
-import { readingOrder } from '../utils/reading-order';
+import { proposalIds, readingOrder } from '../utils/reading-order';
 import { PartHeading } from './part-heading';
+import { RequestsSkeleton, ServerCheckSkeleton } from './workspace-skeleton';
 
 const STATUS_WORDS: Readonly<Record<ActionStatus, string>> = {
   executing: 'In progress',
@@ -152,18 +157,34 @@ export interface ActionsPanelProps {
  * the agent's surface is shown here, so a card the model wrote cannot pass for it.
  */
 export function ActionsPanel({ sessionId, surface, answered, onReject }: ActionsPanelProps) {
-  const { data, error } = useSessionActions(sessionId);
+  const { data, error, isFetching, refetch } = useSessionActions(sessionId);
+  const place = useRef<HTMLDivElement>(null);
   const isAnswered = (offer: ActionOffer) =>
     surface !== null && answered.has(offerKeyOf(surface, offer));
   const records = data?.actions ?? [];
   const rejected = records.filter(isRejectedProposal);
   const requests = records.filter((record) => !isRejectedProposal(record));
-  const unread = error ? 'This could not be loaded.' : 'Loading…';
+  const unread = error ? <p className="text-ink2">This could not be loaded.</p> : null;
   return (
-    <>
+    <div ref={place} tabIndex={-1} className={FOCUS_RING}>
       <PartHeading>Server check</PartHeading>
+      {data !== undefined && error !== null ? (
+        <RequestProblem
+          error={error}
+          retry={{
+            missing: 'The server check could not be refreshed, so it may be out of date.',
+            // A second fast click joins the request of the first.
+            onRetry: isFinalAnswer(error)
+              ? undefined
+              : () => void refetch({ cancelRefetch: false }),
+            kept: true,
+            retrying: isFetching,
+            focusAfter: place,
+          }}
+        />
+      ) : null}
       {data === undefined ? (
-        <p className="text-ink2">{unread}</p>
+        (unread ?? <ServerCheckSkeleton proposals={proposalIds(surface).length} />)
       ) : data.offers.length === 0 ? (
         <p className="text-ink2">No action is proposed.</p>
       ) : (
@@ -185,7 +206,7 @@ export function ActionsPanel({ sessionId, surface, answered, onReject }: Actions
       )}
       <PartHeading>Requests</PartHeading>
       {data === undefined ? (
-        <p className="text-ink2">{unread}</p>
+        (unread ?? <RequestsSkeleton />)
       ) : requests.length === 0 ? (
         <p className="text-ink2">Nothing was requested yet.</p>
       ) : (
@@ -205,6 +226,6 @@ export function ActionsPanel({ sessionId, surface, answered, onReject }: Actions
           </ul>
         </>
       )}
-    </>
+    </div>
   );
 }

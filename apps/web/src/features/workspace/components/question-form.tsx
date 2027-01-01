@@ -10,12 +10,14 @@ import { Modal, ModalActions, ModalCancel } from '@/shared/ui/modal';
 import { hasUnsentReply } from '../utils/passages';
 
 export interface QuestionFormProps {
-  /** A run works or is being started: the question can be typed but not sent. */
+  /** A run works: the question can be typed but not sent. */
   readonly busy: boolean;
+  /** The question is on its way to the server. */
+  readonly starting: boolean;
   readonly onAsk: (content: string, onStarted: () => void) => void;
 }
 
-export function QuestionForm({ busy, onAsk }: QuestionFormProps) {
+export function QuestionForm({ busy, starting, onAsk }: QuestionFormProps) {
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
   const confirmed = useRef(false);
@@ -38,7 +40,7 @@ export function QuestionForm({ busy, onAsk }: QuestionFormProps) {
   }, [asking]);
 
   const send = () => {
-    if (reason !== null) return;
+    if (reason !== null || starting) return;
     onAsk(content, () => {
       // What was typed while the question was being sent stays.
       setQuestion((now) => (now.trim() === content ? '' : now));
@@ -47,7 +49,7 @@ export function QuestionForm({ busy, onAsk }: QuestionFormProps) {
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (reason === null && hasUnsentReply()) setAsking(true);
+    if (reason === null && !starting && hasUnsentReply()) setAsking(true);
     else send();
   };
 
@@ -67,7 +69,13 @@ export function QuestionForm({ busy, onAsk }: QuestionFormProps) {
             setQuestion(event.target.value);
           }}
         />
-        <Button ref={button} type="submit" {...(reason === null ? {} : { disabledReason: reason })}>
+        <Button
+          ref={button}
+          type="submit"
+          pending={starting}
+          pendingWords="Starting…"
+          {...(reason === null || starting ? {} : { disabledReason: reason })}
+        >
           Investigate
         </Button>
       </form>

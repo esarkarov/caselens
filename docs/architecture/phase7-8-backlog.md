@@ -533,7 +533,7 @@ The closing review of the redesign: every page at 1440, 820 and 390 px in both t
 
 - **B127, closed in M17c** (web; the rest of D-10): on the case list, the policies and the approvals, "Try again" disappeared when it was pressed and the focus was lost.
 - **B128, closed in M17c** (web): five pages showed a sentence while they loaded, without the still bars that the design system asks for.
-- **B129, Low (web; by reading):** when a later read of `/me` fails, the settings replace the list of members with the error although the list is still there. **Cost to close:** keep the list and show the error above it, as the case list does, with a test.
+- **B129, closed in U2 (2027-01-01)** (web; by reading): when a later read of `/me` failed, the settings replaced the list of members with the error although the list was still there. The list stays now, with a warning that it may be out of date; tests in `member-settings.test.tsx`.
 - **B130, closed in M17c** (web and renderer; WCAG 2.5.8): some controls were less than 24 px high and not judged one by one.
 - **B131, closed in M17c** (web and renderer): at 320 px the tab "Expired" reached past the edge, and the focus rings of the outer sort buttons and of a step in the case log were cut.
 - **B132, Low (web):** axe reports the name of the product and of the organization in the sidebar, and the title in the phone's top bar, as content outside a landmark (moderate). **Cost to close:** put them in a landmark, and check the headings and the drawer again.
@@ -557,3 +557,12 @@ New:
 
 - **B136, Low (web and server):** amounts have no thousands separator ("5000.00 USD"), but token counts do ("223,463"). The server writes amounts into its texts too, so both must change together. **Cost to close:** the owner's choice, then one format in the web and in the API's texts, with their tests.
 - **B138, Low (web; found by a test):** after a reload of the replay, the first Back goes to the right step, but the page jumps to the top, so a person who had scrolled down loses the place. The browser restores the place first; about 30 ms later the router of Next.js 16.5.3 has fetched the page for the earlier address and scrolls to its start. Without a reload the place stays. M17c did not touch the code involved: the address of a step, the page element and the Next.js version are unchanged. **Cost to close:** check a newer Next.js first; otherwise keep the place in the replay, with a test. The replay test in `records.shell.spec.ts` waits for this jump and must change with it.
+
+## Found in U2 (2027-01-01)
+
+Loading, errors and empty states on every page. Closed: B129. New:
+
+- **B139, Low (web; words):** the line below the title of the case log shows the code of the status, "Status: closed". **Cost to close:** use the words of `@/entities/case`, with its tests.
+- **B140, Low (web):** while `/me` cannot be read, the account menu is missing, so a person cannot sign out. In the narrow sidebar (the rail) nothing says that the menu could not be loaded. **Cost to close:** the owner decides what the menu shows without a name and a role; then a small change with tests.
+- **B141, Low (renderer; layout):** in a case view, a policy clause and the weekdays take one line while they load and then grow, so what is below them moves (layout shift of the page up to 0.11, measured in U2). **Cost to close:** room for the loaded content in `packages/renderer`, with the owner's approval.
+- **B142, Low (web):** when the questions of the runs cannot be read, each run in the case log says "Its question could not be loaded.", without "Try again". **Cost to close:** one button for this read, as for the summaries, with a test.

@@ -2,12 +2,14 @@
 
 import type { SurfaceOrigin } from '@caselens/contracts';
 import type { SessionState } from '@caselens/renderer';
+import { LogIn } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import type { RefObject } from 'react';
 
 import { Button } from '@/shared/ui/button';
 import { FIELD } from '@/shared/ui/field';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
+import { Message, type MessageProps } from '@/shared/ui/message';
 import { Notice } from '@/shared/ui/notice';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
@@ -36,27 +38,45 @@ const runWord = (run: SessionState['run'], origin: SurfaceOrigin | null): string
 };
 
 /** Only trouble is mentioned. */
-const connectionWords = (connection: Connection): ReactNode => {
+const connectionTrouble = (
+  connection: Connection,
+): Pick<MessageProps, 'tone' | 'title' | 'detail' | 'icon'> | null => {
   switch (connection) {
     case 'reconnecting':
-      return 'Updates paused. What you see may be out of date.';
+      return {
+        tone: 'warning',
+        title: 'Updates paused.',
+        detail: 'What you see may be out of date.',
+      };
     case 'unavailable':
-      return 'Updates stopped. What you see may be out of date. Reload the page.';
+      return {
+        tone: 'warning',
+        title: 'Updates stopped.',
+        detail: 'What you see may be out of date. Reload the page.',
+      };
     case 'signed_out':
-      return (
-        <>
-          You are signed out.{' '}
+      return {
+        tone: 'progress',
+        icon: LogIn,
+        title: 'You are signed out.',
+        detail: (
           <Link className={`text-accent underline ${FOCUS_RING}`} href="/sign-in">
             Sign in
           </Link>
-        </>
-      );
+        ),
+      };
     case 'connecting':
     case 'live':
     case 'closed':
       return null;
   }
 };
+
+export interface CaseProblem {
+  readonly error: unknown;
+  readonly retrying: boolean;
+  readonly onRetry: () => void;
+}
 
 export interface SessionStatusProps {
   readonly connection: Connection;
@@ -68,6 +88,10 @@ export interface SessionStatusProps {
   readonly onRetry: () => void;
   /** The read of the action offers failed, so no card can say what it would do. */
   readonly checkProblem: { readonly error: unknown; readonly onRetry: () => void } | null;
+  /** The case is on the page, and a later read of it failed. */
+  readonly caseProblem: CaseProblem | null;
+  /** Takes the focus from a message that goes. */
+  readonly titleRef: RefObject<HTMLHeadingElement | null>;
 }
 
 export function RunStatus({
@@ -90,17 +114,27 @@ export function SessionStatus({
   sending,
   onRetry,
   checkProblem,
+  caseProblem,
+  titleRef,
 }: SessionStatusProps) {
-  const trouble = connectionWords(connection);
   return (
     <>
-      <p
-        role="status"
-        aria-label="Connection"
-        className={trouble === null ? 'sr-only' : 'text-body font-semibold text-bad'}
-      >
-        {trouble}
-      </p>
+      <Message
+        {...(connectionTrouble(connection) ?? { tone: null })}
+        live={{ role: 'status', 'aria-label': 'Connection' }}
+      />
+      {caseProblem === null ? null : (
+        <RequestProblem
+          error={caseProblem.error}
+          retry={{
+            missing: 'The case could not be refreshed, so its details may be out of date.',
+            onRetry: caseProblem.onRetry,
+            kept: true,
+            retrying: caseProblem.retrying,
+            focusAfter: titleRef,
+          }}
+        />
+      )}
       <Notice
         label="Action result"
         notice={
@@ -122,7 +156,8 @@ export function SessionStatus({
           variant="outline"
           size="small"
           className="self-start"
-          disabled={sending}
+          pending={sending}
+          pendingWords="Sending…"
           onClick={onRetry}
         >
           Retry the request
@@ -135,6 +170,7 @@ export function SessionStatus({
             missing:
               'The server check could not be loaded, so nothing can be sent from the case view.',
             onRetry: checkProblem.onRetry,
+            focusAfter: titleRef,
           }}
         />
       )}

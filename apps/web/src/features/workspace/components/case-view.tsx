@@ -2,30 +2,19 @@
 
 import type { SurfaceOrigin } from '@caselens/contracts';
 import { SurfaceRenderer, type RendererHost, type SessionState } from '@caselens/renderer';
+import { Inbox } from 'lucide-react';
 import type { ComponentProps } from 'react';
 
 import { caseViewRegistry } from '@/entities/session';
 import { SURFACE_CAPTIONS, type Author } from '@/entities/session/rules';
 import { Button } from '@/shared/ui/button';
+import { EmptyState } from '@/shared/ui/empty-state';
+import { Message } from '@/shared/ui/message';
+import { titleAndDetail } from '@/shared/utils/title-and-detail';
 
 import type { RunCommands } from '../hooks/use-run-commands';
 import { isActiveRun } from '../utils/run-status';
-
-/** The shape of a view that is on its way; it does not move, with or without reduced motion. */
-const StillBars = () => (
-  <div aria-hidden="true" className="flex flex-col gap-3.5" data-testid="still-bars">
-    <div className="h-4 w-11/12 bg-line" />
-    <div className="h-4 w-3/4 bg-line" />
-    <div className="h-4 w-5/6 bg-line" />
-  </div>
-);
-
-export const CaseViewLoading = () => (
-  <div className="flex flex-col gap-4">
-    <p className="text-body text-ink2">Loading the case…</p>
-    <StillBars />
-  </div>
-);
+import { ViewSkeleton } from './workspace-skeleton';
 
 export interface CaseViewProps {
   readonly run: SessionState['run'];
@@ -48,23 +37,27 @@ export function CaseView({ run, author, published, origin, store, host, commands
   return (
     <div className="flex flex-col gap-4">
       {run?.status === 'failed' || interrupted ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-control border-[1.5px] border-bad bg-sheet p-3 text-body text-ink">
-          <p>
-            {run.errorMessage ??
-              (interrupted ? 'The run was interrupted. You can retry it.' : 'The run failed.')}
-          </p>
-          {interrupted ? (
-            // Where the activity pane is beside it, that pane's button is enough.
-            <Button
-              size="small"
-              className="three-panes:hidden"
-              disabled={commands.retrying}
-              onClick={commands.retry}
-            >
-              Retry run
-            </Button>
-          ) : null}
-        </div>
+        <Message
+          tone="problem"
+          {...titleAndDetail(
+            run.errorMessage ??
+              (interrupted ? 'The run was interrupted. You can retry it.' : 'The run failed.'),
+          )}
+          action={
+            interrupted ? (
+              // Where the activity pane is beside it, that pane's button is enough.
+              <Button
+                size="small"
+                className="three-panes:hidden"
+                pending={commands.retrying}
+                pendingWords="Retrying…"
+                onClick={commands.retry}
+              >
+                Retry run
+              </Button>
+            ) : null
+          }
+        />
       ) : null}
       {published ? (
         <>
@@ -87,13 +80,12 @@ export function CaseView({ run, author, published, origin, store, host, commands
               ? 'The case view is being made.'
               : 'The agent is building the case view. Nothing is shown until the server accepts it.'}
           </p>
-          <StillBars />
+          <ViewSkeleton />
         </>
       ) : (
-        <div className="text-body text-ink2">
-          <p>No case view yet.</p>
-          <p>Ask the agent a question to start.</p>
-        </div>
+        <EmptyState icon={Inbox} detail="Ask the agent a question to start.">
+          No case view yet.
+        </EmptyState>
       )}
     </div>
   );
