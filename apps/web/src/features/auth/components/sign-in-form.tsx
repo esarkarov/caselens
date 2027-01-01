@@ -1,6 +1,5 @@
 'use client';
 
-import { CircleAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type ChangeEvent, type SubmitEvent } from 'react';
 import { useForm, type UseFormRegisterReturn } from 'react-hook-form';
@@ -8,8 +7,10 @@ import { useForm, type UseFormRegisterReturn } from 'react-hook-form';
 import { Button } from '@/shared/ui/button';
 import { cn } from '@/shared/ui/cn';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
-import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
+import { FOCUS_RING } from '@/shared/ui/focus-ring';
+import { Message } from '@/shared/ui/message';
 import { schemaResolver } from '@/shared/utils/schema-resolver';
+import { titleAndDetail } from '@/shared/utils/title-and-detail';
 
 import { signInProblem } from '../api/sign-in-problem';
 import { useSignIn } from '../hooks/use-sign-in';
@@ -57,7 +58,7 @@ export function SignInForm() {
   const passwordId = useId();
   const problemId = useId();
   const passwordField = useRef<HTMLInputElement>(null);
-  const alert = useRef<HTMLParagraphElement>(null);
+  const alert = useRef<HTMLDivElement>(null);
 
   const { error } = signIn;
   const problem = error === null ? null : signInProblem(error, globalThis.location.origin);
@@ -94,23 +95,18 @@ export function SignInForm() {
   return (
     <form className="flex flex-col gap-5" onSubmit={submit}>
       {problem === null ? null : (
-        <p
-          ref={alert}
-          id={problemId}
-          role="alert"
-          tabIndex={-1}
-          className={cn(
-            'flex items-start gap-2 rounded-control border-[1.5px] border-bad bg-sheet p-3 text-body text-ink',
-            FOCUS_RING_ANY,
-          )}
-        >
-          <CircleAlert
-            aria-hidden="true"
-            className="mt-1 size-4 shrink-0 text-bad"
-            strokeWidth={1.7}
-          />
-          <span className="min-w-0 wrap-anywhere">{problem.text}</span>
-        </p>
+        <Message
+          tone="problem"
+          {...titleAndDetail(problem.text)}
+          className="wrap-anywhere has-focus:outline-3 has-focus:outline-offset-2 has-focus:outline-focus"
+          live={{
+            ref: alert,
+            id: problemId,
+            role: 'alert',
+            tabIndex: -1,
+            className: 'outline-none',
+          }}
+        />
       )}
       <div className="flex flex-col gap-1.5">
         <label htmlFor={emailId} className={FIELD_LABEL}>
@@ -159,8 +155,8 @@ export function SignInForm() {
           {shown ? 'Hide password' : 'Show password'}
         </button>
       </div>
-      <Button type="submit" aria-disabled={busy || undefined}>
-        {busy ? 'Signing in…' : 'Sign in'}
+      <Button type="submit" pending={busy} pendingWords="Signing in…">
+        Sign in
       </Button>
     </form>
   );

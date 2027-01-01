@@ -85,7 +85,7 @@ describe('SignInForm', () => {
 
     await signIn(user);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/^Too many attempts\. Try again in 1 minute\.$/);
+    expect(alert).toHaveTextContent(/^Error: Too many attempts\. Try again in 1 minute\.$/);
     const shown = alert.textContent;
     await signIn(user, 'nobody-at-all@harbor.example');
 
@@ -158,7 +158,7 @@ describe('SignInForm', () => {
 
     await signIn(user);
 
-    expect((await screen.findByRole('alert')).textContent).toBe(words);
+    expect((await screen.findByRole('alert')).textContent).toBe(`Error: ${words}`);
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -169,7 +169,7 @@ describe('SignInForm', () => {
     await signIn(user);
 
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'No connection to the server. Check your network and try again.',
+      'Error: No connection to the server. Check your network and try again.',
     );
   });
 
@@ -185,7 +185,7 @@ describe('SignInForm', () => {
       const password = screen.getByLabelText('Password');
       expect(password).toHaveValue('');
       expect(password).toHaveFocus();
-      expect(password).toHaveAccessibleDescription(WRONG_WORDS);
+      expect(password).toHaveAccessibleDescription(`Error: ${WRONG_WORDS}`);
       expect(screen.getByLabelText('Email')).toHaveValue('manager@harbor.example');
       expect(
         alert.compareDocumentPosition(screen.getByLabelText('Email')) &

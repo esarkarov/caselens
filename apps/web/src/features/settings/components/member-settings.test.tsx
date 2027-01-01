@@ -46,11 +46,12 @@ const server: {
   change: () => [500, {}],
 };
 
+let client: QueryClient;
+
 function show() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <MemberSettings />
     </QueryClientProvider>,
   );
@@ -430,6 +431,78 @@ describe('MemberSettings', () => {
     show();
 
     expect(screen.getByRole('status').nextElementSibling).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('shows what it knows at once: the heading, and what each role may do', () => {
+    show();
+
+    expect(screen.getByRole('heading', { name: 'Members' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'What each role can do' })).toBeInTheDocument();
+  });
+
+  describe('a later read that fails', () => {
+    const words = 'Warning: The list could not be refreshed, so it may be out of date.';
+    const readAgain = async () => {
+      sent.length = 0;
+      await act(() => client.invalidateQueries());
+    };
+    const clickTwice = () => {
+      const button = screen.getByRole('button', { name: 'Try again' });
+      act(() => {
+        button.click();
+        button.click();
+      });
+    };
+
+    it('keeps the members when only the signed-in person could not be read (B129)', async () => {
+      const user = show();
+      await user.selectOptions(await screen.findByLabelText('New role for Avery Tier1'), 'Manager');
+      server.meStatus = 500;
+      await readAgain();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(words);
+      expect(within(await table()).getAllByRole('rowheader')).toHaveLength(3);
+      expect(screen.getByLabelText('New role for Avery Tier1')).toHaveValue('manager');
+
+      server.meStatus = 200;
+      sent.length = 0;
+      clickTwice();
+      await waitFor(() => {
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+      expect(sent.map(({ path }) => path)).toEqual(['/api/v1/me']);
+      expect(screen.getByLabelText('New role for Avery Tier1')).toHaveValue('manager');
+    });
+
+    it('keeps the members when they could not be read, and reads only them again', async () => {
+      show();
+      await table();
+      server.members = () => refused(500, 'internal_error');
+      await readAgain();
+      expect(await screen.findByRole('alert')).toHaveTextContent(words);
+      expect(await table()).toBeInTheDocument();
+
+      server.members = () => [200, { members: [ADMIN] }];
+      sent.length = 0;
+      clickTwice();
+      await waitFor(() => {
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+      expect(sent.map(({ path }) => path)).toEqual(['/api/v1/members']);
+      expect(within(await table()).getAllByRole('rowheader')).toHaveLength(1);
+    });
+
+    it('takes the members off the page once the server refuses them', async () => {
+      show();
+      await table();
+      server.members = () => refused(403, 'forbidden');
+      await readAgain();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Members are not available for your role.',
+      );
+      expect(screen.queryByText('Avery Tier1')).toBeNull();
+    });
   });
 
   describe('after a failed first load', () => {

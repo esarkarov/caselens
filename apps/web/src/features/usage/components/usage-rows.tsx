@@ -8,7 +8,12 @@ import { formatUtcDate } from '@/shared/utils/utc-time';
 import { costWords, usageByDay } from '../utils/usage-cost';
 
 export const LABEL = 'Usage per person and UTC day';
-const NUMBER = `${TABLE_CELL} text-right whitespace-nowrap`;
+/** These classes give the rows and the summary their size; the skeleton uses the same ones. */
+export const NUMBER = `${TABLE_CELL} text-right whitespace-nowrap`;
+export const METRICS = 'grid grid-cols-2 gap-x-8 gap-y-4 min-[760px]:grid-cols-4';
+export const METRIC = 'flex flex-col border-t-[1.5px] border-field pt-2';
+export const USAGE_LIST = 'flex flex-col border-t-2 border-ink text-body';
+export const USAGE_ITEM = 'flex flex-col gap-1 border-b border-line py-3';
 
 type Sums = UsageResponse['totals'];
 
@@ -107,14 +112,14 @@ const NumberList = ({ sums }: Readonly<{ sums: Sums }>) => (
 
 /** The same rows for a narrow page. The total stands in the summary above. */
 export const UsageList = ({ usage }: UsageRowsProps) => (
-  <ul aria-label={LABEL} className="flex flex-col border-t-2 border-ink text-body">
+  <ul aria-label={LABEL} className={USAGE_LIST}>
     {rowsByDay(usage.rows).map(({ sums, rows }) => (
       <Fragment key={sums.day}>
         {[
           ...rows,
           ...(rows.length === 1 ? [] : [{ ...sums, userId: 'day', name: 'Day total' }]),
         ].map((row) => (
-          <li key={row.userId} className="flex flex-col gap-1 border-b border-line py-3">
+          <li key={row.userId} className={USAGE_ITEM}>
             <span className="font-semibold wrap-anywhere">{row.name}</span>
             <time dateTime={row.day} className="text-label text-ink2">
               {formatUtcDate(row.day)}

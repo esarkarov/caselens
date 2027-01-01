@@ -1,6 +1,6 @@
 import { newId, type AuditEntry, type Role } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,11 +30,12 @@ const server: { role: Role; audit: (search: URLSearchParams) => Answer | Promise
 const searches: Record<string, string>[] = [];
 let fake: FakeCase;
 
+let client: QueryClient;
+
 function show() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <OrganizationAudit />
     </QueryClientProvider>,
   );
@@ -542,6 +543,48 @@ describe('OrganizationAudit', () => {
     expect(within(await table()).getAllByRole('rowheader')).toHaveLength(5);
     expect(status()).toHaveTextContent('There are no older ones.');
     expect(screen.queryByRole('button', { name: 'Load older entries' })).toBeNull();
+  });
+
+  it('says on the button that older entries load, and keeps the focus there', async () => {
+    const answer = Promise.withResolvers<Answer>();
+    server.audit = (search) =>
+      search.get('cursor') === null ? page(fake.audit.slice(0, 2), 'older') : answer.promise;
+    const user = show();
+    await user.dblClick(await screen.findByRole('button', { name: 'Load older entries' }));
+
+    const button = screen.getByRole('button', { name: 'Loading older entries…' });
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(searches).toHaveLength(2);
+    answer.resolve(page(fake.audit.slice(2)));
+    await waitFor(() => {
+      expect(status()).toHaveFocus();
+    });
+  });
+
+  it('keeps the entries when a later read fails, and asks once for two fast clicks', async () => {
+    show();
+    await table();
+    server.audit = () => refused(500, 'internal_error');
+    await act(() => client.invalidateQueries());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Warning: The audit log could not be refreshed, so this list may be out of date.',
+    );
+    expect(within(await table()).getAllByRole('rowheader')).toHaveLength(fake.audit.length);
+    server.audit = () => page(fake.audit);
+    searches.length = 0;
+    const button = screen.getByRole('button', { name: 'Try again' });
+
+    act(() => {
+      button.click();
+      button.click();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+    expect(searches).toHaveLength(1);
+    expect(document.body).toHaveFocus();
   });
 
   it('keeps the loaded entries when older ones fail', async () => {

@@ -1,6 +1,6 @@
 import { newId, type PolicyVersionSummary, type RoleLimits } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -424,6 +424,46 @@ describe('PolicyList', () => {
 
       expect(await screen.findByRole('alert')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    });
+  });
+
+  describe('a later read', () => {
+    const words = 'The policies could not be refreshed, so this page may be out of date.';
+
+    it('keeps the policies when it fails, and asks once for two fast clicks', async () => {
+      const client = show();
+      await limitsTable();
+      await screen.findByText('LD-1');
+      server.status = 500;
+      await act(() => client.invalidateQueries({ queryKey: policyKeys.list(), exact: true }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(`Warning: ${words}`);
+      expect(await limitsTable()).toBeInTheDocument();
+      server.status = 200;
+      server.requested = [];
+      const button = screen.getByRole('button', { name: 'Try again' });
+
+      act(() => {
+        button.click();
+        button.click();
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+      expect(server.requested).toEqual(['/api/v1/policies']);
+      expect(await limitsTable()).toBeInTheDocument();
+    });
+
+    it('takes the policies off the page once the server refuses them', async () => {
+      const client = show();
+      await limitsTable();
+      server.status = 403;
+      await act(() => client.invalidateQueries({ queryKey: policyKeys.list(), exact: true }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Policies are not available for your role.',
+      );
+      expect(screen.queryByRole('table')).toBeNull();
     });
   });
 

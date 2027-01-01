@@ -5,22 +5,23 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { meQuery } from '@/entities/person';
-import { ApiError, isFinalAnswer } from '@/shared/api-client';
+import { keepsContent } from '@/shared/api-client';
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { Button } from '@/shared/ui/button';
 import { FIELD } from '@/shared/ui/field';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
-import { LoadingRows } from '@/shared/ui/loading-rows';
 import { Modal, ModalActions, ModalCancel } from '@/shared/ui/modal';
 import { Notice } from '@/shared/ui/notice';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { ScrollRegion } from '@/shared/ui/scroll-region';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
+import { UpdatingBeside } from '@/shared/ui/updating';
 
 import { membersQuery } from '../api/members';
 import { useRoleChange } from '../hooks/use-role-change';
 import { describeRoleChange, toneOfRoleChange } from '../utils/explain-role-change';
+import { MemberSkeleton } from './member-skeleton';
 import { RolePermissionsTable } from './role-permissions-table';
 
 const MEMBERS_CAPTION = 'Members and their roles';
@@ -143,53 +144,57 @@ export function MemberSettings() {
   const heading = useRef<HTMLHeadingElement>(null);
   const place = useRef<HTMLDivElement>(null);
   const retried = useRef(false);
-  const loaded = members.data !== undefined && me.data !== undefined && me.error === null;
+  const loaded = members.data !== undefined && me.data !== undefined;
 
   // "Try again" leaves the page with the failed read: `place` holds the focus until the list is there.
   useEffect(() => {
     if (!loaded || !retried.current) return;
     retried.current = false;
-    if (document.activeElement === document.body) heading.current?.focus();
+    if (document.activeElement === place.current) heading.current?.focus();
   }, [loaded]);
 
-  if (members.error instanceof ApiError && members.error.status === 403) {
+  const failed = members.error ?? me.error;
+  if (failed && !keepsContent(failed)) {
     return (
-      <p role="alert" className="text-body">
-        Members are not available for your role. Administrators manage members and roles.
-      </p>
+      <RequestProblem
+        error={failed}
+        words={{
+          403: {
+            title: 'Members are not available for your role.',
+            detail: 'Administrators manage members and roles.',
+          },
+        }}
+      />
     );
   }
-  const failed = (members.data ? null : members.error) ?? me.error;
-  if (failed || !members.data || !me.data) {
-    const tryAgain = () => {
-      retried.current = true;
-      place.current?.focus();
-      if (members.error && !members.data) void members.refetch();
-      if (me.error) void me.refetch();
-    };
-    return (
-      <div key="reading" ref={place} tabIndex={-1} className={`flex flex-col gap-4 ${FOCUS_RING}`}>
-        {failed ? (
-          <RequestProblem
-            error={failed}
-            {...(isFinalAnswer(failed)
-              ? {}
-              : { retry: { missing: 'The members could not be loaded.', onRetry: tryAgain } })}
-          />
-        ) : (
-          <>
-            <p role="status" className="text-body text-ink2">
-              Loading members…
-            </p>
-            <LoadingRows />
-          </>
-        )}
-      </div>
-    );
-  }
+  // Only what failed is read again, and a second fast click joins the request of the first.
+  const readAgain = () => {
+    if (members.error) void members.refetch({ cancelRefetch: false });
+    if (me.error) void me.refetch({ cancelRefetch: false });
+  };
+  const problem = failed ? (
+    <RequestProblem
+      error={failed}
+      retry={{
+        missing: loaded
+          ? 'The list could not be refreshed, so it may be out of date.'
+          : 'The members could not be loaded.',
+        onRetry: () => {
+          if (!loaded) {
+            retried.current = true;
+            place.current?.focus();
+          }
+          readAgain();
+        },
+        kept: loaded,
+        retrying: (members.isError && members.isFetching) || (me.isError && me.isFetching),
+        focusAfter: place,
+      }}
+    />
+  ) : null;
 
-  const ownUserId = me.data.principal.userId;
-  const rows = members.data.members;
+  const ownUserId = me.data?.principal.userId;
+  const rows = members.data?.members ?? [];
   const oneAdmin = rows.filter(({ role }) => role === 'admin').length === 1;
   const changeOf = (member: Member) => {
     const onlyAdmin = oneAdmin && member.role === 'admin';
@@ -219,35 +224,47 @@ export function MemberSettings() {
   return (
     <div className="flex flex-col gap-10">
       <section aria-labelledby={headingId} className="flex flex-col gap-4">
-        <h2
-          id={headingId}
-          ref={heading}
-          tabIndex={-1}
-          className={`text-view-heading ${FOCUS_RING_ANY}`}
-        >
-          Members
-        </h2>
+        <div className="flex items-center">
+          <h2
+            id={headingId}
+            ref={heading}
+            tabIndex={-1}
+            className={`text-view-heading ${FOCUS_RING_ANY}`}
+          >
+            Members
+          </h2>
+          {loaded && !failed && members.isFetching ? <UpdatingBeside /> : null}
+        </div>
         <p className="text-body text-ink2">
           Choose a new role for a member and confirm it. Nobody changes their own role, the
           organization always keeps an administrator, and a new role applies from the member’s next
           request. Members are not invited or removed here.
         </p>
-        <Notice
-          label="Role change result"
-          notice={
-            notice && {
-              id: notice.id,
-              tone: toneOfRoleChange(notice.outcome),
-              text: describeRoleChange(notice.outcome),
+        {loaded ? (
+          <Notice
+            label="Role change result"
+            notice={
+              notice && {
+                id: notice.id,
+                tone: toneOfRoleChange(notice.outcome),
+                text: describeRoleChange(notice.outcome),
+              }
             }
-          }
-        />
-        {members.error ? (
-          <p role="alert" className="text-body">
-            The list could not be refreshed, so it may be out of date.
-          </p>
+          />
         ) : null}
-        <Members members={rows} changeOf={changeOf} />
+        <div ref={place} tabIndex={-1} className={`flex flex-col gap-4 ${FOCUS_RING}`}>
+          {problem}
+          {loaded ? (
+            <Members members={rows} changeOf={changeOf} />
+          ) : failed ? null : (
+            <>
+              <p role="status" className="sr-only">
+                Loading members…
+              </p>
+              <MemberSkeleton />
+            </>
+          )}
+        </div>
         <Modal
           open={asked !== null}
           title="Change this member’s role"

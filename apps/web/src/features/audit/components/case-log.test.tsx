@@ -1,6 +1,6 @@
 import { newId, type Case, type LogEntry } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -105,11 +105,12 @@ const narrow = () => {
   }));
 };
 
+let client: QueryClient;
+
 function show() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <CaseLog caseId={fake.caseId} />
     </QueryClientProvider>,
   );
@@ -587,6 +588,51 @@ describe('CaseLog', () => {
 
     expect(await stepList()).toHaveTextContent('The server executed the request: Refund');
     expect(screen.getByRole('alert')).toHaveTextContent('named by their kind only');
+  });
+
+  it('reads only the summaries again when asked, and keeps the log meanwhile', async () => {
+    const { actions } = server;
+    server.actions = () => refused(500, 'internal_error');
+    const user = show();
+    const list = await stepList();
+    const answer = Promise.withResolvers<undefined>();
+    server.actions = async (search) => {
+      await answer.promise;
+      return actions(search);
+    };
+    requested.length = 0;
+
+    await user.dblClick(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(screen.getByRole('button', { name: 'Trying again…' })).toHaveFocus();
+    expect(list).toBeInTheDocument();
+    answer.resolve(undefined);
+    await waitFor(() => {
+      expect(screen.queryByText(/named by their kind only/)).toBeNull();
+    });
+    expect(list).toBeInTheDocument();
+    expect(requested).toEqual([`GET /sessions/${fake.sessionId}/actions`]);
+  });
+
+  it('keeps the log when a later read fails, and reads only that again', async () => {
+    const { audit } = server;
+    const user = show();
+    const list = await stepList();
+    server.audit = () => refused(500, 'internal_error');
+    await act(() => client.invalidateQueries());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Warning: The log could not be refreshed, so this page may be out of date.',
+    );
+    expect(list).toBeInTheDocument();
+    server.audit = audit;
+    requested.length = 0;
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+    expect(requested).toEqual([`GET /sessions/${fake.sessionId}/audit`]);
   });
 
   it('announces that the case and then the log are loading', async () => {

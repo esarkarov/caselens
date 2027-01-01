@@ -12,5 +12,6 @@ The usage screen at `/usage`, linked for every role: runs, tokens and estimated 
 - `utils/usage-cost.ts` (M16) — a cost as "0.86 USD", "less than 0.01 USD" for a smaller one and "0.00 USD" for a real zero; the sums of each day, added as integers; the scale of the chart. The model prices are always in US dollars ([ADR 0014 amendment](../../../../../docs/adr/0014-phase-7-security-observability.md#amendment-2026-12-27-model-prices-are-in-us-dollars-b121)), so the API sends no currency.
 - `components/cost-chart.tsx` (M16) — the cost of each day as our own SVG, with no inline style. No chart for under two days of data or no cost. "?" marks a day with a run that has no recorded cost.
 - `components/usage-rows.tsx` (M16) — the table, or a list below 760 px, with a "Day total" where a day has several people, so the chart's numbers are all there.
+- `components/usage-skeleton.tsx` (U2) — the shape of the numbers, the chart and the table, and of the days form before the browser knows today. When the same days cannot be read again, their numbers stay with a warning.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

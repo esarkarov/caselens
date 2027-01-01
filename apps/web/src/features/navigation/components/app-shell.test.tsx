@@ -195,6 +195,9 @@ describe('the sidebar', () => {
     expect(within(sidebar()).queryByRole('navigation')).toBeNull();
     expect(mainLinks()).toEqual([]);
     expect(within(sidebar()).getByText('CaseLens')).toBeInTheDocument();
+    const shapes = Array.from(sidebar().querySelectorAll('[aria-hidden=true] > div'));
+    expect(shapes.length).toBeGreaterThan(0);
+    expect(shapes.map((shape) => shape.textContent).join('')).toBe('');
     answer();
     expect(await within(sidebar()).findByRole('link', { name: 'Cases' })).toBeInTheDocument();
     expect(mainLinks()).toEqual(['Cases', 'Policies', 'Usage']);
@@ -217,6 +220,21 @@ describe('the sidebar', () => {
       expect(link).toHaveFocus();
     },
   );
+
+  it('says when the links could not be read, and reads them again when asked', async () => {
+    server.meStatus = 500;
+    const { user } = show();
+    const button = await within(sidebar()).findByRole('button', { name: 'Try again' });
+    expect(within(sidebar()).getByText('The menu could not be loaded.')).toBeInTheDocument();
+    expect(mainLinks()).toEqual([]);
+    server.meStatus = 200;
+
+    await user.click(button);
+
+    expect(await within(sidebar()).findByRole('link', { name: 'Cases' })).toBeInTheDocument();
+    expect(within(sidebar()).queryByText('The menu could not be loaded.')).toBeNull();
+    expect(document.body).not.toHaveFocus();
+  });
 
   it('lists nothing when signed out', async () => {
     server.meStatus = 401;

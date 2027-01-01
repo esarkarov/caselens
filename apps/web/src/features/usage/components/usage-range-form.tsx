@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form';
 
 import { Button } from '@/shared/ui/button';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
+import { FieldProblem } from '@/shared/ui/field-problem';
 import { schemaResolver } from '@/shared/utils/schema-resolver';
 
 import { UsageRange, type DayRange } from '../schemas/day-range';
@@ -67,9 +68,9 @@ export function UsageRangeForm({ initial, onApply }: UsageRangeFormProps) {
       </div>
       <Button type="submit">Show usage</Button>
       {problem === undefined ? null : (
-        <p id={`${id}-problem`} role="alert" className="basis-full text-bad">
-          {problem}
-        </p>
+        <div className="basis-full">
+          <FieldProblem id={`${id}-problem`}>{problem}</FieldProblem>
+        </div>
       )}
     </form>
   );

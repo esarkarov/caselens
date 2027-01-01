@@ -1,2 +1,2 @@
-export { CaseLog } from './components/case-log';
-export { OrganizationAudit } from './components/organization-audit';
+export { CaseLog, CaseLogLoading } from './components/case-log';
+export { AuditLoading, OrganizationAudit } from './components/organization-audit';

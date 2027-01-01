@@ -12,6 +12,10 @@ import { actorName } from '../utils/actor-words';
 import { entryDetails, typeWords, type DetailFact } from '../utils/audit-words';
 import { Timestamp } from './timestamp';
 
+/** These classes give the list its size; the skeleton uses the same ones. */
+export const ENTRY_LIST = 'flex flex-col border-t-2 border-ink text-body';
+export const ENTRY_ITEM = 'flex flex-col gap-1 border-b border-line py-3';
+
 export interface AuditEntriesProps {
   readonly caption: string;
   readonly entries: readonly AuditEntry[];
@@ -101,13 +105,9 @@ function EntryTable({ caption, entries, caseCell, actorCell }: Rows) {
 }
 
 const EntryList = ({ caption, entries, caseCell, actorCell }: Rows) => (
-  <ul aria-label={caption} className="flex flex-col border-t-2 border-ink text-body">
+  <ul aria-label={caption} className={ENTRY_LIST}>
     {entries.map((entry) => (
-      <li
-        key={entry.id}
-        className="flex flex-col gap-1 border-b border-line py-3"
-        data-type={entry.type}
-      >
+      <li key={entry.id} className={ENTRY_ITEM} data-type={entry.type}>
         <span className="text-label whitespace-nowrap text-ink2">
           <Timestamp at={entry.createdAt} />
         </span>

@@ -22,5 +22,6 @@ The log and replay of one case, and the organization's audit log ([ADR 0013](../
 - M16, the audit page: `components/audit-entries.tsx` draws a table, or a list below 760 px, for `/audit` and for a case. Subject, request and other ids are in a closed "Technical details". `utils/audit-address.ts` keeps the filters in the address and leaves out what the server would refuse. `utils/audit-words.ts` splits an entry into facts in words and ids. The API sends no case number, so none is shown (backlog B123).
 - M16, the replay: `utils/run-groups.ts` puts the steps under their run with its question and result; `components/replay.tsx` holds the banner, the controls and the two tabs below 1024 px; `components/run-steps.tsx` the groups; `utils/step-address.ts` the step in the address. The banner replaces the M12c sentence and is what describes the replayed group. `byPerson` on a step marks what a person decided, for the jumps.
 - `testing/fake-address.ts` — the test double for `next/navigation` that follows `history.pushState` and Back.
+- U2: `components/audit-skeleton.tsx` and `components/log-skeleton.tsx` are the shapes of the audit list, and of the case log with its replay. Each part of the log asks again only for itself, and a failed later read keeps the steps with a warning.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
 
 import { meQuery } from '@/entities/person';
+import { Message } from '@/shared/ui/message';
 
 import { SessionContext } from '../hooks/use-session-control';
 import { useSessionLifetime } from '../hooks/use-session-lifetime';
@@ -34,7 +35,7 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
   if (view.kind === 'ended') {
     return (
       <main id="content" tabIndex={-1} className={`${PAGE} outline-none`}>
-        <p role="status">{ENDED_WORDS[view.reason]}</p>
+        <Message tone="sending" title={ENDED_WORDS[view.reason]} live={{ role: 'status' }} />
       </main>
     );
   }
@@ -44,12 +45,17 @@ export function SessionBoundary({ children }: Readonly<{ children: ReactNode }>)
       <RememberUser onUser={rememberUser} />
       {view.kind === 'checking' ? (
         <main className={PAGE}>
-          <p role="status">Checking your session…</p>
+          <Message tone="sending" title="Checking your session…" live={{ role: 'status' }} />
         </main>
       ) : null}
       {view.kind === 'unverified' ? (
         <main className={PAGE}>
-          <p role="alert">Could not check your session. Reload the page.</p>
+          <Message
+            tone="problem"
+            title="Could not check your session."
+            detail="Reload the page."
+            live={{ role: 'alert' }}
+          />
         </main>
       ) : null}
       <div hidden={view.kind !== 'shown'}>{children}</div>

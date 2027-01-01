@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 
-import { CaseLog } from '@/features/audit';
+import { CaseLog, CaseLogLoading } from '@/features/audit';
 
 export const metadata: Metadata = { title: 'Log and replay' };
 
@@ -10,7 +10,7 @@ export default async function CaseLogPage({
 }: Readonly<{ params: Promise<{ caseId: string }> }>) {
   const { caseId } = await params;
   return (
-    <Suspense>
+    <Suspense fallback={<CaseLogLoading />}>
       <CaseLog caseId={caseId} />
     </Suspense>
   );

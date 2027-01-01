@@ -1,15 +1,18 @@
 'use client';
 
-import type { ActionRecord, LogEntry, Message } from '@caselens/contracts';
+import type { ActionRecord, LogEntry, Message as CaseMessage } from '@caselens/contracts';
 import { Info } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { Button } from '@/shared/ui/button';
+import { cn } from '@/shared/ui/cn';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
+import { Message } from '@/shared/ui/message';
 import { TabList } from '@/shared/ui/tab-list';
 import { unbroken } from '@/shared/ui/unbroken';
+import { titleAndDetail } from '@/shared/utils/title-and-detail';
 
 import type { TimelineStep } from '../models/timeline-step';
 import { actorWords } from '../utils/actor-words';
@@ -17,6 +20,11 @@ import { groupByRun } from '../utils/run-groups';
 import { stepAddress, stepIn } from '../utils/step-address';
 import { ReplayedView, type Summarized } from './replayed-view';
 import { RunSteps } from './run-steps';
+
+/** These classes give the replay its size; the skeleton uses the same ones. */
+export const REPLAY_BANNER =
+  'flex items-start gap-2 rounded-control border-[1.5px] border-field bg-pane p-3 text-body text-ink max-lg:text-label';
+export const REPLAY_COLUMNS = 'grid grid-cols-1 gap-8 lg:grid-cols-[24rem_minmax(0,1fr)]';
 
 const TABS = [
   { key: 'steps', label: 'Steps' },
@@ -34,7 +42,7 @@ export interface ReplayProps {
   readonly actions: readonly Summarized[];
   readonly records: readonly ActionRecord[];
   /** The messages of the case, or null when they could not be read. */
-  readonly messages: readonly Message[] | null;
+  readonly messages: readonly CaseMessage[] | null;
 }
 
 /** Keeps the chosen step inside the part of the list that is on screen, without moving the page. */
@@ -118,17 +126,21 @@ export function Replay({
       <p
         id={bannerId}
         data-replay-banner=""
-        className="sticky top-0 z-10 flex items-start gap-2 rounded-control border-[1.5px] border-field bg-pane p-3 text-body text-ink max-lg:top-14 max-lg:text-label"
+        className={cn(REPLAY_BANNER, 'sticky top-0 z-10 max-lg:top-14')}
       >
         <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink2" strokeWidth={1.7} />
         <span>Read-only replay. You see the case view as it was. Nothing here can be sent.</span>
       </p>
       {asked !== null && found < 0 ? (
-        <p role="alert" className="text-body">
-          {complete
-            ? 'The step in the address is not in this log, so another step is shown.'
-            : 'The step in the address is not in the loaded part of the log, so another step is shown. Load more of the log to reach it.'}
-        </p>
+        <Message
+          tone="progress"
+          {...titleAndDetail(
+            complete
+              ? 'The step in the address is not in this log, so another step is shown.'
+              : 'The step in the address is not in the loaded part of the log, so another step is shown. Load more of the log to reach it.',
+          )}
+          live={{ role: 'alert' }}
+        />
       ) : null}
       {wide ? null : (
         <TabList
@@ -140,7 +152,7 @@ export function Replay({
           onSelect={setTab}
         />
       )}
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[24rem_minmax(0,1fr)]">
+      <div className={REPLAY_COLUMNS}>
         <section
           id={`${id}-steps`}
           {...panel('steps')}

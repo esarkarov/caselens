@@ -2,16 +2,19 @@
 
 import type { PolicyVersionSummary } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { Inbox } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type Ref } from 'react';
 
 import { policiesQuery } from '@/entities/policy';
-import { ApiError, isFinalAnswer } from '@/shared/api-client';
+import { isFinalAnswer, keepsContent } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
+import { EmptyState } from '@/shared/ui/empty-state';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
-import { LoadingRows } from '@/shared/ui/loading-rows';
 import { RequestProblem } from '@/shared/ui/request-problem';
+import { UpdatingBeside } from '@/shared/ui/updating';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
+import { PolicySkeleton } from './policy-skeleton';
 import { PolicyVersionBody } from './policy-version';
 
 const STATUS_WORDS: Readonly<Record<PolicyVersionSummary['status'], string>> = {
@@ -89,25 +92,37 @@ function OtherVersion({ version }: Readonly<{ version: PolicyVersionSummary }>) 
   );
 }
 
+const Introduction = ({ updating = false }: Readonly<{ updating?: boolean }>) => (
+  <div className="flex">
+    <p className="max-w-prose text-body text-ink2">
+      The server checks the refund limits. Whether a clause applies is for a person to decide.
+    </p>
+    {updating ? <UpdatingBeside /> : null}
+  </div>
+);
+
 interface VersionsProps {
   readonly versions: readonly PolicyVersionSummary[];
   readonly headingRef: Ref<HTMLHeadingElement>;
+  readonly updating: boolean;
 }
 
-function Versions({ versions, headingRef }: VersionsProps) {
+function Versions({ versions, headingRef, updating }: VersionsProps) {
   if (versions.length === 0) {
     return (
-      <p className="text-body text-ink2">No policy version is recorded for your organization.</p>
+      <EmptyState icon={Inbox} detail="The versions of your policy appear here.">
+        No policy version is recorded for your organization.
+      </EmptyState>
     );
   }
   const active = versions.find(({ status }) => status === 'active');
   return (
     <div className="flex flex-col gap-10">
-      <p className="max-w-prose text-body text-ink2">
-        The server checks the refund limits. Whether a clause applies is for a person to decide.
-      </p>
+      <Introduction updating={updating} />
       {active === undefined ? (
-        <p className="text-body">No policy version is in force.</p>
+        <EmptyState icon={Inbox} detail="The versions below do not apply.">
+          No policy version is in force.
+        </EmptyState>
       ) : (
         <VersionInForce version={active} headingRef={headingRef} />
       )}
@@ -135,25 +150,48 @@ export function PolicyList() {
     if (document.activeElement === place.current) heading.current?.focus();
   }, [loaded]);
 
+  // A second fast click joins the request of the first.
+  const readAgain = () => void policies.refetch({ cancelRefetch: false });
   const tryAgain = () => {
     retried.current = true;
     place.current?.focus();
-    void policies.refetch();
+    readAgain();
   };
 
   const content = () => {
-    if (policies.error instanceof ApiError && policies.error.status === 403) {
+    if (policies.data && keepsContent(policies.error)) {
       return (
-        <p role="alert" className="text-body">
-          Policies are not available for your role.
-        </p>
+        <>
+          {policies.error ? (
+            <RequestProblem
+              error={policies.error}
+              retry={{
+                missing: 'The policies could not be refreshed, so this page may be out of date.',
+                onRetry: readAgain,
+                kept: true,
+                retrying: policies.isFetching,
+                focusAfter: place,
+              }}
+            />
+          ) : null}
+          <Versions
+            versions={policies.data.items}
+            headingRef={heading}
+            updating={policies.isFetching && !policies.error}
+          />
+        </>
       );
     }
-    if (policies.data) return <Versions versions={policies.data.items} headingRef={heading} />;
     if (policies.error) {
       return (
         <RequestProblem
           error={policies.error}
+          words={{
+            403: {
+              title: 'Policies are not available for your role.',
+              detail: 'An administrator can change your role.',
+            },
+          }}
           {...(isFinalAnswer(policies.error)
             ? {}
             : { retry: { missing: 'The policies could not be loaded.', onRetry: tryAgain } })}
@@ -161,12 +199,13 @@ export function PolicyList() {
       );
     }
     return (
-      <>
-        <p role="status" className="text-body text-ink2">
+      <div className="flex flex-col gap-10">
+        <Introduction />
+        <p role="status" className="sr-only">
           Loading policies…
         </p>
-        <LoadingRows />
-      </>
+        <PolicySkeleton />
+      </div>
     );
   };
 

@@ -2,14 +2,19 @@
 
 import type { Role, UsageQuery, UsageResponse } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useId, useRef, useState, useSyncExternalStore } from 'react';
+import { SearchX } from 'lucide-react';
+import { useId, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 
 import { meQuery } from '@/entities/person';
-import { ApiError, isFinalAnswer } from '@/shared/api-client';
+import { ApiError, isFinalAnswer, keepsContent } from '@/shared/api-client';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
+import { EmptyState } from '@/shared/ui/empty-state';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
-import { LoadingRows } from '@/shared/ui/loading-rows';
+import { Message } from '@/shared/ui/message';
 import { RequestProblem } from '@/shared/ui/request-problem';
+import { Skeleton, SkeletonLine } from '@/shared/ui/skeleton';
+import { UpdatingBeside } from '@/shared/ui/updating';
+import { titleAndDetail } from '@/shared/utils/title-and-detail';
 import { formatUtcDate } from '@/shared/utils/utc-time';
 
 import { usageQuery } from '../api/usage';
@@ -19,7 +24,8 @@ import { dayRangeOf, defaultRange } from '../utils/usage-range';
 import { utcDay } from '../utils/utc-day';
 import { CostChart } from './cost-chart';
 import { UsageRangeForm } from './usage-range-form';
-import { SUMS, UsageList, UsageTable, count } from './usage-rows';
+import { METRIC, METRICS, SUMS, UsageList, UsageTable, count } from './usage-rows';
+import { UsageFormSkeleton, UsageSkeleton } from './usage-skeleton';
 
 const scopeWords = (role: Role | undefined): string => {
   switch (role) {
@@ -39,34 +45,48 @@ const rangeWords = ({ from, through }: DayRange) =>
     ? `on ${formatUtcDate(from)}`
     : `from ${formatUtcDate(from)} to ${formatUtcDate(through)}, both included`;
 
-const LOADING = 'Loading usage…';
+const STATUS = 'text-body text-ink2';
 
-function answerWords(usage: UsageResponse, days: DayRange): string {
+/** With room for the longer sentence of the answer, which needs more lines on a narrow page. */
+const Loading = () => (
+  <span className="seen-after-a-moment block max-lg:min-h-[2lh] max-[480px]:min-h-[3lh]">
+    Loading usage…
+  </span>
+);
+
+function Answer({ usage, days }: Readonly<{ usage: UsageResponse; days: DayRange }>) {
   const { length } = usage.rows;
-  if (length === 0) return `No run was started ${rangeWords(days)}.`;
+  if (length === 0) {
+    return (
+      <EmptyState icon={SearchX} detail="Choose other days to see their usage.">
+        No run was started {rangeWords(days)}.
+      </EmptyState>
+    );
+  }
   const rows = length === 1 ? '1 row' : `${count(length)} rows`;
   return `${rows} for the runs started ${rangeWords(days)}, oldest day first. Every row of these days is shown.`;
 }
 
-function refusal(error: ApiError): string | null {
-  if (error.status === 403) return 'Usage is not available for your role.';
-  if (error.status === 400) {
-    return error.issues[0]?.message ?? 'The server did not accept these days. Choose fewer days.';
-  }
-  return null;
+interface SummaryProps {
+  readonly usage: UsageResponse;
+  readonly days: DayRange;
+  readonly updating: boolean;
 }
 
-function Summary({ usage, days }: Readonly<{ usage: UsageResponse; days: DayRange }>) {
+function Summary({ usage, days, updating }: SummaryProps) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h2 id={headingId} className="text-view-heading">
-        Summary
-      </h2>
+      <div className="flex items-center">
+        <h2 id={headingId} className="text-view-heading">
+          Summary
+        </h2>
+        {updating ? <UpdatingBeside /> : null}
+      </div>
       <p className="text-body text-ink2">For the runs started {rangeWords(days)}.</p>
-      <dl className="grid grid-cols-2 gap-x-8 gap-y-4 min-[760px]:grid-cols-4">
+      <dl className={METRICS}>
         {SUMS.map(({ label, words }) => (
-          <div key={label} className="flex flex-col border-t-[1.5px] border-field pt-2">
+          <div key={label} className={METRIC}>
             <dt className="text-label text-ink2">{label}</dt>
             <dd className="text-view-heading wrap-anywhere">{words(usage.totals)}</dd>
           </div>
@@ -102,15 +122,50 @@ const subscribeToNothing = () => () => undefined;
 const browserToday = () => utcDay(new Date());
 const noDayOnTheServer = () => null;
 
-/**
- * On a phone the sentence about the role can need a second line and would push the bars down, so
- * there they are drawn once it is known.
- */
-const Bars = ({ roleKnown }: Readonly<{ roleKnown: boolean }>) => (
-  <div aria-hidden="true" className={roleKnown ? undefined : 'max-[480px]:invisible'}>
-    <LoadingRows />
+/** On a phone the sentence about the role can need a second line, so there it has room for two. */
+const Introduction = ({
+  role,
+  pending,
+}: Readonly<{ role: Role | undefined; pending: boolean }>) => (
+  <div className="flex flex-col gap-2">
+    <div className="text-body max-[480px]:min-h-[2lh]">
+      {pending ? (
+        <Skeleton>
+          <SkeletonLine className="w-80" />
+        </Skeleton>
+      ) : (
+        <p>{scopeWords(role)}</p>
+      )}
+    </div>
+    <p className="text-body text-ink2">
+      The cost is an estimate in US dollars, from the model prices the server is configured with.
+      The bill of the model provider decides. Days are UTC days, and a run counts on the day it
+      started.
+      {role === 'admin' ? ' Administrators see counts and costs only, never case content.' : ''}
+    </p>
   </div>
 );
+
+interface ProblemProps {
+  readonly error: Error;
+  readonly kept: boolean;
+  readonly retrying: boolean;
+  readonly onRetry: () => void;
+  readonly focusAfter: RefObject<HTMLElement | null>;
+}
+
+function Problem({ error, ...retry }: ProblemProps) {
+  if (error instanceof ApiError && error.status === 400) {
+    const reason =
+      error.issues[0]?.message ?? 'The server did not accept these days. Choose fewer days.';
+    return <Message tone="problem" {...titleAndDetail(reason)} live={{ role: 'alert' }} />;
+  }
+  if (isFinalAnswer(error)) return <RequestProblem error={error} />;
+  const missing = retry.kept
+    ? 'The usage could not be refreshed, so these numbers may be out of date.'
+    : 'The usage could not be loaded.';
+  return <RequestProblem error={error} retry={{ missing, ...retry }} />;
+}
 
 /**
  * The starting days come from the browser's clock only after hydration, so the server's render
@@ -121,10 +176,12 @@ export function UsageReport() {
   if (today === null) {
     return (
       <div className="flex flex-col gap-6">
-        <p role="status" aria-label="Usage" className="text-body text-ink2">
-          {LOADING}
-        </p>
-        <Bars roleKnown={false} />
+        <Introduction role={undefined} pending />
+        <UsageFormSkeleton />
+        <div role="status" aria-label="Usage" className={STATUS}>
+          <Loading />
+        </div>
+        <UsageSkeleton />
       </div>
     );
   }
@@ -135,22 +192,27 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
   const [query, setQuery] = useState<UsageQuery>(start);
   const me = useQuery(meQuery());
   const usage = useQuery(usageQuery(query));
-  const status = useRef<HTMLParagraphElement>(null);
+  const status = useRef<HTMLDivElement>(null);
   const days = dayRangeOf(query);
   const role = me.data?.principal.role;
 
-  const refused = usage.error instanceof ApiError ? refusal(usage.error) : null;
   if (usage.error instanceof ApiError && usage.error.status === 403) {
     return (
-      <p role="alert" className="text-body">
-        {refused}
-      </p>
+      <RequestProblem
+        error={usage.error}
+        words={{
+          403: {
+            title: 'Usage is not available for your role.',
+            detail: 'An administrator can change your role.',
+          },
+        }}
+      />
     );
   }
 
-  const shown = usage.error ? undefined : usage.data;
-  // While the days are read again, the last problem is no longer the answer.
-  const problem = usage.isFetching ? null : usage.error;
+  const shown = keepsContent(usage.error) ? usage.data : undefined;
+  // While nothing is there and the days are read again, the last problem is no longer the answer.
+  const problem = shown === undefined && usage.isFetching ? null : usage.error;
   const loading = shown === undefined && problem === null;
   const apply = (next: UsageQuery) => {
     setQuery(next);
@@ -159,52 +221,35 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <p className="text-body">{scopeWords(role)}</p>
-        <p className="text-body text-ink2">
-          The cost is an estimate in US dollars, from the model prices the server is configured
-          with. The bill of the model provider decides. Days are UTC days, and a run counts on the
-          day it started.
-          {role === 'admin' ? ' Administrators see counts and costs only, never case content.' : ''}
-        </p>
-      </div>
+      <Introduction role={role} pending={me.isPending} />
       <UsageRangeForm initial={days} onApply={apply} />
       {/* Empty after a failure, whose own sentence is enough; it then takes no space either. */}
-      <p
+      <div
         ref={status}
         tabIndex={-1}
         role="status"
         aria-label="Usage"
-        className={`text-body text-ink2 empty:-mb-6 empty:outline-none ${FOCUS_RING_ANY}`}
+        className={`${STATUS} empty:-mb-6 empty:outline-none ${FOCUS_RING_ANY}`}
       >
-        {loading ? LOADING : shown === undefined ? null : answerWords(shown, days)}
-      </p>
-      {loading ? <Bars roleKnown={!me.isPending} /> : null}
+        {loading ? <Loading /> : shown === undefined ? null : <Answer usage={shown} days={days} />}
+      </div>
+      {loading ? <UsageSkeleton /> : null}
       {problem ? (
-        refused === null ? (
-          <RequestProblem
-            error={problem}
-            {...(isFinalAnswer(problem)
-              ? {}
-              : {
-                  retry: {
-                    missing: 'The usage could not be loaded.',
-                    onRetry: () => {
-                      status.current?.focus();
-                      void usage.refetch();
-                    },
-                  },
-                })}
-          />
-        ) : (
-          <p role="alert" className="text-body">
-            {refused}
-          </p>
-        )
+        <Problem
+          error={problem}
+          kept={shown !== undefined}
+          retrying={usage.isFetching}
+          onRetry={() => {
+            if (shown === undefined) status.current?.focus();
+            // A second fast click joins the request of the first.
+            void usage.refetch({ cancelRefetch: false });
+          }}
+          focusAfter={status}
+        />
       ) : null}
       {shown === undefined || shown.rows.length === 0 ? null : (
         <>
-          <Summary usage={shown} days={days} />
+          <Summary usage={shown} days={days} updating={usage.isFetching && !problem} />
           <CostChart days={usageByDay(shown.rows)} range={days} />
           <Rows usage={shown} />
         </>

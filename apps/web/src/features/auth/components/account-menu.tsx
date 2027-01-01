@@ -6,7 +6,7 @@ import { DropdownMenu } from 'radix-ui';
 import { useRef } from 'react';
 
 import { meQuery } from '@/entities/person';
-import { RailTooltip, SIDEBAR_ITEM, useShellPlace } from '@/features/navigation';
+import { AccountSkeleton, RailTooltip, SIDEBAR_ITEM, useShellPlace } from '@/features/navigation';
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { cn } from '@/shared/ui/cn';
 import { useTheme } from '@/shared/ui/theme-provider';
@@ -35,12 +35,12 @@ const initialOf = (words: string) =>
  * has no name. In the rail the button shows an initial and keeps its full name.
  */
 export function AccountMenu() {
-  const me = useQuery(meQuery()).data;
+  const { data: me, isPending } = useQuery(meQuery());
   const { choice, choose } = useTheme();
   const { request } = useSignOutRequest();
   const { rail, inDrawer, closeDrawer, drawerButton } = useShellPlace();
   const trigger = useRef<HTMLButtonElement>(null);
-  if (!me) return null;
+  if (!me) return isPending ? <AccountSkeleton /> : null;
   const role = ROLE_LABELS[me.principal.role];
   const person = me.name;
   const name = `Account: ${person === undefined ? role : `${person}, ${role}`}`;

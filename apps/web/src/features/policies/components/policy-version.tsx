@@ -2,18 +2,22 @@
 
 import { CaseType, ROLES, type PolicyClause, type PolicyVersionSummary } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { Inbox } from 'lucide-react';
 import { useId, useRef } from 'react';
 
 import { policyVersionQuery } from '@/entities/policy';
-import { isFinalAnswer } from '@/shared/api-client';
+import { isFinalAnswer, keepsContent } from '@/shared/api-client';
 import { CASE_TYPE_WORDS } from '@/shared/constants/case-words';
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { cn } from '@/shared/ui/cn';
+import { EmptyState } from '@/shared/ui/empty-state';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { TABLE, TABLE_CELL, TABLE_HEAD_ROW, TABLE_ROW } from '@/shared/ui/table';
 import { unbroken } from '@/shared/ui/unbroken';
 import { formatMinor } from '@/shared/utils/money';
+
+import { ClausesSkeleton } from './policy-skeleton';
 
 function RefundLimits({ version }: Readonly<{ version: PolicyVersionSummary }>) {
   const limits = version.limits.refundApprovalLimitMinor;
@@ -76,7 +80,11 @@ const Clause = ({ clause }: Readonly<{ clause: PolicyClause }>) => (
 function ClauseList({ clauses }: Readonly<{ clauses: readonly PolicyClause[] }>) {
   const labelId = useId();
   if (clauses.length === 0) {
-    return <p className="text-body text-ink2">This version has no clauses.</p>;
+    return (
+      <EmptyState icon={Inbox} detail="The clauses of a version appear here.">
+        This version has no clauses.
+      </EmptyState>
+    );
   }
   return (
     <div role="group" aria-labelledby={labelId} className="flex flex-col gap-2">
@@ -100,7 +108,8 @@ function Clauses({ versionId }: Readonly<{ versionId: string }>) {
   // "Try again" leaves the page with the failed read: `place` holds the focus until there is a result.
   const tryAgain = async () => {
     place.current?.focus();
-    const { isError } = await detail.refetch();
+    // A second fast click joins the request of the first.
+    const { isError } = await detail.refetch({ cancelRefetch: false });
     if (!isError && document.activeElement === place.current) heading.current?.focus();
   };
 
@@ -110,8 +119,24 @@ function Clauses({ versionId }: Readonly<{ versionId: string }>) {
         Clauses
       </h3>
       <div ref={place} tabIndex={-1} className={FOCUS_RING}>
-        {detail.data ? (
-          <ClauseList clauses={detail.data.clauses} />
+        {detail.data && keepsContent(detail.error) ? (
+          <>
+            {detail.error ? (
+              <div className="pb-4">
+                <RequestProblem
+                  error={detail.error}
+                  retry={{
+                    missing: 'The clauses could not be refreshed, so they may be out of date.',
+                    onRetry: () => void detail.refetch({ cancelRefetch: false }),
+                    kept: true,
+                    retrying: detail.isFetching,
+                    focusAfter: place,
+                  }}
+                />
+              </div>
+            ) : null}
+            <ClauseList clauses={detail.data.clauses} />
+          </>
         ) : detail.error ? (
           <RequestProblem
             error={detail.error}
@@ -125,9 +150,12 @@ function Clauses({ versionId }: Readonly<{ versionId: string }>) {
                 })}
           />
         ) : (
-          <p role="status" className="text-body text-ink2">
-            Loading clauses…
-          </p>
+          <>
+            <p role="status" className="sr-only">
+              Loading clauses…
+            </p>
+            <ClausesSkeleton />
+          </>
         )}
       </div>
     </section>

@@ -274,9 +274,10 @@ describe('UsageReport', () => {
     });
     const bars = status().nextElementSibling;
     expect(bars).toHaveAttribute('aria-hidden', 'true');
-    expect(bars).toHaveClass('max-[480px]:invisible');
-    await screen.findByText(/the runs (you|every member) started/);
-    expect(bars).not.toHaveClass('max-[480px]:invisible');
+    const scope = await screen.findByText(/the runs (you|every member) started/);
+    // Room for two lines on a phone, so that the sentence moves nothing when it comes.
+    expect(scope.parentElement).toHaveClass('max-[480px]:min-h-[2lh]');
+    expect(bars).toBeInTheDocument();
     answer(
       answerOf([AVERY], { runs: 2, inputTokens: 1_250, outputTokens: 300, costMicros: 4_500 }),
     );
@@ -365,7 +366,8 @@ describe('UsageReport', () => {
       expect(screen.getByLabelText('Last day (UTC, included)')).toHaveValue('2026-11-30');
     });
 
-    it('announces a second failure of days that were read before', async () => {
+    it('keeps days that were read before, and announces a second failure of them', async () => {
+      const words = 'The usage could not be refreshed, so these numbers may be out of date.';
       const user = show();
       await table();
       await choose(user, '2026-11-01', '2026-11-30');
@@ -373,21 +375,39 @@ describe('UsageReport', () => {
       server.usage = () => refused(500, 'internal_error');
       await choose(user, '2026-12-11', '2026-12-17');
       const button = await again();
+      expect(screen.getByRole('alert')).toHaveTextContent(words);
+      expect(await table()).toBeInTheDocument();
       let answer: (value: Answer) => void = () => undefined;
       server.usage = () =>
         new Promise((resolve) => {
           answer = resolve;
         });
+      searches.length = 0;
 
-      await user.click(button);
+      await user.dblClick(button);
 
-      await waitFor(() => {
-        expect(status()).toHaveTextContent('Loading usage…');
-      });
+      expect(button).toHaveTextContent('Trying again…');
+      expect(button).toHaveFocus();
       expect(screen.queryByRole('alert')).toBeNull();
+      expect(await table()).toBeInTheDocument();
+      expect(searches).toEqual([{ from: '2026-12-11', to: '2026-12-18' }]);
       answer(refused(500, 'internal_error'));
-      expect(await screen.findByRole('alert')).toHaveTextContent('The usage could not be loaded.');
-      expect(status()).toBeEmptyDOMElement();
+      expect(await screen.findByRole('alert')).toHaveTextContent(words);
+      expect(status()).toHaveTextContent('from 11 Dec 2026 to 17 Dec 2026, both included');
+    });
+
+    it('takes the numbers off the page once the server refuses them', async () => {
+      const user = show();
+      await table();
+      await choose(user, '2026-11-01', '2026-11-30');
+      await table();
+      server.usage = () => refused(403, 'forbidden');
+      await choose(user, '2026-12-11', '2026-12-17');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Usage is not available for your role.',
+      );
+      expect(screen.queryByRole('table')).toBeNull();
     });
 
     it.each([

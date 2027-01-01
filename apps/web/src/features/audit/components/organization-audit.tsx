@@ -2,16 +2,18 @@
 
 import type { AuditEntry } from '@caselens/contracts';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { Inbox, SearchX } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useRef } from 'react';
 
 import { meQuery } from '@/entities/person';
-import { ApiError, isFinalAnswer } from '@/shared/api-client';
+import { ApiError, isFinalAnswer, keepsContent } from '@/shared/api-client';
 import { Button } from '@/shared/ui/button';
+import { EmptyState } from '@/shared/ui/empty-state';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
-import { LoadingRows } from '@/shared/ui/loading-rows';
 import { RequestProblem } from '@/shared/ui/request-problem';
+import { UpdatingBeside } from '@/shared/ui/updating';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
 import { organizationAuditQuery } from '../api/audit';
@@ -22,6 +24,7 @@ import { auditAddress, filterOf } from '../utils/audit-address';
 import { typeWords } from '../utils/audit-words';
 import { AuditEntries } from './audit-entries';
 import { AuditFilters } from './audit-filters';
+import { AuditFiltersSkeleton, AuditSkeleton } from './audit-skeleton';
 
 const LINK_BUTTON = `inline-flex min-h-6 items-center text-left text-accent underline underline-offset-4 ${FOCUS_RING}`;
 
@@ -55,21 +58,56 @@ const formFilterOf = ({ type, from, to }: AuditFilter): FormFilter => ({
   ...(to === undefined ? {} : { to }),
 });
 
+const Records = () => (
+  <ul aria-label="The three records" className="flex flex-col gap-1 text-body text-ink2">
+    {RECORDS.map(([name, words]) => (
+      <li key={name}>
+        <strong className="font-semibold text-ink">{name}:</strong> {words}
+      </li>
+    ))}
+  </ul>
+);
+
+const STATUS = 'text-body text-ink2';
+
+/** With room for the count that comes, which needs two lines on a phone. */
+const Loading = () => (
+  <span className="seen-after-a-moment block max-[480px]:min-h-[2lh]">Loading the audit log…</span>
+);
+
+/** What stands in the place of the audit log while the page waits for its address. */
+export const AuditLoading = () => (
+  <div className="flex flex-col gap-5">
+    <Records />
+    <AuditFiltersSkeleton />
+    <div role="status" className={STATUS}>
+      <Loading />
+    </div>
+    <AuditSkeleton />
+  </div>
+);
+
 export function OrganizationAudit() {
   const filter = filterOf(useSearchParams());
   const me = useQuery(meQuery());
   const audit = useInfiniteQuery(organizationAuditQuery(filter));
-  const status = useRef<HTMLParagraphElement>(null);
+  const status = useRef<HTMLDivElement>(null);
 
-  if (audit.error instanceof ApiError && audit.error.status === 403) {
+  if (
+    audit.error instanceof ApiError &&
+    (audit.error.status === 403 || audit.error.status === 401)
+  ) {
     return (
-      <p role="alert" className="text-body">
-        The audit log is not available for your role. Managers and administrators read it.
-      </p>
+      <RequestProblem
+        error={audit.error}
+        words={{
+          403: {
+            title: 'The audit log is not available for your role.',
+            detail: 'Managers and administrators read it.',
+          },
+        }}
+      />
     );
-  }
-  if (audit.error instanceof ApiError && audit.error.status === 401) {
-    return <RequestProblem error={audit.error} />;
   }
 
   const metadataOnly = me.data?.principal.role === 'admin';
@@ -87,7 +125,9 @@ export function OrganizationAudit() {
     const result = await audit.fetchNextPage();
     if (!result.isError && !result.hasNextPage) status.current?.focus();
   };
-  const entries = audit.data?.pages.flatMap((page) => page.items) ?? [];
+  // Entries that are there stay, whatever the answer for the older ones was.
+  const data = audit.isFetchNextPageError || keepsContent(audit.error) ? audit.data : undefined;
+  const entries = data?.pages.flatMap((page) => page.items) ?? [];
   const active = filterWords(filter, entries);
   const narrowed = filter.actor !== undefined || filter.sessionId !== undefined;
 
@@ -132,21 +172,40 @@ export function OrganizationAudit() {
     );
   };
 
-  const statusText = () => {
-    if (!audit.data) return audit.error ? 'No entries are shown.' : 'Loading the audit log…';
+  const answer = () => {
+    if (!data) return audit.error ? 'No entries are shown.' : <Loading />;
     if (entries.length > 0) return countText(entries.length, audit.hasNextPage);
-    return active.length === 0 ? 'Nothing is recorded yet.' : 'No entry matches these filters.';
+    if (active.length === 0) {
+      return (
+        <EmptyState icon={Inbox} detail="Who did what, and when, appears here.">
+          Nothing is recorded yet.
+        </EmptyState>
+      );
+    }
+    return (
+      <EmptyState
+        icon={SearchX}
+        detail="Change the filters above, or clear them to see every entry."
+        action={
+          <Button
+            variant="outline"
+            size="small"
+            onClick={() => {
+              showAndTell({});
+            }}
+          >
+            Clear filters
+          </Button>
+        }
+      >
+        No entry matches these filters.
+      </EmptyState>
+    );
   };
 
   return (
     <div className="flex flex-col gap-5">
-      <ul aria-label="The three records" className="flex flex-col gap-1 text-body text-ink2">
-        {RECORDS.map(([name, words]) => (
-          <li key={name}>
-            <strong className="font-semibold text-ink">{name}:</strong> {words}
-          </li>
-        ))}
-      </ul>
+      <Records />
       {metadataOnly ? (
         <p className="text-body text-ink2">
           Administrators see who did what and when, without details or case content.
@@ -186,39 +245,35 @@ export function OrganizationAudit() {
           ) : null}
         </div>
       )}
-      <p
+      <div
         ref={status}
         tabIndex={-1}
         role="status"
         aria-label="Audit log"
-        className={`text-body text-ink2 ${FOCUS_RING_ANY}`}
+        className={`flex ${STATUS} ${FOCUS_RING_ANY}`}
       >
-        {statusText()}
-      </p>
-      {audit.data || audit.error ? null : <LoadingRows />}
-      {audit.data && entries.length === 0 && active.length > 0 ? (
-        <Button
-          variant="outline"
-          className="self-start"
-          onClick={() => {
-            showAndTell({});
-          }}
-        >
-          Clear filters
-        </Button>
-      ) : null}
-      {audit.error && !audit.data ? (
+        <div className="min-w-0">{answer()}</div>
+        {data && audit.isRefetching && !audit.error ? <UpdatingBeside /> : null}
+      </div>
+      {data || audit.error ? null : <AuditSkeleton />}
+      {audit.error && !audit.isFetchNextPageError ? (
         <RequestProblem
           error={audit.error}
           {...(isFinalAnswer(audit.error)
             ? {}
             : {
                 retry: {
-                  missing: 'The audit log could not be loaded.',
+                  missing: data
+                    ? 'The audit log could not be refreshed, so this list may be out of date.'
+                    : 'The audit log could not be loaded.',
                   onRetry: () => {
-                    status.current?.focus();
-                    void audit.refetch();
+                    if (!data) status.current?.focus();
+                    // A second fast click joins the request of the first.
+                    void audit.refetch({ cancelRefetch: false });
                   },
+                  kept: data !== undefined,
+                  retrying: audit.isFetching,
+                  focusAfter: status,
                 },
               })}
         />
@@ -231,18 +286,22 @@ export function OrganizationAudit() {
           caseCell={caseCell}
         />
       )}
-      {audit.error && audit.data ? (
-        <p role="alert" className="text-body">
-          {audit.isFetchNextPageError
-            ? 'Older entries could not be loaded.'
-            : 'The audit log could not be refreshed, so this list may be out of date.'}
-        </p>
+      {audit.isFetchNextPageError ? (
+        // "Load older entries" below is the next try.
+        <RequestProblem
+          error={audit.error}
+          retry={{
+            missing: 'Older entries could not be loaded.',
+            retrying: audit.isFetchingNextPage,
+          }}
+        />
       ) : null}
-      {audit.hasNextPage ? (
+      {data && audit.hasNextPage ? (
         <Button
           variant="outline"
           className="self-start"
-          aria-disabled={audit.isFetchingNextPage}
+          pending={audit.isFetchingNextPage}
+          pendingWords="Loading older entries…"
           onClick={() => {
             if (!audit.isFetchingNextPage) void loadMore();
           }}

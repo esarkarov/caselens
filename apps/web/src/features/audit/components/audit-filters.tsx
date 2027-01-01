@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 
 import { Button } from '@/shared/ui/button';
 import { FIELD, FIELD_LABEL } from '@/shared/ui/field';
+import { FieldProblem } from '@/shared/ui/field-problem';
 import { schemaResolver } from '@/shared/utils/schema-resolver';
 
 import { FilterFields, type FilterValues, type FormFilter } from '../schemas/filter-fields';
@@ -105,13 +106,9 @@ export function AuditFilters({ initial, onApply, onClear }: AuditFiltersProps) {
         </div>
       </div>
       {problem === undefined ? null : (
-        <p
-          id={`${id}-problem`}
-          role="alert"
-          className="basis-full text-body text-bad lg:order-last"
-        >
-          {problem}
-        </p>
+        <div className="basis-full text-body lg:order-last">
+          <FieldProblem id={`${id}-problem`}>{problem}</FieldProblem>
+        </div>
       )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit">Apply filters</Button>
