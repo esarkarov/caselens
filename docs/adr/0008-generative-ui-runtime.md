@@ -320,3 +320,13 @@ Approved by the owner. Exports, props, catalog schemas and the `RendererHost` in
 - **Room while loading.** Clause, weekdays, table, timeline, metric and effect keep room with still or slowly fading bars. The styling contract gains three names that the host defines: `animate-skeleton`, `seen-after-a-moment` and `animate-spin`, both animations only behind `motion-safe:`.
 - **Limit.** The renderer cannot know how many rows come. A timeline with two entries is lower than the room kept for it, so the view then moves up once.
 - **Enforcement.** `packages/renderer/src/components/loading.test.tsx`, `action.test.tsx` and `input.test.tsx`; `tests/repo/src/motion-safe.test.ts`.
+
+## Amendment (2027-01-02): Gate A, a refusal because of other runs, counts of runs, and the words of DraftEditor
+
+Approved by the owner (backlog B122, B148, B153). Everything only adds, except one description.
+
+- **`ErrorReason`** gains `other_runs_active`. An older web reads it as no reason and then shows the words of a rate limit.
+- **`UsageRow` and the totals of `UsageResponse`** gain the optional counts `runsWithoutCost` and `testRuns`. Both objects are strict, so the web that accepts the fields goes out before or with the API that sends them.
+- **The description of `DraftEditor`**, which the model reads, is now: "A reply or note draft. The text shown is action.args.body, so what the user sends or adds is what they read. Edits go back to you as a revision. A reply is sent to the server only after the user confirms it. A note is added at once when the user chooses to add it. Neither waits for an approval; the server still checks both." Before, it ended "sending goes to the server for approval", which was true of no draft. Props, the version of the component and the catalog version stay; one line of its snapshot changes.
+- **Marks for the host, not exports.** A changed note has the attribute `data-unsent-note`, like `data-unsent-reply`. A changed form has `data-unsent-form`, which holds the answers as they would be sent, so that the host can tell them from those a request carries. The mark stays after Submit, because the host may still ask the person. A filter bar has none. Exports and props of the renderer are unchanged.
+- **Enforcement.** `errors.test.ts` and `usage.test.ts` in `contracts`; the catalog snapshot; `action.test.tsx` and `input.test.tsx` in the renderer; `passages.test.tsx` in the web, which holds the marks and their reader together.

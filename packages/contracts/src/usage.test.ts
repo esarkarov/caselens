@@ -51,6 +51,15 @@ describe('UsageRow and UsageResponse', () => {
     expect(UsageRow.safeParse({ ...row, name: 'x'.repeat(201) }).success).toBe(false);
   });
 
+  it('can say how many runs have no recorded cost and how many were test runs', () => {
+    const counted = { runsWithoutCost: 1, testRuns: 2 };
+    expect(UsageRow.parse({ ...row, ...counted })).toEqual({ ...row, ...counted });
+    const answer = { rows: [{ ...row, ...counted }], totals: { ...totals, ...counted } };
+    expect(UsageResponse.parse(answer)).toEqual(answer);
+    expect(UsageRow.safeParse({ ...row, runsWithoutCost: -1 }).success).toBe(false);
+    expect(UsageRow.safeParse({ ...row, testRuns: 0.5 }).success).toBe(false);
+  });
+
   it('refuses a count past the safe integer range', () => {
     expect(UsageRow.safeParse({ ...row, inputTokens: Number.MAX_SAFE_INTEGER + 1 }).success).toBe(
       false,

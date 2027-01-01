@@ -21,7 +21,7 @@ export const ErrorIssue = z.object({
 export type ErrorIssue = z.infer<typeof ErrorIssue>;
 
 /** Why a refusal happened, where a client words it differently. */
-export const ErrorReason = z.enum(['prices_not_set']);
+export const ErrorReason = z.enum(['prices_not_set', 'other_runs_active']);
 export type ErrorReason = z.infer<typeof ErrorReason>;
 
 export const ErrorEnvelope = z.object({

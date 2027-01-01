@@ -11,7 +11,7 @@ const base = {
 
 describe('ErrorReason', () => {
   it('names only the reasons a client may act on', () => {
-    expect(ErrorReason.options).toEqual(['prices_not_set']);
+    expect(ErrorReason.options).toEqual(['prices_not_set', 'other_runs_active']);
   });
 });
 

@@ -40,6 +40,10 @@ const UsageSums = {
   outputTokens: Count,
   /** `null` when any run it covers has no recorded cost. */
   costMicros: Count.nullable(),
+  /** Absent from a server that does not count them. */
+  runsWithoutCost: Count.optional(),
+  /** Runs that surely called no model and cost nothing; absent from a server that does not count them. */
+  testRuns: Count.optional(),
 };
 
 /** One member's runs started on one UTC day. */
