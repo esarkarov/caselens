@@ -8,6 +8,7 @@ import { formatDate, formatDateTime, formatMoney, formatNumber } from '../format
 import type { NodeProps, PropsOf } from '../registry';
 import { safeHref } from '../safe-href';
 import { AuthorLabel, authorLine } from './authorship';
+import { Line, Shape } from './skeleton';
 import { FOCUS_RING, TONE_BADGE, cx } from './styles';
 import { unbroken } from './unbroken';
 import { useAsync } from './use-async';
@@ -160,6 +161,28 @@ function ClauseBody({ clause }: { readonly clause: PolicyClause }) {
   );
 }
 
+/** The place of a clause. Nothing says "Policy" before the server has given its text. */
+function ClauseSkeleton() {
+  const labelId = useId();
+  return (
+    <div className={cx('flex flex-col gap-1', authorLine('policy', true))}>
+      <AuthorLabel id={labelId} author="policy" withdrawn />
+      <p className="sr-only">Loading policy clause…</p>
+      <Shape className="text-passage-heading">
+        <Line className="w-1/2" />
+      </Shape>
+      <Shape className="text-body">
+        <Line />
+        <Line className="w-11/12" />
+        {/* A narrow view breaks the same text into more lines. */}
+        <Line className="@min-[600px]/surface:hidden" />
+        <Line className="w-10/12 @min-[440px]/surface:hidden" />
+        <Line className="w-3/5" />
+      </Shape>
+    </div>
+  );
+}
+
 function ReadingCaption({ note }: { readonly note: string }) {
   const labelId = useId();
   return (
@@ -191,7 +214,7 @@ export function PolicyCitation({ props }: NodeProps<PropsOf<typeof defs.PolicyCi
       aria-busy={clause.status === 'loading'}
       className="flex flex-col gap-2 wrap-break-word"
     >
-      {clause.status === 'loading' && <p className="text-body text-ink2">Loading policy clause…</p>}
+      {clause.status === 'loading' && <ClauseSkeleton />}
       {clause.status === 'error' && (
         <p className="text-body text-bad">The policy clause could not be loaded.</p>
       )}

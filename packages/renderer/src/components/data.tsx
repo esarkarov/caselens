@@ -6,7 +6,9 @@ import { useHost } from '../context';
 import { formatCell, formatDateTime, formatNumber, type CellKind } from '../format';
 import type { NodeProps, PropsOf } from '../registry';
 import { Authored } from './authorship';
+import { LoadingButton } from './loading-button';
 import { useOrder } from './order-record';
+import { Line, Shape } from './skeleton';
 import { BOX, BUTTON, FOCUS_RING, TONE_BADGE, cx } from './styles';
 import {
   TimeScale,
@@ -40,14 +42,16 @@ function compareValues(a: JsonValue | undefined, b: JsonValue | undefined): numb
   return String(left).localeCompare(String(right), 'en-US', { numeric: true });
 }
 
-function SkeletonRows({ columns }: { readonly columns: number }) {
+function SkeletonRows({ columns, rows }: Readonly<{ columns: number; rows: number }>) {
   return (
     <>
-      {[0, 1, 2].map((row) => (
-        <tr key={row} aria-hidden="true">
+      {Array.from({ length: rows }, (_row, row) => (
+        <tr key={row} aria-hidden="true" className="border-t border-line">
           {Array.from({ length: columns }, (_cell, index) => (
             <td key={index} className="px-3 py-2">
-              <div className="h-4 bg-line motion-safe:animate-pulse" />
+              <Shape>
+                <Line className={(row + index) % 2 === 0 ? 'w-4/5' : 'w-3/5'} />
+              </Shape>
             </td>
           ))}
         </tr>
@@ -55,6 +59,9 @@ function SkeletonRows({ columns }: { readonly columns: number }) {
     </>
   );
 }
+
+/** Before the first page nobody knows how many rows there are. */
+const FIRST_ROWS = 3;
 
 function Cell({ kind, value }: { readonly kind: CellKind; readonly value: JsonValue | undefined }) {
   const text = formatCell(kind, value);
@@ -91,15 +98,24 @@ function showWhole(button: HTMLElement, region: HTMLElement | null) {
   else if (after > 0) region.scrollLeft += after;
 }
 
+interface Paging {
+  readonly datasetId: string;
+  readonly cursors: readonly (string | null)[];
+  /** The button that asked for this page, and how many rows the page before it had. */
+  readonly turned: { readonly to: 'previous' | 'next'; readonly rows: number } | null;
+}
+
 export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTable>>) {
   const { loadDatasetPage } = useHost();
   const radioName = useId();
   const region = useRef<HTMLDivElement>(null);
-  const [paging, setPaging] = useState<{ datasetId: string; cursors: (string | null)[] }>({
+  const [paging, setPaging] = useState<Paging>({
     datasetId: props.datasetId,
     cursors: [null],
+    turned: null,
   });
-  const cursors = paging.datasetId === props.datasetId ? paging.cursors : [null];
+  const { cursors, turned } =
+    paging.datasetId === props.datasetId ? paging : { cursors: [null], turned: null };
   const cursor = cursors.at(-1) ?? null;
   const [sort, setSort] = useState<{ key: string; direction: SortDirection } | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -121,8 +137,14 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
           })
       : [];
 
-  const goTo = (nextCursors: (string | null)[]) => {
-    setPaging({ datasetId: props.datasetId, cursors: nextCursors });
+  const turning = page.status === 'loading' ? (turned?.to ?? null) : null;
+
+  const goTo = (to: 'previous' | 'next', nextCursors: readonly (string | null)[]) => {
+    setPaging({
+      datasetId: props.datasetId,
+      cursors: nextCursors,
+      turned: { to, rows: Math.max(rows.length, 1) },
+    });
     emit('page', { cursor: nextCursors.at(-1) ?? null });
   };
 
@@ -188,7 +210,12 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
             </tr>
           </thead>
           <tbody aria-busy={page.status === 'loading'}>
-            {page.status === 'loading' && <SkeletonRows columns={columnCount} />}
+            {page.status === 'loading' && (
+              <SkeletonRows
+                columns={columnCount}
+                rows={turned?.rows ?? Math.min(FIRST_ROWS, props.pageSize)}
+              />
+            )}
             {page.status === 'error' && (
               <tr>
                 <td colSpan={columnCount} className="px-3 py-3 text-bad">
@@ -237,33 +264,29 @@ export function DataTable({ props, emit }: NodeProps<PropsOf<typeof defs.DataTab
         </table>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-label text-ink2">
-        <p aria-live="polite">
+        <p aria-live="polite" className="min-h-lh">
           {page.status === 'success' && firstRow !== undefined && lastRow !== undefined
             ? `Rows ${formatNumber(firstRow + 1)}–${formatNumber(lastRow + 1)} of ${formatNumber(page.value.rowCount)}`
             : ''}
         </p>
-        {(cursors.length > 1 || nextCursor !== null) && (
+        {(cursors.length > 1 || nextCursor !== null || turning !== null) && (
           <div className="flex gap-2">
-            <button
-              type="button"
-              className={BUTTON.outline}
-              disabled={cursors.length <= 1}
+            <LoadingButton
+              label="Previous page"
+              loading={turning === 'previous'}
+              disabled={turning === 'next' || (turning === null && cursors.length <= 1)}
               onClick={() => {
-                goTo(cursors.slice(0, -1));
+                goTo('previous', cursors.slice(0, -1));
               }}
-            >
-              Previous page
-            </button>
-            <button
-              type="button"
-              className={BUTTON.outline}
-              disabled={nextCursor === null}
+            />
+            <LoadingButton
+              label="Next page"
+              loading={turning === 'next'}
+              disabled={turning === 'previous' || (turning === null && nextCursor === null)}
               onClick={() => {
-                if (nextCursor !== null) goTo([...cursors, nextCursor]);
+                if (nextCursor !== null) goTo('next', [...cursors, nextCursor]);
               }}
-            >
-              Next page
-            </button>
+            />
           </div>
         )}
       </div>
@@ -311,6 +334,23 @@ function EntryTime({ value }: { readonly value: JsonValue | undefined }) {
     </time>
   );
 }
+
+/** The strip with its dates, and a row per entry. */
+const EntriesSkeleton = ({ rows }: Readonly<{ rows: number }>) => (
+  <Shape>
+    <span className="mb-3 flex h-16 items-center">
+      <Line />
+    </span>
+    <span className="flex flex-col gap-1.5">
+      {Array.from({ length: rows }, (_row, at) => (
+        <span key={at} className="flex flex-wrap items-baseline gap-x-3">
+          <Line className="w-45" />
+          <Line className={at % 2 === 0 ? 'w-2/5' : 'w-1/3'} />
+        </span>
+      ))}
+    </span>
+  </Shape>
+);
 
 export function Timeline({ props, emit }: NodeProps<PropsOf<typeof defs.Timeline>>) {
   const { loadDatasetPage } = useHost();
@@ -427,10 +467,10 @@ export function Timeline({ props, emit }: NodeProps<PropsOf<typeof defs.Timeline
         )}
         <div aria-live="polite" className="text-body empty:-mt-3">
           {status === 'loading' && (
-            <div aria-busy="true" className="flex flex-col gap-2">
+            <div aria-busy="true">
               <span className="sr-only">Loading events…</span>
-              <div className="h-4 w-1/2 bg-line motion-safe:animate-pulse" />
-              <div className="h-4 w-1/3 bg-line motion-safe:animate-pulse" />
+              {/* With entries on the page, the button below says that more are coming. */}
+              {items.length === 0 && <EntriesSkeleton rows={Math.min(5, props.pageSize)} />}
             </div>
           )}
           {status === 'error' && <p className="text-bad">The events could not be loaded.</p>}
@@ -438,10 +478,12 @@ export function Timeline({ props, emit }: NodeProps<PropsOf<typeof defs.Timeline
             <p className="text-ink2">No events to show.</p>
           )}
         </div>
-        {status !== 'loading' && current?.nextCursor != null && (
-          <button type="button" className={cx(BUTTON.outline, 'w-fit')} onClick={showMore}>
-            {status === 'error' ? 'Try again' : 'Show more events'}
-          </button>
+        {current?.nextCursor != null && (
+          <LoadingButton
+            label={status === 'error' ? 'Try again' : 'Show more events'}
+            loading={status === 'loading'}
+            onClick={showMore}
+          />
         )}
       </section>
     </Authored>
@@ -461,7 +503,12 @@ export function Metric({ props }: NodeProps<PropsOf<typeof defs.Metric>>) {
       <dt className="text-label text-ink2">{unbroken(props.label)}</dt>
       <dd aria-busy={page.status === 'loading'} className="text-case-title text-ink">
         {page.status === 'loading' && (
-          <span className="text-body font-normal text-muted">Loading…</span>
+          <>
+            <span className="sr-only">Loading…</span>
+            <Shape>
+              <Line className="w-12" />
+            </Shape>
+          </>
         )}
         {page.status === 'error' && (
           <span className="text-body font-normal text-bad">Unavailable</span>

@@ -62,7 +62,11 @@ describe('input components', () => {
         interaction.payload,
       ]),
     ).toEqual([['submit', 'agent', values]]);
-    expect(screen.getByRole('status')).toHaveTextContent('Your answers were sent to the agent.');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Nothing is done until the result is shown.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(host.dispatched).toHaveLength(1);
     await expectNoSeriousA11yViolations(container);
   });
 
@@ -95,6 +99,11 @@ describe('input components', () => {
     expect(host.dispatched.map((interaction) => [interaction.event, interaction.route])).toEqual([
       ['apply', 'agent'],
     ]);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Nothing is done until the result is shown.',
+    );
+    await user.type(screen.getByLabelText('SKU'), '{Enter}');
+    expect(host.dispatched).toHaveLength(1);
     await expectNoSeriousA11yViolations(container);
   });
 });

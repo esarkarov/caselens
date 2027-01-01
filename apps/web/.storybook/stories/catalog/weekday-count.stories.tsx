@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 
-import { CatalogView, LATE_ORDER, LONG_DELAY } from '../../catalog-view';
+import { CatalogView, LATE_ORDER, LONG_DELAY, NEVER_ANSWERS } from '../../catalog-view';
 
 const meta = {
   component: CatalogView,
@@ -11,6 +11,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const SixWeekdays: Story = {};
+
+export const Loading: Story = {
+  args: { parts: { count: { type: 'WeekdayCount', props: { orderDatasetId: NEVER_ANSWERS } } } },
+};
 
 /** The agent asks about a day; the count of the server stays. */
 export const WithQuestion: Story = {

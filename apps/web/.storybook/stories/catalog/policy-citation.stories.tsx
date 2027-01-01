@@ -22,6 +22,10 @@ type Story = StoryObj<typeof meta>;
 
 export const WithReading: Story = {};
 
+export const Loading: Story = {
+  args: { host: { resolvePolicyClause: () => new Promise(() => undefined) } },
+};
+
 export const NotFound: Story = {
   args: { parts: { policy: { type: 'PolicyCitation', props: { clauseId: MISSING_CLAUSE } } } },
 };

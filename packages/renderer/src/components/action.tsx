@@ -16,15 +16,16 @@ import { useHost, useStore, type RendererHost } from '../context';
 import { passageAnchor, showPassage, warningIds } from '../passages';
 import type { NodeProps, PropsOf } from '../registry';
 import { Authored } from './authorship';
+import { Line, Shape } from './skeleton';
 import { BOX, BUTTON, FOCUS_RING, INPUT, MARKED_LINK, cx } from './styles';
 import { unbroken } from './unbroken';
 import { useAsync, type AsyncState } from './use-async';
 import { useReadOnlyHost } from './use-read-only-host';
-import { useSent } from './use-sent';
+import { LOCKED, useSent } from './use-sent';
 
 type ApprovalProps = PropsOf<typeof defs.ApprovalCard>;
 
-const WAITING = 'Wait for the answer.';
+const DESCRIBING = 'The server is describing the effect.';
 
 /**
  * The first warning of the view, right above the buttons of every action, so that none stands
@@ -99,7 +100,12 @@ function CardButtons({ buttons }: Readonly<{ buttons: readonly CardButton[] }>) 
         })}
       </div>
       {reasons.map((reason) => (
-        <p key={reason} id={idOf(reason)} className="text-label text-muted">
+        <p
+          key={reason}
+          id={idOf(reason)}
+          // The skeleton of the effect shows it already, and a line that goes would move the page.
+          className={reason === DESCRIBING ? 'sr-only' : 'text-label text-muted'}
+        >
           {reason}
         </p>
       ))}
@@ -190,10 +196,18 @@ function Effect({
       <p
         id={id}
         aria-busy={effect.status === 'loading'}
-        className={cx('break-words text-ink', text === null ? 'text-body' : size)}
+        className={cx(
+          'break-words text-ink',
+          text === null && effect.status !== 'loading' ? 'text-body' : size,
+        )}
       >
         {effect.status === 'loading' ? (
-          'Loading the effect summary…'
+          <>
+            <span className="sr-only">Loading the effect summary…</span>
+            <Shape>
+              <Line className="w-4/5" />
+            </Shape>
+          </>
         ) : text !== null ? (
           unbroken(text)
         ) : refusal !== null ? (
@@ -204,10 +218,18 @@ function Effect({
           </span>
         )}
       </p>
+      {effect.status === 'loading' && (
+        <Shape className="text-label">
+          <Line className="w-44" />
+        </Shape>
+      )}
       {text !== null && <p className="text-label text-ink2">Effect, written by the server</p>}
     </div>
   );
 }
+
+const idsOf = (...ids: (string | false)[]): string | undefined =>
+  ids.filter((id) => id !== false).join(' ') || undefined;
 
 export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
   const baseId = useId();
@@ -221,6 +243,7 @@ export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
   // The host says once why nothing can be used, so no control gives a reason of its own.
   const [readOnly, cardRef] = useReadOnlyHost();
   const effectRef = useRef<HTMLDivElement>(null);
+  const lockedId = `${baseId}-locked`;
 
   return (
     <Authored author="proposed" className="gap-1">
@@ -251,14 +274,16 @@ export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
                   id: `${baseId}-approve`,
                   labelledBy:
                     effectText === null ? undefined : `${baseId}-approve ${baseId}-effect`,
-                  describedBy: readOnly && effectText === null ? undefined : `${baseId}-effect`,
-                  refused,
-                  reason: readOnly
-                    ? null
-                    : decided
-                      ? WAITING
+                  describedBy: idsOf(
+                    !(readOnly && effectText === null) && `${baseId}-effect`,
+                    decided && lockedId,
+                  ),
+                  refused: refused || decided,
+                  reason:
+                    readOnly || decided
+                      ? null
                       : effect.status === 'loading'
-                        ? 'The server is describing the effect.'
+                        ? DESCRIBING
                         : effectText === null
                           ? 'The server gave no effect to approve.'
                           : null,
@@ -270,7 +295,9 @@ export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
                 {
                   label: 'Reject',
                   look: 'outline',
-                  reason: decided ? WAITING : null,
+                  describedBy: idsOf(decided && lockedId),
+                  refused: decided,
+                  reason: null,
                   onClick: () => {
                     setClicked(() => load);
                     emit('reject', { actionId: action.actionId });
@@ -280,8 +307,8 @@ export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
             />
           </DecisionPart>
         )}
-        <p role="status" className="text-body text-ink2 empty:-mt-3">
-          {decided && 'Nothing is done until the result is shown.'}
+        <p id={lockedId} role="status" className="text-body text-ink2 empty:-mt-3">
+          {decided && LOCKED}
         </p>
       </section>
     </Authored>
@@ -289,6 +316,22 @@ export function ApprovalCard({ props, emit }: NodeProps<ApprovalProps>) {
 }
 
 const CHANNEL = { email: 'Email', chat: 'Chat', note: 'Internal note' } as const;
+
+/** Neither waits for an approval. The host asks before a reply, and a note runs at once. */
+const DRAFT_WORDS = {
+  sendReply: {
+    send: 'Send reply…',
+    hint: 'Nothing is sent before you confirm it.',
+    edited:
+      'You changed the draft. Ask the agent to revise it first, so you send the text you read.',
+  },
+  addNote: {
+    send: 'Add note',
+    hint: '“Add note” runs at once, without another question.',
+    edited:
+      'You changed the draft. Ask the agent to revise it first, so you add the text you read.',
+  },
+} as const;
 
 export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.DraftEditor>>) {
   const baseId = useId();
@@ -298,13 +341,15 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
   const effectText = textOf(effect);
   const refused = refusalOf(effect) !== null;
   const [draft, setDraft] = useState<{ readonly base: string; readonly text: string } | null>(null);
-  const [sent, setSent] = useSent<{ readonly base: string; readonly kind: 'send' | 'revise' }>();
+  const [sent, setSent] = useSent<string>();
   const [opened, setOpened] = useState<string | null>(null);
   const [readOnly, cardRef] = useReadOnlyHost();
   const text = draft?.base === body ? draft.text : body;
   const edited = text !== body;
-  const status = sent?.base === body ? sent.kind : null;
+  const locked = sent === body;
+  const lockedId = `${baseId}-locked`;
   const reply = action.actionId === 'sendReply';
+  const words = DRAFT_WORDS[action.actionId];
   // A draft a person has opened or changed never closes again; a new one has not been read yet.
   const open = readOnly || opened === body || draft?.base === body;
 
@@ -363,9 +408,7 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
         />
         {!readOnly && (
           <p id={`${baseId}-hint`} className="text-body text-ink2">
-            {edited
-              ? 'You changed the draft. Ask the agent to revise it first, so the text sent for approval is the text you read.'
-              : 'Sending asks the server for approval. Nothing is sent from the browser.'}
+            {edited ? words.edited : words.hint}
           </p>
         )}
         <WarningLink />
@@ -374,6 +417,8 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
             {
               label: 'Request revision',
               look: 'outline',
+              describedBy: idsOf(locked && lockedId),
+              refused: locked,
               reason: readOnly
                 ? null
                 : !edited
@@ -382,36 +427,36 @@ export function DraftEditor({ props, emit }: NodeProps<PropsOf<typeof defs.Draft
                     ? 'The draft is empty.'
                     : null,
               onClick: () => {
-                setSent({ base: body, kind: 'revise' });
+                setSent(body);
                 emit('revise', { body: text });
               },
             },
             {
-              label: 'Send for approval',
+              label: words.send,
               look: 'primary',
-              describedBy: readOnly && effectText === null ? undefined : `${baseId}-effect`,
-              refused,
+              describedBy: idsOf(
+                !(readOnly && effectText === null) && `${baseId}-effect`,
+                locked && lockedId,
+              ),
+              refused: refused || locked,
               reason: readOnly
                 ? null
                 : edited
                   ? 'Request a revision first.'
-                  : status === 'send'
-                    ? WAITING
-                    : effect.status === 'loading'
-                      ? 'The server is describing the effect.'
-                      : effectText === null && !refused
-                        ? 'The server gave no effect to send.'
-                        : null,
+                  : effect.status === 'loading'
+                    ? DESCRIBING
+                    : effectText === null && !refused
+                      ? 'The server gave no effect to send.'
+                      : null,
               onClick: () => {
-                setSent({ base: body, kind: 'send' });
+                setSent(body);
                 emit('send', { actionId: action.actionId, args: { body } });
               },
             },
           ]}
         />
-        <p role="status" className="text-body text-ink2 empty:-mt-3">
-          {status === 'send' && 'Sent for approval.'}
-          {status === 'revise' && 'Revision requested from the agent.'}
+        <p id={lockedId} role="status" className="text-body text-ink2 empty:-mt-3">
+          {locked && LOCKED}
         </p>
       </div>
     </section>

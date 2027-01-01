@@ -28,6 +28,8 @@ const replyOf = (body: string) =>
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 
+const LOCKED = 'Nothing is done until the result is shown.';
+
 /** Out of use, but still reachable by keyboard, with the words that say why tied to it. */
 function expectRefused(control: HTMLElement, reason: string) {
   expect(control).toHaveAttribute('aria-disabled', 'true');
@@ -70,15 +72,13 @@ describe('action components', () => {
         { actionId: 'issueRefund', args: { orderId: 'ord_8f3a21', amountMinor: 4200 } },
       ],
     ]);
-    expectRefused(approve, 'Wait for the answer.');
-    expectRefused(button('Reject'), 'Wait for the answer.');
+    expectRefused(approve, LOCKED);
+    expectRefused(button('Reject'), LOCKED);
     expect(approve).toHaveFocus();
     await user.keyboard('{Enter}');
     await user.click(button('Reject'));
     expect(host.dispatched).toHaveLength(1);
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Nothing is done until the result is shown.',
-    );
+    expect(screen.getByRole('status')).toHaveTextContent(LOCKED);
     await expectNoSeriousA11yViolations(container);
   });
 
@@ -152,7 +152,7 @@ describe('action components', () => {
     const { container } = renderSurface(replyOf('Hello.'), { host });
 
     await expectInformation(container);
-    const send = button('Send for approval');
+    const send = button('Send reply…');
     expect(send).toHaveAttribute('aria-disabled', 'true');
     expect(send).toHaveAccessibleDescription(REASON);
     const helpers = [...container.querySelectorAll('p.text-muted')];
@@ -265,15 +265,15 @@ describe('action components', () => {
     expect(row?.nextElementSibling).toHaveTextContent('The server is describing the effect.');
     await screen.findByText(EFFECT);
     await user.click(button(/^Approve/));
-    expect(screen.getAllByText('Wait for the answer.')).toHaveLength(1);
-    expectRefused(button(/^Approve/), 'Wait for the answer.');
-    expectRefused(button('Reject'), 'Wait for the answer.');
+    expect(screen.getAllByText(LOCKED)).toHaveLength(1);
+    expectRefused(button(/^Approve/), LOCKED);
+    expectRefused(button('Reject'), LOCKED);
     unmount();
 
     renderSurface(replyOf('Hello.'));
     const drafts = button('Request revision').parentElement;
-    expect(drafts).toBe(button('Send for approval').parentElement);
-    expect(drafts).toHaveTextContent(/^Request revisionSend for approval$/);
+    expect(drafts).toBe(button('Send reply…').parentElement);
+    expect(drafts).toHaveTextContent(/^Request revisionSend reply…$/);
     expect(button('Request revision')).toHaveAccessibleDescription(
       'Change the draft first to request a revision.',
     );
@@ -287,7 +287,7 @@ describe('action components', () => {
     await screen.findByText(EFFECT);
     const approve = button(/^Approve/);
     await user.click(approve);
-    expectRefused(approve, 'Wait for the answer.');
+    expectRefused(approve, LOCKED);
 
     rerender(
       <SurfaceRenderer
@@ -309,7 +309,7 @@ describe('action components', () => {
       replyOf('Hello, we refunded the shipping fee.'),
     );
     const editor = screen.getByLabelText('Draft text');
-    const send = button('Send for approval');
+    const send = button('Send reply…');
     const revise = button('Request revision');
     expect(editor).toHaveValue('Hello, we refunded the shipping fee.');
     expectRefused(revise, 'Change the draft first to request a revision.');
@@ -355,7 +355,7 @@ describe('action components', () => {
     });
     send.focus();
     await user.keyboard('{Enter}');
-    expectRefused(send, 'Wait for the answer.');
+    expectRefused(send, LOCKED);
 
     expect(
       host.dispatched.map((interaction) => [
@@ -387,7 +387,7 @@ describe('action components', () => {
         describeAction: () => Promise.resolve('Send this reply to the customer by email'),
       }),
     });
-    const send = () => button('Send for approval');
+    const send = () => button('Send reply…');
     expectRefused(send(), 'The server is describing the effect.');
     expect(await screen.findByText('Send this reply to the customer by email')).toBeInTheDocument();
     expectUsable(send());
@@ -429,14 +429,14 @@ describe('in a read-only host', () => {
   ])('shows no error when %s, and leaves the reason to the host', async (_what, describeAction) => {
     for (const [surface, controls] of [
       [approval, ['Approve', 'Reject']],
-      [replyOf('Hello.'), ['Request revision', 'Send for approval']],
+      [replyOf('Hello.'), ['Request revision', 'Send reply…']],
     ] as const) {
       const { container, unmount } = readOnly(surface, createHost({ describeAction }));
       await waitFor(() => {
         expect(screen.queryByText('Loading the effect summary…')).not.toBeInTheDocument();
       });
       expect(container).not.toHaveTextContent(
-        /unavailable|could not be loaded|gave no effect|Change the draft|Sending asks/,
+        /unavailable|could not be loaded|gave no effect|Change the draft|before you confirm/,
       );
       expect(container.querySelector('.text-bad')).toBeNull();
       for (const name of controls) {
@@ -524,8 +524,8 @@ describe('an edited draft while the server changes the view', () => {
     await user.click(button('Submit'));
     await user.type(editor(), ' More.');
     await user.click(button('Request revision'));
-    expect(screen.getByText('Revision requested from the agent.')).toBeInTheDocument();
-    expect(screen.getByText('Your answers were sent to the agent.')).toBeInTheDocument();
+    expect(screen.getAllByText(LOCKED)).toHaveLength(2);
+    for (const name of ['Submit', 'Request revision']) expectRefused(button(name), LOCKED);
 
     rerender(
       <SurfaceRenderer
@@ -534,11 +534,10 @@ describe('an edited draft while the server changes the view', () => {
       />,
     );
 
-    expect(screen.queryByText('Revision requested from the agent.')).not.toBeInTheDocument();
-    expect(screen.queryByText('Your answers were sent to the agent.')).not.toBeInTheDocument();
+    expect(screen.queryByText(LOCKED)).not.toBeInTheDocument();
     expect(editor()).toHaveValue('Hello. More.');
     expect(screen.getByLabelText('Hub')).toHaveValue('East');
-    expectUsable(button('Request revision'));
+    for (const name of ['Submit', 'Request revision']) expectUsable(button(name));
     expect(await screen.findByText(EFFECT)).toBeInTheDocument();
   });
 
@@ -579,7 +578,7 @@ describe('the closed draft', () => {
     const closed = fold();
     expect(closed).toHaveClass('@max-[440px]/surface:hidden');
     expect(closed).toContainElement(editor);
-    expect(closed).toContainElement(button('Send for approval'));
+    expect(closed).toContainElement(button('Send reply…'));
     expect(closed).not.toHaveTextContent('Effect, written by the server');
 
     await user.click(button('Read and edit the draft'));

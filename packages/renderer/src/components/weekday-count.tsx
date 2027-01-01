@@ -13,10 +13,13 @@ import {
 import type { NodeProps, PropsOf } from '../registry';
 import { Authored } from './authorship';
 import { calendarDays, delayOf, useOrder, wholeNumber } from './order-record';
+import { Line, Shape } from './skeleton';
 import { cx } from './styles';
 import { unbroken } from './unbroken';
 
 const MOST_BOXES = 10;
+
+const DAY_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] gap-1';
 
 interface Count {
   readonly calendarDaysLate: number;
@@ -46,10 +49,7 @@ function DayBoxes({
   headingId,
 }: Readonly<{ days: readonly string[]; questioned: ReadonlySet<string>; headingId: string }>) {
   return (
-    <ol
-      aria-labelledby={headingId}
-      className="grid grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] gap-1"
-    >
+    <ol aria-labelledby={headingId} className={DAY_GRID}>
       {days.map((day, at) => {
         const marked = questioned.has(day);
         const newMonth = day.slice(0, 7) !== days[at - 1]?.slice(0, 7);
@@ -88,16 +88,41 @@ function sentenceOf({ calendarDaysLate, weekdays, days }: Count): string | null 
   return `${formatNumber(weekdays)} weekdays${range}.`;
 }
 
+/** A delay that policy is about has about six weekdays, which fill one row of a wide view. */
+function WeekdaysSkeleton() {
+  return (
+    <Authored author="caselens" withdrawn className="gap-1">
+      <div aria-busy="true" className="flex flex-col gap-2">
+        <p className="sr-only">Loading the weekdays…</p>
+        <Shape className="text-passage-heading">
+          <Line className="w-3/5" />
+        </Shape>
+        <Shape>
+          <span className={DAY_GRID}>
+            {Array.from({ length: 6 }, (_, at) => (
+              <span
+                key={at}
+                className="flex flex-col items-center border border-line px-0.5 py-1 text-body"
+              >
+                <Line className="w-3" />
+                <Line className="w-10 text-detail" />
+              </span>
+            ))}
+          </span>
+        </Shape>
+        <Shape className="text-label">
+          <Line />
+          <Line className="w-3/5" />
+        </Shape>
+      </div>
+    </Authored>
+  );
+}
+
 export function WeekdayCount({ props }: NodeProps<PropsOf<typeof defs.WeekdayCount>>) {
   const order = useOrder(props.orderDatasetId);
   const headingId = useId();
-  if (order.status === 'loading') {
-    return (
-      <p aria-busy="true" className="text-body text-ink2">
-        Loading the weekdays…
-      </p>
-    );
-  }
+  if (order.status === 'loading') return <WeekdaysSkeleton />;
   const count = order.status === 'success' && order.value !== null ? countOf(order.value) : null;
   if (count === null) return null;
   const questions = props.questionedDates ?? [];

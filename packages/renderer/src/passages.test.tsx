@@ -121,7 +121,7 @@ describe('the warning link in a card', () => {
 
     for (const [name, control] of [
       ['Refund shipping fee', /^Approve/],
-      ['Reply to customer', 'Send for approval'],
+      ['Reply to customer', 'Send reply…'],
     ] as const) {
       const card = cardOf(name);
       const link = within(card).getByRole('link', { name: '1 warning in this view.' });

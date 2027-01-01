@@ -6,7 +6,7 @@ import { useStateValue, useStore } from '../context';
 import type { NodeProps, PropsOf } from '../registry';
 import { BOX, BUTTON, FOCUS_RING, INPUT, cx } from './styles';
 import { unbroken } from './unbroken';
-import { useSent } from './use-sent';
+import { LOCKED, useSent } from './use-sent';
 
 type FormProps = PropsOf<typeof defs.Form>;
 type FormField = FormProps['fields'][number];
@@ -175,6 +175,24 @@ function Control({ item, id, value, describedBy, invalid, onChange }: ControlPro
   }
 }
 
+interface SubmitButtonProps {
+  readonly label: string;
+  readonly locked: boolean;
+  /** The element that says why, once it is locked. */
+  readonly lockedId: string;
+}
+
+const SubmitButton = ({ label, locked, lockedId }: SubmitButtonProps) => (
+  <button
+    type="submit"
+    className={BUTTON.primary}
+    aria-disabled={locked ? true : undefined}
+    aria-describedby={locked ? lockedId : undefined}
+  >
+    {label}
+  </button>
+);
+
 export function Form({ props, emit }: NodeProps<FormProps>) {
   const store = useStore();
   const stored = useStateValue(props.statePath);
@@ -184,9 +202,11 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
   const [submitted, setSubmitted] = useSent<true>();
   const values = draft ?? initialValues(props.fields, stored);
   const fieldId = (name: string) => `${baseId}-${name}`;
+  const lockedId = useId();
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitted) return;
     const found = Object.fromEntries(
       props.fields.flatMap((item) => {
         const error = fieldError(item, values[item.name]);
@@ -281,11 +301,9 @@ export function Form({ props, emit }: NodeProps<FormProps>) {
         );
       })}
       <div className="flex items-center gap-3">
-        <button type="submit" className={BUTTON.primary}>
-          {props.submitLabel}
-        </button>
-        <p role="status" className="text-body text-ink2">
-          {submitted ? 'Your answers were sent to the agent.' : ''}
+        <SubmitButton label={props.submitLabel} locked={submitted === true} lockedId={lockedId} />
+        <p id={lockedId} role="status" className="text-body text-ink2">
+          {submitted && LOCKED}
         </p>
       </div>
     </form>
@@ -297,13 +315,17 @@ export function FilterBar({ props, emit }: NodeProps<PropsOf<typeof defs.FilterB
   const stored = useStateValue(props.statePath);
   const baseId = useId();
   const [draft, setDraft] = useState<Values | null>(null);
+  const [applied, setApplied] = useSent<true>();
+  const lockedId = useId();
   const values = draft ?? initialValues(props.filters, stored);
 
   const apply = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (applied) return;
     const payload = toJson(props.filters, values);
     store.setState(props.statePath, payload);
     setDraft(null);
+    setApplied(true);
     emit('apply', payload);
   };
 
@@ -357,9 +379,10 @@ export function FilterBar({ props, emit }: NodeProps<PropsOf<typeof defs.FilterB
           </div>
         );
       })}
-      <button type="submit" className={cx(BUTTON.primary, 'self-end')}>
-        {props.applyLabel}
-      </button>
+      <SubmitButton label={props.applyLabel} locked={applied === true} lockedId={lockedId} />
+      <p id={lockedId} role="status" className="w-full text-body text-ink2 empty:-mt-3">
+        {applied && LOCKED}
+      </p>
     </form>
   );
 }

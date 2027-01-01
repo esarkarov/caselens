@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 
+import { SKELETON_BAR, Shape } from './components/skeleton';
+import { cx } from './components/styles';
 import { useHost, type UnsupportedReason } from './context';
 
 const REASON_TEXT: Readonly<Record<UnsupportedReason, string>> = {
@@ -38,12 +40,11 @@ export function Unsupported({ elementId, type, v, reason, outdated = false }: Un
 
 export function Skeleton() {
   return (
-    <div
-      aria-busy="true"
-      data-fallback="pending"
-      className="h-12 bg-line motion-safe:animate-pulse"
-    >
+    <div aria-busy="true" data-fallback="pending">
       <span className="sr-only">Loading…</span>
+      <Shape>
+        <span className={cx(SKELETON_BAR, 'h-12')} />
+      </Shape>
     </div>
   );
 }

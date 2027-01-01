@@ -36,6 +36,17 @@ export const Edited: Story = {
   },
 };
 
+/** After "Send reply…": locked and calm, because the card cannot know whether a dialog is open. */
+export const Locked: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const open = canvas.queryByRole('button', { name: 'Read and edit the draft' });
+    if (open !== null) await userEvent.click(open);
+    await canvas.findByText('Send this email reply to the customer');
+    await userEvent.click(canvas.getByRole('button', { name: 'Send reply…' }));
+    await canvas.findByText('Nothing is done until the result is shown.');
+  },
+};
+
 export const InternalNote: Story = {
   args: {
     parts: {
