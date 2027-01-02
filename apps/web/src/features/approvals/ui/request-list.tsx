@@ -17,7 +17,7 @@ import type { QueueTab } from '../utils/queue-tabs';
 import { settledText, waitingText } from '../utils/queue-words';
 import { ApprovalCard } from './approval-card';
 import { DecisionPanel } from './decision-panel';
-import { RequestSkeleton } from './request-skeleton';
+import { RequestsLoading } from './requests-loading';
 
 export interface LoadProblem {
   readonly error: unknown;
@@ -46,16 +46,6 @@ export interface RequestListProps {
   /** Takes the focus of "Try again" when it leaves the page. */
   readonly panel: RefObject<HTMLElement | null>;
 }
-
-/** What stands in the place of the count and of the requests until they are there. */
-export const RequestsLoading = ({ waiting }: Readonly<{ waiting: boolean }>) => (
-  <>
-    <p role="status" className="seen-after-a-moment text-body text-ink2">
-      Loading requests…
-    </p>
-    <RequestSkeleton waiting={waiting} />
-  </>
-);
 
 /** The requests of one tab with their count, or why they are not there yet. */
 export function RequestList({
@@ -140,10 +130,10 @@ export function RequestList({
               if (approvalId !== undefined) onAsk({ decision, item, approvalId });
             };
             return (
-              <ApprovalCard key={item.action.id} item={item} policies={policies}>
+              <ApprovalCard key={item.action.id} approvalRequest={item} policies={policies}>
                 {status === 'pending' ? (
                   <DecisionPanel
-                    item={item}
+                    approvalRequest={item}
                     standing={standing}
                     sending={
                       sending !== null && sending.approvalId === approvalId

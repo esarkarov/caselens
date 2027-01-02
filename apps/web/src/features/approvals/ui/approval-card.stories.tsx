@@ -41,19 +41,19 @@ function request(action: Partial<ActionRecord> = {}, approval: Partial<Approval>
 }
 
 interface Shown {
-  readonly item: ApprovalItem;
+  readonly approvalRequest: ApprovalItem;
   /** What stands beside a waiting request; a decided one has no panel. */
   readonly panel?: Partial<Pick<DecisionPanelProps, 'standing' | 'sending' | 'busy'>>;
 }
 
 const meta = {
-  args: { item: request(), panel: {} },
-  render: ({ item, panel }) => (
+  args: { approvalRequest: request(), panel: {} },
+  render: ({ approvalRequest, panel }) => (
     <ul>
-      <ApprovalCard item={item} policies={undefined}>
+      <ApprovalCard approvalRequest={approvalRequest} policies={undefined}>
         {panel === undefined ? null : (
           <DecisionPanel
-            item={item}
+            approvalRequest={approvalRequest}
             standing={{ kind: 'open' }}
             sending={null}
             busy={false}
@@ -87,16 +87,18 @@ export const AlreadyDecided: Story = {
 };
 
 /** The server gave no effect, so nothing can be approved. */
-export const WithoutEffect: Story = { args: { item: request({ summary: null }) } };
+export const WithoutEffect: Story = {
+  args: { approvalRequest: request({ summary: null }) },
+};
 
 export const Rejected: Story = {
-  render: ({ item }) => (
+  render: ({ approvalRequest }) => (
     <ul>
-      <ApprovalCard item={item} policies={undefined} />
+      <ApprovalCard approvalRequest={approvalRequest} policies={undefined} />
     </ul>
   ),
   args: {
-    item: request(
+    approvalRequest: request(
       { status: 'rejected' },
       {
         status: 'rejected',

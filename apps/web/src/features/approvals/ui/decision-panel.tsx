@@ -1,18 +1,19 @@
 'use client';
 
-import type { ApprovalDecisionRequest, ApprovalItem } from '@caselens/contracts';
+import type { ApprovalDecisionRequest, ApprovalItem, Role } from '@caselens/contracts';
 import { useId, type ReactNode } from 'react';
 
 import { cn } from '@/shared/ui/cn';
 import { Button } from '@/shared/ui/button';
 
-import type { DecisionStanding } from '../models/decision-standing';
+import { DECISION_PANEL_PLACE } from '../constants/request-layout';
+import type { ClosedReason, DecisionStanding } from '../models/decision-standing';
 import { approverWords } from '../utils/approval-need';
 import { decisionWords, describeClosedReason } from '../utils/decision-words';
 import { CaseLink } from './case-link';
 
 export interface DecisionPanelProps {
-  readonly item: ApprovalItem;
+  readonly approvalRequest: ApprovalItem;
   readonly standing: DecisionStanding;
   /** The decision on its way for this request, or null. */
   readonly sending: ApprovalDecisionRequest['decision'] | null;
@@ -21,10 +22,6 @@ export interface DecisionPanelProps {
   readonly onApprove: () => void;
   readonly onReject: () => void;
 }
-
-/** Where the panel stands in a request, shared with `request-skeleton.tsx`. */
-export const PANEL_PLACE =
-  'self-start text-side-pane max-lg:self-stretch @min-[600px]/request:ml-31 @min-[860px]/request:ml-0';
 
 function Panel({
   title,
@@ -37,7 +34,7 @@ function Panel({
       aria-labelledby={headingId}
       className={cn(
         'flex flex-col gap-2.5 border-l-5 bg-pane px-5 pt-4.5 pb-5 text-ink2',
-        PANEL_PLACE,
+        DECISION_PANEL_PLACE,
         active ? 'border-accent' : 'border-line',
       )}
     >
@@ -49,42 +46,46 @@ function Panel({
   );
 }
 
-/** What this person can do with one waiting request. Whatever is shown, the server decides. */
-export function DecisionPanel({
-  item,
+const ClosedRequest = ({ reason }: Readonly<{ reason: ClosedReason }>) => (
+  <Panel title="No decision to make" active={false}>
+    <p>{describeClosedReason(reason)}</p>
+  </Panel>
+);
+
+const OwnRequest = ({
+  approvalRequest,
+  requiredRole,
+}: Readonly<{ approvalRequest: ApprovalItem; requiredRole: Role }>) => (
+  <Panel title="You sent this request" active={false}>
+    <p>Someone else has to decide it: {approverWords(requiredRole)}.</p>
+    <p>
+      To withdraw it, open case <CaseLink approvalRequest={approvalRequest} /> and choose “Reject
+      this request” under Requests.
+    </p>
+  </Panel>
+);
+
+interface DecisionControlsProps extends DecisionPanelProps {
+  readonly standing: Extract<DecisionStanding, { kind: 'open' | 'reject_only' }>;
+}
+
+function DecisionControls({
+  approvalRequest,
   standing,
   sending,
   busy,
   onApprove,
   onReject,
-}: DecisionPanelProps) {
-  const { action } = item;
-  if (standing.kind === 'closed') {
-    return (
-      <Panel title="No decision to make" active={false}>
-        <p>{describeClosedReason(standing.reason)}</p>
-      </Panel>
-    );
-  }
-  if (standing.kind === 'own') {
-    return (
-      <Panel title="You sent this request" active={false}>
-        <p>Someone else has to decide it: {approverWords(standing.requiredRole)}.</p>
-        <p>
-          To withdraw it, open case <CaseLink item={item} /> and choose “Reject this request” under
-          Requests.
-        </p>
-      </Panel>
-    );
-  }
-
-  const words = decisionWords(item);
-  const name = action.summary ?? `case ${item.caseRef}`;
+}: DecisionControlsProps) {
+  const { action } = approvalRequest;
+  const words = decisionWords(approvalRequest);
+  const name = action.summary ?? `case ${approvalRequest.caseRef}`;
   const canApprove = standing.kind === 'open';
   return (
     <Panel title="Your decision" active>
       <p>
-        Read case <CaseLink item={item} /> first. This page does not show the agent’s warnings.
+        Read case <CaseLink approvalRequest={approvalRequest} /> first. This page does not show the
+        agent’s warnings.
       </p>
       {canApprove ? (
         <Button
@@ -119,4 +120,22 @@ export function DecisionPanel({
       </p>
     </Panel>
   );
+}
+
+/** What this person can do with one waiting request. Whatever is shown, the server decides. */
+export function DecisionPanel({ standing, ...controls }: DecisionPanelProps) {
+  switch (standing.kind) {
+    case 'closed':
+      return <ClosedRequest reason={standing.reason} />;
+    case 'own':
+      return (
+        <OwnRequest
+          approvalRequest={controls.approvalRequest}
+          requiredRole={standing.requiredRole}
+        />
+      );
+    case 'open':
+    case 'reject_only':
+      return <DecisionControls standing={standing} {...controls} />;
+  }
 }

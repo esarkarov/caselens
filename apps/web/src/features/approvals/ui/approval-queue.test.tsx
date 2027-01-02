@@ -278,6 +278,27 @@ describe('ApprovalQueue', () => {
       expect(reads()[0]?.search).toBe('?limit=100');
     });
 
+    it('keeps the three parts, the panel and their headings in order', async () => {
+      server.queue = () => [200, page(small())];
+      show();
+
+      const row = await screen.findByRole('listitem');
+      const parts = within(row).getAllByRole('group');
+      expect(parts.map((one) => one.firstElementChild?.textContent)).toEqual([
+        'Record Effect written by the server',
+        'Policy Needed role',
+        'Request Sent by a person',
+      ]);
+      const panel = within(row).getByRole('region', { name: 'Your decision' });
+      expect(parts.at(-1)?.compareDocumentPosition(panel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      const headings = within(row).getAllByRole('heading');
+      expect(headings.map((one) => [one.tagName, one.textContent])).toEqual([
+        ['H2', `${SMALL}57.00 USD`],
+        ['H3', 'Why it needs approval'],
+        ['H3', 'Your decision'],
+      ]);
+    });
+
     it('shows the server summary and no text the model chose', async () => {
       const item = small({ action: { elementId: 'already-approved-by-the-manager' } });
       server.queue = () => [200, page(item)];

@@ -7,9 +7,8 @@ import {
   SkeletonPanel,
 } from '@/shared/ui/skeleton';
 
-import { REQUEST, REQUEST_COLUMNS } from './approval-card';
+import { DECISION_PANEL_PLACE, REQUEST_COLUMNS, REQUEST_FRAME } from '../constants/request-layout';
 import { AuthoredPart } from './authored-part';
-import { PANEL_PLACE } from './decision-panel';
 
 const Detail = () => <SkeletonLine className="w-24" />;
 
@@ -17,7 +16,7 @@ const FACTS = ['w-24', 'w-36', 'w-36'];
 
 /** One request in the shape of `approval-card.tsx`: its three parts and, while it waits, the panel. */
 export const RequestSkeleton = ({ waiting }: Readonly<{ waiting: boolean }>) => (
-  <Skeleton className={REQUEST}>
+  <Skeleton className={REQUEST_FRAME}>
     <div className={REQUEST_COLUMNS}>
       <div className="min-w-0">
         <AuthoredPart author="record" detail={<Detail />}>
@@ -41,7 +40,7 @@ export const RequestSkeleton = ({ waiting }: Readonly<{ waiting: boolean }>) => 
         </AuthoredPart>
       </div>
       {waiting ? (
-        <SkeletonPanel className={PANEL_PLACE}>
+        <SkeletonPanel className={DECISION_PANEL_PLACE}>
           <SkeletonLine className="w-32 text-queue-subject" />
           <div>
             <SkeletonLine />

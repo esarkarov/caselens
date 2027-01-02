@@ -1,4 +1,4 @@
-import { RequestsLoading } from './request-list';
+import { RequestsLoading } from './requests-loading';
 
 /** The page before its address is read: the line of the tabs, then the Waiting tab as it loads. */
 export const ApprovalsLoading = () => (
