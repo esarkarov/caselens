@@ -1,5 +1,5 @@
 import type { ApprovalStatus } from '@caselens/contracts';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 
 import { approvalsRepository } from '../repositories/approvals-repository';
 import { isAccessRefused } from '../utils/queue';
@@ -11,6 +11,14 @@ export const approvalKeys = {
   list: (status: ApprovalStatus) => ['approvals', status] as const,
 };
 
+function approvalsQueryOptions(status: ApprovalStatus) {
+  return queryOptions({
+    queryKey: approvalKeys.list(status),
+    queryFn: ({ signal }) => approvalsRepository.getApprovals(status, signal),
+    staleTime: 0,
+  });
+}
+
 type UseApprovalsQueryOptions = Readonly<{
   isPolling?: boolean;
 }>;
@@ -20,9 +28,7 @@ export function useApprovalsQuery(
   { isPolling = false }: UseApprovalsQueryOptions = {},
 ) {
   return useQuery({
-    queryKey: approvalKeys.list(status),
-    queryFn: ({ signal }) => approvalsRepository.getApprovals(status, signal),
-    staleTime: 0,
+    ...approvalsQueryOptions(status),
     refetchInterval: ({ state }) => {
       if (!isPolling || isAccessRefused(state.error)) return false;
       return POLL_INTERVAL_MS;
