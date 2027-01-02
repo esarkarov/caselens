@@ -1,2 +1,2 @@
 export { caseQuery, casesQuery } from './api/cases';
-export { CaseBreadcrumb } from './components/case-breadcrumb';
+export { CaseBreadcrumb } from './ui/case-breadcrumb';

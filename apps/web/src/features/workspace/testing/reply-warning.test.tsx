@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { StoredRejectionsContext, actionKeys, caseViewRegistry } from '@/entities/session';
 
-import { Investigation } from '../components/investigation';
+import { Investigation } from '../ui/investigation';
 import { FakeEventSource, caseRecord, sessionId, snapshot } from './fake-event-source';
 
 const WARNING =

@@ -182,7 +182,7 @@ export function createRepoConfig({ rootDir }) {
     },
     {
       name: 'caselens/web-hooks-and-components',
-      files: ['apps/web/src/{features,entities}/**/{hooks,components,services}/**/*.{ts,tsx}'],
+      files: ['apps/web/src/{features,entities}/**/{hooks,ui,services}/**/*.{ts,tsx}'],
       ignores: WEB_TEST_FILES,
       rules: webImportLimits({
         group: ['@/shared/api-client'],

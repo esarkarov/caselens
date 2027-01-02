@@ -13,7 +13,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Investigation } from '../components/investigation';
+import { Investigation } from '../ui/investigation';
 import {
   FakeEventSource,
   caseRecord,

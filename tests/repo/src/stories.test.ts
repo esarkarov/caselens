@@ -27,7 +27,7 @@ function withoutStory(components: readonly string[], files: readonly string[]): 
 
 /** @param file POSIX path under src/ */
 const standsBesideAComponent = (file: string) =>
-  /^shared\/ui\/[^/]+$/.test(file) || /^(?:features|entities)\/[^/]+\/components\//.test(file);
+  /^shared\/ui\/[^/]+$/.test(file) || /^(?:features|entities)\/[^/]+\/ui\//.test(file);
 
 describe('the stories', () => {
   it('show every shared component', () => {
@@ -53,7 +53,7 @@ describe('the stories', () => {
     }
   });
 
-  it('stand beside a component, in shared/ui or in components/ of a slice', () => {
+  it('stand beside a component, in shared/ui or in ui/ of a slice', () => {
     const stories = readdirSync(WEB_SRC, { recursive: true, encoding: 'utf8' })
       .map((file) => file.split(path.sep).join('/'))
       .filter((file) => /\.stories\.\w+$/.test(file));

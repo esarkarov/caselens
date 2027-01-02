@@ -75,7 +75,7 @@ const sliceFolder = (names) => `${WEB_SLICE}${CAPABILITY}(${names})/`;
 const WEB_NOT_PURE = [
   npm('next|@tanstack/[^/]+|axios'),
   `${WEB}shared/(ui|api-client|sse|hooks)/`,
-  sliceFolder('api|hooks|components|testing|services'),
+  sliceFolder('api|hooks|ui|testing|services'),
 ];
 
 const webFeatureEdgeRules = [
@@ -246,11 +246,11 @@ const webFolderRules = [
   {
     name: 'web-form-library',
     comment:
-      'Only components/ and hooks/ of a slice use React Hook Form; schema-resolver.ts takes its types.',
+      'Only ui/ and hooks/ of a slice use React Hook Form; schema-resolver.ts takes its types.',
     severity: 'error',
     from: {
       path: WEB,
-      pathNot: [sliceFolder('components|hooks'), TEST_FILES, WEB_SCHEMA_RESOLVER],
+      pathNot: [sliceFolder('ui|hooks'), TEST_FILES, WEB_SCHEMA_RESOLVER],
     },
     to: { path: npm('react-hook-form') },
   },
@@ -288,7 +288,7 @@ const webFolderRules = [
       path: [
         npm('react|react-dom|next|radix-ui'),
         `${WEB}shared/(ui|hooks)/`,
-        sliceFolder('hooks|components'),
+        sliceFolder('hooks|ui'),
       ],
     },
   },
@@ -328,7 +328,7 @@ const webFolderRules = [
       path: [
         npm('react|react-dom|next|radix-ui'),
         `${WEB}shared/(ui|hooks|sse)/`,
-        sliceFolder('hooks|components'),
+        sliceFolder('hooks|ui'),
       ],
     },
   },
@@ -357,7 +357,7 @@ const webFolderRules = [
     name: 'web-components-no-services',
     comment: 'A component reaches a service only through a hook, and api/ never reaches one.',
     severity: 'error',
-    from: { path: sliceFolder('components|api'), pathNot: TEST_FILES },
+    from: { path: sliceFolder('ui|api'), pathNot: TEST_FILES },
     to: { path: WEB_SERVICES },
   },
   {
@@ -365,15 +365,22 @@ const webFolderRules = [
     comment: 'hooks/ never imports a component or shared/ui.',
     severity: 'error',
     from: { path: sliceFolder('hooks'), pathNot: TEST_FILES },
-    to: { path: [sliceFolder('components'), `${WEB}shared/ui/`] },
+    to: { path: [sliceFolder('ui'), `${WEB}shared/ui/`] },
   },
   {
     name: 'web-components-api',
     comment:
-      'components/ imports from api/ only the files that hold query options or read an error, and never shared/sse.',
+      'ui/ of a slice imports from api/ only the files that hold query options or read an error, and never shared/sse.',
     severity: 'error',
-    from: { path: sliceFolder('components'), pathNot: [TEST_FILES, STORY_FILES] },
+    from: { path: sliceFolder('ui'), pathNot: [TEST_FILES, STORY_FILES] },
     to: { path: [`${WEB}shared/sse/`, sliceFolder('api')], pathNot: WEB_API_FOR_COMPONENTS },
+  },
+  {
+    name: 'web-no-components-folder',
+    comment: 'The components of a slice are in ui/, which the other rules name (ADR 0016).',
+    severity: 'error',
+    from: { path: sliceFolder('components') },
+    to: {},
   },
   {
     name: 'web-no-testing-in-production',

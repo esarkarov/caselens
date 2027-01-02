@@ -95,12 +95,12 @@ describe('paths in mocks and dynamic imports of apps/web/src', () => {
     expect(found.some((target) => target.startsWith('.'))).toBe(true);
   });
 
-  const TEST_FILE = 'features/auth/components/menu.test.tsx';
+  const TEST_FILE = 'features/auth/ui/menu.test.tsx';
   const FILES = new Set([
     TEST_FILE,
     'features/auth/index.ts',
     'features/auth/utils/leave-page.ts',
-    'features/auth/components/menu.tsx',
+    'features/auth/ui/menu.tsx',
   ]);
   const CALLS = [
     (target: string) => `vi.mock('${target}', () => ({ leavePage: vi.fn() }));`,

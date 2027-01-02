@@ -1,1 +1,1 @@
-export { CaseWorkspace } from './components/case-workspace';
+export { CaseWorkspace } from './ui/case-workspace';

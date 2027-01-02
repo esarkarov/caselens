@@ -2,8 +2,8 @@ export {
   StoredRejectionsContext,
   caseViewRegistry,
   type StoredRejections,
-} from './components/rejected-proposal';
-export { DoubtedRepliesContext } from './components/reply-warning';
+} from './ui/rejected-proposal';
+export { DoubtedRepliesContext } from './ui/reply-warning';
 export {
   actionKeys,
   loadDatasetPage,

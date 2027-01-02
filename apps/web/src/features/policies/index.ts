@@ -1,1 +1,1 @@
-export { PolicyList } from './components/policy-list';
+export { PolicyList } from './ui/policy-list';

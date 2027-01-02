@@ -46,21 +46,21 @@ function listFiles(dir: string): string[] {
 
 const RESPONSIBILITY_FOLDERS = new Set([
   'api',
-  'components',
   'config',
   'constants',
   'hooks',
   'models',
   'schemas',
   'testing',
+  'ui',
   'utils',
 ]);
 
 /** Only a feature owns a workflow with guarded state; an entity does not. */
 const FEATURE_FOLDERS = new Set([...RESPONSIBILITY_FOLDERS, 'services']);
 
-/** The layers that ADR 0016 replaced. They are refused at any depth of a slice. */
-const REPLACED_LAYERS = new Set(['application', 'domain', 'infrastructure']);
+/** The folder names that ADR 0016 and its amendments replaced. Refused at any depth of a slice. */
+const REPLACED_FOLDERS = new Set(['application', 'components', 'domain', 'infrastructure']);
 
 /** What the owner approved at the root of one slice, beside `index.ts` and `README.md`. */
 const ROOT_FILE_EXCEPTIONS: Readonly<Record<string, readonly string[]>> = {
@@ -79,7 +79,7 @@ function sliceErrors(slice: string, own: readonly string[]): string[] {
     if (!folders.has(first)) return [`${slice}: "${first}/" is no approved folder`];
     return rest
       .slice(0, -1)
-      .filter((folder) => REPLACED_LAYERS.has(folder))
+      .filter((folder) => REPLACED_FOLDERS.has(folder))
       .map((folder) => `${slice}: "${folder}/" is no approved folder`);
   });
   return own.includes('index.ts') ? errors : [`${slice}: has no index.ts`, ...errors];
@@ -126,7 +126,7 @@ describe('the structure of every feature and entity', () => {
       'entities/session/utils/offer.ts',
       'entities/session/utils/offer.test.ts',
       'features/cases/index.ts',
-      'features/cases/components/rows/row.tsx',
+      'features/cases/ui/rows/row.tsx',
       'features/workspace/index.ts',
       'features/workspace/services/workspace-command-service.ts',
       'app/page.tsx',
@@ -145,6 +145,8 @@ describe('the structure of every feature and entity', () => {
     ['infrastructure/queries.ts', '"infrastructure/" is no approved folder'],
     ['utils/domain/money.ts', '"domain/" is no approved folder'],
     ['service/send.ts', '"service/" is no approved folder'],
+    ['components/screen.tsx', '"components/" is no approved folder'],
+    ['ui/components/screen.tsx', '"components/" is no approved folder'],
   ])('rejects %s in a feature and in an entity', (file, error) => {
     for (const slice of ['features/new-feature', 'entities/new-entity']) {
       const files = [`${slice}/index.ts`, `${slice}/${file}`];
@@ -159,7 +161,7 @@ describe('the structure of every feature and entity', () => {
   });
 
   it('rejects a slice without an entry', () => {
-    expect(structureErrors(['features/new-feature/components/screen.tsx'])).toEqual([
+    expect(structureErrors(['features/new-feature/ui/screen.tsx'])).toEqual([
       'features/new-feature: has no index.ts',
     ]);
   });
@@ -187,23 +189,23 @@ describe('apps/web/src naming and depth', () => {
     'app/not-found.test.tsx',
     'app/docs/[...slug]/page.tsx',
     'app/docs/[[...slug]]/page.tsx',
-    'features/cases/components/case-list.test.tsx',
+    'features/cases/ui/case-list.test.tsx',
     'features/cases/hooks/use-case-filters.ts',
     'features/cases/README.md',
     'app/globals.css',
     'app/(app)/cases/[caseId]/edit/page.tsx',
-    'features/cases/components/rows/row.tsx',
+    'features/cases/ui/rows/row.tsx',
   ])('accepts %s', (file) => {
     expect(conventionErrors(file)).toEqual([]);
   });
 
   it.each([
-    ['features/cases/components/CaseList.tsx', 'not kebab-case'],
+    ['features/cases/ui/CaseList.tsx', 'not kebab-case'],
     ['features/cases/utils/case_list.ts', 'not kebab-case'],
     ['features/caseList/index.ts', 'not kebab-case'],
     ['app/(App)/page.tsx', 'not kebab-case'],
     ['app/(app)/cases/[caseId]/edit/history/page.tsx', 'exceeds 4'],
-    ['features/cases/components/rows/cells/cell.tsx', 'exceeds 4'],
+    ['features/cases/ui/rows/cells/cell.tsx', 'exceeds 4'],
   ])('rejects %s', (file, error) => {
     expect(conventionErrors(file).join('; ')).toContain(error);
   });

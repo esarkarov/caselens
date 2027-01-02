@@ -1,1 +1,1 @@
-export { CaseList, CaseListLoading } from './components/case-list';
+export { CaseList, CaseListLoading } from './ui/case-list';

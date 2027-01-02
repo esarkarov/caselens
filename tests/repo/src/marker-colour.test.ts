@@ -13,11 +13,11 @@ import { REPO_ROOT } from './fixture-repo';
  * decision (M15) and the open decision in the example on the homepage, and by nothing else.
  */
 const MAY_USE_MARKER = [
-  'apps/web/src/entities/session/components/reply-warning.tsx',
-  'apps/web/src/features/home/components/case-excerpt.tsx',
-  'apps/web/src/features/navigation/components/count-marker.tsx',
-  'apps/web/src/features/workspace/components/passage-link.tsx',
-  'apps/web/src/features/workspace/components/record-pane.tsx',
+  'apps/web/src/entities/session/ui/reply-warning.tsx',
+  'apps/web/src/features/home/ui/case-excerpt.tsx',
+  'apps/web/src/features/navigation/ui/count-marker.tsx',
+  'apps/web/src/features/workspace/ui/passage-link.tsx',
+  'apps/web/src/features/workspace/ui/record-pane.tsx',
   'packages/renderer/src/components/content.tsx',
   'packages/renderer/src/components/styles.ts',
   'packages/renderer/src/components/weekday-count.tsx',

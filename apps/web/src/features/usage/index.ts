@@ -1,1 +1,1 @@
-export { UsageReport } from './components/usage-report';
+export { UsageReport } from './ui/usage-report';

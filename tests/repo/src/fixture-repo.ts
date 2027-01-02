@@ -270,10 +270,10 @@ const CLEAN_WEB_FOLDERS: Files = {
   ]),
   [`${FAKE_WORKSPACE}/hooks/pane-context.test.tsx`]: importing([
     SHARED_UI,
-    `${FAKE_WORKSPACE}/components/status.tsx`,
+    `${FAKE_WORKSPACE}/ui/status.tsx`,
     `${FAKE_WORKSPACE}/testing/fake-source.ts`,
   ]),
-  [`${FAKE_WORKSPACE}/components/status.tsx`]: importing([
+  [`${FAKE_WORKSPACE}/ui/status.tsx`]: importing([
     ...UI_PACKAGES,
     FORM_LIBRARY,
     RENDERER,
@@ -284,17 +284,17 @@ const CLEAN_WEB_FOLDERS: Files = {
     `${FAKE_WORKSPACE}/api/session-reads.ts`,
     `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
   ]),
-  [`${FAKE_WORKSPACE}/components/status.test.tsx`]: importing([
+  [`${FAKE_WORKSPACE}/ui/status.test.tsx`]: importing([
     SHARED_SSE,
     `${FAKE_WORKSPACE}/api/runs.ts`,
     `${FAKE_WORKSPACE}/testing/fake-source.ts`,
   ]),
-  [`${FAKE_WORKSPACE}/components/status.stories.tsx`]: importing([
+  [`${FAKE_WORKSPACE}/ui/status.stories.tsx`]: importing([
     STORYBOOK,
     SHARED_SSE,
     `${FAKE_SESSION}/index.ts`,
     `${FAKE_WORKSPACE}/api/runs.ts`,
-    `${FAKE_WORKSPACE}/components/status.tsx`,
+    `${FAKE_WORKSPACE}/ui/status.tsx`,
     `${FAKE_WORKSPACE}/testing/fake-source.ts`,
   ]),
   [`${FAKE_WEB}/shared/ui/button.stories.tsx`]: importing([STORYBOOK, SHARED_UI]).concat(
@@ -305,7 +305,7 @@ const CLEAN_WEB_FOLDERS: Files = {
     "import { view } from '../catalog-view';\n\nexport const Text = view;\n",
   [`${FAKE_WORKSPACE}/testing/fake-source.ts`]: importing([SHARED_SSE]),
   [`${FAKE_WORKSPACE}/testing/fake-screen.tsx`]: importing([
-    `${FAKE_WORKSPACE}/components/status.tsx`,
+    `${FAKE_WORKSPACE}/ui/status.tsx`,
     `${FAKE_WORKSPACE}/testing/fake-source.ts`,
   ]),
 
@@ -319,28 +319,26 @@ const CLEAN_WEB_FOLDERS: Files = {
       `${FAKE_WEB}/features/approvals/api/approvals.ts`,
     ],
   ),
-  [`${FAKE_WEB}/features/approvals/components/queue.tsx`]: importing([
+  [`${FAKE_WEB}/features/approvals/ui/queue.tsx`]: importing([
     `${FAKE_WEB}/features/approvals/api/approvals.ts`,
   ]),
   [`${FAKE_WEB}/features/audit/api/audit.ts`]: importing([SHARED_CLIENT]),
-  [`${FAKE_WEB}/features/audit/components/log.tsx`]: importing([
-    `${FAKE_WEB}/features/audit/api/audit.ts`,
-  ]),
+  [`${FAKE_WEB}/features/audit/ui/log.tsx`]: importing([`${FAKE_WEB}/features/audit/api/audit.ts`]),
   [`${FAKE_WEB}/features/settings/api/members.ts`]: importing([SHARED_CLIENT]),
-  [`${FAKE_WEB}/features/settings/components/members.tsx`]: importing([
+  [`${FAKE_WEB}/features/settings/ui/members.tsx`]: importing([
     `${FAKE_WEB}/features/settings/api/members.ts`,
   ]),
   [`${FAKE_WEB}/features/usage/api/usage.ts`]: importing([SHARED_CLIENT]),
-  [`${FAKE_WEB}/features/usage/components/report.tsx`]: importing([
+  [`${FAKE_WEB}/features/usage/ui/report.tsx`]: importing([
     `${FAKE_WEB}/features/usage/api/usage.ts`,
   ]),
-  [`${FAKE_AUTH}/index.ts`]: importing([`${FAKE_AUTH}/components/sign-in-form.tsx`]),
+  [`${FAKE_AUTH}/index.ts`]: importing([`${FAKE_AUTH}/ui/sign-in-form.tsx`]),
   [`${FAKE_AUTH}/api/sign-in-problem.ts`]: importing([SHARED_CLIENT]),
-  [`${FAKE_AUTH}/components/sign-in-form.tsx`]: importing([`${FAKE_AUTH}/api/sign-in-problem.ts`]),
+  [`${FAKE_AUTH}/ui/sign-in-form.tsx`]: importing([`${FAKE_AUTH}/api/sign-in-problem.ts`]),
   [`${FAKE_AUTH}/api/auth.ts`]: importing([SHARED_CLIENT]),
   [`${FAKE_AUTH}/api/session-channel.ts`]: importing([]),
   [`${FAKE_AUTH}/api/session-end.ts`]: importing([], DATA_PACKAGES),
-  [`${FAKE_AUTH}/components/session-boundary.tsx`]: importing([
+  [`${FAKE_AUTH}/ui/session-boundary.tsx`]: importing([
     `${FAKE_AUTH}/hooks/use-session-lifetime.ts`,
   ]),
   [`${FAKE_AUTH}/hooks/use-session-lifetime.ts`]: importing([
@@ -394,10 +392,10 @@ export const CLEAN_FILES: Files = {
   'apps/web/src/entities/session/rules.ts': "export { sameOffer } from './utils/offer';\n",
   'apps/web/src/entities/session/api/session.ts':
     "import { queryOptions } from '@tanstack/react-query';\n\nimport { client } from '@/shared/api-client';\n\nexport const sessionQuery = [queryOptions, client];\n",
-  'apps/web/src/entities/session/components/rejected-proposal.tsx':
+  'apps/web/src/entities/session/ui/rejected-proposal.tsx':
     "import { createElement } from 'react';\n\nimport { sameOffer } from '../utils/offer';\n\nexport const RejectedProposal = [createElement, sameOffer];\n",
   'apps/web/src/entities/session/index.ts':
-    "export { RejectedProposal } from './components/rejected-proposal';\nexport { sessionQuery } from './api/session';\n",
+    "export { RejectedProposal } from './ui/rejected-proposal';\nexport { sessionQuery } from './api/session';\n",
   'apps/web/src/shared/api-client/contract-error.ts':
     'export class ApiContractError extends Error {}\n',
   'apps/web/src/shared/api-client/index.ts':
@@ -690,7 +688,7 @@ export const VIOLATIONS = [
   },
   {
     rule: 'web-feature-isolation',
-    file: 'apps/web/src/features/approvals/components/reaches-into-cases.tsx',
+    file: 'apps/web/src/features/approvals/ui/reaches-into-cases.tsx',
     source:
       "import { casesQuery } from '@/features/cases/api/cases';\n\nexport const x = casesQuery;\n",
   },
@@ -723,12 +721,12 @@ export const VIOLATIONS = [
   },
   {
     rule: 'web-feature-edges:workspace',
-    file: 'apps/web/src/features/workspace/components/uses-navigation.tsx',
+    file: 'apps/web/src/features/workspace/ui/uses-navigation.tsx',
     source: "import { navigation } from '@/features/navigation';\n\nexport const x = navigation;\n",
   },
   {
     rule: 'web-feature-edges',
-    file: 'apps/web/src/features/audit/components/uses-navigation.tsx',
+    file: 'apps/web/src/features/audit/ui/uses-navigation.tsx',
     source: "import { navigation } from '@/features/navigation';\n\nexport const x = navigation;\n",
   },
   {
@@ -749,18 +747,28 @@ export const VIOLATIONS = [
   },
   {
     rule: 'web-entity-public-entry',
-    file: 'apps/web/src/features/usage/components/reaches-into-entity.tsx',
+    file: 'apps/web/src/features/usage/ui/reaches-into-entity.tsx',
     source:
       "import { sessionQuery } from '@/entities/session/api/session';\n\nexport const x = sessionQuery;\n",
   },
   {
     rule: 'web-features-no-app',
-    file: 'apps/web/src/features/cases/components/uses-app.tsx',
+    file: 'apps/web/src/features/cases/ui/uses-app.tsx',
     source: "import { page } from '@/app/(app)/cases/page';\n\nexport const x = page;\n",
   },
   {
+    rule: 'web-no-components-folder',
+    file: 'apps/web/src/features/cases/components/old-name.tsx',
+    source: "import { Button } from '@/shared/ui/button';\n\nexport const x = Button;\n",
+  },
+  {
+    rule: 'web-no-components-folder',
+    file: 'apps/web/src/entities/case/components/old-name.tsx',
+    source: "import { Button } from '@/shared/ui/button';\n\nexport const x = Button;\n",
+  },
+  {
     rule: 'web-no-form-devtools',
-    file: 'apps/web/src/features/cases/components/shows-form.tsx',
+    file: 'apps/web/src/features/cases/ui/shows-form.tsx',
     source: "import { DevTool } from 'react-hook-form/devtools';\n\nexport const x = DevTool;\n",
   },
   {
@@ -790,7 +798,7 @@ export const VIOLATIONS = [
   },
   {
     rule: 'web-no-stories-in-production',
-    file: 'apps/web/src/features/usage/components/uses-story.tsx',
+    file: 'apps/web/src/features/usage/ui/uses-story.tsx',
     source: "import { story } from '@/shared/ui/button.stories';\n\nexport const x = story;\n",
   },
   {
@@ -806,7 +814,7 @@ export const VIOLATIONS = [
   {
     // `navigation` itself may import `approvals`.
     rule: 'web-story-own-feature',
-    file: 'apps/web/src/features/navigation/components/uses-approvals.stories.tsx',
+    file: 'apps/web/src/features/navigation/ui/uses-approvals.stories.tsx',
     source: "import { approvals } from '@/features/approvals';\n\nexport const x = approvals;\n",
   },
   {
@@ -846,14 +854,14 @@ const FEATURE_NOT_PURE = [
   SHARED_HOOK,
   `${FAKE_WORKSPACE}/api/runs.ts`,
   `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
-  `${FAKE_WORKSPACE}/components/status.tsx`,
+  `${FAKE_WORKSPACE}/ui/status.tsx`,
   `${FAKE_WORKSPACE}/testing/fake-source.ts`,
   SERVICE,
 ];
 const ENTITY_NOT_PURE = [
   `${FAKE_SESSION}/api/session.ts`,
   `${FAKE_SESSION}/hooks/session-context.ts`,
-  `${FAKE_SESSION}/components/rejected-proposal.tsx`,
+  `${FAKE_SESSION}/ui/rejected-proposal.tsx`,
   `${FAKE_SESSION}/testing/fake-session.ts`,
 ];
 const REACT_PACKAGES = ['react', 'react-dom', 'radix-ui'].map(fakePackage);
@@ -950,7 +958,7 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
       `${FAKE_WEB}/shared/utils/money.ts`,
       `${FAKE_WORKSPACE}/api/runs.ts`,
       `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
-      `${FAKE_WORKSPACE}/components/status.tsx`,
+      `${FAKE_WORKSPACE}/ui/status.tsx`,
     ],
   ),
   ...plant(
@@ -965,7 +973,7 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
     'web-zod-only-in-schemas',
     [
       ...['utils', 'models', 'api', 'hooks'].flatMap((folder) => inFeature(folder)),
-      ...inFeature('components', 'tsx'),
+      ...inFeature('ui', 'tsx'),
       `${FAKE_WEB}/shared/utils/planted.ts`,
     ],
     [ZOD],
@@ -988,7 +996,7 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
       SHARED_UI,
       SHARED_HOOK,
       `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
-      `${FAKE_WORKSPACE}/components/status.tsx`,
+      `${FAKE_WORKSPACE}/ui/status.tsx`,
       `${FAKE_SESSION}/hooks/session-context.ts`,
     ],
   ),
@@ -1015,9 +1023,9 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
     SHARED_HOOK,
     SHARED_SSE,
     `${FAKE_WORKSPACE}/hooks/pane-context.ts`,
-    `${FAKE_WORKSPACE}/components/status.tsx`,
+    `${FAKE_WORKSPACE}/ui/status.tsx`,
     `${FAKE_SESSION}/hooks/session-context.ts`,
-    `${FAKE_SESSION}/components/rejected-proposal.tsx`,
+    `${FAKE_SESSION}/ui/rejected-proposal.tsx`,
   ]),
   ...plant('web-services-transport-passed-in', inFeature('services'), [
     ...DATA_PACKAGES,
@@ -1030,31 +1038,27 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
     'web-components-no-services',
     [
       ...inFeature('api'),
-      ...inFeature('components', 'tsx'),
+      ...inFeature('ui', 'tsx'),
       `${FAKE_SESSION}/api/planted.ts`,
-      `${FAKE_SESSION}/components/planted.tsx`,
+      `${FAKE_SESSION}/ui/planted.tsx`,
     ],
     [SERVICE],
   ),
   ...plant(
     'web-hooks-no-components',
     [...inFeature('hooks'), `${FAKE_SESSION}/hooks/planted.ts`],
-    [
-      SHARED_UI,
-      `${FAKE_WORKSPACE}/components/status.tsx`,
-      `${FAKE_SESSION}/components/rejected-proposal.tsx`,
-    ],
+    [SHARED_UI, `${FAKE_WORKSPACE}/ui/status.tsx`, `${FAKE_SESSION}/ui/rejected-proposal.tsx`],
   ),
   ...plant(
     'web-components-api',
-    [...inFeature('components', 'tsx'), `${FAKE_SESSION}/components/planted.tsx`],
+    [...inFeature('ui', 'tsx'), `${FAKE_SESSION}/ui/planted.tsx`],
     [SHARED_SSE, `${FAKE_WORKSPACE}/api/runs.ts`, `${FAKE_SESSION}/api/session.ts`],
   ),
   ...plant(
     'web-no-testing-in-production',
     [
       `${FAKE_WORKSPACE}/index.ts`,
-      ...inFeature('components', 'tsx'),
+      ...inFeature('ui', 'tsx'),
       `${FAKE_SESSION}/hooks/planted.ts`,
       `${FAKE_WEB}/app/(app)/cases/planted.tsx`,
     ],
@@ -1092,7 +1096,7 @@ export const LINT_VIOLATIONS: readonly { file: string; source: string; message: 
       "import * as query from '@tanstack/react-query';\n",
     ].map((source) => ({ file, source, message: QUERY_HOOK_LIMIT })),
   ),
-  ...['hooks', 'components', 'services']
+  ...['hooks', 'ui', 'services']
     .flatMap(lintFiles)
     .flatMap((file) =>
       [
@@ -1102,12 +1106,12 @@ export const LINT_VIOLATIONS: readonly { file: string; source: string; message: 
       ].map((source) => ({ file, source, message: REQUEST_LIMIT })),
     ),
   {
-    file: `${FAKE_AUTH}/components/session-boundary.tsx`,
+    file: `${FAKE_AUTH}/ui/session-boundary.tsx`,
     source: "import { apiGet } from '@/shared/api-client';\n",
     message: REQUEST_LIMIT,
   },
   // A later block replaces the options of an earlier one, so the older limits must be repeated.
-  ...['api', 'hooks', 'components', 'services'].flatMap((folder) => [
+  ...['api', 'hooks', 'ui', 'services'].flatMap((folder) => [
     {
       file: `${FAKE_WORKSPACE}/${folder}/planted.ts`,
       source: "import { env } from 'node:process';\n",
@@ -1135,7 +1139,7 @@ export const LINT_CLEAN: readonly { file: string; source: string }[] = [
     file: `${FAKE_WORKSPACE}/api/planted.test.ts`,
     source: "import { useQuery } from '@tanstack/react-query';\n",
   },
-  ...['hooks', 'components', 'services'].flatMap((folder) => [
+  ...['hooks', 'ui', 'services'].flatMap((folder) => [
     {
       file: `${FAKE_WORKSPACE}/${folder}/planted.ts`,
       source: [

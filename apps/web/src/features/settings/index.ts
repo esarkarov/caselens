@@ -1,1 +1,1 @@
-export { MemberSettings } from './components/member-settings';
+export { MemberSettings } from './ui/member-settings';
