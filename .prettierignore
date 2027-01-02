@@ -1,4 +1,4 @@
-_tasks/
+/context/
 pnpm-lock.yaml
 .next/
 dist/
