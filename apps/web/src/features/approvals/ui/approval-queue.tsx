@@ -2,48 +2,30 @@
 
 import type { ApprovalDecisionRequest, ApprovalStatus } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { LockKeyhole } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 
 import { policiesQuery } from '@/entities/policy';
-import { ApiError } from '@/shared/api-client';
-import { FIELD } from '@/shared/ui/field';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
-import { Message } from '@/shared/ui/message';
 import { Notice } from '@/shared/ui/notice';
-import { RequestProblem } from '@/shared/ui/request-problem';
 import { TabList } from '@/shared/ui/tab-list';
 
 import { isRefused } from '../api/approvals';
 import { useApprovalDecision } from '../hooks/use-approval-decision';
 import { useApprovals } from '../hooks/use-approvals';
-import type { AskedDecision } from '../models/asked-decision';
-import type { DecisionNotice } from '../models/decision-notice';
+import { usePanelFocus } from '../hooks/use-panel-focus';
+import type { LoadProblem } from '../models/load-problem';
 import type { SignedInPerson } from '../models/signed-in-person';
+import type { UnconfirmedDecision } from '../models/unconfirmed-decision';
 import { createDecisionFeedback } from '../utils/decision-feedback';
-import { describeTypedReason } from '../utils/explain-decision';
-import { QUEUE_TABS, tabAddress, tabOf } from '../utils/queue-tabs';
+import { hasLeftQueue } from '../utils/queue-rows';
+import { QUEUE_TABS, tabAddress, tabForStatus } from '../utils/queue-tabs';
 import { DecisionDialogs } from './decision-dialogs';
-import { RequestList, type LoadProblem } from './request-list';
+import { QueueRefusal } from './queue-refusal';
+import { RequestList } from './request-list';
+import { TypedReason } from './typed-reason';
 
 const TABS = QUEUE_TABS.map(({ status, label }) => ({ key: status, label }));
-
-/** The height of the tabs, as in `approvals-loading.tsx`, so that every message stands alike. */
-const TabsSpace = () => <div aria-hidden="true" className="h-11.25" />;
-
-/** The reason of a rejection that failed or may have, because its dialog is closed by then. */
-function TypedReason({ notice }: Readonly<{ notice: DecisionNotice | null }>) {
-  const words = notice === null ? null : describeTypedReason(notice.outcome);
-  const reason = notice?.typedReason ?? null;
-  if (words === null || reason === null) return null;
-  return (
-    <label className="flex max-w-xl flex-col gap-1 text-label font-semibold">
-      {words}
-      <textarea readOnly rows={2} value={reason} className={`font-normal ${FIELD}`} />
-    </label>
-  );
-}
 
 export interface ApprovalQueueProps {
   /** Who is signed in, or undefined until the server says. */
@@ -54,60 +36,26 @@ export interface ApprovalQueueProps {
 
 export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
   const router = useRouter();
-  const tab = tabOf(useSearchParams().get('status'));
+  const tab = tabForStatus(useSearchParams().get('status'));
   const { status } = tab;
   const tabsId = useId();
   const tabId = (of: ApprovalStatus) => `${tabsId}-${of}`;
   const queue = useApprovals(status);
   const policies = useQuery(policiesQuery());
   const { notice, sending, settled, decide } = useApprovalDecision();
-  const [asked, setAsked] = useState<AskedDecision | null>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const focused = useRef<HTMLElement | null>(null);
+  const [unconfirmedDecision, setUnconfirmedDecision] = useState<UnconfirmedDecision | null>(null);
+  const { panelRef, onFocus, onBlur } = usePanelFocus();
 
-  // A request that leaves the list, or "Try again" when a poll succeeds, takes the focus inside it
-  // along; the panel takes it over.
-  useEffect(() => {
-    if (focused.current?.isConnected !== false) return;
-    focused.current = null;
-    if (document.activeElement === document.body) panel.current?.focus();
-  });
+  if (isRefused(queue.failure)) return <QueueRefusal error={queue.failure} notice={notice} />;
 
-  if (queue.failure instanceof ApiError && queue.failure.status === 403) {
-    return (
-      <div className="flex flex-col gap-5">
-        <TabsSpace />
-        <Message
-          tone="progress"
-          icon={LockKeyhole}
-          title="Approvals are not available for your role."
-          detail="Tier 2 agents and managers decide them."
-          live={{ role: 'alert' }}
-        />
-        <TypedReason notice={notice} />
-      </div>
+  const confirm = (decisionRequest: ApprovalDecisionRequest) => {
+    if (unconfirmedDecision === null) return;
+    setUnconfirmedDecision(null);
+    void decide(
+      unconfirmedDecision.approvalRequest,
+      unconfirmedDecision.approvalId,
+      decisionRequest,
     );
-  }
-  if (isRefused(queue.failure)) {
-    return (
-      <div className="flex flex-col gap-5">
-        <TabsSpace />
-        <RequestProblem error={queue.failure} />
-      </div>
-    );
-  }
-
-  // Decided elsewhere or expired while the reason is being typed.
-  const left =
-    asked !== null &&
-    status === 'pending' &&
-    queue.data?.nextCursor === null &&
-    !queue.data.items.some(({ action }) => action.approval?.id === asked.approvalId);
-
-  const confirm = (request: ApprovalDecisionRequest) => {
-    if (asked === null) return;
-    setAsked(null);
-    void decide(asked.item, asked.approvalId, request);
   };
 
   return (
@@ -129,22 +77,18 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
         />
         <TypedReason notice={notice} />
         <div
-          ref={panel}
+          ref={panelRef}
           role="tabpanel"
           id={`${tabsId}-panel`}
           aria-labelledby={tabId(status)}
           tabIndex={0}
           className={FOCUS_RING_ANY}
-          onFocus={(event) => {
-            focused.current = event.target;
-          }}
-          onBlur={() => {
-            focused.current = null;
-          }}
+          onFocus={onFocus}
+          onBlur={onBlur}
         >
           <RequestList
             tab={tab}
-            answer={queue.data}
+            approvalsPage={queue.data}
             queueProblem={
               queue.failure
                 ? { error: queue.failure, onRetry: queue.tryAgain, retrying: queue.tryingAgain }
@@ -158,20 +102,20 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
             now={queue.readAt}
             settled={settled}
             sending={sending}
-            onAsk={setAsked}
-            panel={panel}
+            onStartDecision={setUnconfirmedDecision}
+            panelRef={panelRef}
           />
         </div>
       </div>
       <DecisionDialogs
-        asked={asked}
-        left={left}
+        unconfirmedDecision={unconfirmedDecision}
+        hasLeftQueue={hasLeftQueue(unconfirmedDecision, status, queue.data)}
         onConfirm={confirm}
         onDismiss={() => {
-          setAsked(null);
+          setUnconfirmedDecision(null);
         }}
         focusAfterDismiss={(opener) => {
-          (opener?.isConnected ? opener : panel.current)?.focus();
+          (opener?.isConnected ? opener : panelRef.current)?.focus();
         }}
       />
     </>

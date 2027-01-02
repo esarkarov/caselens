@@ -4,18 +4,18 @@ export interface QueueTab {
   readonly status: ApprovalStatus;
   readonly label: string;
   /** Names the list for a screen reader. */
-  readonly list: string;
-  readonly empty: string;
+  readonly listLabel: string;
+  readonly emptyTitle: string;
   /** What will appear in the empty list. */
-  readonly appears: string;
+  readonly emptyDetail: string;
 }
 
 const WAITING: QueueTab = {
   status: 'pending',
   label: 'Waiting',
-  list: 'Pending approvals',
-  empty: 'No request is waiting.',
-  appears: "Requests over an agent's limit appear here.",
+  listLabel: 'Pending approvals',
+  emptyTitle: 'No request is waiting.',
+  emptyDetail: "Requests over an agent's limit appear here.",
 };
 
 export const QUEUE_TABS: readonly QueueTab[] = [
@@ -23,29 +23,29 @@ export const QUEUE_TABS: readonly QueueTab[] = [
   {
     status: 'approved',
     label: 'Approved',
-    list: 'Approved requests',
-    empty: 'No request was approved yet.',
-    appears: 'Approved requests and their results appear here.',
+    listLabel: 'Approved requests',
+    emptyTitle: 'No request was approved yet.',
+    emptyDetail: 'Approved requests and their results appear here.',
   },
   {
     status: 'rejected',
     label: 'Rejected',
-    list: 'Rejected requests',
-    empty: 'No request was rejected yet.',
-    appears: 'Rejected requests and the reasons appear here.',
+    listLabel: 'Rejected requests',
+    emptyTitle: 'No request was rejected yet.',
+    emptyDetail: 'Rejected requests and the reasons appear here.',
   },
   {
     status: 'expired',
     label: 'Expired',
-    list: 'Expired requests',
-    empty: 'No request has expired.',
-    appears: 'Requests that nobody decided in time appear here.',
+    listLabel: 'Expired requests',
+    emptyTitle: 'No request has expired.',
+    emptyDetail: 'Requests that nobody decided in time appear here.',
   },
 ];
 
-/** The tab an address names; anything else is the first tab. */
-export const tabOf = (asked: string | null): QueueTab =>
-  QUEUE_TABS.find(({ status }) => status === asked) ?? WAITING;
+/** The tab for the status in an address; anything else is the first tab. */
+export const tabForStatus = (addressStatus: string | null): QueueTab =>
+  QUEUE_TABS.find(({ status }) => status === addressStatus) ?? WAITING;
 
 export const tabAddress = (status: ApprovalStatus): string =>
   status === WAITING.status ? '/approvals' : `/approvals?status=${status}`;

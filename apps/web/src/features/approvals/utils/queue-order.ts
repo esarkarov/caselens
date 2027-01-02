@@ -4,7 +4,7 @@ import type { ApprovalItem, ApprovalStatus, ListApprovalsResponse } from '@casel
  * The soonest expiry first, which only a whole list can say; of a first page, the server's order
  * stays.
  */
-export function inOrder(
+export function orderRequests(
   status: ApprovalStatus,
   { items, nextCursor }: ListApprovalsResponse,
 ): readonly ApprovalItem[] {

@@ -4,32 +4,25 @@ import type { ListApprovalsResponse, PolicyVersionSummary } from '@caselens/cont
 import { Inbox } from 'lucide-react';
 import type { RefObject } from 'react';
 
-import { isFinalAnswer } from '@/shared/api-client';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
-import type { AskedDecision } from '../models/asked-decision';
 import type { DecisionInFlight } from '../models/decision-in-flight';
+import type { LoadProblem } from '../models/load-problem';
 import type { SignedInPerson } from '../models/signed-in-person';
-import { standingOf } from '../utils/decision-rules';
-import { inOrder } from '../utils/queue-order';
+import type { UnconfirmedDecision } from '../models/unconfirmed-decision';
+import { countUndecided, deriveQueueRows } from '../utils/queue-rows';
 import type { QueueTab } from '../utils/queue-tabs';
-import { settledText, waitingText } from '../utils/queue-words';
+import { pastRequestsText, waitingText } from '../utils/queue-words';
 import { ApprovalCard } from './approval-card';
 import { DecisionPanel } from './decision-panel';
+import { QueueLoadProblem } from './queue-load-problem';
 import { RequestsLoading } from './requests-loading';
-
-export interface LoadProblem {
-  readonly error: unknown;
-  readonly onRetry: () => void;
-  /** A person asked again, and the list that is still there waits for the answer. */
-  readonly retrying?: boolean;
-}
 
 export interface RequestListProps {
   readonly tab: QueueTab;
   /** The last answer of the queue, kept when a later read fails. */
-  readonly answer: ListApprovalsResponse | undefined;
+  readonly approvalsPage: ListApprovalsResponse | undefined;
   readonly queueProblem: LoadProblem | null;
   /** Who is signed in, or undefined until the server says. */
   readonly person: SignedInPerson | undefined;
@@ -42,15 +35,15 @@ export interface RequestListProps {
   /** Approvals that the server already answered for. */
   readonly settled: ReadonlySet<string>;
   readonly sending: DecisionInFlight | null;
-  readonly onAsk: (asked: AskedDecision) => void;
+  readonly onStartDecision: (unconfirmedDecision: UnconfirmedDecision) => void;
   /** Takes the focus of "Try again" when it leaves the page. */
-  readonly panel: RefObject<HTMLElement | null>;
+  readonly panelRef: RefObject<HTMLElement | null>;
 }
 
 /** The requests of one tab with their count, or why they are not there yet. */
 export function RequestList({
-  tab: { status, list, empty, appears },
-  answer,
+  tab: { status, listLabel, emptyTitle, emptyDetail },
+  approvalsPage,
   queueProblem,
   person,
   personProblem,
@@ -59,43 +52,23 @@ export function RequestList({
   now,
   settled,
   sending,
-  onAsk,
-  panel,
+  onStartDecision,
+  panelRef,
 }: RequestListProps) {
-  const missing = [
+  const [firstProblem, ...otherProblems] = [
     person === undefined ? personProblem : null,
-    answer === undefined ? queueProblem : null,
+    approvalsPage === undefined ? queueProblem : null,
   ].filter((problem) => problem !== null);
-  const [first] = missing;
-  if (first !== undefined) {
-    return (
-      <RequestProblem
-        error={first.error}
-        {...(isFinalAnswer(first.error)
-          ? {}
-          : {
-              retry: {
-                missing: 'The requests could not be loaded.',
-                onRetry: () => {
-                  for (const { onRetry } of missing) onRetry();
-                },
-                focusAfter: panel,
-              },
-            })}
-      />
-    );
+  if (firstProblem !== undefined) {
+    return <QueueLoadProblem problems={[firstProblem, ...otherProblems]} panelRef={panelRef} />;
   }
   // The limits come first too, or their sentence would move the rest of a card.
-  if (answer === undefined || person === undefined || policiesPending) {
+  if (approvalsPage === undefined || person === undefined || policiesPending) {
     return <RequestsLoading waiting={status === 'pending'} />;
   }
 
-  const whole = answer.nextCursor === null;
-  const rows = inOrder(status, answer).map((item) => ({
-    item,
-    standing: standingOf(item, person, settled, now),
-  }));
-  const open = rows.filter(({ standing }) => standing.kind !== 'closed').length;
+  const isComplete = approvalsPage.nextCursor === null;
+  const rows = deriveQueueRows(status, approvalsPage, person, settled, now);
   return (
     <>
       {queueProblem === null ? null : (
@@ -107,7 +80,7 @@ export function RequestList({
               onRetry: queueProblem.onRetry,
               kept: true,
               retrying: queueProblem.retrying ?? false,
-              focusAfter: panel,
+              focusAfter: panelRef,
             }}
           />
         </div>
@@ -115,25 +88,35 @@ export function RequestList({
       {/* One live region for the count and for an empty queue, so that a change is announced. */}
       <div role="status" aria-label="Queue" className="text-body text-ink2">
         {rows.length === 0 ? (
-          <EmptyState icon={Inbox} detail={appears}>
-            {empty}
+          <EmptyState icon={Inbox} detail={emptyDetail}>
+            {emptyTitle}
           </EmptyState>
         ) : (
-          <p>{status === 'pending' ? waitingText(open, whole) : settledText(rows.length, whole)}</p>
+          <p>
+            {status === 'pending'
+              ? waitingText(countUndecided(rows), isComplete)
+              : pastRequestsText(rows.length, isComplete)}
+          </p>
         )}
       </div>
       {rows.length === 0 ? null : (
-        <ul aria-label={list} className="flex flex-col divide-y divide-line">
-          {rows.map(({ item, standing }) => {
-            const approvalId = item.action.approval?.id;
-            const ask = (decision: AskedDecision['decision']) => () => {
-              if (approvalId !== undefined) onAsk({ decision, item, approvalId });
+        <ul aria-label={listLabel} className="flex flex-col divide-y divide-line">
+          {rows.map(({ approvalRequest, standing }) => {
+            const approvalId = approvalRequest.action.approval?.id;
+            const startDecision = (decision: UnconfirmedDecision['decision']) => () => {
+              if (approvalId !== undefined) {
+                onStartDecision({ decision, approvalRequest, approvalId });
+              }
             };
             return (
-              <ApprovalCard key={item.action.id} approvalRequest={item} policies={policies}>
+              <ApprovalCard
+                key={approvalRequest.action.id}
+                approvalRequest={approvalRequest}
+                policies={policies}
+              >
                 {status === 'pending' ? (
                   <DecisionPanel
-                    approvalRequest={item}
+                    approvalRequest={approvalRequest}
                     standing={standing}
                     sending={
                       sending !== null && sending.approvalId === approvalId
@@ -141,8 +124,8 @@ export function RequestList({
                         : null
                     }
                     busy={sending !== null}
-                    onApprove={ask('approve')}
-                    onReject={ask('reject')}
+                    onApprove={startDecision('approve')}
+                    onReject={startDecision('reject')}
                   />
                 ) : null}
               </ApprovalCard>

@@ -1,7 +1,7 @@
 import { newId, type ActionRecord, type ApprovalItem } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { inOrder } from './queue-order';
+import { orderRequests } from './queue-order';
 
 function request(expiresAt: string | null): ApprovalItem {
   const approval: ActionRecord['approval'] =
@@ -42,15 +42,15 @@ const soon = request('2026-12-15T00:00:00.000Z');
 const alsoSoon = request('2026-12-15T00:00:00.000Z');
 const unknown = request(null);
 
-describe('inOrder', () => {
+describe('orderRequests', () => {
   it('puts the soonest expiry first, and a request without one before all', () => {
     const items = [late, soon, unknown];
-    expect(inOrder('pending', { items, nextCursor: null })).toEqual([unknown, soon, late]);
+    expect(orderRequests('pending', { items, nextCursor: null })).toEqual([unknown, soon, late]);
     expect(items, 'the cached answer stays as it is').toEqual([late, soon, unknown]);
   });
 
   it('keeps the server order of two that expire together', () => {
-    expect(inOrder('pending', { items: [late, alsoSoon, soon], nextCursor: null })).toEqual([
+    expect(orderRequests('pending', { items: [late, alsoSoon, soon], nextCursor: null })).toEqual([
       alsoSoon,
       soon,
       late,
@@ -58,13 +58,19 @@ describe('inOrder', () => {
   });
 
   it('keeps the server order of a first page', () => {
-    expect(inOrder('pending', { items: [late, soon], nextCursor: 'more' })).toEqual([late, soon]);
+    expect(orderRequests('pending', { items: [late, soon], nextCursor: 'more' })).toEqual([
+      late,
+      soon,
+    ]);
   });
 
   it.each(['approved', 'rejected', 'expired'] as const)(
     'keeps the server order of %s requests',
     (status) => {
-      expect(inOrder(status, { items: [late, soon], nextCursor: null })).toEqual([late, soon]);
+      expect(orderRequests(status, { items: [late, soon], nextCursor: null })).toEqual([
+        late,
+        soon,
+      ]);
     },
   );
 });

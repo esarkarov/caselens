@@ -708,6 +708,48 @@ describe('ApprovalQueue', () => {
       });
     });
 
+    it('keeps both live regions in the page through a poll, an empty list and a decision', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      const [first, second] = [small(), large()];
+      const poll = () =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+        });
+      const count = () => screen.getByRole('status', { name: 'Queue' });
+      server.queue = () => [200, page(first, second)];
+      const user = show();
+      await approveButton(LARGE);
+      const regions = [result(), count()];
+
+      server.queue = () => [200, page(first)];
+      await poll();
+      await waitFor(() => {
+        expect(count()).toHaveTextContent('1 request is waiting for a decision.');
+      });
+      expect(result()).toBe(regions[0]);
+      expect(count()).toBe(regions[1]);
+
+      server.decision = () => {
+        server.queue = () => [200, page()];
+        return recorded(first, 'executed');
+      };
+      await approve(user);
+      await announced('Approved. The server ran the action.');
+      await waitFor(() => {
+        expect(count()).toHaveTextContent(NONE_WAITING);
+      });
+      expect(result()).toBe(regions[0]);
+      expect(count()).toBe(regions[1]);
+
+      server.queue = () => [200, page(second)];
+      await poll();
+      await waitFor(() => {
+        expect(count()).toHaveTextContent('1 request is waiting for a decision.');
+      });
+      expect(result()).toBe(regions[0]);
+      expect(count()).toBe(regions[1]);
+    });
+
     it('takes no focus when the row that leaves had lost it before', async () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
       server.queue = () => [200, page(small())];
@@ -975,6 +1017,29 @@ describe('ApprovalQueue', () => {
       });
 
       expect(within(dialog()).queryByRole('alert')).toBeNull();
+      await user.click(within(dialog()).getByRole('button', { name: 'Reject refund' }));
+
+      await announced('Rejected. Nothing ran.');
+      expect(decisions()[0]?.body).toEqual({ decision: 'reject', reason: 'No photo' });
+    });
+
+    it('can still send a reason after Back changed the tab, whose list never has the request', async () => {
+      const item = small();
+      server.queue = () => [200, page(item)];
+      server.decision = () => recorded(item, 'rejected');
+      const user = show();
+      await user.click(await rejectButton());
+      await user.type(within(dialog()).getByLabelText('Reason'), 'No photo');
+      server.queue = () => [200, page()];
+      act(() => {
+        address.go('/approvals?status=approved');
+      });
+      expect(await screen.findByText('No request was approved yet.')).toBeInTheDocument();
+
+      expect(within(dialog()).queryByRole('alert')).toBeNull();
+      const field = within(dialog()).getByLabelText('Reason');
+      expect(field).toHaveValue('No photo');
+      expect(field).not.toHaveAttribute('readonly');
       await user.click(within(dialog()).getByRole('button', { name: 'Reject refund' }));
 
       await announced('Rejected. Nothing ran.');
@@ -1400,6 +1465,25 @@ describe('ApprovalQueue', () => {
         'Approvals are not available for your role.',
       );
       expect(screen.getByLabelText(NOT_SAVED)).toHaveValue(REASON);
+    });
+
+    it('is gone when the person is signed out', async () => {
+      server.queue = () => [200, page(small())];
+      server.decision = () => refused(429, 'too_many_requests');
+      const user = show();
+      await reject(user);
+      expect(await screen.findByLabelText(NOT_SAVED)).toHaveValue(REASON);
+      await waitFor(async () => {
+        expect(await rejectButton()).toBeEnabled();
+      });
+
+      server.queue = () => refused(401, 'unauthenticated');
+      act(() => {
+        globalThis.dispatchEvent(new Event('visibilitychange'));
+      });
+
+      expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+      expect(screen.queryByDisplayValue(REASON)).toBeNull();
     });
 
     it('goes with the next decision, and stays away after a success', async () => {

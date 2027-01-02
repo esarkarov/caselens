@@ -6,24 +6,30 @@ import { Button } from '@/shared/ui/button';
 import { Modal, ModalActions, ModalCancel, type ModalProps } from '@/shared/ui/modal';
 import { ReasonDialog } from '@/shared/ui/reason-dialog';
 
-import type { AskedDecision } from '../models/asked-decision';
+import type { UnconfirmedDecision } from '../models/unconfirmed-decision';
 import { decisionWords } from '../utils/decision-words';
 
 export interface DecisionDialogsProps extends Pick<ModalProps, 'onDismiss' | 'focusAfterDismiss'> {
   /** The decision to confirm, or null while both dialogs are closed. */
-  readonly asked: AskedDecision | null;
+  readonly unconfirmedDecision: UnconfirmedDecision | null;
   /** The request was decided elsewhere or expired while the reason is being typed. */
-  readonly left: boolean;
-  readonly onConfirm: (request: ApprovalDecisionRequest) => void;
+  readonly hasLeftQueue: boolean;
+  readonly onConfirm: (decisionRequest: ApprovalDecisionRequest) => void;
 }
 
 /** The last look before a decision is sent: one dialog approves, the other asks for a reason. */
-export function DecisionDialogs({ asked, left, onConfirm, ...dismissal }: DecisionDialogsProps) {
-  const words = asked === null ? null : decisionWords(asked.item);
+export function DecisionDialogs({
+  unconfirmedDecision,
+  hasLeftQueue,
+  onConfirm,
+  ...dismissal
+}: DecisionDialogsProps) {
+  const words =
+    unconfirmedDecision === null ? null : decisionWords(unconfirmedDecision.approvalRequest);
   return (
     <>
       <Modal
-        open={asked?.decision === 'approve'}
+        open={unconfirmedDecision?.decision === 'approve'}
         title={words?.approveTitle ?? ''}
         description={words?.approveText ?? ''}
         {...dismissal}
@@ -41,11 +47,11 @@ export function DecisionDialogs({ asked, left, onConfirm, ...dismissal }: Decisi
         </ModalActions>
       </Modal>
       <ReasonDialog
-        open={asked?.decision === 'reject'}
+        open={unconfirmedDecision?.decision === 'reject'}
         title={words?.rejectTitle ?? ''}
         description={words?.rejectText ?? ''}
         confirmLabel={words?.rejectLabel ?? ''}
-        ended={left ? 'This request is no longer waiting for a decision.' : null}
+        ended={hasLeftQueue ? 'This request is no longer waiting for a decision.' : null}
         endedTone="progress"
         onConfirm={(reason) => {
           onConfirm({ decision: 'reject', reason });

@@ -1,8 +1,8 @@
 import type { ApprovalDecisionRequest, ApprovalItem } from '@caselens/contracts';
 
 /** The decision a person started and has not confirmed yet. */
-export interface AskedDecision {
+export interface UnconfirmedDecision {
   readonly decision: ApprovalDecisionRequest['decision'];
-  readonly item: ApprovalItem;
+  readonly approvalRequest: ApprovalItem;
   readonly approvalId: string;
 }
