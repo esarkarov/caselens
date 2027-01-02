@@ -89,13 +89,13 @@ export function DecisionPanel({
       {canApprove ? (
         <Button
           className="w-full"
-          aria-label={sending === 'approve' ? undefined : `${words.approve}: ${name}`}
+          aria-label={sending === 'approve' ? undefined : `${words.approveLabel}: ${name}`}
           disabled={(busy && sending !== 'approve') || action.summary === null}
           pending={sending === 'approve'}
           pendingWords="Approving…"
           onClick={onApprove}
         >
-          {words.approve}
+          {words.approveLabel}
         </Button>
       ) : (
         <p className="font-semibold text-ink">
@@ -114,7 +114,7 @@ export function DecisionPanel({
         Reject…
       </Button>
       <p>
-        {canApprove ? `${words.approving} ` : null}Rejecting needs a reason, which{' '}
+        {canApprove ? `${words.approveEffect} ` : null}Rejecting needs a reason, which{' '}
         {action.requestedBy.name} sees.
       </p>
     </Panel>

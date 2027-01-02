@@ -36,7 +36,7 @@ export function DecisionDialogs({ asked, left, onConfirm, ...dismissal }: Decisi
               onConfirm({ decision: 'approve' });
             }}
           >
-            {words?.approve}
+            {words?.approveLabel}
           </Button>
         </ModalActions>
       </Modal>
@@ -44,7 +44,7 @@ export function DecisionDialogs({ asked, left, onConfirm, ...dismissal }: Decisi
         open={asked?.decision === 'reject'}
         title={words?.rejectTitle ?? ''}
         description={words?.rejectText ?? ''}
-        confirmLabel={words?.reject ?? ''}
+        confirmLabel={words?.rejectLabel ?? ''}
         ended={left ? 'This request is no longer waiting for a decision.' : null}
         endedTone="progress"
         onConfirm={(reason) => {

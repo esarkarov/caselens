@@ -13,7 +13,7 @@ import { describeApprovalNeed, describeEarlierRefunds } from '../utils/approval-
 import { policyOfRequest } from '../utils/approver-rules';
 import { decidedApprovalOf } from '../utils/decision-rules';
 import { describeResult } from '../utils/explain-decision';
-import { refundRequestOf } from '../utils/refund-request';
+import { parseRefundRequest } from '../utils/refund-request';
 import { AuthoredPart } from './authored-part';
 import { CaseLink } from './case-link';
 
@@ -37,7 +37,7 @@ const Fact = ({ label, children }: Readonly<{ label: string; children: ReactNode
 function Effect({ item }: Readonly<{ item: ApprovalItem }>) {
   const { action } = item;
   const label = ACTION_LABELS[action.actionId];
-  const refund = refundRequestOf(action);
+  const refund = parseRefundRequest(action);
   if (action.summary === null) {
     return (
       <>

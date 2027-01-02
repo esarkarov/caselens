@@ -12,9 +12,9 @@ describe('decisionWords', () => {
     const args = { orderId: 'ORD-91C0D4', amountMinor, currency };
 
     expect(decisionWords(createApprovalRequest({ action: { args, summary } }))).toEqual({
-      approve: 'Approve refund',
-      reject: 'Reject refund',
-      approving: 'Approving runs the refund at once.',
+      approveLabel: 'Approve refund',
+      rejectLabel: 'Reject refund',
+      approveEffect: 'Approving runs the refund at once.',
       approveTitle: `Refund ${about}?`,
       approveText: 'The server runs it as soon as you approve.',
       rejectTitle: 'Reject this refund?',
@@ -48,9 +48,9 @@ describe('decisionWords', () => {
     const summary = 'What the server wrote';
 
     expect(decisionWords(createApprovalRequest({ action: { actionId, args, summary } }))).toEqual({
-      approve: `Approve ${noun}`,
-      reject: `Reject ${noun}`,
-      approving: effect,
+      approveLabel: `Approve ${noun}`,
+      rejectLabel: `Reject ${noun}`,
+      approveEffect: effect,
       approveTitle: title,
       approveText: 'What the server wrote. The server runs it as soon as you approve.',
       rejectTitle: `Reject this ${noun}?`,

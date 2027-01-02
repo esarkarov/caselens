@@ -4,7 +4,7 @@ import { ROLE_WORDS } from '@/shared/constants/role-labels';
 import { formatMinor } from '@/shared/utils/money';
 
 import { approverRolesFor, roleBelow } from './approver-rules';
-import { refundRequestOf } from './refund-request';
+import { parseRefundRequest } from './refund-request';
 
 /** "a tier 2 agent or a manager". */
 export const approverWords = (requiredRole: Role): string =>
@@ -21,7 +21,7 @@ export function describeApprovalNeed(
 ): string {
   const requiredRole = action.approval?.requiredRole;
   if (requiredRole === undefined) return 'The server did not say who has to approve it.';
-  const refund = refundRequestOf(action);
+  const refund = parseRefundRequest(action);
   const below = roleBelow(requiredRole);
   if (refund === null || policy === null || below === undefined) {
     return `Needs approval by ${ROLE_WORDS[requiredRole]}.`;
@@ -36,7 +36,7 @@ export function describeApprovalNeed(
  * still wait or are being carried out, so the words do not call all of it refunded.
  */
 export function describeEarlierRefunds({ action, earlierRefunds }: ApprovalItem): string | null {
-  const refund = refundRequestOf(action);
+  const refund = parseRefundRequest(action);
   if (refund === null || earlierRefunds === undefined || earlierRefunds.amountMinor === 0) {
     return null;
   }
