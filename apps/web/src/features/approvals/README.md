@@ -9,9 +9,12 @@ The page where `tier2` and `manager` decide requests above the requester's limit
 - A reason typed for a rejection stays below the answer, read-only, until the next decision, unless the server recorded the rejection. `describeTypedReason` says whether it was not saved or whether that is not known. It is kept in memory only.
 - `utils/refund-request.ts` — the order and amount of a stored refund.
 - `utils/queue-tabs.ts` — the four tabs (M14): status, words when empty, and the address of each.
-- `utils/approval-need.ts` (M14) — why a request needs approval. The needed role is the stored one. The limits come from the active policy, and are left out when they can't be read or when that policy is newer than the request. The earlier refunds come from the server.
-- `utils/decision-standing.ts` (M14) — which controls this person gets: both, Reject only (below the needed role), none on their own request, or none because it was decided or expired. For convenience only.
-- `utils/decision-words.ts` (M14) — the verbs, titles and sentences for each kind of action.
+- `utils/approval-need.ts` (M14) — the sentences that say why a request needs approval and who can give it. The needed role is the stored one. The limits come from the active policy, and are left out when they can't be read or when that policy is newer than the request. The earlier refunds come from the server.
+- `utils/approver-rules.ts` — which roles may approve, which role stands below the needed one, and which policy version a request was made under. No words.
+- `utils/decision-rules.ts` — which controls this person gets: both, Reject only (below the needed role), none on their own request, or none because it was decided or expired. For convenience only. Also whether an approval has expired or is decided. It returns reasons and no words.
+- `models/decision-standing.ts` and `models/signed-in-person.ts` — the result of that rule, and the person it is for.
+- `utils/decision-words.ts` (M14) — the verbs, titles and sentences for each kind of action, and the sentence for each reason why a request can't be decided.
+- `testing/approval-request.ts` — builds a valid request for tests.
 - `utils/queue-order.ts` and `utils/queue-words.ts` — the order of the listed requests, and the sentence that counts them.
 - `models/asked-decision.ts` — the decision a person started and has not confirmed.
 - `ui/` — `approvals-for-me.tsx` (gives the queue the signed-in person), `approval-queue.tsx` (tabs, both queries, the decision, refusals and where the focus goes), `request-list.tsx` (the requests of one tab, or why they are not there yet), `decision-dialogs.tsx` (the two dialogs; always mounted, so that a dismissal can return the focus), `approval-card.tsx` (one request in three parts, each with its author), `authored-part.tsx`, `decision-panel.tsx` and `case-link.tsx`. A card shows server-stored fields and the server-written summary, never text the model wrote.

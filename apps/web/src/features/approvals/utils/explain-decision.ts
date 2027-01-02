@@ -9,6 +9,7 @@ import {
 import type { NoticeTone } from '@/shared/models/tone';
 
 import type { DecisionOutcome } from '../models/decision-outcome';
+import { hasExpired } from './decision-rules';
 
 export function describeDecision(outcome: DecisionOutcome): string {
   switch (outcome.kind) {
@@ -141,8 +142,6 @@ export function conflictOutcome(
       by: approval.decidedBy?.name ?? null,
     };
   }
-  if (approval.status === 'expired' || Date.parse(approval.expiresAt) <= now) {
-    return { kind: 'expired' };
-  }
+  if (hasExpired(approval, now)) return { kind: 'expired' };
   return found.status === 'closed' ? { kind: 'closed' } : { kind: 'not_decidable' };
 }

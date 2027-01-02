@@ -74,12 +74,16 @@ export const Available: Story = {};
 
 export const Approving: Story = { args: { panel: { sending: 'approve', busy: true } } };
 
-export const RejectOnly: Story = { args: { panel: { standing: { kind: 'reject_only' } } } };
+export const RejectOnly: Story = {
+  args: { panel: { standing: { kind: 'reject_only', requiredRole: 'tier2' } } },
+};
 
-export const OwnRequest: Story = { args: { panel: { standing: { kind: 'own' } } } };
+export const OwnRequest: Story = {
+  args: { panel: { standing: { kind: 'own', requiredRole: 'tier2' } } },
+};
 
 export const AlreadyDecided: Story = {
-  args: { panel: { standing: { kind: 'closed', why: 'Already decided.' } } },
+  args: { panel: { standing: { kind: 'closed', reason: 'already_decided' } } },
 };
 
 /** The server gave no effect, so nothing can be approved. */

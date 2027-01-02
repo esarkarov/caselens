@@ -25,7 +25,7 @@ import {
 import { useApprovals } from '../hooks/use-approvals';
 import type { AskedDecision } from '../models/asked-decision';
 import type { DecisionOutcome } from '../models/decision-outcome';
-import type { Person } from '../utils/decision-standing';
+import type { SignedInPerson } from '../models/signed-in-person';
 import { describeDecision, describeTypedReason, toneOfDecision } from '../utils/explain-decision';
 import { QUEUE_TABS, tabAddress, tabOf } from '../utils/queue-tabs';
 import { DecisionDialogs } from './decision-dialogs';
@@ -66,7 +66,7 @@ function TypedReason({ notice }: Readonly<{ notice: DecisionNotice | null }>) {
 
 export interface ApprovalQueueProps {
   /** Who is signed in, or undefined until the server says. */
-  readonly person: Person | undefined;
+  readonly person: SignedInPerson | undefined;
   /** Set when the server could not say who is signed in. */
   readonly personProblem: LoadProblem | null;
 }

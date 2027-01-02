@@ -154,7 +154,7 @@ Today some words differ, and they change only by the owner's decision: the rejec
 A refactoring that keeps the behaviour:
 
 1. Missing tests come first, in their own commit, and are green on the old code. A test for an approved change of behaviour comes with the change.
-2. No assertion of an existing test changes. An import path may.
+2. The assertions of an existing test stay: inputs, expected values and their number. Only an import path or the name of a function, type or field may change, also the name of a field in an expected object (owner, 2 January 2027).
 3. The outer tests stay, also when the new unit has its own. They prove the wiring.
 4. An error that is found is written down and corrected later, in its own commit.
 

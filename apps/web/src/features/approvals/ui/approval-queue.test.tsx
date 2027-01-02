@@ -13,7 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { POLL_INTERVAL_MS } from '../hooks/use-approvals';
-import type { Person } from '../utils/decision-standing';
+import type { SignedInPerson } from '../models/signed-in-person';
 import { ApprovalQueue, type ApprovalQueueProps } from './approval-queue';
 
 const address = vi.hoisted(() => {
@@ -151,7 +151,7 @@ const server: {
   policies: () => [500, {}],
 };
 
-const MANAGER: Person = { userId: globalThis.crypto.randomUUID(), role: 'manager' };
+const MANAGER: SignedInPerson = { userId: globalThis.crypto.randomUUID(), role: 'manager' };
 
 const policy = (patch: Partial<PolicyVersionSummary> = {}): PolicyVersionSummary => ({
   id: newId('policyVersion'),

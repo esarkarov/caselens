@@ -1,6 +1,6 @@
 # Web refactoring roadmap
 
-**Status:** The folder migration ended on 29 December 2026, and batch 12 on 30 December 2026. The approved work on the engineering standard and the closing review M17b ended on 31 December 2026, so the web architecture is finished. The owner approved this roadmap on 28 December 2026 and then each batch.
+**Status:** The folder migration ended on 29 December 2026, and batch 12 on 30 December 2026. The approved work on the engineering standard and the closing review M17b ended on 31 December 2026, so the folders and layers of the web architecture are finished. Since 2 January 2027 the features are refactored inside, one after another, names included; approvals is the first. The owner approved this roadmap on 28 December 2026 and then each batch.
 **Read it for:** what was done, the rules for a later move, and what comes next. Where a file goes is in the [standard](folder-and-coding-standard.md).
 
 ## 1. Result
@@ -24,6 +24,7 @@ Every feature and every entity in `apps/web/src`, and `shared/`, has the [approv
 | 11   | M17c, the polish after the closing review                                 | Done on 31 December 2026          |
 | 12   | Phase 7 from P7-S7, then Phase 8                                          | Open; each needs its own approval |
 | 13   | `components/` of every feature and entity becomes `ui/`                   | Done on 2 January 2027            |
+| 14   | Each feature inside: responsibilities, rules and names. First: approvals  | Open; each needs its own approval |
 
 ## 3. Rules for a later move
 
@@ -31,11 +32,11 @@ Every feature and every entity in `apps/web/src`, and `shared/`, has the [approv
 2. Read every affected source file and its tests before proposing the move.
 3. Pure moves, extractions that keep behaviour, and intended behaviour changes are separate changes.
 4. Behaviour, API contracts, query keys, cache behaviour, accessibility, wording and design stay as they are.
-5. Every existing test assertion stays. A new independent unit gets its own tests.
+5. Every existing test assertion stays; [only names in it may change](engineering-standard.md#9-tests). A new independent unit gets its own tests.
 6. **A change that moves a file also moves its protection.** The dependency rule, its planted violation and every test that reads the file by path change with it. No file may lose a rule without the owner's approval.
 7. Command safety stays: idempotency keys, protection against double clicks, conflict handling, safe retries, uncertain outcomes, server re-reads and typed reasons.
 8. No dependency, global store, API, database, contract, catalog, renderer or CI change without its own approval.
-9. No empty folders, no files for a single trivial function, no mechanical renames.
+9. No empty folders, no files for a single trivial function, no mechanical renames: each new name has its own reason in the approved plan.
 10. Afterwards, search for the old paths, also in documents, comments and `vi.mock`.
 
 ### Protection that would disappear without a report

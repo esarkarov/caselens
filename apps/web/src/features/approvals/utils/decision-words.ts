@@ -1,6 +1,16 @@
 import type { ActionId, ApprovalItem } from '@caselens/contracts';
 
+import type { ClosedReason } from '../models/decision-standing';
 import { refundRequestOf } from './refund-request';
+
+const CLOSED_REASON_WORDS: Readonly<Record<ClosedReason, string>> = {
+  no_approval: 'This request has no approval to decide.',
+  already_answered: 'The server already answered for this request.',
+  expired: 'Expired. It can no longer be decided.',
+  already_decided: 'Already decided.',
+};
+
+export const describeClosedReason = (reason: ClosedReason): string => CLOSED_REASON_WORDS[reason];
 
 interface KindWords {
   readonly noun: string;

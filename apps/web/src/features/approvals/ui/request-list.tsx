@@ -10,7 +10,8 @@ import { RequestProblem } from '@/shared/ui/request-problem';
 
 import type { SentDecision } from '../hooks/use-approval-decision';
 import type { AskedDecision } from '../models/asked-decision';
-import { standingOf, type Person } from '../utils/decision-standing';
+import type { SignedInPerson } from '../models/signed-in-person';
+import { standingOf } from '../utils/decision-rules';
 import { inOrder } from '../utils/queue-order';
 import type { QueueTab } from '../utils/queue-tabs';
 import { settledText, waitingText } from '../utils/queue-words';
@@ -31,7 +32,7 @@ export interface RequestListProps {
   readonly answer: ListApprovalsResponse | undefined;
   readonly queueProblem: LoadProblem | null;
   /** Who is signed in, or undefined until the server says. */
-  readonly person: Person | undefined;
+  readonly person: SignedInPerson | undefined;
   readonly personProblem: LoadProblem | null;
   /** Undefined also when the limits could not be read; a card then leaves them out. */
   readonly policies: readonly PolicyVersionSummary[] | undefined;

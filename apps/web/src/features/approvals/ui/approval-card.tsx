@@ -9,7 +9,9 @@ import { unbroken } from '@/shared/ui/unbroken';
 import { formatMinor } from '@/shared/utils/money';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
-import { earlierRefundsText, needOf, policyOfRequest } from '../utils/approval-need';
+import { describeApprovalNeed, describeEarlierRefunds } from '../utils/approval-need';
+import { policyOfRequest } from '../utils/approver-rules';
+import { decidedApprovalOf } from '../utils/decision-rules';
 import { describeResult } from '../utils/explain-decision';
 import { refundRequestOf } from '../utils/refund-request';
 import { AuthoredPart } from './authored-part';
@@ -81,23 +83,24 @@ function Policy({
   item,
   policies,
 }: Readonly<{ item: ApprovalItem; policies: readonly PolicyVersionSummary[] | undefined }>) {
-  const { approval, actionId } = item.action;
-  if (approval !== null && approval.status !== 'pending') {
+  const { action } = item;
+  const decided = decidedApprovalOf(action);
+  if (decided !== null) {
     return (
       <AuthoredPart author="policy" detail="Needed role">
-        <p>Needed approval by {ROLE_WORDS[approval.requiredRole]}.</p>
+        <p>Needed approval by {ROLE_WORDS[decided.requiredRole]}.</p>
       </AuthoredPart>
     );
   }
-  const policy = actionId === 'issueRefund' ? policyOfRequest(policies, item.action) : null;
-  const earlier = earlierRefundsText(item);
+  const policy = action.actionId === 'issueRefund' ? policyOfRequest(policies, action) : null;
+  const earlier = describeEarlierRefunds(item);
   return (
     <AuthoredPart
       author="policy"
       detail={policy === null ? 'Needed role' : `Refund limits, v${String(policy.version)}`}
     >
       <h3 className="text-passage-heading">Why it needs approval</h3>
-      <p>{needOf(item, policy)}</p>
+      <p>{describeApprovalNeed(item, policy)}</p>
       {earlier === null ? null : <p className="mt-1.5 font-semibold">{earlier}</p>}
     </AuthoredPart>
   );
@@ -106,7 +109,7 @@ function Policy({
 function Request({ item }: Readonly<{ item: ApprovalItem }>) {
   const { action } = item;
   const { approval, requestedBy } = action;
-  const decided = approval !== null && approval.status !== 'pending' ? approval : null;
+  const decided = decidedApprovalOf(action);
   const withdrawn = decided?.decidedBy?.userId === requestedBy.userId;
   const reason = decided?.reason ?? action.decisionReason;
   return (

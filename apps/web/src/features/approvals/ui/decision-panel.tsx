@@ -6,9 +6,9 @@ import { useId, type ReactNode } from 'react';
 import { cn } from '@/shared/ui/cn';
 import { Button } from '@/shared/ui/button';
 
-import { deciderWords } from '../utils/approval-need';
-import type { DecisionStanding } from '../utils/decision-standing';
-import { decisionWords } from '../utils/decision-words';
+import type { DecisionStanding } from '../models/decision-standing';
+import { approverWords } from '../utils/approval-need';
+import { decisionWords, describeClosedReason } from '../utils/decision-words';
 import { CaseLink } from './case-link';
 
 export interface DecisionPanelProps {
@@ -62,15 +62,14 @@ export function DecisionPanel({
   if (standing.kind === 'closed') {
     return (
       <Panel title="No decision to make" active={false}>
-        <p>{standing.why}</p>
+        <p>{describeClosedReason(standing.reason)}</p>
       </Panel>
     );
   }
-  const required = action.approval?.requiredRole ?? 'manager';
   if (standing.kind === 'own') {
     return (
       <Panel title="You sent this request" active={false}>
-        <p>Someone else has to decide it: {deciderWords(required)}.</p>
+        <p>Someone else has to decide it: {approverWords(standing.requiredRole)}.</p>
         <p>
           To withdraw it, open case <CaseLink item={item} /> and choose “Reject this request” under
           Requests.
@@ -99,7 +98,9 @@ export function DecisionPanel({
           {words.approve}
         </Button>
       ) : (
-        <p className="font-semibold text-ink">Only {deciderWords(required)} can approve it.</p>
+        <p className="font-semibold text-ink">
+          Only {approverWords(standing.requiredRole)} can approve it.
+        </p>
       )}
       <Button
         variant="outline"
