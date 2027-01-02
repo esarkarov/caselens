@@ -8,8 +8,8 @@ import { isFinalAnswer } from '@/shared/api-client';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
-import type { SentDecision } from '../hooks/use-approval-decision';
 import type { AskedDecision } from '../models/asked-decision';
+import type { DecisionInFlight } from '../models/decision-in-flight';
 import type { SignedInPerson } from '../models/signed-in-person';
 import { standingOf } from '../utils/decision-rules';
 import { inOrder } from '../utils/queue-order';
@@ -41,7 +41,7 @@ export interface RequestListProps {
   readonly now: number;
   /** Approvals that the server already answered for. */
   readonly settled: ReadonlySet<string>;
-  readonly sending: SentDecision | null;
+  readonly sending: DecisionInFlight | null;
   readonly onAsk: (asked: AskedDecision) => void;
   /** Takes the focus of "Try again" when it leaves the page. */
   readonly panel: RefObject<HTMLElement | null>;

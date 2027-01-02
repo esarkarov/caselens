@@ -120,7 +120,7 @@ describe('useApprovalDecision', () => {
         expect(result.current.notice).toEqual({
           id: 2,
           outcome: { kind: 'unexpected' },
-          item,
+          approvalRequest: item,
           typedReason,
         });
         expect(result.current.sending).toBeNull();

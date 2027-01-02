@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ApiContractError, ApiError } from '@/shared/api-client';
 
-import { refusedOutcome } from './decision-error';
+import { classifyDecisionError } from './decision-error';
 
 const answered = (status: number, code: string, message = 'Refused') =>
   new ApiError(status, { error: { code, message, requestId: 'r' } });
@@ -10,7 +10,7 @@ const answered = (status: number, code: string, message = 'Refused') =>
 const denied = (reason: string) =>
   answered(403, 'action_denied', `The action was denied: ${reason}`);
 
-describe('refusedOutcome', () => {
+describe('classifyDecisionError', () => {
   it.each([
     [
       'an answer that breaks the contract',
@@ -43,20 +43,20 @@ describe('refusedOutcome', () => {
     ['a 504 of a proxy', new ApiError(504, null), 'result_not_known'],
     ['a status that no rule names', new ApiError(418, null), 'unreached'],
   ] as const)('reads %s', (_, error, kind) => {
-    expect(refusedOutcome(error)).toEqual({ kind });
+    expect(classifyDecisionError(error)).toEqual({ kind });
   });
 
   it.each([
     [30, 'in 30 seconds'],
     [null, 'in a moment'],
   ])('reads a 429 with a wait of %s seconds', (seconds, wait) => {
-    expect(refusedOutcome(new ApiError(429, null, seconds))).toEqual({
+    expect(classifyDecisionError(new ApiError(429, null, seconds))).toEqual({
       kind: 'rate_limited',
       wait,
     });
   });
 
   it('leaves a 409 to a fresh read of the request', () => {
-    expect(refusedOutcome(answered(409, 'conflict'))).toBe('conflict');
+    expect(classifyDecisionError(answered(409, 'conflict'))).toBe('conflict');
   });
 });

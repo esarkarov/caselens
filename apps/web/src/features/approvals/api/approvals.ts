@@ -32,8 +32,13 @@ export const approvalsQuery = (status: ApprovalStatus) =>
     staleTime: 0,
   });
 
-export const decideApproval = (approvalId: string, request: ApprovalDecisionRequest) =>
-  apiSend('POST', `/approvals/${encodeURIComponent(approvalId)}/decision`, request, ActionResponse);
+export const decideApproval = (approvalId: string, decisionRequest: ApprovalDecisionRequest) =>
+  apiSend(
+    'POST',
+    `/approvals/${encodeURIComponent(approvalId)}/decision`,
+    decisionRequest,
+    ActionResponse,
+  );
 
 export const readSessionActions = (sessionId: string) =>
   apiGet(`/sessions/${encodeURIComponent(sessionId)}/actions`, SessionActionsResponse);

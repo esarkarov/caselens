@@ -14,39 +14,20 @@ import { Message } from '@/shared/ui/message';
 import { Notice } from '@/shared/ui/notice';
 import { RequestProblem } from '@/shared/ui/request-problem';
 import { TabList } from '@/shared/ui/tab-list';
-import { titleAndDetail } from '@/shared/utils/title-and-detail';
 
 import { isRefused } from '../api/approvals';
-import {
-  useApprovalDecision,
-  type DecisionNotice,
-  type SentDecision,
-} from '../hooks/use-approval-decision';
+import { useApprovalDecision } from '../hooks/use-approval-decision';
 import { useApprovals } from '../hooks/use-approvals';
 import type { AskedDecision } from '../models/asked-decision';
-import type { DecisionOutcome } from '../models/decision-outcome';
+import type { DecisionNotice } from '../models/decision-notice';
 import type { SignedInPerson } from '../models/signed-in-person';
-import { describeDecision, describeTypedReason, toneOfDecision } from '../utils/explain-decision';
+import { createDecisionFeedback } from '../utils/decision-feedback';
+import { describeTypedReason } from '../utils/explain-decision';
 import { QUEUE_TABS, tabAddress, tabOf } from '../utils/queue-tabs';
 import { DecisionDialogs } from './decision-dialogs';
 import { RequestList, type LoadProblem } from './request-list';
 
 const TABS = QUEUE_TABS.map(({ status, label }) => ({ key: status, label }));
-
-const noticeOf = ({ id, outcome, item }: DecisionNotice, sending: SentDecision | null) => {
-  const text = (of: DecisionOutcome) =>
-    [describeDecision(of), item.action.summary].filter(Boolean).join(' ');
-  return {
-    id,
-    tone: toneOfDecision(outcome),
-    text: text(outcome),
-    roomFor:
-      outcome.kind === 'sending'
-        ? titleAndDetail(text({ kind: sending?.decision === 'reject' ? 'rejected' : 'executed' }))
-            .detail
-        : undefined,
-  };
-};
 
 /** The height of the tabs, as in `approvals-loading.tsx`, so that every message stands alike. */
 const TabsSpace = () => <div aria-hidden="true" className="h-11.25" />;
@@ -142,7 +123,10 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
             router.push(tabAddress(next), { scroll: false });
           }}
         />
-        <Notice label="Decision result" notice={notice && noticeOf(notice, sending)} />
+        <Notice
+          label="Decision result"
+          notice={notice && createDecisionFeedback(notice, sending)}
+        />
         <TypedReason notice={notice} />
         <div
           ref={panel}

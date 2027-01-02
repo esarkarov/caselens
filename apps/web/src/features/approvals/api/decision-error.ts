@@ -10,7 +10,7 @@ import {
 import type { DecisionOutcome } from '../models/decision-outcome';
 
 /** Maps a failed decision; a `409` needs a fresh read of the request to say what happened. */
-export function refusedOutcome(error: unknown): DecisionOutcome | 'conflict' {
+export function classifyDecisionError(error: unknown): DecisionOutcome | 'conflict' {
   if (error instanceof ApiContractError) return { kind: 'server_error' };
   if (!(error instanceof ApiError)) return { kind: 'unreached' };
   const wait = tooManyRequestsWait(error);

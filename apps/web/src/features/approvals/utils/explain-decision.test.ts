@@ -1,60 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import type { DecisionOutcome } from '../models/decision-outcome';
 import { createApprovalRequest } from '../testing/approval-request';
 import {
   describeDecision,
   describeResult,
   describeTypedReason,
-  recordedOutcome,
-  settlesRequest,
   toneOfDecision,
 } from './explain-decision';
-
-type OutcomeKind = DecisionOutcome['kind'];
-
-/** Every kind once, so a new one doesn't compile until this table names it. */
-const SETTLES: {
-  readonly [Kind in OutcomeKind]: readonly [Extract<DecisionOutcome, { kind: Kind }>, boolean];
-} = {
-  sending: [{ kind: 'sending' }, false],
-  executed: [{ kind: 'executed' }, true],
-  executing: [{ kind: 'executing' }, true],
-  failed: [{ kind: 'failed' }, true],
-  rejected: [{ kind: 'rejected' }, true],
-  denied: [{ kind: 'denied', reason: null }, true],
-  self_approval: [{ kind: 'self_approval' }, false],
-  approver_limit: [{ kind: 'approver_limit' }, false],
-  refused: [{ kind: 'refused' }, false],
-  forbidden: [{ kind: 'forbidden' }, false],
-  not_verified: [{ kind: 'not_verified' }, false],
-  signed_out: [{ kind: 'signed_out' }, false],
-  gone: [{ kind: 'gone' }, true],
-  invalid: [{ kind: 'invalid' }, false],
-  already_decided: [{ kind: 'already_decided', decision: 'approved', by: null }, true],
-  expired: [{ kind: 'expired' }, true],
-  closed: [{ kind: 'closed' }, true],
-  not_decidable: [{ kind: 'not_decidable' }, true],
-  rate_limited: [{ kind: 'rate_limited', wait: 'in a moment' }, false],
-  result_not_known: [{ kind: 'result_not_known' }, false],
-  server_error: [{ kind: 'server_error' }, false],
-  unexpected: [{ kind: 'unexpected' }, false],
-  unreached: [{ kind: 'unreached' }, false],
-};
-
-describe('settlesRequest', () => {
-  it.each(Object.values(SETTLES))('of %o is %s', (outcome, expected) => {
-    expect(settlesRequest(outcome)).toBe(expected);
-  });
-});
+import { settlesRequest } from './outcome-rules';
 
 describe('a stored record', () => {
   const recordWith = (status: 'pending_approval' | 'expired' | 'executed' | 'denied') =>
     createApprovalRequest({ action: { status } }).action;
-
-  it('that still waits after a decision means that the server refused the decision', () => {
-    expect(recordedOutcome(recordWith('pending_approval'))).toEqual({ kind: 'refused' });
-  });
 
   it.each([
     ['pending_approval', 'In progress. The result is not known yet.'],

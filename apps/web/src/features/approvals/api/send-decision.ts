@@ -7,12 +7,12 @@ import type {
 } from '@caselens/contracts';
 
 import type { DecisionOutcome } from '../models/decision-outcome';
-import { conflictOutcome, recordedOutcome } from '../utils/explain-decision';
+import { mapRecordToOutcome, resolveDecisionConflict } from '../utils/outcome-rules';
 
 export interface SendDecisionPorts {
   readonly decide: (
     approvalId: string,
-    request: ApprovalDecisionRequest,
+    decisionRequest: ApprovalDecisionRequest,
   ) => Promise<ActionResponse>;
   /** Both reads skip the cache: after a conflict only the server knows. */
   readonly readActions: (sessionId: string) => Promise<SessionActionsResponse>;
@@ -23,21 +23,21 @@ export interface SendDecisionPorts {
 
 export async function sendDecision(
   ports: SendDecisionPorts,
-  item: ApprovalItem,
+  approvalRequest: ApprovalItem,
   approvalId: string,
-  request: ApprovalDecisionRequest,
+  decisionRequest: ApprovalDecisionRequest,
 ): Promise<DecisionOutcome> {
   try {
-    return recordedOutcome((await ports.decide(approvalId, request)).action);
+    return mapRecordToOutcome((await ports.decide(approvalId, decisionRequest)).action);
   } catch (error) {
     const refused = ports.refusedOutcome(error);
     if (refused !== 'conflict') return refused;
     try {
-      const [fresh, found] = await Promise.all([
-        ports.readActions(item.action.sessionId),
-        ports.readCase(item.caseId),
+      const [sessionActions, currentCase] = await Promise.all([
+        ports.readActions(approvalRequest.action.sessionId),
+        ports.readCase(approvalRequest.caseId),
       ]);
-      return conflictOutcome(item, fresh, found, ports.now());
+      return resolveDecisionConflict(approvalRequest, sessionActions, currentCase, ports.now());
     } catch {
       return { kind: 'not_decidable' };
     }

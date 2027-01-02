@@ -1,4 +1,4 @@
-import type { ActionRecord, ApprovalItem, Case, SessionActionsResponse } from '@caselens/contracts';
+import type { ActionRecord } from '@caselens/contracts';
 
 import { DENIAL_WORDS } from '@/shared/constants/action-words';
 import {
@@ -9,7 +9,7 @@ import {
 import type { NoticeTone } from '@/shared/models/tone';
 
 import type { DecisionOutcome } from '../models/decision-outcome';
-import { hasExpired } from './decision-rules';
+import { isOutcomeUnknown, mapRecordToOutcome } from './outcome-rules';
 
 export function describeDecision(outcome: DecisionOutcome): string {
   switch (outcome.kind) {
@@ -64,17 +64,10 @@ export function describeDecision(outcome: DecisionOutcome): string {
   }
 }
 
-/** The decision may have arrived all the same. */
-const isUnknown = ({ kind }: DecisionOutcome): boolean =>
-  kind === 'result_not_known' ||
-  kind === 'server_error' ||
-  kind === 'unexpected' ||
-  kind === 'unreached';
-
 /** What to say about the reason typed for a rejection, or null when there is nothing to copy. */
 export function describeTypedReason(outcome: DecisionOutcome): string | null {
   if (outcome.kind === 'sending' || outcome.kind === 'rejected') return null;
-  return isUnknown(outcome)
+  return isOutcomeUnknown(outcome)
     ? 'It is not known whether your reason was saved. You can copy it.'
     : 'The reason you typed was not saved. You can copy it.';
 }
@@ -83,7 +76,7 @@ export function describeTypedReason(outcome: DecisionOutcome): string | null {
 export function toneOfDecision(outcome: DecisionOutcome): NoticeTone {
   if (outcome.kind === 'sending') return 'sending';
   if (outcome.kind === 'executed') return 'success';
-  if (isUnknown(outcome)) return 'warning';
+  if (isOutcomeUnknown(outcome)) return 'warning';
   return outcome.kind === 'executing' ||
     outcome.kind === 'rejected' ||
     outcome.kind === 'already_decided'
@@ -91,57 +84,10 @@ export function toneOfDecision(outcome: DecisionOutcome): NoticeTone {
     : 'problem';
 }
 
-/** After these answers the request takes no other decision, even before the queue is read again. */
-export const settlesRequest = (outcome: DecisionOutcome): boolean =>
-  outcome.kind === 'executed' ||
-  outcome.kind === 'executing' ||
-  outcome.kind === 'failed' ||
-  outcome.kind === 'rejected' ||
-  outcome.kind === 'denied' ||
-  outcome.kind === 'gone' ||
-  outcome.kind === 'already_decided' ||
-  outcome.kind === 'expired' ||
-  outcome.kind === 'closed' ||
-  outcome.kind === 'not_decidable';
-
-export function recordedOutcome(record: ActionRecord): DecisionOutcome {
-  switch (record.status) {
-    case 'executed':
-    case 'executing':
-    case 'failed':
-    case 'rejected':
-    case 'expired':
-      return { kind: record.status };
-    case 'denied':
-      return { kind: 'denied', reason: record.denialReason };
-    case 'pending_approval':
-      return { kind: 'refused' };
-  }
-}
-
 /** What became of a request that is no longer waiting, for the page and not for one decision. */
 export function describeResult(record: ActionRecord): string {
   if (record.status === 'expired') return 'Expired. Nobody decided it in time, and nothing ran.';
   return describeDecision(
-    record.status === 'pending_approval' ? { kind: 'executing' } : recordedOutcome(record),
+    record.status === 'pending_approval' ? { kind: 'executing' } : mapRecordToOutcome(record),
   );
-}
-
-export function conflictOutcome(
-  item: ApprovalItem,
-  fresh: SessionActionsResponse,
-  found: Case,
-  now: number,
-): DecisionOutcome {
-  const approval = fresh.actions.find((action) => action.id === item.action.id)?.approval;
-  if (!approval) return { kind: 'not_decidable' };
-  if (approval.status === 'approved' || approval.status === 'rejected') {
-    return {
-      kind: 'already_decided',
-      decision: approval.status,
-      by: approval.decidedBy?.name ?? null,
-    };
-  }
-  if (hasExpired(approval, now)) return { kind: 'expired' };
-  return found.status === 'closed' ? { kind: 'closed' } : { kind: 'not_decidable' };
 }
