@@ -12,10 +12,9 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { POLL_INTERVAL_MS } from '../hooks/use-approvals';
-import type { Approval } from '../models/approval';
-import type { SignedInPerson } from '../models/signed-in-person';
-import { createApprovalRequest } from '../testing/approval-request';
+import { POLL_INTERVAL_MS } from '../hooks/use-approvals-query';
+import type { SignedInPerson } from '../models/decision';
+import { createApprovalItem, type ApprovalRecord } from '../testing/approval-request';
 import { ApprovalQueue, type ApprovalQueueProps } from './approval-queue';
 
 const address = vi.hoisted(() => {
@@ -47,12 +46,12 @@ vi.mock('next/navigation', async () => {
 
 type Answer = readonly [number, unknown];
 
-interface Sent {
-  readonly method: string;
-  readonly path: string;
-  readonly search: string;
-  readonly body: unknown;
-}
+type Sent = Readonly<{
+  method: string;
+  path: string;
+  search: string;
+  body: unknown;
+}>;
 
 const HOUR_MS = 3_600_000;
 const inHours = (hours: number) => new Date(Date.now() + hours * HOUR_MS).toISOString();
@@ -64,9 +63,13 @@ const NONE_WAITING = 'No request is waiting.';
 const request = (
   summary: string | null,
   args: ActionRecord['args'],
-  patch: { action?: Partial<ActionRecord>; approval?: Partial<Approval>; caseRef?: string } = {},
+  patch: {
+    action?: Partial<ActionRecord>;
+    approval?: Partial<ApprovalRecord>;
+    caseRef?: string;
+  } = {},
 ): ApprovalItem =>
-  createApprovalRequest({
+  createApprovalItem({
     caseRef: patch.caseRef ?? 'HG-1002',
     action: { args, summary, ...patch.action },
     approval: { expiresAt: inHours(20), ...patch.approval },
@@ -81,7 +84,7 @@ const large = () =>
     { caseRef: 'HG-1005' },
   );
 
-const approvalOf = (approvalRequest: ApprovalItem): Approval => {
+const approvalOf = (approvalRequest: ApprovalItem): ApprovalRecord => {
   if (approvalRequest.action.approval === null) throw new Error('The request has no approval');
   return approvalRequest.action.approval;
 };
@@ -573,7 +576,6 @@ describe('ApprovalQueue', () => {
         observer?.disconnect();
       });
 
-      /** Every live region that appears in the panel or changes its words, in order. */
       function listen(): string[] {
         const heard: string[] = [];
         const known = new WeakMap<Element, string>();
@@ -608,7 +610,6 @@ describe('ApprovalQueue', () => {
         }
       }
 
-      /** An answer that takes a moment, or the page never gets to show that it loads. */
       const slowly = (answer: Answer) => async () => {
         await new Promise((resolve) => {
           setTimeout(resolve, 10);
@@ -818,7 +819,6 @@ describe('ApprovalQueue', () => {
         expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([
           'GET /api/v1/approvals',
           'GET /api/v1/policies',
-          // This page has no CSRF cookie yet, so the client asks for one.
           'GET /api/v1/me',
           `POST /api/v1/approvals/${approvalOf(approvalRequest).id}/decision`,
           'GET /api/v1/approvals',
@@ -1163,9 +1163,9 @@ describe('ApprovalQueue', () => {
   describe('the tabs', () => {
     const tab = (name: string) => screen.getByRole('tab', { name });
     const decided = (
-      status: Approval['status'],
+      status: ApprovalRecord['status'],
       action: Partial<ActionRecord>,
-      approval: Partial<Approval> = {},
+      approval: Partial<ApprovalRecord> = {},
     ) =>
       small({
         action,

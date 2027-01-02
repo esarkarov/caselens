@@ -4,61 +4,70 @@ The page where `tier2` and `manager` decide requests above the requester's limit
 
 Public entry: `SignedInApprovalQueue` and `ApprovalsLoading` for the page, `useWaitingCount` for the navigation.
 
+## How data flows
+
+```text
+API → mapper → repository → hook → component
+```
+
+| Folder          | Holds                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| `api/`          | `approvalsApi`: the HTTP requests, each answer checked against its contract                |
+| `mappers/`      | From the server's shape to `ApprovalRequest`, and from an answer or an error to an outcome |
+| `repositories/` | `approvalsRepository`: joins requests and mappers, and holds the steps of one decision     |
+| `hooks/`        | Everything of TanStack Query, and the state of the page                                    |
+| `models/`       | The feature's own types                                                                    |
+| `utils/`        | Pure rules and the sentences that depend on them: `approval-policy`, `decision`, `queue`   |
+| `constants/`    | Tables of words, the tabs, and the layout that a card, its panel and the skeleton share    |
+| `ui/`           | One component per file                                                                     |
+| `testing/`      | `createApprovalItem` (the server's shape) and `createApprovalRequest` (the same, mapped)   |
+
+- **Reading:** `useApprovalsQueue` → `useApprovalsQuery` → `approvalsRepository.getApprovals`. It reads again every 10 seconds.
+- **Counting:** `useWaitingCount` uses the same query and cache entry, and never polls. It leaves out the person's own requests; the count on the page includes them.
+- **Deciding:** `DecisionControls` → `DecisionDialogs` → `useApprovalDecision` → `useSubmitDecisionMutation` → `approvalsRepository.submitDecision` → an outcome → `createDecisionMessage`. Then the queue is read again.
+
+Only `api/`, `mappers/`, `repositories/` and `testing/` know the server's shape. `pnpm check:boundaries` and `pnpm lint` check the direction.
+
 ## Words used here
 
-- **Approval request:** one action that waits for a decision, or that had one (`ApprovalItem` of the contract).
 - **Standing:** what the signed-in person can do with a request.
 - **Unconfirmed decision:** started, with its dialog open. **Decision in flight:** sent, without an answer.
 - **Outcome:** what became of a decision. **Notice:** an outcome to announce, with its request.
 
-## Folders
-
-| Folder       | Holds                                                                                          |
-| ------------ | ---------------------------------------------------------------------------------------------- |
-| `api/`       | Requests and query options, the steps of one decision, and how a failed decision is classified |
-| `hooks/`     | Polling, sending one decision at a time, the focus of the panel, the waiting count             |
-| `models/`    | State types that several files share                                                           |
-| `utils/`     | Rules, and the words for them, in separate files                                               |
-| `ui/`        | The page, its list, and the parts of a request                                                 |
-| `constants/` | The layout classes that the card, the panel and the skeleton share                             |
-| `testing/`   | The builder of a valid request, for tests and stories                                          |
-
-## Data flow
-
-- **Reading:** `approvalsQuery` → `useApprovals` (every 10 seconds, as one `QueueReading`) → `ApprovalQueue` → `RequestList`, which calls `deriveQueueRows` (order and standing) → `ApprovalCard` and `DecisionPanel`.
-- **Deciding:** `DecisionPanel` → `DecisionDialogs` → `useApprovalDecision` → `sendDecision` → an outcome from `outcome-rules.ts` → `createDecisionMessage` → the message. Then the queue is read again.
-- **Counting:** `useWaitingCount` uses the query of the Waiting tab and never polls. It leaves out the person's own requests; the count on the page includes them.
-
 ## Where a change belongs
 
-| Change                                                | File                                                                                                                         |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Who may approve, or which policy applies              | `utils/approver-rules.ts`                                                                                                    |
-| Which controls a person gets, or what "withdrawn" is  | `utils/decision-rules.ts`                                                                                                    |
-| What a stored record or a conflict means              | `utils/outcome-rules.ts`                                                                                                     |
-| What a failed decision means                          | `api/decision-error.ts`                                                                                                      |
-| What a refused read of the queue means                | `api/approvals.ts`                                                                                                           |
-| The order, the count, or a request that left the list | `utils/queue-order.ts`, `utils/queue-rows.ts`                                                                                |
-| A sentence about an outcome                           | `utils/outcome-words.ts`                                                                                                     |
-| The announced message: its tone and what it joins     | `utils/decision-message.ts`                                                                                                  |
-| A sentence or a label of the panel or a dialog        | `utils/decision-control-words.ts`                                                                                            |
-| A sentence about the needed role or the limits        | `utils/approval-need.ts`                                                                                                     |
-| A sentence of a tab or a count                        | `utils/queue-tabs.ts`, `utils/queue-words.ts`                                                                                |
-| A new part of a request                               | Its own `ui/request-<part>.tsx` with `AuthoredPart`, placed in `approval-card.tsx`; its shape goes in `request-skeleton.tsx` |
-
-A function that returns a sentence starts with `describe`, and one that returns a short label ends with `Label`. `describeDecisionControls` returns all words of the controls together. A rule returns a reason or a kind, never a sentence. `api/` and the decision hook use rules and no words.
+| Change                                               | File                                                                                      |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| A request or its address                             | `api/approvals-api.ts`                                                                    |
+| A value of a request that depends only on its record | `mappers/approval-request-mapper.ts`                                                      |
+| What a stored record, an error or a conflict means   | `mappers/decision-outcome-mapper.ts`                                                      |
+| The steps of a decision                              | `repositories/approvals-repository.ts`                                                    |
+| Who may approve, the limits, and why                 | `utils/approval-policy.ts`                                                                |
+| Who gets which controls, and what an outcome implies | `utils/decision.ts`                                                                       |
+| The order, the count, a tab, or a refused read       | `utils/queue.ts`                                                                          |
+| A fixed sentence                                     | `constants/decision-words.ts`, `constants/queue-tabs.ts`                                  |
+| A new part of a request                              | Its own `ui/request-<part>.tsx`, placed in `approval-card.tsx` and `request-skeleton.tsx` |
 
 ## What must never change
 
 - **The server decides.** Roles, limits and expiry are used here only to choose what to show.
-- **One decision at a time, never sent again automatically.** The guard in `useApprovalDecision` opens only after the queue was read again.
 - **After a `409`,** the actions and the case are read past the cache. If a read fails, the answer is "can no longer be decided", never a success.
-- **An unknown result** (`isOutcomeUnknown`: no answer, `500`, `502` to `504`, a broken answer, an unexpected error) is a warning that asks the person to check first. It is never shown as done or as failed.
-- **A typed reason is private.** It stays in memory until the next decision, and is not shown after a `401`.
+- **An unknown result** is a warning that asks the person to check first. It is never shown as done or as failed.
 - **Text of the model is not shown.** A card has stored fields and the summary that the server wrote.
-- **The focus:** both dialogs and the live regions stay mounted, and the effect in `use-panel-focus.ts` has no dependency list, because it must look after every drawing.
-- **A failed first read** is announced once, not at every poll.
 - **A first page is not the whole list:** it keeps the server's order, and a missing request is not taken as decided.
-- **The layout classes stay out of component files.** From a `'use client'` file, a Server Component gets a reference and not the string.
+
+## Traps
+
+The code has no comments, so these are the places where a simpler version would be wrong. A test protects each one unless it says otherwise.
+
+- **`usePanelFocus`:** the effect has no dependency list, because only a look after every render notices that the focused element has gone.
+- **`DecisionDialogs`:** Cancel stands first and takes the focus, so a held Enter key does not approve. Both dialogs stay mounted.
+- **`QueueRefusal`:** the typed reason is shown after a `403` and not after a `401`, because the session has ended and the reason is private.
+- **Live regions:** "Decision result" and "Queue" stay mounted, or a screen reader misses the change. `Notice` needs a new `id` for each message.
+- **`useApprovalsQueue`:** TanStack Query forgets an error when a poll starts. The hook keeps it, so the same failure is announced once.
+- **`useSubmitDecisionMutation`:** `retry: false`, because a decision is never repeated automatically; `networkMode: 'always'`, because it must not wait offline and go out later; `gcTime: 0` and the reset, because a typed reason must not stay in the cache.
+- **`useApprovalDecision`:** the guard is a ref, because two clicks can come before React renders. It opens only after the queue was read again.
+- **Dates stay ISO strings in the model,** because `Date` objects would count as changed at every poll.
+- **`constants/request-layout.ts`:** the classes stay out of files with `'use client'`, from which a Server Component gets a reference and not the string. No test protects this.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

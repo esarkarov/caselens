@@ -37,6 +37,15 @@ const WEB_API_QUERY_MESSAGE =
 const WEB_REQUEST_MESSAGE =
   'A hook, component or service sends no request itself: the request function goes in api/ (ADR 0016).';
 
+const WEB_REQUEST_LIMIT = {
+  group: ['@/shared/api-client'],
+  importNames: ['apiFetch', 'apiGet', 'apiSend'],
+  message: WEB_REQUEST_MESSAGE,
+};
+
+const WEB_SERVER_SHAPE_MESSAGE =
+  'Only api/, mappers/, repositories/ and testing/ of a layered feature know the shape of the server; use the models of the feature.';
+
 /** A story follows the rules of a test file. */
 const WEB_TEST_FILES = ['**/*.{test,stories}.{ts,tsx}'];
 
@@ -182,12 +191,26 @@ export function createRepoConfig({ rootDir }) {
     },
     {
       name: 'caselens/web-hooks-and-components',
-      files: ['apps/web/src/{features,entities}/**/{hooks,ui,services}/**/*.{ts,tsx}'],
+      files: [
+        'apps/web/src/{features,entities}/**/{hooks,ui,services,mappers,repositories}/**/*.{ts,tsx}',
+      ],
       ignores: WEB_TEST_FILES,
-      rules: webImportLimits({
-        group: ['@/shared/api-client'],
-        importNames: ['apiFetch', 'apiGet', 'apiSend'],
-        message: WEB_REQUEST_MESSAGE,
+      rules: webImportLimits(WEB_REQUEST_LIMIT),
+    },
+    {
+      name: 'caselens/web-layered-features',
+      files: ['apps/web/src/features/approvals/{constants,hooks,models,ui,utils}/**/*.{ts,tsx}'],
+      ignores: WEB_TEST_FILES,
+      rules: webImportLimits(WEB_REQUEST_LIMIT, {
+        group: ['@caselens/contracts'],
+        importNames: [
+          'ActionRecord',
+          'ActionResponse',
+          'ApprovalItem',
+          'ListApprovalsResponse',
+          'SessionActionsResponse',
+        ],
+        message: WEB_SERVER_SHAPE_MESSAGE,
       }),
     },
     {

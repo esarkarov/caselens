@@ -3,62 +3,64 @@
 import type { ApprovalDecisionRequest } from '@caselens/contracts';
 
 import { Button } from '@/shared/ui/button';
-import { Modal, ModalActions, ModalCancel, type ModalProps } from '@/shared/ui/modal';
+import { Modal, ModalActions, ModalCancel } from '@/shared/ui/modal';
 import { ReasonDialog } from '@/shared/ui/reason-dialog';
 
-import type { UnconfirmedDecision } from '../models/unconfirmed-decision';
-import { describeDecisionControls } from '../utils/decision-control-words';
+import type { UnconfirmedDecision } from '../models/queue';
+import { describeDecisionControls } from '../utils/decision';
 
-interface DecisionDialogsProps extends Pick<ModalProps, 'onDismiss' | 'focusAfterDismiss'> {
-  /** The decision to confirm, or null while both dialogs are closed. */
-  readonly unconfirmedDecision: UnconfirmedDecision | null;
-  /** The request was decided elsewhere or expired while the reason is being typed. */
-  readonly hasLeftQueue: boolean;
-  readonly onConfirm: (decisionRequest: ApprovalDecisionRequest) => void;
+interface DecisionDialogsProps {
+  unconfirmedDecision: UnconfirmedDecision | null;
+  hasLeftQueue: boolean;
+  onConfirm: (decision: ApprovalDecisionRequest) => void;
+  onDismiss: () => void;
+  focusAfterDismiss: (opener: HTMLElement | null) => void;
 }
 
-/** The last look before a decision is sent: one dialog approves, the other asks for a reason. */
 export function DecisionDialogs({
   unconfirmedDecision,
   hasLeftQueue,
   onConfirm,
-  ...dismissal
-}: DecisionDialogsProps) {
+  onDismiss,
+  focusAfterDismiss,
+}: Readonly<DecisionDialogsProps>) {
   const words =
     unconfirmedDecision === null
       ? null
       : describeDecisionControls(unconfirmedDecision.approvalRequest);
+
+  function handleApprove() {
+    onConfirm({ decision: 'approve' });
+  }
+
+  function handleReject(reason: string) {
+    onConfirm({ decision: 'reject', reason });
+  }
+
   return (
     <>
       <Modal
-        open={unconfirmedDecision?.decision === 'approve'}
+        open={unconfirmedDecision?.kind === 'approve'}
         title={words?.approveTitle ?? ''}
         description={words?.approveText ?? ''}
-        {...dismissal}
+        onDismiss={onDismiss}
+        focusAfterDismiss={focusAfterDismiss}
       >
         <ModalActions>
-          {/* First, so that it takes focus: a held Enter key must not confirm. */}
           <ModalCancel />
-          <Button
-            onClick={() => {
-              onConfirm({ decision: 'approve' });
-            }}
-          >
-            {words?.approveLabel}
-          </Button>
+          <Button onClick={handleApprove}>{words?.approveLabel}</Button>
         </ModalActions>
       </Modal>
       <ReasonDialog
-        open={unconfirmedDecision?.decision === 'reject'}
+        open={unconfirmedDecision?.kind === 'reject'}
         title={words?.rejectTitle ?? ''}
         description={words?.rejectText ?? ''}
         confirmLabel={words?.rejectLabel ?? ''}
         ended={hasLeftQueue ? 'This request is no longer waiting for a decision.' : null}
         endedTone="progress"
-        onConfirm={(reason) => {
-          onConfirm({ decision: 'reject', reason });
-        }}
-        {...dismissal}
+        onConfirm={handleReject}
+        onDismiss={onDismiss}
+        focusAfterDismiss={focusAfterDismiss}
       />
     </>
   );

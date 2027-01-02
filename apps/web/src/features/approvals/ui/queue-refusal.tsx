@@ -2,32 +2,27 @@
 
 import { RequestProblem } from '@/shared/ui/request-problem';
 
-import { isRoleRefused } from '../api/approvals';
-import type { DecisionNotice } from '../models/decision-notice';
+import type { DecisionNotice } from '../models/queue';
+import { isRoleRefused } from '../utils/queue';
 import { TypedReason } from './typed-reason';
 
+const REFUSAL_WORDS = {
+  403: {
+    title: 'Approvals are not available for your role.',
+    detail: 'Tier 2 agents and managers decide them.',
+  },
+};
+
 interface QueueRefusalProps {
-  /** The `401` or `403` that the queue was answered with. */
-  readonly error: unknown;
-  readonly notice: DecisionNotice | null;
+  error: unknown;
+  notice: DecisionNotice | null;
 }
 
-/** The page for a role the queue is not for, or for a person who is signed out. */
-export function QueueRefusal({ error, notice }: QueueRefusalProps) {
+export function QueueRefusal({ error, notice }: Readonly<QueueRefusalProps>) {
   return (
     <div className="flex flex-col gap-5">
-      {/* The height of the tabs, as in `approvals-loading.tsx`, so that every message stands alike. */}
       <div aria-hidden="true" className="h-11.25" />
-      <RequestProblem
-        error={error}
-        words={{
-          403: {
-            title: 'Approvals are not available for your role.',
-            detail: 'Tier 2 agents and managers decide them.',
-          },
-        }}
-      />
-      {/* Not after a `401`: the session has ended, and the reason is private. */}
+      <RequestProblem error={error} words={REFUSAL_WORDS} />
       {isRoleRefused(error) ? <TypedReason notice={notice} /> : null}
     </div>
   );

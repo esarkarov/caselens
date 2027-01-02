@@ -1,89 +1,97 @@
 'use client';
 
 import type { ApprovalDecisionRequest, ApprovalStatus } from '@caselens/contracts';
-import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useId, useState } from 'react';
 
-import { policiesQuery } from '@/entities/policy';
+import { usePoliciesQuery } from '@/entities/policy';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { Notice } from '@/shared/ui/notice';
 import { TabList } from '@/shared/ui/tab-list';
 
-import { isAccessRefused } from '../api/approvals';
+import { QUEUE_TABS } from '../constants/queue-tabs';
 import { useApprovalDecision } from '../hooks/use-approval-decision';
-import { useApprovals } from '../hooks/use-approvals';
+import { useApprovalsQueue } from '../hooks/use-approvals-queue';
 import { usePanelFocus } from '../hooks/use-panel-focus';
-import type { LoadProblem } from '../models/load-problem';
-import type { SignedInPerson } from '../models/signed-in-person';
-import type { UnconfirmedDecision } from '../models/unconfirmed-decision';
-import { createDecisionMessage } from '../utils/decision-message';
-import { hasLeftQueue } from '../utils/queue-rows';
-import { QUEUE_TABS, tabAddress, tabForStatus } from '../utils/queue-tabs';
+import type { SignedInPerson } from '../models/decision';
+import type { LoadProblem, UnconfirmedDecision } from '../models/queue';
+import { createDecisionMessage } from '../utils/decision';
+import { findTab, getTabAddress, hasLeftQueue, isAccessRefused } from '../utils/queue';
 import { DecisionDialogs } from './decision-dialogs';
 import { QueueRefusal } from './queue-refusal';
 import { RequestList } from './request-list';
 import { TypedReason } from './typed-reason';
 
-const TABS = QUEUE_TABS.map(({ status, label }) => ({ key: status, label }));
+const TAB_ITEMS = QUEUE_TABS.map(({ status, label }) => ({ key: status, label }));
 
 export interface ApprovalQueueProps {
-  /** Who is signed in, or undefined until the server says. */
-  readonly person: SignedInPerson | undefined;
-  /** Set when the server could not say who is signed in. */
-  readonly personProblem: LoadProblem | null;
+  person: SignedInPerson | undefined;
+  personProblem: LoadProblem | null;
 }
 
-export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
+export function ApprovalQueue({ person, personProblem }: Readonly<ApprovalQueueProps>) {
   const router = useRouter();
-  const tab = tabForStatus(useSearchParams().get('status'));
-  const { status } = tab;
+  const tab = findTab(useSearchParams().get('status'));
   const tabsId = useId();
-  const tabId = (of: ApprovalStatus) => `${tabsId}-${of}`;
-  const queue = useApprovals(status);
-  const policies = useQuery(policiesQuery());
-  const { notice, sending, settled, decide } = useApprovalDecision();
+  const panelId = `${tabsId}-panel`;
+  const queue = useApprovalsQueue(tab.status);
+  const policies = usePoliciesQuery();
+  const { notice, decisionInFlight, answeredRequestIds, decide } = useApprovalDecision();
   const [unconfirmedDecision, setUnconfirmedDecision] = useState<UnconfirmedDecision | null>(null);
-  const { panelRef, onFocus, onBlur } = usePanelFocus();
+  const { panelRef, handleFocus, handleBlur } = usePanelFocus();
 
   if (queue.problem !== null && isAccessRefused(queue.problem.error)) {
     return <QueueRefusal error={queue.problem.error} notice={notice} />;
   }
 
-  const confirm = (decisionRequest: ApprovalDecisionRequest) => {
+  function getTabId(status: ApprovalStatus) {
+    return `${tabsId}-${status}`;
+  }
+
+  function handleSelectTab(status: ApprovalStatus) {
+    router.push(getTabAddress(status), { scroll: false });
+  }
+
+  function handleConfirm(decision: ApprovalDecisionRequest) {
     if (unconfirmedDecision === null) return;
     setUnconfirmedDecision(null);
-    void decide(
-      unconfirmedDecision.approvalRequest,
-      unconfirmedDecision.approvalId,
-      decisionRequest,
-    );
-  };
+    void decide(unconfirmedDecision.approvalRequest, decision);
+  }
+
+  function handleDismiss() {
+    setUnconfirmedDecision(null);
+  }
+
+  function focusAfterDismiss(opener: HTMLElement | null) {
+    const target = opener?.isConnected ? opener : panelRef.current;
+    target?.focus();
+  }
 
   return (
     <>
       <div className="flex flex-col gap-5">
         <TabList
           label="Requests by status"
-          tabs={TABS}
-          selected={status}
-          panelId={() => `${tabsId}-panel`}
-          tabId={tabId}
-          onSelect={(next) => {
-            router.push(tabAddress(next), { scroll: false });
-          }}
+          tabs={TAB_ITEMS}
+          selected={tab.status}
+          panelId={() => panelId}
+          tabId={getTabId}
+          onSelect={handleSelectTab}
         />
-        <Notice label="Decision result" notice={notice && createDecisionMessage(notice, sending)} />
+        <Notice
+          label="Decision result"
+          notice={notice && createDecisionMessage(notice, decisionInFlight)}
+        />
         <TypedReason notice={notice} />
         <div
           ref={panelRef}
           role="tabpanel"
-          id={`${tabsId}-panel`}
-          aria-labelledby={tabId(status)}
+          id={panelId}
+          aria-labelledby={getTabId(tab.status)}
           tabIndex={0}
           className={FOCUS_RING_ANY}
-          onFocus={onFocus}
-          onBlur={onBlur}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
         >
           <RequestList
             tab={tab}
@@ -91,9 +99,9 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
             person={person}
             personProblem={personProblem}
             policies={policies.data?.items}
-            policiesPending={policies.isPending}
-            settled={settled}
-            sending={sending}
+            arePoliciesPending={policies.isPending}
+            answeredRequestIds={answeredRequestIds}
+            decisionInFlight={decisionInFlight}
             onStartDecision={setUnconfirmedDecision}
             panelRef={panelRef}
           />
@@ -101,14 +109,10 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
       </div>
       <DecisionDialogs
         unconfirmedDecision={unconfirmedDecision}
-        hasLeftQueue={hasLeftQueue(unconfirmedDecision, status, queue.approvalsPage)}
-        onConfirm={confirm}
-        onDismiss={() => {
-          setUnconfirmedDecision(null);
-        }}
-        focusAfterDismiss={(opener) => {
-          (opener?.isConnected ? opener : panelRef.current)?.focus();
-        }}
+        hasLeftQueue={hasLeftQueue(unconfirmedDecision, tab.status, queue.approvalsPage)}
+        onConfirm={handleConfirm}
+        onDismiss={handleDismiss}
+        focusAfterDismiss={focusAfterDismiss}
       />
     </>
   );

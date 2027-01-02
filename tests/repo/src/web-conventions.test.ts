@@ -59,6 +59,15 @@ const RESPONSIBILITY_FOLDERS = new Set([
 /** Only a feature owns a workflow with guarded state; an entity does not. */
 const FEATURE_FOLDERS = new Set([...RESPONSIBILITY_FOLDERS, 'services']);
 
+/** The features with the chain API -> mapper -> repository -> hook -> component. */
+const LAYERED_SLICES = new Set(['features/approvals']);
+const LAYERED_FOLDERS = new Set([...FEATURE_FOLDERS, 'mappers', 'repositories']);
+
+function foldersOf(slice: string): ReadonlySet<string> {
+  if (LAYERED_SLICES.has(slice)) return LAYERED_FOLDERS;
+  return slice.startsWith('features/') ? FEATURE_FOLDERS : RESPONSIBILITY_FOLDERS;
+}
+
 /** The folder names that ADR 0016 and its amendments replaced. Refused at any depth of a slice. */
 const REPLACED_FOLDERS = new Set(['application', 'components', 'domain', 'infrastructure']);
 
@@ -70,7 +79,7 @@ const ROOT_FILE_EXCEPTIONS: Readonly<Record<string, readonly string[]>> = {
 /** @param own POSIX paths inside the slice */
 function sliceErrors(slice: string, own: readonly string[]): string[] {
   const rootFiles = ['index.ts', 'README.md', ...(ROOT_FILE_EXCEPTIONS[slice] ?? [])];
-  const folders = slice.startsWith('features/') ? FEATURE_FOLDERS : RESPONSIBILITY_FOLDERS;
+  const folders = foldersOf(slice);
   const errors = own.flatMap((file) => {
     const [first = '', ...rest] = file.split('/');
     if (rest.length === 0) {
@@ -125,6 +134,9 @@ describe('the structure of every feature and entity', () => {
       'entities/session/README.md',
       'entities/session/utils/offer.ts',
       'entities/session/utils/offer.test.ts',
+      'features/approvals/index.ts',
+      'features/approvals/mappers/approval-request-mapper.ts',
+      'features/approvals/repositories/approvals-repository.ts',
       'features/cases/index.ts',
       'features/cases/ui/rows/row.tsx',
       'features/workspace/index.ts',
@@ -147,6 +159,8 @@ describe('the structure of every feature and entity', () => {
     ['service/send.ts', '"service/" is no approved folder'],
     ['components/screen.tsx', '"components/" is no approved folder'],
     ['ui/components/screen.tsx', '"components/" is no approved folder'],
+    ['mappers/case-mapper.ts', '"mappers/" is no approved folder'],
+    ['repositories/cases-repository.ts', '"repositories/" is no approved folder'],
   ])('rejects %s in a feature and in an entity', (file, error) => {
     for (const slice of ['features/new-feature', 'entities/new-entity']) {
       const files = [`${slice}/index.ts`, `${slice}/${file}`];

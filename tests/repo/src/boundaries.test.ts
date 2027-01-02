@@ -151,7 +151,10 @@ describe('check:boundaries on a fixture monorepo', () => {
     ['from', 'web-api-transport-passed-in', 'session-stream', 'stream-session'],
     ['from', 'web-api-transport-passed-in', 'run-events', 'events-run'],
     ['from', 'web-api-transport-passed-in', 'surface-origin', 'origin-surface'],
-    ['from', 'web-api-transport-passed-in', 'send-decision', 'decision-send'],
+    ['to', 'web-layered-api-importers', 'api', 'apis'],
+    ['to', 'web-layered-mapper-importers', 'mappers', 'mapper'],
+    ['to', 'web-layered-repository-importers', 'repositories', 'stores'],
+    ['from', 'web-layered-no-ui', 'repositories', 'stores'],
   ] as const)('notices a wrong name in "%s" of %s: %s as %s', async (side, name, right, wrong) => {
     const rule = (await folderRules()).find((candidate) => candidate.name === name);
     if (rule === undefined) throw new Error(`${name} does not exist`);

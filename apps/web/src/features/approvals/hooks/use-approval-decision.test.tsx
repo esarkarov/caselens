@@ -1,4 +1,4 @@
-import { newId, type Case, type SessionActionsResponse } from '@caselens/contracts';
+import type { Case, SessionActionsResponse } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,15 +7,21 @@ import { caseQuery } from '@/entities/case';
 import { sessionActionsQuery } from '@/entities/session';
 import { ApiError } from '@/shared/api-client';
 
-import { approvalKeys } from '../api/approvals';
-import { createApprovalRequest } from '../testing/approval-request';
+import { mapApprovalItemToRequest } from '../mappers/approval-request-mapper';
+import { createApprovalItem } from '../testing/approval-request';
 import { useApprovalDecision } from './use-approval-decision';
+import { approvalKeys } from './use-approvals-query';
 
-const approvalId = newId('approval');
+const item = createApprovalItem({ approval: { expiresAt: '2026-12-15T09:30:00.000Z' } });
+const approvalRequest = mapApprovalItemToRequest(item);
 
-const approvalRequest = createApprovalRequest({
-  approval: { id: approvalId, expiresAt: '2026-12-15T09:30:00.000Z' },
-});
+function renderDecision(client = new QueryClient()) {
+  return renderHook(() => useApprovalDecision(), {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}
 
 describe('useApprovalDecision', () => {
   afterEach(() => {
@@ -28,27 +34,39 @@ describe('useApprovalDecision', () => {
       'fetch',
       vi.fn(async (input: Request) => {
         bodies.push(await input.json());
-        return Response.json({ action: { ...approvalRequest.action, status: 'executed' } });
+        return Response.json({ action: { ...item.action, status: 'executed' } });
       }),
     );
-    const client = new QueryClient();
-    const { result } = renderHook(() => useApprovalDecision(), {
-      wrapper: ({ children }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
-    });
+    const { result } = renderDecision();
 
     const { decide } = result.current;
     act(() => {
-      void decide(approvalRequest, approvalId, { decision: 'approve' });
-      void decide(approvalRequest, approvalId, { decision: 'reject', reason: 'No photo' });
+      void decide(approvalRequest, { decision: 'approve' });
+      void decide(approvalRequest, { decision: 'reject', reason: 'No photo' });
     });
 
     await waitFor(() => {
       expect(result.current.notice?.outcome).toEqual({ kind: 'executed' });
-      expect(result.current.sending).toBeNull();
+      expect(result.current.decisionInFlight).toBeNull();
     });
     expect(bodies).toEqual([{ decision: 'approve' }]);
+  });
+
+  it('leaves no typed reason in the mutation cache after a decision', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(Response.json({ action: { ...item.action, status: 'rejected' } })),
+      ),
+    );
+    const client = new QueryClient();
+    const { result } = renderDecision(client);
+
+    await act(() => result.current.decide(approvalRequest, { decision: 'reject', reason: 'Old' }));
+
+    await waitFor(() => {
+      expect(client.getMutationCache().getAll()).toEqual([]);
+    });
   });
 
   describe('after an unexpected error', () => {
@@ -62,7 +80,7 @@ describe('useApprovalDecision', () => {
       [{ decision: 'reject', reason: 'No photo' }, 'rejected', 'No photo'],
     ] as const)(
       'to %o says that the result is not known, reads the queue again, and is free',
-      async (request, status, typedReason) => {
+      async (decision, status, typedReason) => {
         const broken = new Error('Broken');
         Object.defineProperty(ApiError, Symbol.hasInstance, {
           configurable: true,
@@ -72,23 +90,17 @@ describe('useApprovalDecision', () => {
         });
         const answers = [
           new Response(null, { status: 418 }),
-          Response.json({ action: { ...approvalRequest.action, status } }),
+          Response.json({ action: { ...item.action, status } }),
         ];
         const send = vi.fn(() => Promise.resolve(answers.shift() ?? Response.error()));
         vi.stubGlobal('fetch', send);
         vi.spyOn(document, 'cookie', 'get').mockReturnValue('caselens-csrf=x');
         const client = new QueryClient();
-        const reread = vi.spyOn(client, 'invalidateQueries');
-        const { result } = renderHook(() => useApprovalDecision(), {
-          wrapper: ({ children }) => (
-            <QueryClientProvider client={client}>{children}</QueryClientProvider>
-          ),
-        });
+        const readAgain = vi.spyOn(client, 'invalidateQueries');
+        const { result } = renderDecision(client);
 
         await act(async () => {
-          await expect(result.current.decide(approvalRequest, approvalId, request)).rejects.toBe(
-            broken,
-          );
+          await expect(result.current.decide(approvalRequest, decision)).rejects.toBe(broken);
         });
 
         expect(result.current.notice).toEqual({
@@ -97,11 +109,11 @@ describe('useApprovalDecision', () => {
           approvalRequest,
           typedReason,
         });
-        expect(result.current.sending).toBeNull();
-        expect(result.current.settled.size).toBe(0);
-        expect(reread).toHaveBeenCalledExactlyOnceWith({ queryKey: approvalKeys.all() });
+        expect(result.current.decisionInFlight).toBeNull();
+        expect(result.current.answeredRequestIds.size).toBe(0);
+        expect(readAgain).toHaveBeenCalledExactlyOnceWith({ queryKey: approvalKeys.all() });
 
-        await act(() => result.current.decide(approvalRequest, approvalId, request));
+        await act(() => result.current.decide(approvalRequest, decision));
 
         expect(send).toHaveBeenCalledTimes(2);
         expect(result.current.notice?.outcome).toEqual({ kind: status });
@@ -110,12 +122,12 @@ describe('useApprovalDecision', () => {
   });
 
   describe('after a 409', () => {
-    const ACTIONS = `/sessions/${approvalRequest.action.sessionId}/actions`;
-    const CASE = `/cases/${approvalRequest.caseId}`;
+    const ACTIONS = `/sessions/${item.action.sessionId}/actions`;
+    const CASE = `/cases/${item.caseId}`;
 
-    const found: Case = {
-      id: approvalRequest.caseId,
-      externalRef: approvalRequest.caseRef,
+    const openCase: Case = {
+      id: item.caseId,
+      externalRef: item.caseRef,
       type: 'damaged_item',
       status: 'open',
       assigneeUserId: null,
@@ -125,14 +137,13 @@ describe('useApprovalDecision', () => {
       createdAt: '2026-12-14T09:00:00.000Z',
       updatedAt: '2026-12-14T09:00:00.000Z',
     };
-    const pending: SessionActionsResponse = {
+    const pendingActions: SessionActionsResponse = {
       surfaceRev: null,
       offers: [],
-      actions: [approvalRequest.action],
+      actions: [item.action],
     };
 
-    /** Refuses the decision with a 409 and holds both reads until `answer` is called. */
-    function conflicting(client = new QueryClient()) {
+    function renderConflict(client?: QueryClient) {
       const reads: string[] = [];
       const waiting = new Map<string, (response: Response) => void>();
       vi.stubGlobal(
@@ -152,19 +163,18 @@ describe('useApprovalDecision', () => {
           });
         }),
       );
-      const { result } = renderHook(() => useApprovalDecision(), {
-        wrapper: ({ children }) => (
-          <QueryClientProvider client={client}>{children}</QueryClientProvider>
-        ),
-      });
-      const answer = (path: string, body: unknown) => {
+      const { result } = renderDecision(client);
+
+      function answer(path: string, body: unknown) {
         waiting.get(path)?.(Response.json(body));
-      };
-      const approve = () => {
+      }
+
+      function approve() {
         act(() => {
-          void result.current.decide(approvalRequest, approvalId, { decision: 'approve' });
+          void result.current.decide(approvalRequest, { decision: 'approve' });
         });
-      };
+      }
+
       return { result, reads, answer, approve };
     }
 
@@ -175,9 +185,9 @@ describe('useApprovalDecision', () => {
     it('reads the actions and the case once each, at the same time and past the cache', async () => {
       vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-14T10:00:00.000Z') });
       const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-      client.setQueryData(sessionActionsQuery(approvalRequest.action.sessionId).queryKey, pending);
-      client.setQueryData(caseQuery(approvalRequest.caseId).queryKey, found);
-      const { result, reads, answer, approve } = conflicting(client);
+      client.setQueryData(sessionActionsQuery(item.action.sessionId).queryKey, pendingActions);
+      client.setQueryData(caseQuery(item.caseId).queryKey, openCase);
+      const { result, reads, answer, approve } = renderConflict(client);
 
       approve();
 
@@ -187,26 +197,26 @@ describe('useApprovalDecision', () => {
       expect(new Set(reads)).toEqual(new Set([ACTIONS, CASE]));
       expect(result.current.notice?.outcome).toEqual({ kind: 'sending' });
 
-      answer(ACTIONS, pending);
-      answer(CASE, { ...found, status: 'closed' });
+      answer(ACTIONS, pendingActions);
+      answer(CASE, { ...openCase, status: 'closed' });
       await waitFor(() => {
         expect(result.current.notice?.outcome).toEqual({ kind: 'closed' });
-        expect(result.current.sending).toBeNull();
+        expect(result.current.decisionInFlight).toBeNull();
       });
       expect(reads).toHaveLength(2);
     });
 
     it('calls a request expired by the time after both answers', async () => {
       vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T09:29:59.000Z') });
-      const { result, reads, answer, approve } = conflicting();
+      const { result, reads, answer, approve } = renderConflict();
 
       approve();
       await waitFor(() => {
         expect(reads).toHaveLength(2);
       });
-      answer(ACTIONS, pending);
+      answer(ACTIONS, pendingActions);
       vi.setSystemTime(new Date('2026-12-15T09:30:01.000Z'));
-      answer(CASE, found);
+      answer(CASE, openCase);
 
       await waitFor(() => {
         expect(result.current.notice?.outcome).toEqual({ kind: 'expired' });

@@ -1,23 +1,26 @@
 import { newId, type ActionRecord, type ApprovalItem } from '@caselens/contracts';
 
-import type { Approval } from '../models/approval';
+import { mapApprovalItemToRequest } from '../mappers/approval-request-mapper';
+import type { ApprovalRequest } from '../models/approval-request';
 
-interface ApprovalRequestChanges extends Partial<Omit<ApprovalItem, 'action'>> {
-  /** With `approval: null` the request has no approval. */
-  readonly action?: Partial<ActionRecord>;
-  readonly approval?: Partial<Approval>;
-}
+export type ApprovalRecord = NonNullable<ActionRecord['approval']>;
 
-/** A valid refund of 57.00 USD that waits for a tier 2 agent, with the given changes. */
-export function createApprovalRequest({
+export type ApprovalItemChanges = Readonly<
+  Partial<Omit<ApprovalItem, 'action'>> & {
+    action?: Partial<ActionRecord>;
+    approval?: Partial<ApprovalRecord>;
+  }
+>;
+
+export function createApprovalItem({
   action,
   approval,
-  ...request
-}: ApprovalRequestChanges = {}): ApprovalItem {
+  ...item
+}: ApprovalItemChanges = {}): ApprovalItem {
   return {
     caseId: newId('case'),
     caseRef: 'HG-1002',
-    ...request,
+    ...item,
     action: {
       id: newId('actionRecord'),
       sessionId: newId('session'),
@@ -44,4 +47,8 @@ export function createApprovalRequest({
       ...action,
     },
   };
+}
+
+export function createApprovalRequest(changes?: ApprovalItemChanges): ApprovalRequest {
+  return mapApprovalItemToRequest(createApprovalItem(changes));
 }

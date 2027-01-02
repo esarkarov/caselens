@@ -1,30 +1,32 @@
-import type { ApprovalItem, PolicyVersionSummary } from '@caselens/contracts';
+import type { PolicyVersionSummary } from '@caselens/contracts';
 
 import { ROLE_WORDS } from '@/shared/constants/role-labels';
 
-import { describeApprovalNeed, describeEarlierRefunds } from '../utils/approval-need';
-import { policyOfRequest } from '../utils/approver-rules';
-import { decidedApprovalOf } from '../utils/decision-rules';
+import type { ApprovalRequest } from '../models/approval-request';
+import {
+  describeApprovalNeed,
+  describeEarlierRefunds,
+  findPolicyOfRequest,
+} from '../utils/approval-policy';
 import { AuthoredPart } from './authored-part';
 
 interface RequestPolicyProps {
-  readonly approvalRequest: ApprovalItem;
-  readonly policies: readonly PolicyVersionSummary[] | undefined;
+  approvalRequest: ApprovalRequest;
+  policies: readonly PolicyVersionSummary[] | undefined;
 }
 
-/** The policy of a waiting request; a decided one only keeps the role that was needed. */
-export function RequestPolicy({ approvalRequest, policies }: RequestPolicyProps) {
-  const { action } = approvalRequest;
-  const decided = decidedApprovalOf(action);
-  if (decided !== null) {
+export function RequestPolicy({ approvalRequest, policies }: Readonly<RequestPolicyProps>) {
+  const { requiredRole, outcome } = approvalRequest;
+  if (requiredRole !== null && outcome !== null) {
     return (
       <AuthoredPart author="policy" detail="Needed role">
-        <p>Needed approval by {ROLE_WORDS[decided.requiredRole]}.</p>
+        <p>Needed approval by {ROLE_WORDS[requiredRole]}.</p>
       </AuthoredPart>
     );
   }
-  const policy = policyOfRequest(policies, action);
-  const earlier = describeEarlierRefunds(approvalRequest);
+
+  const policy = findPolicyOfRequest(policies, approvalRequest);
+  const earlierRefunds = describeEarlierRefunds(approvalRequest);
   return (
     <AuthoredPart
       author="policy"
@@ -32,7 +34,7 @@ export function RequestPolicy({ approvalRequest, policies }: RequestPolicyProps)
     >
       <h3 className="text-passage-heading">Why it needs approval</h3>
       <p>{describeApprovalNeed(approvalRequest, policy)}</p>
-      {earlier === null ? null : <p className="mt-1.5 font-semibold">{earlier}</p>}
+      {earlierRefunds === null ? null : <p className="mt-1.5 font-semibold">{earlierRefunds}</p>}
     </AuthoredPart>
   );
 }

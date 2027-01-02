@@ -147,7 +147,6 @@ const WEB_SERVICE_FACTORY = `${WEB_SERVICES}create-[^/]+\\.ts$`;
 
 /** The files in api/ that hold query options or read an error. */
 const WEB_API_FOR_COMPONENTS = [
-  `${WEB}features/approvals/api/approvals\\.ts$`,
   `${WEB}features/audit/api/audit\\.ts$`,
   `${WEB}features/auth/api/sign-in-problem\\.ts$`,
   `${WEB}features/settings/api/members\\.ts$`,
@@ -302,10 +301,10 @@ const webFolderRules = [
   {
     name: 'web-api-transport-passed-in',
     comment:
-      'Sending a command or a decision, running the session stream, applying its events and tracking the origin of a surface get their transport as an argument: no request, no stream, no index.ts of a slice. Types are allowed.',
+      'Sending a command, running the session stream, applying its events and tracking the origin of a surface get their transport as an argument: no request, no stream, no index.ts of a slice. Types are allowed.',
     severity: 'error',
     from: {
-      path: `${WEB}features/(workspace/api/(send-command|session-stream|run-events|surface-origin)|approvals/api/send-decision)\\.ts$`,
+      path: `${WEB}features/workspace/api/(send-command|session-stream|run-events|surface-origin)\\.ts$`,
     },
     to: {
       path: [
@@ -391,6 +390,62 @@ const webFolderRules = [
   },
 ];
 
+/** The features with the chain API -> mapper -> repository -> hook -> component. */
+const WEB_LAYERED_FEATURE = `${WEB}features/approvals/`;
+
+const webLayeredFeatureRules = [
+  {
+    name: 'web-layered-api-importers',
+    comment: 'In a layered feature, only repositories/ imports api/.',
+    severity: 'error',
+    from: {
+      path: WEB_LAYERED_FEATURE,
+      pathNot: [`${WEB_LAYERED_FEATURE}(api|repositories)/`, TEST_FILES],
+    },
+    to: { path: `${WEB_LAYERED_FEATURE}api/` },
+  },
+  {
+    name: 'web-layered-mapper-importers',
+    comment: 'In a layered feature, only repositories/ and the builders in testing/ use mappers/.',
+    severity: 'error',
+    from: {
+      path: WEB_LAYERED_FEATURE,
+      pathNot: [`${WEB_LAYERED_FEATURE}(mappers|repositories|testing)/`, TEST_FILES],
+    },
+    to: { path: `${WEB_LAYERED_FEATURE}mappers/` },
+  },
+  {
+    name: 'web-layered-repository-importers',
+    comment: 'In a layered feature, only hooks/ imports repositories/.',
+    severity: 'error',
+    from: {
+      path: WEB_LAYERED_FEATURE,
+      pathNot: [`${WEB_LAYERED_FEATURE}(hooks|repositories)/`, TEST_FILES],
+    },
+    to: { path: `${WEB_LAYERED_FEATURE}repositories/` },
+  },
+  {
+    name: 'web-layered-query-in-hooks',
+    comment: 'In a layered feature, only hooks/ imports TanStack Query.',
+    severity: 'error',
+    from: { path: WEB_LAYERED_FEATURE, pathNot: [`${WEB_LAYERED_FEATURE}hooks/`, TEST_FILES] },
+    to: { path: npm('@tanstack/[^/]+') },
+  },
+  {
+    name: 'web-layered-no-ui',
+    comment: 'mappers/ and repositories/ know no React, no UI, no hook, no stream and no Axios.',
+    severity: 'error',
+    from: { path: `${WEB_LAYERED_FEATURE}(mappers|repositories)/`, pathNot: TEST_FILES },
+    to: {
+      path: [
+        npm('react|react-dom|next|radix-ui|axios'),
+        `${WEB}shared/(ui|hooks|sse)/`,
+        `${WEB_LAYERED_FEATURE}(hooks|ui)/`,
+      ],
+    },
+  },
+];
+
 const webStoryRules = [
   {
     name: 'web-no-stories-in-production',
@@ -425,6 +480,7 @@ module.exports = {
     ...webFeatureEdgeRules,
     ...webEntityRules,
     ...webFolderRules,
+    ...webLayeredFeatureRules,
     ...webStoryRules,
     {
       name: 'config-is-tooling-only',

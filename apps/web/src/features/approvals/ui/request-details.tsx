@@ -1,60 +1,50 @@
-import type { ApprovalItem } from '@caselens/contracts';
-import type { ReactNode } from 'react';
-
 import { unbroken } from '@/shared/ui/unbroken';
-import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
-import { decidedApprovalOf, decisionReasonOf, isWithdrawn } from '../utils/decision-rules';
-import { describeResult } from '../utils/outcome-words';
+import type { ApprovalRequest } from '../models/approval-request';
+import { describeResult } from '../utils/decision';
 import { AuthoredPart } from './authored-part';
+import { RequestFact } from './request-fact';
+import { RequestTime } from './request-time';
 
-const Time = ({ at }: Readonly<{ at: string }>) => (
-  <time dateTime={at}>{formatUtcDateTime(at)}</time>
-);
+interface RequestDetailsProps {
+  approvalRequest: ApprovalRequest;
+}
 
-const Fact = ({ label, children }: Readonly<{ label: string; children: ReactNode }>) => (
-  <div className="min-w-0">
-    <dt className="text-label text-muted">{label}</dt>
-    <dd className="text-passage-heading wrap-break-word">{children}</dd>
-  </div>
-);
-
-/** Who sent a request and when, and for a decided one who decided it and what came of it. */
-export function RequestDetails({ approvalRequest }: Readonly<{ approvalRequest: ApprovalItem }>) {
-  const { action } = approvalRequest;
-  const { approval, requestedBy } = action;
-  const decided = decidedApprovalOf(action);
-  const reason = decisionReasonOf(action);
+export function RequestDetails({ approvalRequest }: Readonly<RequestDetailsProps>) {
+  const { requestedBy, requestedAt, expiresAt, approvalStatus, outcome } = approvalRequest;
+  const { decidedBy, decidedAt, decisionReason, isWithdrawn } = approvalRequest;
   return (
     <AuthoredPart author="person" detail="Sent by a person">
       <dl className="flex flex-col gap-x-8.5 gap-y-3 @min-[600px]/request:flex-row @min-[600px]/request:flex-wrap">
-        <Fact label="Requested by">{requestedBy.name}</Fact>
-        <Fact label="Sent">
-          <Time at={action.createdAt} />
-        </Fact>
-        {decided === null ? (
-          <Fact label="Expires">
-            {approval === null ? 'Unknown' : <Time at={approval.expiresAt} />}
-          </Fact>
+        <RequestFact label="Requested by">{requestedBy.name}</RequestFact>
+        <RequestFact label="Sent">
+          <RequestTime at={requestedAt} />
+        </RequestFact>
+        {outcome === null ? (
+          <RequestFact label="Expires">
+            {expiresAt === null ? 'Unknown' : <RequestTime at={expiresAt} />}
+          </RequestFact>
         ) : (
           <>
-            {decided.decidedBy === null ? null : (
-              <Fact label={isWithdrawn(action) ? 'Withdrawn by' : 'Decided by'}>
-                {decided.decidedBy.name}
-              </Fact>
+            {decidedBy === null ? null : (
+              <RequestFact label={isWithdrawn ? 'Withdrawn by' : 'Decided by'}>
+                {decidedBy.name}
+              </RequestFact>
             )}
-            {decided.decidedAt === null ? null : (
-              <Fact label={decided.status === 'expired' ? 'Expired' : 'Decided'}>
-                <Time at={decided.decidedAt} />
-              </Fact>
+            {decidedAt === null ? null : (
+              <RequestFact label={approvalStatus === 'expired' ? 'Expired' : 'Decided'}>
+                <RequestTime at={decidedAt} />
+              </RequestFact>
             )}
           </>
         )}
       </dl>
-      {decided === null ? null : (
+      {outcome === null ? null : (
         <dl className="mt-3 flex flex-col gap-3">
-          {reason === null ? null : <Fact label="Reason">{unbroken(reason)}</Fact>}
-          <Fact label="Result">{unbroken(describeResult(action))}</Fact>
+          {decisionReason === null ? null : (
+            <RequestFact label="Reason">{unbroken(decisionReason)}</RequestFact>
+          )}
+          <RequestFact label="Result">{unbroken(describeResult(outcome))}</RequestFact>
         </dl>
       )}
     </AuthoredPart>

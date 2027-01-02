@@ -1,71 +1,56 @@
-import type { ApprovalDecisionRequest, ApprovalItem } from '@caselens/contracts';
-import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useRef, useState } from 'react';
+import type { ApprovalDecisionRequest } from '@caselens/contracts';
+import { useRef, useState } from 'react';
 
-import { approvalKeys, decideApproval, readCase, readSessionActions } from '../api/approvals';
-import { classifyDecisionError } from '../api/decision-error';
-import { sendDecision, type SendDecisionPorts } from '../api/send-decision';
-import type { DecisionInFlight } from '../models/decision-in-flight';
-import type { DecisionNotice } from '../models/decision-notice';
-import type { DecisionOutcome } from '../models/decision-outcome';
-import { settlesRequest } from '../utils/outcome-rules';
+import type { ApprovalRequest } from '../models/approval-request';
+import type { DecisionOutcome } from '../models/decision';
+import type { DecisionInFlight, DecisionNotice } from '../models/queue';
+import { isOutcomeFinal } from '../utils/decision';
+import { useSubmitDecisionMutation, type DecisionSubmission } from './use-submit-decision-mutation';
 
-const PORTS: SendDecisionPorts = {
-  decide: decideApproval,
-  readActions: readSessionActions,
-  readCase,
-  refusedOutcome: classifyDecisionError,
-  now: () => Date.now(),
-};
-
-/** Sends one decision at a time and says what the server answered; then the queue is read again. */
 export function useApprovalDecision() {
-  const client = useQueryClient();
+  const isBusy = useRef(false);
   const [notice, setNotice] = useState<DecisionNotice | null>(null);
-  const [sending, setSending] = useState<DecisionInFlight | null>(null);
-  const [settled, setSettled] = useState<ReadonlySet<string>>(new Set());
-  const busy = useRef(false);
-
-  const decide = useCallback(
-    async (
-      approvalRequest: ApprovalItem,
-      approvalId: string,
-      decisionRequest: ApprovalDecisionRequest,
-    ) => {
-      if (busy.current) return;
-      busy.current = true;
-      setSending({ approvalId, decision: decisionRequest.decision });
-      const typedReason = decisionRequest.decision === 'reject' ? decisionRequest.reason : null;
-      const announce = (outcome: DecisionOutcome) => {
-        setNotice((previous) => ({
-          id: (previous?.id ?? 0) + 1,
-          outcome,
-          approvalRequest,
-          typedReason,
-        }));
-      };
-      const readAgain = () => client.invalidateQueries({ queryKey: approvalKeys.all() });
-      announce({ kind: 'sending' });
-      try {
-        let outcome: DecisionOutcome;
-        try {
-          outcome = await sendDecision(PORTS, approvalRequest, approvalId, decisionRequest);
-        } catch (error) {
-          announce({ kind: 'unexpected' });
-          await readAgain();
-          throw error;
-        }
-        if (settlesRequest(outcome)) setSettled((known) => new Set(known).add(approvalId));
-        announce(outcome);
-        await readAgain();
-      } finally {
-        // Safe after an unexpected error too: the server decides a request only once.
-        busy.current = false;
-        setSending(null);
-      }
+  const [decisionInFlight, setDecisionInFlight] = useState<DecisionInFlight | null>(null);
+  const [answeredRequestIds, setAnsweredRequestIds] = useState<ReadonlySet<string>>(new Set());
+  const { mutateAsync, reset } = useSubmitDecisionMutation({
+    onSuccess: handleOutcome,
+    onError: (_error, submission) => {
+      announce({ kind: 'unexpected' }, submission);
     },
-    [client],
-  );
+  });
 
-  return { notice, sending, settled, decide };
+  function announce(outcome: DecisionOutcome, { approvalRequest, decision }: DecisionSubmission) {
+    const typedReason = decision.decision === 'reject' ? decision.reason : null;
+    setNotice((previous) => ({
+      id: (previous?.id ?? 0) + 1,
+      outcome,
+      approvalRequest,
+      typedReason,
+    }));
+  }
+
+  function handleOutcome(outcome: DecisionOutcome, submission: DecisionSubmission) {
+    if (isOutcomeFinal(outcome)) {
+      setAnsweredRequestIds((known) => new Set(known).add(submission.approvalRequest.id));
+    }
+    announce(outcome, submission);
+  }
+
+  async function decide(approvalRequest: ApprovalRequest, decision: ApprovalDecisionRequest) {
+    if (isBusy.current) return;
+    isBusy.current = true;
+
+    const submission = { approvalRequest, decision };
+    setDecisionInFlight({ requestId: approvalRequest.id, kind: decision.decision });
+    announce({ kind: 'sending' }, submission);
+    try {
+      await mutateAsync(submission);
+    } finally {
+      reset();
+      isBusy.current = false;
+      setDecisionInFlight(null);
+    }
+  }
+
+  return { notice, decisionInFlight, answeredRequestIds, decide };
 }
