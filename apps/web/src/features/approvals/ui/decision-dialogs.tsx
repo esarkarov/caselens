@@ -9,7 +9,7 @@ import { ReasonDialog } from '@/shared/ui/reason-dialog';
 import type { UnconfirmedDecision } from '../models/unconfirmed-decision';
 import { decisionWords } from '../utils/decision-words';
 
-export interface DecisionDialogsProps extends Pick<ModalProps, 'onDismiss' | 'focusAfterDismiss'> {
+interface DecisionDialogsProps extends Pick<ModalProps, 'onDismiss' | 'focusAfterDismiss'> {
   /** The decision to confirm, or null while both dialogs are closed. */
   readonly unconfirmedDecision: UnconfirmedDecision | null;
   /** The request was decided elsewhere or expired while the reason is being typed. */

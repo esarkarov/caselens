@@ -1,6 +1,7 @@
-import { newId, type ActionRecord, type ApprovalItem } from '@caselens/contracts';
+import type { ActionRecord, ApprovalItem } from '@caselens/contracts';
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 
+import { createApprovalRequest } from '../testing/approval-request';
 import { ApprovalCard } from './approval-card';
 import { DecisionPanel, type DecisionPanelProps } from './decision-panel';
 
@@ -8,37 +9,18 @@ type Approval = NonNullable<ActionRecord['approval']>;
 
 const person = (name: string) => ({ userId: globalThis.crypto.randomUUID(), name });
 
-function request(action: Partial<ActionRecord> = {}, approval: Partial<Approval> = {}) {
-  return {
-    caseId: newId('case'),
+const request = (action: Partial<ActionRecord> = {}, approval: Partial<Approval> = {}) =>
+  createApprovalRequest({
     caseRef: 'EX-CASE-1',
     action: {
-      id: newId('actionRecord'),
-      sessionId: newId('session'),
-      elementId: 'refund',
-      actionId: 'issueRefund',
       args: { orderId: 'EX-1001', amountMinor: 41_050, currency: 'USD' },
-      status: 'pending_approval',
       summary: 'Refund 410.50 USD on order EX-1001',
       requestedBy: person('Example Agent'),
       createdAt: '2026-12-01T09:30:00.000Z',
-      executedAt: null,
-      denialReason: null,
-      decisionReason: null,
-      approval: {
-        id: newId('approval'),
-        requiredRole: 'tier2',
-        status: 'pending',
-        expiresAt: '2026-12-02T09:30:00.000Z',
-        decidedBy: null,
-        decidedAt: null,
-        reason: null,
-        ...approval,
-      },
       ...action,
     },
-  } satisfies ApprovalItem;
-}
+    approval: { expiresAt: '2026-12-02T09:30:00.000Z', ...approval },
+  });
 
 interface Shown {
   readonly approvalRequest: ApprovalItem;

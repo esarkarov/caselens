@@ -1,49 +1,22 @@
 import {
   newId,
   type ActionRecord,
-  type ApprovalItem,
   type Case,
   type SessionActionsResponse,
 } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { DecisionOutcome } from '../models/decision-outcome';
+import { createApprovalRequest } from '../testing/approval-request';
 import { sendDecision, type SendDecisionPorts } from './send-decision';
 
 const approvalId = newId('approval');
-const EXPIRES_AT = '2026-12-15T09:30:00.000Z';
 const BEFORE = Date.parse('2026-12-15T09:29:59.000Z');
 const AFTER = Date.parse('2026-12-15T09:30:01.000Z');
 
-const approval: NonNullable<ActionRecord['approval']> = {
-  id: approvalId,
-  requiredRole: 'tier2',
-  status: 'pending',
-  expiresAt: EXPIRES_AT,
-  decidedBy: null,
-  decidedAt: null,
-  reason: null,
-};
-
-const item: ApprovalItem = {
-  caseId: newId('case'),
-  caseRef: 'HG-1002',
-  action: {
-    id: newId('actionRecord'),
-    sessionId: newId('session'),
-    elementId: 'refund',
-    actionId: 'issueRefund',
-    args: { orderId: 'ORD-91C0D4', amountMinor: 5700, currency: 'USD' },
-    status: 'pending_approval',
-    summary: 'Refund 57.00 USD on order ORD-91C0D4',
-    requestedBy: { userId: globalThis.crypto.randomUUID(), name: 'Avery Tier1' },
-    createdAt: '2026-12-14T09:30:00.000Z',
-    executedAt: null,
-    denialReason: null,
-    decisionReason: null,
-    approval,
-  },
-};
+const item = createApprovalRequest({
+  approval: { id: approvalId, expiresAt: '2026-12-15T09:30:00.000Z' },
+});
 
 const found = (status: Case['status'] = 'open'): Case => ({
   id: item.caseId,
@@ -58,10 +31,14 @@ const found = (status: Case['status'] = 'open'): Case => ({
   updatedAt: '2026-12-14T09:00:00.000Z',
 });
 
-const fresh = (patch: Partial<typeof approval> = {}): SessionActionsResponse => ({
+const fresh = (
+  patch: Partial<NonNullable<ActionRecord['approval']>> = {},
+): SessionActionsResponse => ({
   surfaceRev: null,
   offers: [],
-  actions: [{ ...item.action, approval: { ...approval, ...patch } }],
+  actions: [
+    { ...item.action, approval: item.action.approval && { ...item.action.approval, ...patch } },
+  ],
 });
 
 const REFUSAL = new Error('refused');

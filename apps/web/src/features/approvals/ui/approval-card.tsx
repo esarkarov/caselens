@@ -8,7 +8,7 @@ import { RequestDetails } from './request-details';
 import { RequestEffect } from './request-effect';
 import { RequestPolicy } from './request-policy';
 
-export interface ApprovalCardProps {
+interface ApprovalCardProps {
   readonly approvalRequest: ApprovalItem;
   readonly policies: readonly PolicyVersionSummary[] | undefined;
   /** The decision panel of a waiting request. */

@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { POLL_INTERVAL_MS } from '../hooks/use-approvals';
 import type { SignedInPerson } from '../models/signed-in-person';
+import { createApprovalRequest } from '../testing/approval-request';
 import { ApprovalQueue, type ApprovalQueueProps } from './approval-queue';
 
 const address = vi.hoisted(() => {
@@ -60,41 +61,16 @@ const SMALL = 'Refund 57.00 USD on order ORD-91C0D4';
 const LARGE = 'Refund 410.50 EUR on order ORD-77AA10';
 const NONE_WAITING = 'No request is waiting.';
 
-function request(
+const request = (
   summary: string | null,
   args: ActionRecord['args'],
   patch: { action?: Partial<ActionRecord>; approval?: Partial<Approval>; caseRef?: string } = {},
-): ApprovalItem {
-  return {
-    caseId: newId('case'),
+): ApprovalItem =>
+  createApprovalRequest({
     caseRef: patch.caseRef ?? 'HG-1002',
-    action: {
-      id: newId('actionRecord'),
-      sessionId: newId('session'),
-      elementId: 'refund',
-      actionId: 'issueRefund',
-      args,
-      status: 'pending_approval',
-      summary,
-      requestedBy: { userId: globalThis.crypto.randomUUID(), name: 'Avery Tier1' },
-      createdAt: '2026-12-14T09:30:00.000Z',
-      executedAt: null,
-      denialReason: null,
-      decisionReason: null,
-      approval: {
-        id: newId('approval'),
-        requiredRole: 'tier2',
-        status: 'pending',
-        expiresAt: inHours(20),
-        decidedBy: null,
-        decidedAt: null,
-        reason: null,
-        ...patch.approval,
-      },
-      ...patch.action,
-    },
-  };
-}
+    action: { args, summary, ...patch.action },
+    approval: { expiresAt: inHours(20), ...patch.approval },
+  });
 
 const small = (patch?: Parameters<typeof request>[2]) =>
   request(SMALL, { orderId: 'ORD-91C0D4', amountMinor: 5700, currency: 'USD' }, patch);

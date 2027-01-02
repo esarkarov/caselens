@@ -6,7 +6,7 @@ import { RequestProblem } from '@/shared/ui/request-problem';
 import type { DecisionNotice } from '../models/decision-notice';
 import { TypedReason } from './typed-reason';
 
-export interface QueueRefusalProps {
+interface QueueRefusalProps {
   /** The `401` or `403` that the queue was answered with. */
   readonly error: unknown;
   readonly notice: DecisionNotice | null;

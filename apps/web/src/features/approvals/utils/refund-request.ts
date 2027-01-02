@@ -1,6 +1,6 @@
 import { ACTION_ARGS, type ActionRecord, type CurrencyCode } from '@caselens/contracts';
 
-export interface RefundRequest {
+interface RefundRequest {
   readonly orderId: string;
   readonly amountMinor: number;
   readonly currency: CurrencyCode;

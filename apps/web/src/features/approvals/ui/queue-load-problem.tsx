@@ -7,7 +7,7 @@ import { RequestProblem } from '@/shared/ui/request-problem';
 
 import type { LoadProblem } from '../models/load-problem';
 
-export interface QueueLoadProblemProps {
+interface QueueLoadProblemProps {
   /** Every first read that failed. The first one is explained. */
   readonly problems: readonly [LoadProblem, ...LoadProblem[]];
   /** Takes the focus of "Try again" when it leaves the page. */

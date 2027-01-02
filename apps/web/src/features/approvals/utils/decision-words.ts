@@ -45,7 +45,7 @@ const KIND_WORDS: Readonly<Record<ActionId, KindWords>> = {
   },
 };
 
-export interface DecisionWords {
+interface DecisionWords {
   readonly approveLabel: string;
   readonly rejectLabel: string;
   readonly approveEffect: string;

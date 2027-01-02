@@ -6,7 +6,7 @@ import type { UnconfirmedDecision } from '../models/unconfirmed-decision';
 import { standingOf } from './decision-rules';
 import { orderRequests } from './queue-order';
 
-export interface QueueRow {
+interface QueueRow {
   readonly approvalRequest: ApprovalItem;
   readonly standing: DecisionStanding;
 }

@@ -19,7 +19,7 @@ import { DecisionPanel } from './decision-panel';
 import { QueueLoadProblem } from './queue-load-problem';
 import { RequestsLoading } from './requests-loading';
 
-export interface RequestListProps {
+interface RequestListProps {
   readonly tab: QueueTab;
   /** The last answer of the queue, kept when a later read fails. */
   readonly approvalsPage: ListApprovalsResponse | undefined;

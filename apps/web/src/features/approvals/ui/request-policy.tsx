@@ -7,7 +7,7 @@ import { policyOfRequest } from '../utils/approver-rules';
 import { decidedApprovalOf } from '../utils/decision-rules';
 import { AuthoredPart } from './authored-part';
 
-export interface RequestPolicyProps {
+interface RequestPolicyProps {
   readonly approvalRequest: ApprovalItem;
   readonly policies: readonly PolicyVersionSummary[] | undefined;
 }

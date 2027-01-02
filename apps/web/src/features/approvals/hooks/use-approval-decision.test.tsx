@@ -1,9 +1,4 @@
-import {
-  newId,
-  type ApprovalItem,
-  type Case,
-  type SessionActionsResponse,
-} from '@caselens/contracts';
+import { newId, type Case, type SessionActionsResponse } from '@caselens/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,37 +8,14 @@ import { sessionActionsQuery } from '@/entities/session';
 import { ApiError } from '@/shared/api-client';
 
 import { approvalKeys } from '../api/approvals';
+import { createApprovalRequest } from '../testing/approval-request';
 import { useApprovalDecision } from './use-approval-decision';
 
 const approvalId = newId('approval');
 
-const item: ApprovalItem = {
-  caseId: newId('case'),
-  caseRef: 'HG-1002',
-  action: {
-    id: newId('actionRecord'),
-    sessionId: newId('session'),
-    elementId: 'refund',
-    actionId: 'issueRefund',
-    args: { orderId: 'ORD-91C0D4', amountMinor: 5700, currency: 'USD' },
-    status: 'pending_approval',
-    summary: 'Refund 57.00 USD on order ORD-91C0D4',
-    requestedBy: { userId: globalThis.crypto.randomUUID(), name: 'Avery Tier1' },
-    createdAt: '2026-12-14T09:30:00.000Z',
-    executedAt: null,
-    denialReason: null,
-    decisionReason: null,
-    approval: {
-      id: approvalId,
-      requiredRole: 'tier2',
-      status: 'pending',
-      expiresAt: '2026-12-15T09:30:00.000Z',
-      decidedBy: null,
-      decidedAt: null,
-      reason: null,
-    },
-  },
-};
+const item = createApprovalRequest({
+  approval: { id: approvalId, expiresAt: '2026-12-15T09:30:00.000Z' },
+});
 
 describe('useApprovalDecision', () => {
   afterEach(() => {

@@ -6,7 +6,7 @@ import type { DecisionNotice } from '../models/decision-notice';
 import type { DecisionOutcome } from '../models/decision-outcome';
 import { describeDecision, toneOfDecision } from './explain-decision';
 
-export interface DecisionFeedback {
+interface DecisionFeedback {
   readonly id: number;
   readonly tone: NoticeTone;
   readonly text: string;
