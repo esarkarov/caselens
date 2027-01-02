@@ -16,11 +16,11 @@ interface RequestPolicyProps {
 }
 
 export function RequestPolicy({ approvalRequest, policies }: Readonly<RequestPolicyProps>) {
-  const { requiredRole, outcome } = approvalRequest;
-  if (requiredRole !== null && outcome !== null) {
+  const { approval, outcome } = approvalRequest;
+  if (approval !== null && outcome !== null) {
     return (
       <AuthoredPart author="policy" detail="Needed role">
-        <p>Needed approval by {ROLE_WORDS[requiredRole]}.</p>
+        <p>Needed approval by {ROLE_WORDS[approval.requiredRole]}.</p>
       </AuthoredPart>
     );
   }

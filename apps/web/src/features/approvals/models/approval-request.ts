@@ -15,7 +15,14 @@ export type RefundRequest = Readonly<{
   currency: CurrencyCode;
 }>;
 
-type StoredRequest = Readonly<{
+export type Approval = Readonly<{
+  id: string;
+  status: ApprovalStatus;
+  requiredRole: Role;
+  expiresAt: string;
+}>;
+
+export type ApprovalRequest = Readonly<{
   id: string;
   actionId: ActionId;
   sessionId: string;
@@ -26,6 +33,7 @@ type StoredRequest = Readonly<{
   earlierRefunds: Money | null;
   requestedBy: PersonRef;
   requestedAt: string;
+  approval: Approval | null;
   isWaiting: boolean;
   decidedBy: PersonRef | null;
   decidedAt: string | null;
@@ -33,22 +41,6 @@ type StoredRequest = Readonly<{
   isWithdrawn: boolean;
   outcome: DecisionOutcome | null;
 }>;
-
-export type StoredApproval = Readonly<{
-  approvalId: string;
-  approvalStatus: ApprovalStatus;
-  requiredRole: Role;
-  expiresAt: string;
-}>;
-
-export type MissingApproval = Readonly<{
-  approvalId: null;
-  approvalStatus: null;
-  requiredRole: null;
-  expiresAt: null;
-}>;
-
-export type ApprovalRequest = StoredRequest & (StoredApproval | MissingApproval);
 
 export type ApprovalsPage = Readonly<{
   requests: readonly ApprovalRequest[];

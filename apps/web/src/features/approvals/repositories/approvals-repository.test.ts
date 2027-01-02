@@ -18,7 +18,7 @@ const AFTER_EXPIRY = new Date('2026-12-15T09:30:01.000Z');
 
 const item = createApprovalItem({ approval: { expiresAt: '2026-12-15T09:30:00.000Z' } });
 const approvalRequest = mapApprovalItemToRequest(item);
-const { approvalId } = approvalRequest;
+const approvalId = approvalRequest.approval?.id;
 
 function createCase(status: Case['status'] = 'open'): Case {
   return {

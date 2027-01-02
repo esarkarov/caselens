@@ -6,11 +6,10 @@ import {
 } from '@caselens/contracts';
 
 import type {
+  Approval,
   ApprovalRequest,
   ApprovalsPage,
-  MissingApproval,
   RefundRequest,
-  StoredApproval,
 } from '../models/approval-request';
 import type { DecisionOutcome } from '../models/decision';
 import { mapActionRecordToOutcome } from './decision-outcome-mapper';
@@ -37,23 +36,21 @@ export function mapApprovalItemToRequest(item: ApprovalItem): ApprovalRequest {
     earlierRefunds: item.earlierRefunds ?? null,
     requestedBy: action.requestedBy,
     requestedAt: action.createdAt,
+    approval: mapApproval(action),
     isWaiting: action.status === 'pending_approval' && approval?.status === 'pending',
     decidedBy,
     decidedAt: approval?.decidedAt ?? null,
     decisionReason: approval?.reason ?? action.decisionReason,
     isWithdrawn: isDecided(action) && decidedBy?.userId === action.requestedBy.userId,
     outcome: mapStoredOutcome(action),
-    ...mapApproval(action),
   };
 }
 
-function mapApproval({ approval }: ActionRecord): StoredApproval | MissingApproval {
-  if (approval === null) {
-    return { approvalId: null, approvalStatus: null, requiredRole: null, expiresAt: null };
-  }
+function mapApproval({ approval }: ActionRecord): Approval | null {
+  if (approval === null) return null;
   return {
-    approvalId: approval.id,
-    approvalStatus: approval.status,
+    id: approval.id,
+    status: approval.status,
     requiredRole: approval.requiredRole,
     expiresAt: approval.expiresAt,
   };

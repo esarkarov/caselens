@@ -11,7 +11,7 @@ interface RequestDetailsProps {
 }
 
 export function RequestDetails({ approvalRequest }: Readonly<RequestDetailsProps>) {
-  const { requestedBy, requestedAt, expiresAt, approvalStatus, outcome } = approvalRequest;
+  const { requestedBy, requestedAt, approval, outcome } = approvalRequest;
   const { decidedBy, decidedAt, decisionReason, isWithdrawn } = approvalRequest;
   return (
     <AuthoredPart author="person" detail="Sent by a person">
@@ -22,7 +22,7 @@ export function RequestDetails({ approvalRequest }: Readonly<RequestDetailsProps
         </RequestFact>
         {outcome === null ? (
           <RequestFact label="Expires">
-            {expiresAt === null ? 'Unknown' : <RequestTime at={expiresAt} />}
+            {approval === null ? 'Unknown' : <RequestTime at={approval.expiresAt} />}
           </RequestFact>
         ) : (
           <>
@@ -32,7 +32,7 @@ export function RequestDetails({ approvalRequest }: Readonly<RequestDetailsProps
               </RequestFact>
             )}
             {decidedAt === null ? null : (
-              <RequestFact label={approvalStatus === 'expired' ? 'Expired' : 'Decided'}>
+              <RequestFact label={approval?.status === 'expired' ? 'Expired' : 'Decided'}>
                 <RequestTime at={decidedAt} />
               </RequestFact>
             )}

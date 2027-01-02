@@ -34,8 +34,8 @@ export function orderRequests(
   return requests.toSorted((first, second) => getExpiryTime(first) - getExpiryTime(second));
 }
 
-function getExpiryTime({ expiresAt }: ApprovalRequest): number {
-  return expiresAt === null ? 0 : Date.parse(expiresAt);
+function getExpiryTime({ approval }: ApprovalRequest): number {
+  return approval === null ? 0 : Date.parse(approval.expiresAt);
 }
 
 export function createQueueRows(

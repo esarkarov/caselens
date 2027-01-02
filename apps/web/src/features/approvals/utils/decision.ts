@@ -58,11 +58,12 @@ export function getDecisionStanding(
   answeredRequestIds: ReadonlySet<string>,
   now: number,
 ): DecisionStanding {
-  if (approvalRequest.approvalId === null) return { kind: 'closed', reason: 'no_approval' };
+  const { id, approval, requestedBy, isWaiting } = approvalRequest;
+  if (approval === null) return { kind: 'closed', reason: 'no_approval' };
 
-  const { id, approvalStatus, expiresAt, requiredRole, requestedBy, isWaiting } = approvalRequest;
+  const { status, expiresAt, requiredRole } = approval;
   if (answeredRequestIds.has(id)) return { kind: 'closed', reason: 'already_answered' };
-  if (hasExpired(approvalStatus, expiresAt, now)) return { kind: 'closed', reason: 'expired' };
+  if (hasExpired(status, expiresAt, now)) return { kind: 'closed', reason: 'expired' };
   if (!isWaiting) return { kind: 'closed', reason: 'already_decided' };
 
   if (requestedBy.userId === person.userId) return { kind: 'own', requiredRole };

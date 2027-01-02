@@ -20,10 +20,11 @@ export const approvalsRepository = {
     approvalRequest: ApprovalRequest,
     decision: ApprovalDecisionRequest,
   ): Promise<DecisionOutcome> {
-    if (approvalRequest.approvalId === null) return { kind: 'not_decidable' };
+    const { approval } = approvalRequest;
+    if (approval === null) return { kind: 'not_decidable' };
 
     try {
-      const { action } = await approvalsApi.submitDecision(approvalRequest.approvalId, decision);
+      const { action } = await approvalsApi.submitDecision(approval.id, decision);
       return mapActionRecordToOutcome(action);
     } catch (error) {
       const outcome = mapErrorToOutcome(error);

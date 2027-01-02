@@ -40,11 +40,12 @@ export function describeApprovers(requiredRole: Role): string {
 }
 
 export function describeApprovalNeed(
-  { requiredRole, refund }: ApprovalRequest,
+  { approval, refund }: ApprovalRequest,
   policy: PolicyVersionSummary | null,
 ): string {
-  if (requiredRole === null) return 'The server did not say who has to approve it.';
+  if (approval === null) return 'The server did not say who has to approve it.';
 
+  const { requiredRole } = approval;
   const neededRole = ROLE_WORDS[requiredRole];
   const roleBelow = ROLE_BELOW[requiredRole];
   if (refund === null || policy === null || roleBelow === undefined) {

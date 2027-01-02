@@ -7,7 +7,7 @@ const requester = { userId: globalThis.crypto.randomUUID(), name: 'Avery Tier1' 
 const approver = { userId: globalThis.crypto.randomUUID(), name: 'Casey Manager' };
 
 describe('mapApprovalItemToRequest', () => {
-  it('gives a waiting refund its own flat shape', () => {
+  it('gives a waiting refund its own shape', () => {
     const item = createApprovalItem({
       earlierRefunds: { amountMinor: 600, currency: 'USD' },
       action: { requestedBy: requester },
@@ -25,25 +25,24 @@ describe('mapApprovalItemToRequest', () => {
       earlierRefunds: { amountMinor: 600, currency: 'USD' },
       requestedBy: requester,
       requestedAt: '2026-12-14T09:30:00.000Z',
+      approval: {
+        id: action.approval?.id,
+        status: 'pending',
+        requiredRole: 'tier2',
+        expiresAt: '2026-12-15T09:30:00.000Z',
+      },
       isWaiting: true,
       decidedBy: null,
       decidedAt: null,
       decisionReason: null,
       isWithdrawn: false,
       outcome: null,
-      approvalId: action.approval?.id,
-      approvalStatus: 'pending',
-      requiredRole: 'tier2',
-      expiresAt: '2026-12-15T09:30:00.000Z',
     });
   });
 
   it('gives a request without an approval no value of one', () => {
     expect(createApprovalRequest({ action: { approval: null } })).toMatchObject({
-      approvalId: null,
-      approvalStatus: null,
-      requiredRole: null,
-      expiresAt: null,
+      approval: null,
       isWaiting: false,
       outcome: null,
     });
@@ -76,7 +75,7 @@ describe('mapApprovalItemToRequest', () => {
     it.each(['approved', 'rejected', 'expired'] as const)('is there once it is %s', (status) => {
       const request = createApprovalRequest({ approval: { status } });
       expect(request.outcome).not.toBeNull();
-      expect(request.approvalStatus).toBe(status);
+      expect(request.approval?.status).toBe(status);
     });
 
     it.each([
