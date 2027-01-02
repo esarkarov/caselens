@@ -4,7 +4,7 @@
 - Evidence: [architecture assessment](architecture-assessment.md). Target: [target architecture](target-architecture.md). Decisions: [decision register](architecture-decision-register.md).
 - This version includes the challenge by the `software-architect` and `security-engineer` agents ([register, section E](architecture-decision-register.md#e-what-the-review-changed)). The before-Phase-6 set shrank from five code steps to two.
 - **Superseded in part on 2026-12-28:** [ADR 0015](../adr/0015-frontend-layers.md) adds `entities/` to the web app and `domain/`, `application/` and `infrastructure/` to two of its features. That replaces `domain/` and `entities/` in the list of section 6.
-- **Superseded for the web app on 2026-12-28:** [ADR 0016](../adr/0016-web-responsibility-folders.md) ends those inner layers and gives web features responsibility folders. The order of the web work is in the [web refactoring roadmap](frontend/refactoring-roadmap.md).
+- **Superseded for the web app on 2026-12-28:** [ADR 0016](../adr/0016-web-responsibility-folders.md) ends those inner layers and gives web features responsibility folders. The order of the web work is in the [web refactoring roadmap](frontend/refactoring-roadmap.md). Since 2027-01-02 the web folder `components/` is called `ui/`, which replaces its entry in section 6.
 
 ## 1. Shape of the plan
 

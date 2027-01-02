@@ -17,13 +17,13 @@
 
 ## Authority
 
-1. The owner's explicit instructions.
+1. The owner's current prompt ([root rule](../../../CLAUDE.md#the-owners-prompt-comes-first)).
 2. The architecture decision.
 3. The folder and coding standard.
 4. The engineering standard.
 5. The refactoring roadmap.
 
-Security rules, the page policy, the API and package boundaries, Gate A and every decision that is not about web folders and layers stay in force. If two of these documents disagree, report it and stop; don't choose one silently.
+Security rules, the page policy, the API and package boundaries, Gate A and every decision that is not about web folders and layers stay in force until the prompt says otherwise; the root rule names the few cases that stop the work. If two of these documents disagree and the prompt doesn't settle it, report it and stop that part; don't choose one silently.
 
 ## The structure and what checks it
 

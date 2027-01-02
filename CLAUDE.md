@@ -4,30 +4,33 @@ An agentic case-resolution workspace for support teams: the agent investigates a
 
 - A modular monolith in a pnpm and Turborepo monorepo: one Next.js app (`apps/web`), one Fastify API (`apps/api`), one PostgreSQL database.
 - Packages: `contracts` (Zod schemas), `catalog` (UI components the agent may use), `renderer` (React surfaces), `agent` (runners and tools), `db` (Drizzle), `fixtures`, `evals`, `config`.
-- TypeScript, React, TanStack Query, Tailwind, Better Auth, the Vercel AI SDK, Vitest and Playwright.
+
+## The owner's prompt comes first
+
+**The owner's current prompt is the source of truth.** If it conflicts with an ADR, a standard, a roadmap, a README, a skill or an earlier decision about architecture, structure, names or style, follow the prompt and update the document in the same work. Name the conflict in the report. Do not stop, and do not weaken the request because of an older document. Stop only if the request would break security, lose data, change a contract or the behaviour for the user without being asked for, or is technically impossible. In this case explain it with evidence and propose the nearest solution.
+
+Above it stand only the rules about secrets, `.env`, git writes, spending and the owner's database.
 
 ## Starting a session
 
-- Open the repository root: settings, permissions and hooks load only from the folder Claude Code started in. If your working directory is not the root, say so first ([environment guide](docs/claude-code/README.md#start-at-the-repository-root)).
-- A session starts with the branch and a count of changed paths, no more. Run `git status` when a task starts.
+- Settings, permissions and hooks load only from the folder Claude Code started in. If that is not the repository root, say so first ([environment guide](docs/claude-code/README.md#start-at-the-repository-root)).
+- Run `git status` when a task starts.
 
 ## Working agreement
 
 - The owner runs every git command that writes, `fetch` included. End a task with a commit plan (`commit-plan` skill): Conventional Commits with a header of at most 72 characters, `git add` with explicit paths in double quotes (Windows cmd), never `.` or `-A`, and the expected `git diff --cached --stat`. Git hooks are active: every message must pass commitlint and staged files ESLint, Prettier and Gitleaks.
 - Never print, log or write a secret value. Don't read `.env*` files; `.env.example` is the reference.
 - Report only what you verified. List the rest under "Not proven locally".
-- Write no unnecessary comments.
 - Never `npx` (the guard asks): use `pnpm exec` in the package folder or a package script.
 - A guard or permission that blocks you is a decision. Don't rephrase a command to get around it; report it.
 
 ## Documentation authority
 
-When sources disagree, the higher one wins, and you say that they disagree: (1) the owner's explicit instructions; (2) product and domain requirements, security rules included; (3) current code, as evidence of what exists and not proof that it is right; (4) ADRs and technical documents, followed by default while valid, not permanent; (5) general practice checked against official documentation.
+When sources disagree, the higher one wins, and you say so: (1) the owner's explicit instructions; (2) product and domain requirements, security rules included; (3) current code, as evidence, not proof that it is right; (4) ADRs and technical documents, followed by default while valid, not permanent; (5) general practice checked against official documentation.
 
-- **The owner directs something a record forbids** (an ADR, a guide, a folder rule): do it, without refusing or asking permission. In the same change record the supersession (`record-decision`) and update the rule and test that enforce it.
-- **Stop and ask once, stating the cost,** only if that would break tenant isolation, the handling of untrusted model output, secrets, Gate A's frozen schemas, or the rule that the owner runs git.
-- An instruction covers the current task. It becomes standing only when recorded.
-- **You find the conflict yourself:** name the statements, explain the consequences, propose an approach, separate product constraints from conventions, and stop. Once approved, update the documents and add an ADR or a dated amendment.
+- **The prompt conflicts with a record:** update the record (`record-decision`) and the rule and test that enforce it.
+- An instruction covers the current task. It stands only when recorded.
+- **Two records conflict and the prompt doesn't settle it:** name both, propose an approach and stop that part only.
 - Never rewrite accepted ADR text. Details: [documentation governance](docs/claude-code/documentation-governance.md).
 
 ## Engineering principles
@@ -68,7 +71,7 @@ Strict types, without unnecessary `any`; `unknown` for untrusted values. Infer l
 
 Feature code and its tests stay with the feature that uses them; infrastructure in `platform` or the package that isolates the vendor; types and contracts that cross the wire in `contracts`. Shared code moves out only for a second consumer, into a module named for what it does. Every abstraction needs a responsibility and a consumer. Outside `apps/web/src`, no generic `utils`, `helpers`, `constants`, `services`, `hooks` or `types` folders.
 
-In `apps/web/src`, every file of a feature or entity goes in a folder for its responsibility: `components/`, `hooks/`, `api/`, `services/` (features only), `models/`, `schemas/`, `constants/`, `utils/`, `config/` or `testing/` ([standard](docs/architecture/frontend/folder-and-coding-standard.md)). A test checks every slice. A file moves only with the owner's approval, and its rules and tests move too ([rules for a move](docs/architecture/frontend/refactoring-roadmap.md)).
+In `apps/web/src`, every file of a feature or entity goes in a folder for its responsibility: `ui/`, `hooks/`, `api/`, `services/` (features only), `models/`, `schemas/`, `constants/`, `utils/`, `config/` or `testing/` ([standard](docs/architecture/frontend/folder-and-coding-standard.md)). A test checks every slice. A file moves only with the owner's approval, and its rules and tests move too ([rules for a move](docs/architecture/frontend/refactoring-roadmap.md)).
 
 ## Quality
 

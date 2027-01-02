@@ -5,7 +5,7 @@
 - Authority: accepted ADRs and `CLAUDE.md` hold until the owner approves a decision here. An approved decision becomes a new ADR or a dated amendment, together with the rule and test that enforce it.
 - This version includes the challenge by the `software-architect` and `security-engineer` agents ([register, section E](architecture-decision-register.md#e-what-the-review-changed)).
 - **Superseded in part on 2026-12-28:** [ADR 0015](../adr/0015-frontend-layers.md) adds `entities/` to the web app and `domain/`, `application/` and `infrastructure/` to two of its features. That replaces the row "Widgets and entities layers" in 15.1 for entities.
-- **Superseded for the web app on 2026-12-28:** [ADR 0016](../adr/0016-web-responsibility-folders.md) replaces the web folder structure of this document and the inner layers of ADR 0015. The target is in [docs/architecture/frontend](frontend/README.md). The backend parts stay valid.
+- **Superseded for the web app on 2026-12-28:** [ADR 0016](../adr/0016-web-responsibility-folders.md) replaces the web folder structure of this document and the inner layers of ADR 0015. The target is in [docs/architecture/frontend](frontend/README.md). The backend parts stay valid. Since 2027-01-02 the web folder `components/` is called `ui/`, which replaces its entry in 15.3.
 
 ## 1. Vision
 

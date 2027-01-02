@@ -1,5 +1,7 @@
 # Web engineering standard
 
+**The owner's current prompt comes first,** also before this standard: [root rule](../../../CLAUDE.md#the-owners-prompt-comes-first).
+
 **Status:** Approved by the owner, 30 December 2026 ([ADR 0016](../../adr/0016-web-responsibility-folders.md), amendment).
 **Read it for:** what one file may be responsible for. Where a file goes, what it may import and how it is named is in the [folder and coding standard](folder-and-coding-standard.md). If the two disagree about a place, that one wins.
 

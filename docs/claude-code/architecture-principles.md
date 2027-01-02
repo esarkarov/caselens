@@ -86,7 +86,7 @@ Decide by who uses it and why it changes. Every abstraction needs a clear respon
 | Shared              | After a second consumer: a `shared` folder inside the app, or a package when both apps need it                                                    |
 | Domain logic        | The service or domain module of an API slice; catalog and surface rules in their packages                                                         |
 | Infrastructure      | `apps/api/src/platform`, or the package that isolates the vendor                                                                                  |
-| UI components       | The feature's `components/`; catalog components in `packages/renderer`                                                                            |
+| UI components       | The feature's `ui/`; catalog components in `packages/renderer`                                                                                    |
 | Hooks               | In `packages/renderer`, beside their consumer. Web: the feature's `hooks/`, query hooks included                                                  |
 | Utilities, helpers  | API and packages: a module named for what it does, beside its consumer. Web: pure helper functions and short browser functions in `utils/`        |
 | Constants           | Beside their single use; shared only when two consumers must agree. Web: the feature's `constants/`                                               |

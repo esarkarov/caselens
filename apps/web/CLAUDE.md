@@ -1,5 +1,7 @@
 # apps/web
 
+**The owner's current prompt comes first,** also before the rules below and the standards: [root rule](../../CLAUDE.md#the-owners-prompt-comes-first).
+
 ## This is not the Next.js you know
 
 This version has breaking changes in APIs, conventions and file structure. Before you write Next.js code, read the relevant guide in `node_modules/next/dist/docs/` inside `apps/web` and heed deprecation notices. `next dev` writes the same warning into the ignored `AGENTS.md`, which Claude Code doesn't load in this repository.
@@ -12,7 +14,7 @@ Read these before any frontend work. Folders, responsibilities and names: [web a
 
 Every feature and entity has the folders below. A file moves only with the owner's approval ([rules for a move](../../docs/architecture/frontend/refactoring-roadmap.md)).
 
-- `components/`: React components.
+- `ui/`: React components. A folder `components/` is refused.
 - `hooks/`: code that needs React, query and mutation hooks included.
 - `api/`: communication with the server: request functions, streams, query keys, `queryOptions`. No hook, no component, nothing directly from React.
 - `services/`: a workflow of several operations that share guarded state, without React, and the factory `create-*.ts` that connects it to the requests. Features only, and only by its [criterion](../../docs/architecture/frontend/folder-and-coding-standard.md#services).

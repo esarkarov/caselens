@@ -64,9 +64,9 @@ After a run or two, Avery's **Usage** says "Your usage: the runs you started." a
 
 This calls the real model provider and costs a little money. Claude Code did not run it.
 
-1. In your local `.env` only, set `AGENT_RUNNER=sdk`, `AGENT_MODEL` to the model id you want to try, and `AGENT_API_KEY` to your provider key. `AGENT_RUNNER=sdk` needs both. Never paste the key into a chat, an issue or a commit; `.env` is ignored by git, and the logger redacts the key.
+1. In your local `.env` only, set `AGENT_RUNNER=sdk`, `AGENT_MODEL` to the model id you want to try, and `AGENT_API_KEY` to your provider key. Also set both prices of that model, `AGENT_PRICE_INPUT_MICROS_PER_MTOK` and `AGENT_PRICE_OUTPUT_MICROS_PER_MTOK`, in millionths of a US dollar per million tokens ([runbook](../runbook.md#agent-runs)). `AGENT_RUNNER=sdk` needs all four: without the model or the key the API doesn't start, and without the prices no run starts. Never paste the key into a chat, an issue or a commit; `.env` is ignored by git, and the logger redacts the key.
 2. Keep the development database seeded (`pnpm db:seed` if needed). Run `pnpm agent:smoke`. It runs case HG-1001 once with the real model.
-3. Success looks like: `status: completed`, `surface valid on first attempt: true`, at least one publish attempt with `rejected: 0`, a tool-call count, token counts and a duration. `cost (micros): not configured` is fine without prices.
+3. Success looks like: `status: completed`, `surface valid on first attempt: true`, at least one publish attempt with `rejected: 0`, a tool-call count, token counts, a number after `cost (micros)` and a duration. `run refused (503 service_unavailable)` means that the prices are missing.
 4. Afterwards set `AGENT_RUNNER` back to `fake` (or remove it) if you want the scripted journeys again.
 
 ## 3. GitHub

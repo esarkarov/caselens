@@ -20,7 +20,7 @@ A new or extended feature that touches more than one workspace. For a change ins
 3. Contracts: list every new export and union member. They need Gate A approval (`gate-a-review`).
 4. Data: tables, indexes, the organization scope and a generated migration (`database-design`).
 5. API: repository, service and routes in `apps/api/src/features/<name>/` (`backend-domain-design`, `fastify-api-design`).
-6. Web: the feature folder with `components/`, `hooks/`, `api/` and what else it really needs, and a thin page in `app/` (`nextjs-app-router`).
+6. Web: the feature folder with `ui/`, `hooks/`, `api/` and what else it really needs, and a thin page in `app/` (`nextjs-app-router`).
 7. Name the test for each behaviour and its level (`testing-strategy`).
 8. Order the work so that each step passes the checks on its own.
 

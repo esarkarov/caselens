@@ -1,5 +1,7 @@
 # Web folder and coding standard
 
+**The owner's current prompt comes first,** also before this standard: [root rule](../../../CLAUDE.md#the-owners-prompt-comes-first).
+
 **Status:** Approved by the owner, 28 December 2026. It turns the [architecture decision](architecture-decision.md) into working rules.
 **Today:** the code follows this standard. A file moves only with the owner's approval ([rules for a move](refactoring-roadmap.md#3-rules-for-a-later-move)).
 
@@ -11,7 +13,7 @@ Organise by **ownership first**, **responsibility second**, and **workflow cohes
 
 | The file                                                                             | Folder                 |
 | ------------------------------------------------------------------------------------ | ---------------------- |
-| Renders UI                                                                           | `components/`          |
+| Renders UI                                                                           | `ui/`                  |
 | Needs React and is no component: a query, mutation, state or browser hook            | `hooks/`               |
 | Manages communication with the server: requests, streams, query keys, `queryOptions` | `api/`                 |
 | Coordinates a workflow of several operations that share guarded state                | `services/`            |
@@ -24,7 +26,7 @@ Organise by **ownership first**, **responsibility second**, and **workflow cohes
 | Tests one file                                                                       | Beside that file       |
 | Fits none of these, or two of them                                                   | Ask. The owner decides |
 
-The names in this table are the approved ones. Another folder name needs the owner's approval.
+The names in this table are the approved ones. `ui/` was called `components/` until 2 January 2027; the old name is refused. Another folder name needs the owner's approval.
 
 ## 3. Folders of a feature
 
@@ -32,17 +34,17 @@ A new feature is a folder `features/<name>/` with `index.ts`, `README.md` and th
 
 Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-security-policy.ts` and their tests.
 
-| Folder        | May import                                                                                                                                                                                                                      | Never imports                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `components/` | The feature's components, hooks, models, schemas, constants, utils and query options; entities; the `index.ts` of an approved feature; contracts, `@caselens/renderer`; `shared/`                                               | A request function, `services/`, `shared/sse`                                                                            |
-| `hooks/`      | Everything of the feature except components; entities; contracts, `@caselens/renderer`; `shared/`                                                                                                                               | `components/`, `shared/ui`, `apiGet` and `apiSend`                                                                       |
-| `api/`        | The feature's api, models, constants and utils, types of its schemas; entities; contracts, types of `@caselens/renderer`; `shared/api-client`, `shared/sse`; `queryOptions`, `infiniteQueryOptions` and types of TanStack Query | Hooks, components, `services/`, `shared/ui`, `shared/hooks`, and anything directly from React                            |
-| `services/`   | The feature's models, constants, utils and `api/send-command.ts`; an entity's `rules.ts`; contracts; types from everywhere else. Only `create-<service>.ts` also imports request functions, query options and error readers     | React, Next.js, TanStack Query values, hooks, components, `shared/ui`, `shared/hooks`, `shared/sse`, `shared/api-client` |
-| `models/`     | Contract types, other models                                                                                                                                                                                                    | React, TanStack Query, transport code, `services/`                                                                       |
-| `schemas/`    | Zod, contracts, and the feature's constants, models, pure utils and other schemas                                                                                                                                               | React, React Hook Form, TanStack Query, transport code, `services/`, `shared/`                                           |
-| `constants/`  | Contract types, models                                                                                                                                                                                                          | React, TanStack Query, transport code, `services/`                                                                       |
-| `utils/`      | The feature's models, constants and utils, types of its schemas; an entity's `rules.ts`; contracts; `shared/constants`, `shared/models`, `shared/utils`                                                                         | React, TanStack Query, transport code, `services/`                                                                       |
-| `testing/`    | What the tests need                                                                                                                                                                                                             | Nothing is excluded, but production code never imports `testing/`                                                        |
+| Folder       | May import                                                                                                                                                                                                                      | Never imports                                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `ui/`        | The feature's components, hooks, models, schemas, constants, utils and query options; entities; the `index.ts` of an approved feature; contracts, `@caselens/renderer`; `shared/`                                               | A request function, `services/`, `shared/sse`                                                                            |
+| `hooks/`     | Everything of the feature except components; entities; contracts, `@caselens/renderer`; `shared/`                                                                                                                               | `ui/`, `shared/ui`, `apiGet` and `apiSend`                                                                               |
+| `api/`       | The feature's api, models, constants and utils, types of its schemas; entities; contracts, types of `@caselens/renderer`; `shared/api-client`, `shared/sse`; `queryOptions`, `infiniteQueryOptions` and types of TanStack Query | Hooks, components, `services/`, `shared/ui`, `shared/hooks`, and anything directly from React                            |
+| `services/`  | The feature's models, constants, utils and `api/send-command.ts`; an entity's `rules.ts`; contracts; types from everywhere else. Only `create-<service>.ts` also imports request functions, query options and error readers     | React, Next.js, TanStack Query values, hooks, components, `shared/ui`, `shared/hooks`, `shared/sse`, `shared/api-client` |
+| `models/`    | Contract types, other models                                                                                                                                                                                                    | React, TanStack Query, transport code, `services/`                                                                       |
+| `schemas/`   | Zod, contracts, and the feature's constants, models, pure utils and other schemas                                                                                                                                               | React, React Hook Form, TanStack Query, transport code, `services/`, `shared/`                                           |
+| `constants/` | Contract types, models                                                                                                                                                                                                          | React, TanStack Query, transport code, `services/`                                                                       |
+| `utils/`     | The feature's models, constants and utils, types of its schemas; an entity's `rules.ts`; contracts; `shared/constants`, `shared/models`, `shared/utils`                                                                         | React, TanStack Query, transport code, `services/`                                                                       |
+| `testing/`   | What the tests need                                                                                                                                                                                                             | Nothing is excluded, but production code never imports `testing/`                                                        |
 
 | In an entity | May import                                         | Never imports                         |
 | ------------ | -------------------------------------------------- | ------------------------------------- |
@@ -62,7 +64,7 @@ Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-
 | Query client, providers, theme                  | Home                           | May import                                                                                                                                                         | Never imports                             |
 | ----------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
 | The query client, created once, and `Providers` | `app/providers.tsx`            | React, TanStack Query; `shared/ui/theme-provider`, types of `shared/utils/theme`; the single files of `shared/api-client` that read an error, never its `index.ts` | Contracts, Axios, Zod, features, entities |
-| The state of the theme                          | `shared/ui/theme-provider.tsx` | React; `shared/utils/theme`                                                                                                                                        | What the `ui/` row above excludes         |
+| The state of the theme                          | `shared/ui/theme-provider.tsx` | React; `shared/utils/theme`                                                                                                                                        | What the `ui/` row of `shared/` excludes  |
 | The rules of the theme cookie                   | `shared/utils/theme.ts`        | What the `utils/` row above allows                                                                                                                                 | What the `utils/` row above excludes      |
 
 - **Libraries.** Components and hooks use React and the hooks of TanStack Query; components also Next.js, Radix UI and icons. Only components and hooks use React Hook Form, and only `schemas/` uses Zod.
@@ -73,7 +75,7 @@ Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-
 
 The rules that check these tables are listed in the [guide](../../frontend-architecture.md#what-enforces-what). `config/` has no rule, because no slice has such a folder yet; the first one brings its rule.
 
-### `components/`
+### `ui/`
 
 One main exported component per file. Small private subcomponents may stay in the file. Split by responsibility, reuse, testability and reason to change, not by line count.
 
@@ -133,7 +135,7 @@ Only test doubles, helpers that several tests use and feature-wide tests, such a
 
 A capability folder groups one cohesive workflow of a large feature and holds the responsibility folders it needs. The owner approves the tree. A feature never sorts the same files by both schemes. Code that two capabilities use stands in the feature's own responsibility folders.
 
-Depth: at most four folders inside `src/`, route groups not counted. `features/workspace/<capability>/components/` is the deepest a capability can go.
+Depth: at most four folders inside `src/`, route groups not counted. `features/workspace/<capability>/ui/` is the deepest a capability can go.
 
 ## 5. Entities
 
@@ -217,7 +219,7 @@ Shared UI owns visual and accessibility mechanics, not CaseLens words or rules. 
 
 A story, `<component>.stories.tsx`, shows one component in its states, in Storybook.
 
-- It stands beside its component, in `shared/ui/` or in `components/` of a slice, never at the root of a slice. Stories of catalog components and the Foundations page are in `apps/web/.storybook/stories/`.
+- It stands beside its component, in `shared/ui/` or in `ui/` of a slice, never at the root of a slice. Stories of catalog components and the Foundations page are in `apps/web/.storybook/stories/`.
 - Every component in `shared/ui/` and every catalog component has a story. Others get one where a state is hard to reach in the app.
 - It follows the rules of a test file and imports only its own feature, entities and `shared/`. Production code never imports a story, `.storybook/` or a Storybook package.
 - Its data is invented, with `.example` addresses. It never calls the API, reads a cookie or needs a session: data of a query goes into a query client by hand.

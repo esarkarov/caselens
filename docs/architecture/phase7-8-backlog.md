@@ -415,7 +415,7 @@ Found in M13:
 
 - **B97, Medium (A-1, Gate A, before P7-S9a):** nothing limits the size of a lookup's result, a row or a cell, and a run has no budget for input tokens. The 16,000 characters of [ADR 0010](../adr/0010-agent-integration.md) cover the server's data blocks only. So the agent still gets 5 rows, "What the agent read" still says "The agent saw the first 5", and the prompt sentence "A lookup may show only part of its rows…" is held. **Proposal, for the owner:** approve A-1 with two limits on the preview, applied where it is made (`createDataset`): at most 1,000 characters in one text cell, cut with "…", and at most 16,000 characters for the preview as JSON, reached by leaving out whole rows, the oldest first where the lookup has a time order and the last ones elsewhere. The stored rows stay whole. `previewRows` then counts the rows the agent received, and the result says when a cell was cut, which needs one more optional field.
 - **B98, Low (codes the agent reads, before P7-S9a):** the words for shipment statuses and history kinds are put on where rows are served to a person. The agent reads the stored codes, because code compares them, so a real model can still write `label_created` in a sentence. The same holds for a table over the case or the order, whose codes and times in a text column show raw. The fake runner does neither. **Cost to close:** words beside the codes in what the agent reads, which changes a tool's result.
-- **B99, Low (M16):** a note in the log can still break an id ("LD-" / "1"). B96 named the notice and the activity pane only. **Cost to close:** `unbroken()` in `features/audit/components/case-log.tsx`.
+- **B99, Low (M16):** a note in the log can still break an id ("LD-" / "1"). B96 named the notice and the activity pane only. **Cost to close:** `unbroken()` in `features/audit/ui/case-log.tsx`.
 
 ## Closed in M13b (2026-12-26)
 
@@ -651,5 +651,7 @@ Accepted by the owner (2027-01-02) as known limits, no work planned: **B145, B14
 New:
 
 - **B158, Low (web; seen in a picture):** while a confirmed action is on its way and its dialog was closed early, the Record pane still says "Can be sent" for it. Its button is locked, so it cannot go out twice. **Cost to close:** pass `offerUnderway` to `actions-panel.tsx` and choose the words.
+- **B159, Low (web; seen by the owner, 2027-01-02):** after a form or a revision was sent, the header still says "Sent to the agent. It is working on it." when the run has already finished. **Cost to close:** take the notice away, or change its words, when the run that it started ends (`hooks/use-workspace-commands.ts`, `utils/explain-command.ts`). Not built.
+- **B160, Low (web; layout, seen by the owner, 2027-01-02):** the "In progress" line in the header is indented and has a large gap below it, so it does not line up with "Decide:". By reading, the gap is the room that `session-status.tsx` keeps for the result (`roomFor`). **Cost to close:** line up the text, and decide how much room to keep without a jump when the result comes. Not built.
 
 **B40, screen reader: not tested.** The owner decided (2027-01-02) that it is not needed for now ([owner checks](phase6-owner-checks.md#6-manual-checks-by-the-owner-recorded-2027-01-02)). The entry stays open.

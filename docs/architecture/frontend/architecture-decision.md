@@ -48,7 +48,7 @@ These rules hold in every feature: `approvals`, `audit`, `auth`, `cases`, `home`
    features/<feature>/
    ├── index.ts      public entry
    ├── README.md
-   ├── components/   React components of the feature
+   ├── ui/           React components of the feature
    ├── hooks/        React hooks, query and mutation hooks included
    ├── api/          communication with the server, query keys and query options
    ├── services/     a workflow with guarded state, without React; not in an entity
@@ -65,7 +65,7 @@ These rules hold in every feature: `approvals`, `audit`, `auth`, `cases`, `home`
 5. The principles are the same in all features. The number of folders depends on the responsibilities a feature really has.
 6. A feature or file that is proposed to stay as it is needs a concrete reason and the owner's approval.
 
-A new folder name needs the owner's approval. `domain/`, `application/`, `infrastructure/`, `ports/`, `adapters/` and `use-cases/` are not used.
+A new folder name needs the owner's approval. `components/`, `domain/`, `application/`, `infrastructure/`, `ports/`, `adapters/` and `use-cases/` are not used.
 
 ### Vertical slices inside a feature
 
@@ -73,7 +73,7 @@ A feature with several cohesive workflows may group them in capability folders, 
 
 ### Depth
 
-At most four folders count inside `src/`; route groups don't count. A capability folder with responsibility folders fits (`features/workspace/<capability>/components/`). A further group below that does not.
+At most four folders count inside `src/`; route groups don't count. A capability folder with responsibility folders fits (`features/workspace/<capability>/ui/`). A further group below that does not.
 
 ## 5. Entities
 

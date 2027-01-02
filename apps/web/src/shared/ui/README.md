@@ -28,7 +28,7 @@ Other code imports a module by file, e.g. `@/shared/ui/button`; there is no barr
 
 ## Application shell (M11)
 
-- The theme is chosen in the account menu (`features/auth/components/account-menu.tsx`). Its state is in `shared/ui/theme-provider.tsx`, its cookie rules in `shared/utils/theme.ts`.
+- The theme is chosen in the account menu (`features/auth/ui/account-menu.tsx`). Its state is in `shared/ui/theme-provider.tsx`, its cookie rules in `shared/utils/theme.ts`.
 - `page-frame.ts` — `PAGE_FRAME`, the frame of a signed-in page's `<main id="content" tabIndex={-1}>`: left-aligned beside the sidebar, 40 px in (18 px below 1024 px), no outline when the skip link focuses it. Each page adds its own `max-w-*`.
 
 - `logo.tsx` (M15) — `Logo`, the sign beside the product name in the sidebar and on the sign-in page. The caller gives the colour of the margin bar.

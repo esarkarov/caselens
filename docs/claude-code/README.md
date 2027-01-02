@@ -51,7 +51,7 @@ To check a session, run `/status`, `/hooks` and `/permissions`, or ask Claude to
 
 ## When you direct something a record forbids
 
-Say what you want. If it conflicts with an ADR, a guide or a folder rule, Claude does it without asking for permission, and in the same change records the supersession (a dated amendment, or a new ADR for a reversal) and updates the rule and test that enforce it. It stops and asks once, stating the cost, only if your instruction would break tenant isolation, the handling of untrusted model output, secrets, Gate A's frozen schemas, or the rule that you run git. An instruction covers the current task; only what is recorded stands. A guard may still prompt for the edit, and a blocked action stays blocked. Details: [documentation governance](documentation-governance.md).
+Say what you want. If it conflicts with an ADR, a guide or a folder rule, Claude does it without asking for permission, and in the same change records the supersession (a dated amendment, or a new ADR for a reversal) and updates the rule and test that enforce it. It names the conflict in its report. It stops only if your instruction would break security, lose data, change a contract or the behaviour for the user without your asking for it, or is technically impossible; then it gives the evidence and the nearest solution. The rules about secrets, `.env`, git writes, spending and your database stand above every prompt. An instruction covers the current task; only what is recorded stands. A guard may still prompt for the edit, and a blocked action stays blocked. Details: [documentation governance](documentation-governance.md).
 
 ## Using it
 

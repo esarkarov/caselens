@@ -146,3 +146,10 @@ By the owner, with the first service ([ADR 0016](0016-web-responsibility-folders
 ## Amendment (2026-12-31): no exception for `session-boundary.tsx`
 
 By the owner. `web-session-boundary-api` is removed. `features/auth/components/session-boundary.tsx` imports nothing from `api/` or `shared/sse` any more, so `web-components-api` covers it like every other component. The exception for `surface-at.ts` stays.
+
+## Amendment (2027-01-02): `ui/` in place of `components/`
+
+By the owner, with the new folder name ([ADR 0016](0016-web-responsibility-folders.md#amendment-2027-01-02-components-is-called-ui)).
+
+- Every rule and the ESLint block that named `components/` of a slice name `ui/`. The names of the rules stay, such as `web-components-api`: they say what is checked, not the folder.
+- New: `web-no-components-folder` refuses a file in `components/` of a feature or an entity, because the other rules would no longer see it. It needs an import in that file. `web-conventions.test.ts` refuses the folder at any depth, without that limit.

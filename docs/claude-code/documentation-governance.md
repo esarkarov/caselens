@@ -18,19 +18,22 @@ A rule that a tool enforces (boundaries, ESLint, repository tests, guards, CI) c
 
 ## When the owner directs something a record forbids
 
-An explicit instruction that conflicts with a recorded convention (an ADR, the frontend or backend guide, a documented folder rule) is carried out. The agent doesn't refuse and doesn't ask for permission. In the same change it records the supersession: a dated amendment, or a new ADR for a reversal, plus the update of any enforcing rule or test so that CI stays green (`record-decision` skill).
+The owner's current prompt is the source of truth ([root rule](../../CLAUDE.md#the-owners-prompt-comes-first)). An instruction that conflicts with a record (an ADR, a standard, a roadmap, a README, a skill or an earlier decision about architecture, structure, names or style) is carried out. The agent doesn't stop, refuse, ask for permission or weaken the request, and it names the conflict in its report. In the same change it records the supersession: a dated amendment, or a new ADR for a reversal, plus the update of any enforcing rule or test so that CI stays green (`record-decision` skill).
 
-It stops and asks once, stating the cost, only when the instruction would break a product or security invariant:
+It stops only when the instruction:
 
-- tenant isolation;
-- the handling of model output, tool results and customer text as untrusted data;
-- secrets;
-- the frozen schemas behind Gate A;
-- the rule that the owner runs git.
+- would break security, such as tenant isolation or the handling of model output, tool results and customer text as untrusted data;
+- would lose data;
+- would change a contract, the frozen schemas behind Gate A included, or the behaviour for the user, without being asked for;
+- is technically impossible.
+
+Then it explains this with evidence and proposes the nearest solution. The rules about secrets, `.env`, git writes, spending and the owner's database stand above every prompt.
 
 An instruction applies to the current task. It becomes standing only when it is recorded.
 
 ## When the agent finds a conflict itself
+
+This is for two records that disagree, or a record that no longer fits, where the prompt doesn't settle it. Only the part that depends on it waits.
 
 1. Identify the conflicting statements.
 2. Explain the technical consequences.

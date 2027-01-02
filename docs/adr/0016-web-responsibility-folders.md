@@ -68,3 +68,11 @@ By the owner. A named object shape, props included, is an `interface`. A union i
 ## Amendment (2026-12-30): `services/` in a feature
 
 By the owner. A feature may have a folder `services/`. It holds a workflow of several operations that share guarded state, without React, and the factory that connects it to the requests. An entity has no such folder. A service gets its requests through its constructor, and no service stands around a single function. The first one is `features/workspace/services/workspace-command-service.ts`. This adds one name to the list in the decision above. Every other new name still needs the owner's approval.
+
+## Amendment (2027-01-02): `components/` is called `ui/`
+
+By the owner. In `apps/web`, the responsibility folder for the React components of a feature or an entity is `ui/`, as in `shared/ui/`. This replaces the name `components/` in the decision above, and the rejection of this new name in the architecture assessment, the target architecture and the migration roadmap of 2026-12-03. Every other rule stays. What the folder holds and what it may import do not change.
+
+- **Moved:** the folder of all ten features and of the entities `case` and `session`. No export, component, file name, word or behaviour changed. Older amendments and reports keep the old paths.
+- **Enforced:** the import rules and the lint block name `ui/`, and a folder `components/` in a feature or an entity is refused ([ADR 0003](0003-boundary-enforcement.md#amendment-2027-01-02-ui-in-place-of-components)).
+- **Not part of this:** `packages/renderer/src/components` keeps its name.

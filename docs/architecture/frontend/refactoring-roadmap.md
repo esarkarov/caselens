@@ -23,6 +23,7 @@ Every feature and every entity in `apps/web/src`, and `shared/`, has the [approv
 | 10   | M17b, the closing review of the redesign                                  | Done on 31 December 2026          |
 | 11   | M17c, the polish after the closing review                                 | Done on 31 December 2026          |
 | 12   | Phase 7 from P7-S7, then Phase 8                                          | Open; each needs its own approval |
+| 13   | `components/` of every feature and entity becomes `ui/`                   | Done on 2 January 2027            |
 
 ## 3. Rules for a later move
 
@@ -52,4 +53,4 @@ A dependency rule whose pattern matches no file passes. These rules and tests na
 
 ## 4. Stop and ask
 
-Stop when the owner or responsibility of a file is unclear; when a move changes client or server execution, caching, a query key, a public export or a contract; when a test assertion would have to change; when a file would lose a rule; when a dependency, a folder name or an abstraction is new; when a feature or entity needs a new import of another; when command safety, permissions, money or execution may change; or when the work grows beyond what was approved.
+What the owner's prompt asks for is approved by it and needs no second question ([root rule](../../../CLAUDE.md#the-owners-prompt-comes-first)). For what the prompt doesn't cover, stop when the owner or responsibility of a file is unclear; when a move changes client or server execution, caching, a query key, a public export or a contract; when a test assertion would have to change; when a file would lose a rule; when a dependency, a folder name or an abstraction is new; when a feature or entity needs a new import of another; when command safety, permissions, money or execution may change; or when the work grows beyond what was approved.

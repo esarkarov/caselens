@@ -12,7 +12,7 @@ The folders:
 - `api/` — communication with the server, without React: requests, query keys and options, the event stream and what follows it, the sending of a command, and the mapping of a failed request to an outcome. `send-command.ts` and `session-stream.ts` take their transport as arguments.
 - `hooks/` — what needs React: the live session, the commands of the case view and of a run, the actions read, the renderer host, the doubted replies and the pane layout.
 - `testing/` — the test double for `EventSource`, the tests of the whole screen and the test of the formats.
-- `components/` — the screen. It uses hooks, `models/`, `utils/` and the query options of `api/session-reads.ts`, never a request.
+- `ui/` — the screen. It uses hooks, `models/`, `utils/` and the query options of `api/session-reads.ts`, never a request.
 
 No folder has an `index.ts`: import the file itself.
 
@@ -34,12 +34,12 @@ What the files do:
 - `hooks/use-session-actions.ts` — the actions read, polled every 5 seconds while a request is `executing` or `pending_approval`, and every 15 seconds while a proposal can still be decided.
 - `api/session-commands.ts` — the action, interaction and rejection requests.
 - `api/session-reads.ts` — the snapshot and log queries with their keys. `api/runs.ts` — the requests that start, cancel and retry a run.
-- `components/` — the case workspace, run controls, run activity and the actions panel: the session's offers and requests as the server records them, with server-written summaries, statuses and reasons. Nothing on the agent's surface feeds it.
+- `ui/` — the case workspace, run controls, run activity and the actions panel: the session's offers and requests as the server records them, with server-written summaries, statuses and reasons. Nothing on the agent's surface feeds it.
 - `testing/fake-event-source.ts` — the test double for `EventSource`. `testing/unexpected-errors.ts` — causes an unexpected error in a test and collects what reaches the page unhandled.
 
 The model never emits React or HTML: only validated catalog data reaches the renderer. Server and model text is rendered as text; links go through the renderer's `safeHref`, and the web app allows no external link host.
 
-A reject, from the `ApprovalCard` or from the actions panel's "Reject this request", opens `components/reject-dialog.tsx`, which asks for a required reason (at most 500 characters) and sends `{ actionId, reason }` through the interactions route; Escape cancels and sends nothing. If the card no longer offers what the person chose to reject, nothing is sent either, and the notice says that the card changed. The `DraftEditor` also takes its effect summary from `describeAction`, so a blocked draft can't be sent.
+A reject, from the `ApprovalCard` or from the actions panel's "Reject this request", opens `ui/reject-dialog.tsx`, which asks for a required reason (at most 500 characters) and sends `{ actionId, reason }` through the interactions route; Escape cancels and sends nothing. If the card no longer offers what the person chose to reject, nothing is sent either, and the notice says that the card changed. The `DraftEditor` also takes its effect summary from `describeAction`, so a blocked draft can't be sent.
 
 A `429` (P7-S2) on a command is the `rate_limited` outcome: nothing is shown as done, the wait comes from `Retry-After`, and the request is kept for "Retry the request" with the same idempotency key. On the event stream a `429` closes the browser's `EventSource` like any answer that is not a stream; `api/session-stream.ts` then reads the snapshot and reconnects later from the last applied event, with its backoff, for as long as the run is active (`api/session-stream.test.ts`, "waits out a 429 on a reconnect").
 
@@ -59,27 +59,27 @@ Application shell (UI milestone M11): the case page is `main#content` in the she
 
 Panes (UI milestone M12a; replaces the run controls, run activity and single column described above):
 
-- `components/case-workspace.tsx` loads the case and its session and draws the header; `components/investigation.tsx` is the live part: `session-status.tsx` (the header's run word, trouble with the updates, the result of an action, "Try again" for the server check) and the panes.
-- `components/workspace-panes.tsx` draws each pane once and hides it with CSS only; `hooks/use-pane-layout.ts` measures which tab roles fit. Nothing is unmounted by a tab, a resize or the sidebar.
-- `components/record-pane.tsx` is "From the server, not the agent.": `actions-panel.tsx` (server check and requests), the case's facts, what the agent read, and `refund-limits.tsx`. `utils/order-currency.ts` says when the order's currency is known.
-- `components/activity-pane.tsx` has the question form, the latest run with its reply once, and the earlier runs. Tool names, phase ids and error codes are only in "Technical details". `utils/bold-marks.ts` leaves out paired `**` in the agent's sentences, for display only: the stored text and the case log stay exact, and there is no markdown renderer (M13c).
-- `components/case-view.tsx` has the states of the case view: none yet, being built, present, and ended without one.
+- `ui/case-workspace.tsx` loads the case and its session and draws the header; `ui/investigation.tsx` is the live part: `session-status.tsx` (the header's run word, trouble with the updates, the result of an action, "Try again" for the server check) and the panes.
+- `ui/workspace-panes.tsx` draws each pane once and hides it with CSS only; `hooks/use-pane-layout.ts` measures which tab roles fit. Nothing is unmounted by a tab, a resize or the sidebar.
+- `ui/record-pane.tsx` is "From the server, not the agent.": `actions-panel.tsx` (server check and requests), the case's facts, what the agent read, and `refund-limits.tsx`. `utils/order-currency.ts` says when the order's currency is known.
+- `ui/activity-pane.tsx` has the question form, the latest run with its reply once, and the earlier runs. Tool names, phase ids and error codes are only in "Technical details". `utils/bold-marks.ts` leaves out paired `**` in the agent's sentences, for display only: the stored text and the case log stay exact, and there is no markdown renderer (M13c).
+- `ui/case-view.tsx` has the states of the case view: none yet, being built, present, and ended without one.
 - `entities/session/utils/message-author.ts` decides who wrote a sentence from the log, never from its words; the `audit` feature uses it too. `api/run-events.ts` keeps the latest run's events, and `utils/run-activity.ts` puts lookups into words. `hooks/use-run-commands.ts` starts, retries and cancels a run, and sends each command once for two fast clicks.
 - `api/session-stream.ts`: when no run is active, the end of a stream is not reported as trouble.
 
 Decisions (UI milestone M12b):
 
-- `components/case-header.tsx` is the header: reference and subject, type, status, run word, "Log and replay", the result of an action, and `components/reading-line.tsx`, which leads to the warnings and to every decision still open.
-- `utils/reading-order.ts` finds warnings (a `Text` with tone `warning`) and the reading order in the surface document. `utils/passages.ts` moves the view and the focus to a passage. `components/passage-link.tsx` is the link in marker colours.
-- `components/approve-dialog.tsx`: Approve in a card asks first. `hooks/use-workspace-commands.ts` holds the waiting approval (`approving`) and sends it only if the view still has the same revision and offer. Cancel sends nothing and lets the cards ask for their effect again without a new mount.
+- `ui/case-header.tsx` is the header: reference and subject, type, status, run word, "Log and replay", the result of an action, and `ui/reading-line.tsx`, which leads to the warnings and to every decision still open.
+- `utils/reading-order.ts` finds warnings (a `Text` with tone `warning`) and the reading order in the surface document. `utils/passages.ts` moves the view and the focus to a passage. `ui/passage-link.tsx` is the link in marker colours.
+- `ui/approve-dialog.tsx`: Approve in a card asks first. `hooks/use-workspace-commands.ts` holds the waiting approval (`approving`) and sends it only if the view still has the same revision and offer. Cancel sends nothing and lets the cards ask for their effect again without a new mount.
 - `utils/explain-command.ts` names the action in every answer, with the server's summary: "Done: Refund 6.00 USD on order ORD-8F3A21."
 - `hooks/use-renderer-host.ts` keeps the data loaders when only the commands are new; otherwise every table would load again.
 - `api/session-stream.ts`: a run counts as active from the moment the server accepted the command that starts it; its snapshot read ends after 10 seconds; "Updates paused" stays until an event or a complete snapshot arrives.
 
 Corrections (UI milestone M12c):
 
-- `components/actions-panel.tsx` lists the proposals in the order of the view; those that are not on the screen come last. It takes nothing else from the view.
-- `components/case-header.tsx` puts the status under the title when the two do not fit on one line.
+- `ui/actions-panel.tsx` lists the proposals in the order of the view; those that are not on the screen come last. It takes nothing else from the view.
+- `ui/case-header.tsx` puts the status under the title when the two do not fit on one line.
 - Server texts in the reading line, the record pane and dialogs go through `shared/ui/unbroken.tsx`.
 
 Words and dates (UI milestone M13):
@@ -95,7 +95,7 @@ Reject and cut text (UI milestone M14):
 
 - A card shows neither Approve nor Reject while `describeAction` returns `{ unavailable }`, for every reason. A waiting request is rejected with "Reject this request" under Requests in the Record pane.
 - `hooks/use-workspace-commands.ts`: a Reject clicked just before the card learns that its action was already requested opens no dialog and sends nothing. The notice gives the reason of `utils/offer-refusal.ts` and, for a waiting request, leads to the Record pane.
-- `components/approve-dialog.tsx`: when the card lost its buttons while the dialog was open, Cancel leads to the card.
+- `ui/approve-dialog.tsx`: when the card lost its buttons while the dialog was open, Cancel leads to the card.
 - `utils/rejection-end.ts` says what became of a request while its reason was being typed; the dialog then keeps the text to copy. A reason that the server did not take stays under the notice (`session-status.tsx`) until the next command goes out.
 - `utils/run-activity.ts` gives each note of a lookup apart, and `record-pane.tsx` marks the one about the customer's own words.
 
@@ -103,31 +103,31 @@ Rejected proposals (B113, 2026-12-27; replaces "sends `{ actionId, reason }` thr
 
 - Reject on a card goes to `POST /sessions/:id/actions/decline`; "Reject this request" in the Record pane keeps the interactions route. The card's dialog stays open until the server has stored the rejection, and `utils/decline-problem.ts` and `api/decline-error.ts` say why it did not. The same reason is sent again as the same request.
 - `entities/session/utils/find-rejection.ts` finds the stored action behind a replaced card and decides whether the next run is still to be told. It has to match the text that `apps/api/src/features/actions/decline.ts` writes.
-- `entities/session/components/rejected-proposal.tsx` shows it in the margin of a person, in the case view and the replay. A text of that form without a stored action is not shown.
+- `entities/session/ui/rejected-proposal.tsx` shows it in the margin of a person, in the case view and the replay. A text of that form without a stored action is not shown.
 - `hooks/use-session-actions.ts` also reads every 15 seconds while a proposal can still be decided, for a rejection by another person.
 
 A reply written before a rejection (2026-12-27):
 
 - `utils/reply-doubt.ts` finds a reply that can still be sent beside a proposal that was rejected, or beside a request from this view that an approver rejected, that expired or that the requester withdrew. It never reads the reply's words.
 - `hooks/use-doubted-replies.ts` asks the session's log which came first, the reply or the decision, and reads it only when both exist. When the log cannot be read, a proposal that the view shows as rejected keeps its warning and a request gets none.
-- `entities/session/components/reply-warning.tsx` is the marked sentence under the decision. It counts in "Read first" and blocks nothing. Only `components/investigation.tsx` gives it something to say, so the replay stays without it.
+- `entities/session/ui/reply-warning.tsx` is the marked sentence under the decision. It counts in "Read first" and blocks nothing. Only `ui/investigation.tsx` gives it something to say, so the replay stays without it.
 
 Loading and failures (U2, 2027-01-01):
 
-- `components/workspace-skeleton.tsx` has the shape of the header and of each pane. A run never has a skeleton: it shows its real phases.
+- `ui/workspace-skeleton.tsx` has the shape of the header and of each pane. A run never has a skeleton: it shows its real phases.
 - A failed later read of the case, the server check or the refund limits keeps what is on the page, with a warning and "Try again" for that read only.
 - A run command that failed is a message beside its button. `toneOfRunCommandProblem` in `utils/explain-run-command.ts` gives its tone: a result that is not known is a warning, a run that somebody else already changed is information.
 
 Commands and the empty case (U3, 2027-01-01):
 
-- `components/no-case-view.tsx` shows "No case view yet." as soon as it is known: from the snapshot, or from a session read in this visit that has no event (`lastSeq` 0). Until then the middle pane has the shape of a view. A kept session is not trusted, because it may be older than the first run.
+- `ui/no-case-view.tsx` shows "No case view yet." as soon as it is known: from the snapshot, or from a session read in this visit that has no event (`lastSeq` 0). Until then the middle pane has the shape of a view. A kept session is not trusted, because it may be older than the first run.
 - "Reject this request" says "Rejecting…" on the button of that request while the rejection is sent.
 - The dialog of a rejected proposal is locked while it is sent, for at most 10 seconds. Closed after that, the request runs on and the page says what became of it. A reason that was not stored, or perhaps not, stays below the notice to be copied (`unsentReason`, `reasonInDoubt`).
 
 Replies and new runs (U4, 2027-01-01):
 
-- `components/approve-dialog.tsx` also confirms a reply: `PendingApproval` is an `action` or a `reply`, and the reply has its whole text in a region that scrolls. A note is sent without a question.
-- `hooks/use-run-question.ts` gives `beforeRun`, which `components/investigation.tsx` puts before every command that starts a run; `components/start-run-dialog.tsx` is the one dialog for all of them. `useWorkspaceCommands` takes it as a parameter.
+- `ui/approve-dialog.tsx` also confirms a reply: `PendingApproval` is an `action` or a `reply`, and the reply has its whole text in a region that scrolls. A note is sent without a question.
+- `hooks/use-run-question.ts` gives `beforeRun`, which `ui/investigation.tsx` puts before every command that starts a run; `ui/start-run-dialog.tsx` is the one dialog for all of them. `useWorkspaceCommands` takes it as a parameter.
 - `unsentChanges` in `utils/passages.ts` counts the replies, notes and forms that the renderer marks as changed. Content that the request about to go out sends as it stands does not count, nor do the answers of a form that the server has accepted (`accepted` of the same hook). `utils/explain-unsent-changes.ts` names what has changes.
 - A retry asks only when the kept request starts a run (`pendingInteraction` of the service), and sends the same id.
 
@@ -136,7 +136,7 @@ Waiting for the answer (B150, 2027-01-01):
 - The dialog of Approve and of a reply stays open until the answer, locked for at most 10 seconds. Every answer closes it and is shown in the header. Closed early, the request runs on: `approving.inProgress` gives the line "In progress: …" in `session-status.tsx`, which takes the focus, and the cards stay locked.
 - After these 10 seconds "Cancel" says "Close" in this dialog and in that of a rejected proposal, because it does not stop the request. It is the same button, so the focus stays.
 - A command that goes out removes the notice and the retry button of an earlier one. A retry keeps its own button and the words that explain it.
-- `offerUnderway` of `hooks/use-workspace-commands.ts` is the offer whose decision is on its way, until the list of actions was read again. `components/reading-line.tsx` leaves it out.
+- `offerUnderway` of `hooks/use-workspace-commands.ts` is the offer whose decision is on its way, until the list of actions was read again. `ui/reading-line.tsx` leaves it out.
 - A rejected proposal whose dialog was closed early has the same line (`rejecting.inProgress`), in words that say it is being rejected, not run.
 
 Other runs hold the ceiling (B153, 2027-01-02): a `429` with the reason `other_runs_active` is the `run_cap` outcome with the cap `other_runs`. `api/run-cap-answer.ts` knows it by the reason, not by its text, and no time is shown.
