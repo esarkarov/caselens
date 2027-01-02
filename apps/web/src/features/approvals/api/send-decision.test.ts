@@ -1,11 +1,7 @@
-import {
-  newId,
-  type ActionRecord,
-  type Case,
-  type SessionActionsResponse,
-} from '@caselens/contracts';
+import { newId, type Case, type SessionActionsResponse } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
+import type { Approval } from '../models/approval';
 import type { DecisionOutcome } from '../models/decision-outcome';
 import { createApprovalRequest } from '../testing/approval-request';
 import { sendDecision, type SendDecisionPorts } from './send-decision';
@@ -14,13 +10,13 @@ const approvalId = newId('approval');
 const BEFORE = Date.parse('2026-12-15T09:29:59.000Z');
 const AFTER = Date.parse('2026-12-15T09:30:01.000Z');
 
-const item = createApprovalRequest({
+const approvalRequest = createApprovalRequest({
   approval: { id: approvalId, expiresAt: '2026-12-15T09:30:00.000Z' },
 });
 
 const found = (status: Case['status'] = 'open'): Case => ({
-  id: item.caseId,
-  externalRef: item.caseRef,
+  id: approvalRequest.caseId,
+  externalRef: approvalRequest.caseRef,
   type: 'damaged_item',
   status,
   assigneeUserId: null,
@@ -31,15 +27,14 @@ const found = (status: Case['status'] = 'open'): Case => ({
   updatedAt: '2026-12-14T09:00:00.000Z',
 });
 
-const fresh = (
-  patch: Partial<NonNullable<ActionRecord['approval']>> = {},
-): SessionActionsResponse => ({
-  surfaceRev: null,
-  offers: [],
-  actions: [
-    { ...item.action, approval: item.action.approval && { ...item.action.approval, ...patch } },
-  ],
-});
+const fresh = (patch: Partial<Approval> = {}): SessionActionsResponse => {
+  const { action } = approvalRequest;
+  return {
+    surfaceRev: null,
+    offers: [],
+    actions: [{ ...action, approval: action.approval && { ...action.approval, ...patch } }],
+  };
+};
 
 const REFUSAL = new Error('refused');
 
@@ -85,14 +80,14 @@ const conflicting = (given: Partial<SendDecisionPorts>) =>
   });
 
 const approve = (ports: SendDecisionPorts) =>
-  sendDecision(ports, item, approvalId, { decision: 'approve' });
+  sendDecision(ports, approvalRequest, approvalId, { decision: 'approve' });
 
 describe('sendDecision', () => {
   it.each(['executed', 'executing', 'failed', 'rejected', 'expired'] as const)(
     'says what the record says: %s',
     async (status) => {
       const { ports, calls } = fakes({
-        decide: () => Promise.resolve({ action: { ...item.action, status } }),
+        decide: () => Promise.resolve({ action: { ...approvalRequest.action, status } }),
       });
 
       await expect(approve(ports)).resolves.toEqual({ kind: status });
@@ -121,8 +116,8 @@ describe('sendDecision', () => {
     expect(calls).toEqual([
       ['decide', approvalId, { decision: 'approve' }],
       ['refusedOutcome', REFUSAL],
-      ['readActions', item.action.sessionId],
-      ['readCase', item.caseId],
+      ['readActions', approvalRequest.action.sessionId],
+      ['readCase', approvalRequest.caseId],
       ['now'],
     ]);
   });

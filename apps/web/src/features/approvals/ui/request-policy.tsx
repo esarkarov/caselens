@@ -23,7 +23,7 @@ export function RequestPolicy({ approvalRequest, policies }: RequestPolicyProps)
       </AuthoredPart>
     );
   }
-  const policy = action.actionId === 'issueRefund' ? policyOfRequest(policies, action) : null;
+  const policy = policyOfRequest(policies, action);
   const earlier = describeEarlierRefunds(approvalRequest);
   return (
     <AuthoredPart

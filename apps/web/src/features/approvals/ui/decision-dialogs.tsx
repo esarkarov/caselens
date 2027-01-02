@@ -7,7 +7,7 @@ import { Modal, ModalActions, ModalCancel, type ModalProps } from '@/shared/ui/m
 import { ReasonDialog } from '@/shared/ui/reason-dialog';
 
 import type { UnconfirmedDecision } from '../models/unconfirmed-decision';
-import { decisionWords } from '../utils/decision-words';
+import { describeDecisionControls } from '../utils/decision-control-words';
 
 interface DecisionDialogsProps extends Pick<ModalProps, 'onDismiss' | 'focusAfterDismiss'> {
   /** The decision to confirm, or null while both dialogs are closed. */
@@ -25,7 +25,9 @@ export function DecisionDialogs({
   ...dismissal
 }: DecisionDialogsProps) {
   const words =
-    unconfirmedDecision === null ? null : decisionWords(unconfirmedDecision.approvalRequest);
+    unconfirmedDecision === null
+      ? null
+      : describeDecisionControls(unconfirmedDecision.approvalRequest);
   return (
     <>
       <Modal

@@ -6,7 +6,6 @@ import {
   SERVER_ERROR_NOT_KNOWN,
   UNEXPECTED_NOT_KNOWN,
 } from '@/shared/constants/result-not-known';
-import type { NoticeTone } from '@/shared/models/tone';
 
 import type { DecisionOutcome } from '../models/decision-outcome';
 import { isOutcomeUnknown, mapRecordToOutcome } from './outcome-rules';
@@ -70,18 +69,6 @@ export function describeTypedReason(outcome: DecisionOutcome): string | null {
   return isOutcomeUnknown(outcome)
     ? 'It is not known whether your reason was saved. You can copy it.'
     : 'The reason you typed was not saved. You can copy it.';
-}
-
-/** That somebody else was faster is information: nothing went wrong. */
-export function toneOfDecision(outcome: DecisionOutcome): NoticeTone {
-  if (outcome.kind === 'sending') return 'sending';
-  if (outcome.kind === 'executed') return 'success';
-  if (isOutcomeUnknown(outcome)) return 'warning';
-  return outcome.kind === 'executing' ||
-    outcome.kind === 'rejected' ||
-    outcome.kind === 'already_decided'
-    ? 'progress'
-    : 'problem';
 }
 
 /** What became of a request that is no longer waiting, for the page and not for one decision. */

@@ -7,7 +7,7 @@ import { approverRolesFor, roleBelow } from './approver-rules';
 import { parseRefundRequest } from './refund-request';
 
 /** "a tier 2 agent or a manager". */
-export const approverWords = (requiredRole: Role): string =>
+export const approverLabel = (requiredRole: Role): string =>
   approverRolesFor(requiredRole)
     .map((role) => ROLE_WORDS[role])
     .join(' or ');

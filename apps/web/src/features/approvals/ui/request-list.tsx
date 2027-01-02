@@ -1,6 +1,6 @@
 'use client';
 
-import type { ListApprovalsResponse, PolicyVersionSummary } from '@caselens/contracts';
+import type { PolicyVersionSummary } from '@caselens/contracts';
 import { Inbox } from 'lucide-react';
 import type { RefObject } from 'react';
 
@@ -9,11 +9,13 @@ import { RequestProblem } from '@/shared/ui/request-problem';
 
 import type { DecisionInFlight } from '../models/decision-in-flight';
 import type { LoadProblem } from '../models/load-problem';
+import type { QueueReading } from '../models/queue-reading';
 import type { SignedInPerson } from '../models/signed-in-person';
 import type { UnconfirmedDecision } from '../models/unconfirmed-decision';
-import { countUndecided, deriveQueueRows } from '../utils/queue-rows';
+import { isWholeList } from '../utils/queue-order';
+import { countUndecided, decisionInFlightFor, deriveQueueRows } from '../utils/queue-rows';
 import type { QueueTab } from '../utils/queue-tabs';
-import { pastRequestsText, waitingText } from '../utils/queue-words';
+import { describePastRequests, describeWaitingRequests } from '../utils/queue-words';
 import { ApprovalCard } from './approval-card';
 import { DecisionPanel } from './decision-panel';
 import { QueueLoadProblem } from './queue-load-problem';
@@ -21,17 +23,13 @@ import { RequestsLoading } from './requests-loading';
 
 interface RequestListProps {
   readonly tab: QueueTab;
-  /** The last answer of the queue, kept when a later read fails. */
-  readonly approvalsPage: ListApprovalsResponse | undefined;
-  readonly queueProblem: LoadProblem | null;
+  readonly queue: QueueReading;
   /** Who is signed in, or undefined until the server says. */
   readonly person: SignedInPerson | undefined;
   readonly personProblem: LoadProblem | null;
   /** Undefined also when the limits could not be read; a card then leaves them out. */
   readonly policies: readonly PolicyVersionSummary[] | undefined;
   readonly policiesPending: boolean;
-  /** The time that decides whether a request has expired. */
-  readonly now: number;
   /** Approvals that the server already answered for. */
   readonly settled: ReadonlySet<string>;
   readonly sending: DecisionInFlight | null;
@@ -43,13 +41,11 @@ interface RequestListProps {
 /** The requests of one tab with their count, or why they are not there yet. */
 export function RequestList({
   tab: { status, listLabel, emptyTitle, emptyDetail },
-  approvalsPage,
-  queueProblem,
+  queue: { approvalsPage, problem: queueProblem, readAt },
   person,
   personProblem,
   policies,
   policiesPending,
-  now,
   settled,
   sending,
   onStartDecision,
@@ -67,8 +63,8 @@ export function RequestList({
     return <RequestsLoading waiting={status === 'pending'} />;
   }
 
-  const isComplete = approvalsPage.nextCursor === null;
-  const rows = deriveQueueRows(status, approvalsPage, person, settled, now);
+  const isComplete = isWholeList(approvalsPage);
+  const rows = deriveQueueRows(status, approvalsPage, person, settled, readAt);
   return (
     <>
       {queueProblem === null ? null : (
@@ -94,8 +90,8 @@ export function RequestList({
         ) : (
           <p>
             {status === 'pending'
-              ? waitingText(countUndecided(rows), isComplete)
-              : pastRequestsText(rows.length, isComplete)}
+              ? describeWaitingRequests(countUndecided(rows), isComplete)
+              : describePastRequests(rows.length, isComplete)}
           </p>
         )}
       </div>
@@ -118,11 +114,7 @@ export function RequestList({
                   <DecisionPanel
                     approvalRequest={approvalRequest}
                     standing={standing}
-                    sending={
-                      sending !== null && sending.approvalId === approvalId
-                        ? sending.decision
-                        : null
-                    }
+                    sending={decisionInFlightFor(approvalRequest, sending)}
                     busy={sending !== null}
                     onApprove={startDecision('approve')}
                     onReject={startDecision('reject')}

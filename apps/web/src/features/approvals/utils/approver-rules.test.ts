@@ -50,4 +50,13 @@ describe('policyOfRequest', () => {
   ])('is unknown when %s', (_, policies) => {
     expect(policyOfRequest(policies, action)).toBeNull();
   });
+
+  it.each([
+    ['sendReply', { body: 'Hello' }],
+    ['escalateCase', { reason: 'Fraud' }],
+    ['addNote', { body: 'Called' }],
+  ] as const)('is none for %s: only refunds have limits', (actionId, args) => {
+    const request = createApprovalRequest({ action: { actionId, args } });
+    expect(policyOfRequest([policy()], request.action)).toBeNull();
+  });
 });

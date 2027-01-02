@@ -3,8 +3,14 @@ import { describe, expect, it } from 'vitest';
 import type { DecisionStanding } from '../models/decision-standing';
 import type { SignedInPerson } from '../models/signed-in-person';
 import { createApprovalRequest } from '../testing/approval-request';
-import { decidedApprovalOf, standingOf } from './decision-rules';
-import { describeClosedReason } from './decision-words';
+import { describeClosedReason } from './decision-control-words';
+import {
+  decidedApprovalOf,
+  decisionReasonOf,
+  isDescribedByServer,
+  isWithdrawn,
+  standingOf,
+} from './decision-rules';
 
 const EXPIRES_AT = Date.parse('2026-12-15T09:30:00.000Z');
 const BEFORE = EXPIRES_AT - 1;
@@ -109,5 +115,51 @@ describe('decidedApprovalOf', () => {
     ['has no approval', { action: { approval: null } }],
   ])('is null for a request that %s', (_, changes) => {
     expect(decidedApprovalOf(createApprovalRequest(changes).action)).toBeNull();
+  });
+});
+
+describe('isWithdrawn', () => {
+  const requestedBy = { userId: globalThis.crypto.randomUUID(), name: 'Avery Tier1' };
+  const approver = { userId: globalThis.crypto.randomUUID(), name: 'Casey Manager' };
+
+  it.each([
+    ['the requester decided it', { status: 'rejected', decidedBy: requestedBy }, true],
+    ['an approver decided it', { status: 'rejected', decidedBy: approver }, false],
+    ['nobody is named', { status: 'expired', decidedBy: null }, false],
+    ['it still waits', { status: 'pending', decidedBy: null }, false],
+  ] as const)('of a request when %s', (_, approval, expected) => {
+    const { action } = createApprovalRequest({ action: { requestedBy }, approval });
+    expect(isWithdrawn(action)).toBe(expected);
+  });
+
+  it('is false for a request without an approval', () => {
+    const { action } = createApprovalRequest({ action: { requestedBy, approval: null } });
+    expect(isWithdrawn(action)).toBe(false);
+  });
+});
+
+describe('decisionReasonOf', () => {
+  it.each([
+    ["the approver's", 'No photo', null, 'No photo'],
+    ["the requester's", null, 'My mistake', 'My mistake'],
+    ["the approver's before the requester's", 'No photo', 'My mistake', 'No photo'],
+    ['none', null, null, null],
+  ])('is %s', (_, reason, decisionReason, expected) => {
+    const { action } = createApprovalRequest({
+      action: { status: 'rejected', decisionReason },
+      approval: { status: 'rejected', reason },
+    });
+    expect(decisionReasonOf(action)).toBe(expected);
+  });
+});
+
+describe('isDescribedByServer', () => {
+  it.each([
+    ['Refund 57.00 USD on order ORD-91C0D4', true],
+    [null, false],
+  ])('of a request with the summary %s is %s', (summary, expected) => {
+    expect(isDescribedByServer(createApprovalRequest({ action: { summary } }).action)).toBe(
+      expected,
+    );
   });
 });

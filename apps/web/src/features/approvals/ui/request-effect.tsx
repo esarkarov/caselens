@@ -4,6 +4,7 @@ import { ACTION_LABELS } from '@/shared/constants/action-words';
 import { unbroken } from '@/shared/ui/unbroken';
 import { formatMinor } from '@/shared/utils/money';
 
+import { isDescribedByServer } from '../utils/decision-rules';
 import { parseRefundRequest } from '../utils/refund-request';
 import { AuthoredPart } from './authored-part';
 import { CaseLink } from './case-link';
@@ -12,7 +13,7 @@ function EffectWords({ approvalRequest }: Readonly<{ approvalRequest: ApprovalIt
   const { action } = approvalRequest;
   const label = ACTION_LABELS[action.actionId];
   const refund = parseRefundRequest(action);
-  if (action.summary === null) {
+  if (!isDescribedByServer(action)) {
     return (
       <>
         <h2 className="text-view-heading">

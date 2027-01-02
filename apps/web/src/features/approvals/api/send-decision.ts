@@ -30,8 +30,8 @@ export async function sendDecision(
   try {
     return mapRecordToOutcome((await ports.decide(approvalId, decisionRequest)).action);
   } catch (error) {
-    const refused = ports.refusedOutcome(error);
-    if (refused !== 'conflict') return refused;
+    const failureOutcome = ports.refusedOutcome(error);
+    if (failureOutcome !== 'conflict') return failureOutcome;
     try {
       const [sessionActions, currentCase] = await Promise.all([
         ports.readActions(approvalRequest.action.sessionId),

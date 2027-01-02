@@ -1,8 +1,8 @@
 'use client';
 
-import { ApiError } from '@/shared/api-client';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
+import { isRoleRefused } from '../api/approvals';
 import type { DecisionNotice } from '../models/decision-notice';
 import { TypedReason } from './typed-reason';
 
@@ -28,7 +28,7 @@ export function QueueRefusal({ error, notice }: QueueRefusalProps) {
         }}
       />
       {/* Not after a `401`: the session has ended, and the reason is private. */}
-      {error instanceof ApiError && error.status === 403 ? <TypedReason notice={notice} /> : null}
+      {isRoleRefused(error) ? <TypedReason notice={notice} /> : null}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { newId, type ActionRecord, type ApprovalItem } from '@caselens/contracts';
 
-type Approval = NonNullable<ActionRecord['approval']>;
+import type { Approval } from '../models/approval';
 
 interface ApprovalRequestChanges extends Partial<Omit<ApprovalItem, 'action'>> {
   /** With `approval: null` the request has no approval. */

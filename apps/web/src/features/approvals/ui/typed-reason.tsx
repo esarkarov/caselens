@@ -3,7 +3,7 @@
 import { FIELD } from '@/shared/ui/field';
 
 import type { DecisionNotice } from '../models/decision-notice';
-import { describeTypedReason } from '../utils/explain-decision';
+import { describeTypedReason } from '../utils/outcome-words';
 
 /** The reason of a rejection that failed or may have, because its dialog is closed by then. */
 export function TypedReason({ notice }: Readonly<{ notice: DecisionNotice | null }>) {

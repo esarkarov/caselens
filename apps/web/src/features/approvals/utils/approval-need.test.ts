@@ -2,7 +2,7 @@ import { newId, type PolicyVersionSummary } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { createApprovalRequest } from '../testing/approval-request';
-import { approverWords, describeApprovalNeed, describeEarlierRefunds } from './approval-need';
+import { approverLabel, describeApprovalNeed, describeEarlierRefunds } from './approval-need';
 
 const policy: PolicyVersionSummary = {
   id: newId('policyVersion'),
@@ -17,13 +17,13 @@ const policy: PolicyVersionSummary = {
 const note = { actionId: 'addNote', args: { body: 'Called the customer' } } as const;
 const unreadableRefund = { args: { orderId: 'ORD-91C0D4' } };
 
-describe('approverWords', () => {
+describe('approverLabel', () => {
   it.each([
     ['tier1', 'a tier 1 agent'],
     ['tier2', 'a tier 2 agent or a manager'],
     ['manager', 'a manager'],
   ] as const)('names who can approve what needs %s', (requiredRole, words) => {
-    expect(approverWords(requiredRole)).toBe(words);
+    expect(approverLabel(requiredRole)).toBe(words);
   });
 });
 

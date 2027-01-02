@@ -13,7 +13,7 @@ import { useApprovalDecision } from './use-approval-decision';
 
 const approvalId = newId('approval');
 
-const item = createApprovalRequest({
+const approvalRequest = createApprovalRequest({
   approval: { id: approvalId, expiresAt: '2026-12-15T09:30:00.000Z' },
 });
 
@@ -28,7 +28,7 @@ describe('useApprovalDecision', () => {
       'fetch',
       vi.fn(async (input: Request) => {
         bodies.push(await input.json());
-        return Response.json({ action: { ...item.action, status: 'executed' } });
+        return Response.json({ action: { ...approvalRequest.action, status: 'executed' } });
       }),
     );
     const client = new QueryClient();
@@ -40,8 +40,8 @@ describe('useApprovalDecision', () => {
 
     const { decide } = result.current;
     act(() => {
-      void decide(item, approvalId, { decision: 'approve' });
-      void decide(item, approvalId, { decision: 'reject', reason: 'No photo' });
+      void decide(approvalRequest, approvalId, { decision: 'approve' });
+      void decide(approvalRequest, approvalId, { decision: 'reject', reason: 'No photo' });
     });
 
     await waitFor(() => {
@@ -72,7 +72,7 @@ describe('useApprovalDecision', () => {
         });
         const answers = [
           new Response(null, { status: 418 }),
-          Response.json({ action: { ...item.action, status } }),
+          Response.json({ action: { ...approvalRequest.action, status } }),
         ];
         const send = vi.fn(() => Promise.resolve(answers.shift() ?? Response.error()));
         vi.stubGlobal('fetch', send);
@@ -86,20 +86,22 @@ describe('useApprovalDecision', () => {
         });
 
         await act(async () => {
-          await expect(result.current.decide(item, approvalId, request)).rejects.toBe(broken);
+          await expect(result.current.decide(approvalRequest, approvalId, request)).rejects.toBe(
+            broken,
+          );
         });
 
         expect(result.current.notice).toEqual({
           id: 2,
           outcome: { kind: 'unexpected' },
-          approvalRequest: item,
+          approvalRequest,
           typedReason,
         });
         expect(result.current.sending).toBeNull();
         expect(result.current.settled.size).toBe(0);
         expect(reread).toHaveBeenCalledExactlyOnceWith({ queryKey: approvalKeys.all() });
 
-        await act(() => result.current.decide(item, approvalId, request));
+        await act(() => result.current.decide(approvalRequest, approvalId, request));
 
         expect(send).toHaveBeenCalledTimes(2);
         expect(result.current.notice?.outcome).toEqual({ kind: status });
@@ -108,12 +110,12 @@ describe('useApprovalDecision', () => {
   });
 
   describe('after a 409', () => {
-    const ACTIONS = `/sessions/${item.action.sessionId}/actions`;
-    const CASE = `/cases/${item.caseId}`;
+    const ACTIONS = `/sessions/${approvalRequest.action.sessionId}/actions`;
+    const CASE = `/cases/${approvalRequest.caseId}`;
 
     const found: Case = {
-      id: item.caseId,
-      externalRef: item.caseRef,
+      id: approvalRequest.caseId,
+      externalRef: approvalRequest.caseRef,
       type: 'damaged_item',
       status: 'open',
       assigneeUserId: null,
@@ -126,7 +128,7 @@ describe('useApprovalDecision', () => {
     const pending: SessionActionsResponse = {
       surfaceRev: null,
       offers: [],
-      actions: [item.action],
+      actions: [approvalRequest.action],
     };
 
     /** Refuses the decision with a 409 and holds both reads until `answer` is called. */
@@ -160,7 +162,7 @@ describe('useApprovalDecision', () => {
       };
       const approve = () => {
         act(() => {
-          void result.current.decide(item, approvalId, { decision: 'approve' });
+          void result.current.decide(approvalRequest, approvalId, { decision: 'approve' });
         });
       };
       return { result, reads, answer, approve };
@@ -173,8 +175,8 @@ describe('useApprovalDecision', () => {
     it('reads the actions and the case once each, at the same time and past the cache', async () => {
       vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-14T10:00:00.000Z') });
       const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-      client.setQueryData(sessionActionsQuery(item.action.sessionId).queryKey, pending);
-      client.setQueryData(caseQuery(item.caseId).queryKey, found);
+      client.setQueryData(sessionActionsQuery(approvalRequest.action.sessionId).queryKey, pending);
+      client.setQueryData(caseQuery(approvalRequest.caseId).queryKey, found);
       const { result, reads, answer, approve } = conflicting(client);
 
       approve();

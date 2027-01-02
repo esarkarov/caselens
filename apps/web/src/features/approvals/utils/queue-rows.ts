@@ -1,10 +1,11 @@
 import type { ApprovalItem, ApprovalStatus, ListApprovalsResponse } from '@caselens/contracts';
 
+import type { DecisionInFlight } from '../models/decision-in-flight';
 import type { DecisionStanding } from '../models/decision-standing';
 import type { SignedInPerson } from '../models/signed-in-person';
 import type { UnconfirmedDecision } from '../models/unconfirmed-decision';
 import { standingOf } from './decision-rules';
-import { orderRequests } from './queue-order';
+import { isWholeList, orderRequests } from './queue-order';
 
 interface QueueRow {
   readonly approvalRequest: ApprovalItem;
@@ -24,6 +25,13 @@ export const deriveQueueRows = (
     standing: standingOf(approvalRequest, person, settled, now),
   }));
 
+/** The decision on its way for this request, or null when it is for another one or there is none. */
+export const decisionInFlightFor = (
+  { action }: ApprovalItem,
+  sending: DecisionInFlight | null,
+): DecisionInFlight['decision'] | null =>
+  sending !== null && sending.approvalId === action.approval?.id ? sending.decision : null;
+
 /** The person's own requests count too: they wait for somebody else. */
 export const countUndecided = (rows: readonly QueueRow[]): number =>
   rows.filter(({ standing }) => standing.kind !== 'closed').length;
@@ -39,5 +47,6 @@ export const hasLeftQueue = (
 ): boolean =>
   unconfirmedDecision !== null &&
   status === 'pending' &&
-  approvalsPage?.nextCursor === null &&
+  approvalsPage !== undefined &&
+  isWholeList(approvalsPage) &&
   !approvalsPage.items.some(({ action }) => action.approval?.id === unconfirmedDecision.approvalId);

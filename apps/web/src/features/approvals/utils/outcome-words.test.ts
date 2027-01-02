@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { createApprovalRequest } from '../testing/approval-request';
-import {
-  describeDecision,
-  describeResult,
-  describeTypedReason,
-  toneOfDecision,
-} from './explain-decision';
+import { toneOfDecision } from './decision-message';
 import { settlesRequest } from './outcome-rules';
+import { describeDecision, describeResult, describeTypedReason } from './outcome-words';
 
 describe('a stored record', () => {
   const recordWith = (status: 'pending_approval' | 'expired' | 'executed' | 'denied') =>
@@ -38,28 +34,7 @@ describe('a decision after an unexpected error', () => {
   });
 });
 
-describe('the kind of message for a decision', () => {
-  it.each(['result_not_known', 'server_error', 'unexpected', 'unreached'] as const)(
-    'is a warning for %s: nobody knows whether it succeeded or failed',
-    (kind) => {
-      expect(toneOfDecision({ kind })).toBe('warning');
-    },
-  );
-
-  it.each(['failed', 'refused', 'forbidden', 'expired', 'closed', 'gone'] as const)(
-    'is an error for %s, which the server answered',
-    (kind) => {
-      expect(toneOfDecision({ kind })).toBe('problem');
-    },
-  );
-
-  it('is a success only for an action that ran', () => {
-    expect(toneOfDecision({ kind: 'executed' })).toBe('success');
-    expect(toneOfDecision({ kind: 'executing' })).toBe('progress');
-    expect(toneOfDecision({ kind: 'sending' })).toBe('sending');
-    expect(toneOfDecision({ kind: 'rejected' })).toBe('progress');
-  });
-
+describe('a decision that came too late', () => {
   it.each([
     ['approved', 'Casey Manager', 'Already decided: Casey Manager approved this request.'],
     ['rejected', 'Casey Manager', 'Already decided: Casey Manager rejected this request.'],

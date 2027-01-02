@@ -1,11 +1,10 @@
 import type { ActionRecord, ApprovalItem } from '@caselens/contracts';
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 
+import type { Approval } from '../models/approval';
 import { createApprovalRequest } from '../testing/approval-request';
 import { ApprovalCard } from './approval-card';
 import { DecisionPanel, type DecisionPanelProps } from './decision-panel';
-
-type Approval = NonNullable<ActionRecord['approval']>;
 
 const person = (name: string) => ({ userId: globalThis.crypto.randomUUID(), name });
 

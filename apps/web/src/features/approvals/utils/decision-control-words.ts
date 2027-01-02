@@ -45,7 +45,7 @@ const KIND_WORDS: Readonly<Record<ActionId, KindWords>> = {
   },
 };
 
-interface DecisionWords {
+interface DecisionControlWords {
   readonly approveLabel: string;
   readonly rejectLabel: string;
   readonly approveEffect: string;
@@ -57,7 +57,8 @@ interface DecisionWords {
 
 const RUNS_AT_ONCE = 'The server runs it as soon as you approve.';
 
-export function decisionWords({ action, caseRef }: ApprovalItem): DecisionWords {
+/** The labels and sentences of the buttons and of both dialogs. */
+export function describeDecisionControls({ action, caseRef }: ApprovalItem): DecisionControlWords {
   const { noun, approveEffect, question } = KIND_WORDS[action.actionId];
   const refund = parseRefundRequest(action);
   const summary = action.summary ?? `The request of case ${caseRef}`;

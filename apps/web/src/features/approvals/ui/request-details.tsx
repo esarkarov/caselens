@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import { unbroken } from '@/shared/ui/unbroken';
 import { formatUtcDateTime } from '@/shared/utils/utc-time';
 
-import { decidedApprovalOf } from '../utils/decision-rules';
-import { describeResult } from '../utils/explain-decision';
+import { decidedApprovalOf, decisionReasonOf, isWithdrawn } from '../utils/decision-rules';
+import { describeResult } from '../utils/outcome-words';
 import { AuthoredPart } from './authored-part';
 
 const Time = ({ at }: Readonly<{ at: string }>) => (
@@ -24,8 +24,7 @@ export function RequestDetails({ approvalRequest }: Readonly<{ approvalRequest: 
   const { action } = approvalRequest;
   const { approval, requestedBy } = action;
   const decided = decidedApprovalOf(action);
-  const withdrawn = decided?.decidedBy?.userId === requestedBy.userId;
-  const reason = decided?.reason ?? action.decisionReason;
+  const reason = decisionReasonOf(action);
   return (
     <AuthoredPart author="person" detail="Sent by a person">
       <dl className="flex flex-col gap-x-8.5 gap-y-3 @min-[600px]/request:flex-row @min-[600px]/request:flex-wrap">
@@ -40,7 +39,7 @@ export function RequestDetails({ approvalRequest }: Readonly<{ approvalRequest: 
         ) : (
           <>
             {decided.decidedBy === null ? null : (
-              <Fact label={withdrawn ? 'Withdrawn by' : 'Decided by'}>
+              <Fact label={isWithdrawn(action) ? 'Withdrawn by' : 'Decided by'}>
                 {decided.decidedBy.name}
               </Fact>
             )}

@@ -1,5 +1,7 @@
 import type { ListApprovalsResponse } from '@caselens/contracts';
 
+import { isWholeList } from './queue-order';
+
 interface PendingApprovalsState {
   readonly data: ListApprovalsResponse | undefined;
   readonly isError: boolean;
@@ -17,5 +19,5 @@ export function waitingCountLabel(
   if (isError || data === undefined || userId === undefined) return null;
   const waiting = data.items.filter(({ action }) => action.requestedBy.userId !== userId).length;
   if (waiting === 0) return null;
-  return data.nextCursor === null ? String(waiting) : `${String(waiting)}+`;
+  return isWholeList(data) ? String(waiting) : `${String(waiting)}+`;
 }

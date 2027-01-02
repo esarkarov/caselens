@@ -18,13 +18,15 @@ export const canApprove = (role: Role, requiredRole: Role): boolean =>
 export const roleBelow = (requiredRole: Role): Role | undefined => ROLE_BELOW[requiredRole];
 
 /**
- * The active policy, if it can be the one the request was made under. The response does not name
- * that version, so a version created after the request is taken as another one.
+ * The active policy, if it can be the one the request was made under. Only refunds have limits, so
+ * any other action has none. The response does not name the version of a request, so a version
+ * created after the request is taken as another one.
  */
 export const policyOfRequest = (
   policies: readonly PolicyVersionSummary[] | undefined,
-  { createdAt }: ActionRecord,
+  { actionId, createdAt }: ActionRecord,
 ): PolicyVersionSummary | null => {
+  if (actionId !== 'issueRefund') return null;
   const active = policies?.find(({ status }) => status === 'active');
   return active !== undefined && Date.parse(active.createdAt) <= Date.parse(createdAt)
     ? active

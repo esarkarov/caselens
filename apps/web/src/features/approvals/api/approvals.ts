@@ -20,6 +20,10 @@ export const approvalKeys = {
 export const isAccessRefused = (error: unknown): boolean =>
   error instanceof ApiError && (error.status === 401 || error.status === 403);
 
+/** Refused for the role only: the session goes on, so private text of the person may stay. */
+export const isRoleRefused = (error: unknown): boolean =>
+  error instanceof ApiError && error.status === 403;
+
 export const approvalsQuery = (status: ApprovalStatus) =>
   queryOptions({
     queryKey: approvalKeys.list(status),

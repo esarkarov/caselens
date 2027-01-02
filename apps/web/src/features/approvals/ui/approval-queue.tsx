@@ -17,7 +17,7 @@ import { usePanelFocus } from '../hooks/use-panel-focus';
 import type { LoadProblem } from '../models/load-problem';
 import type { SignedInPerson } from '../models/signed-in-person';
 import type { UnconfirmedDecision } from '../models/unconfirmed-decision';
-import { createDecisionFeedback } from '../utils/decision-feedback';
+import { createDecisionMessage } from '../utils/decision-message';
 import { hasLeftQueue } from '../utils/queue-rows';
 import { QUEUE_TABS, tabAddress, tabForStatus } from '../utils/queue-tabs';
 import { DecisionDialogs } from './decision-dialogs';
@@ -46,8 +46,8 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
   const [unconfirmedDecision, setUnconfirmedDecision] = useState<UnconfirmedDecision | null>(null);
   const { panelRef, onFocus, onBlur } = usePanelFocus();
 
-  if (isAccessRefused(queue.failure)) {
-    return <QueueRefusal error={queue.failure} notice={notice} />;
+  if (queue.problem !== null && isAccessRefused(queue.problem.error)) {
+    return <QueueRefusal error={queue.problem.error} notice={notice} />;
   }
 
   const confirm = (decisionRequest: ApprovalDecisionRequest) => {
@@ -73,10 +73,7 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
             router.push(tabAddress(next), { scroll: false });
           }}
         />
-        <Notice
-          label="Decision result"
-          notice={notice && createDecisionFeedback(notice, sending)}
-        />
+        <Notice label="Decision result" notice={notice && createDecisionMessage(notice, sending)} />
         <TypedReason notice={notice} />
         <div
           ref={panelRef}
@@ -90,18 +87,11 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
         >
           <RequestList
             tab={tab}
-            approvalsPage={queue.data}
-            queueProblem={
-              queue.failure
-                ? { error: queue.failure, onRetry: queue.tryAgain, retrying: queue.tryingAgain }
-                : null
-            }
+            queue={queue}
             person={person}
             personProblem={personProblem}
             policies={policies.data?.items}
             policiesPending={policies.isPending}
-            // Each poll moves it on, so an expired request loses its controls.
-            now={queue.readAt}
             settled={settled}
             sending={sending}
             onStartDecision={setUnconfirmedDecision}
@@ -111,7 +101,7 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
       </div>
       <DecisionDialogs
         unconfirmedDecision={unconfirmedDecision}
-        hasLeftQueue={hasLeftQueue(unconfirmedDecision, status, queue.data)}
+        hasLeftQueue={hasLeftQueue(unconfirmedDecision, status, queue.approvalsPage)}
         onConfirm={confirm}
         onDismiss={() => {
           setUnconfirmedDecision(null);

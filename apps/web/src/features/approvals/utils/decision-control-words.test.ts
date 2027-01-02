@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { createApprovalRequest } from '../testing/approval-request';
-import { decisionWords } from './decision-words';
+import { describeDecisionControls } from './decision-control-words';
 
-describe('decisionWords', () => {
+describe('describeDecisionControls', () => {
   it.each([
     ['USD', 5700, 'Refund 57.00 USD on order ORD-91C0D4', '57.00 USD on order ORD-91C0D4'],
     ['EUR', 41_050, 'Refund 410.50 EUR on order ORD-91C0D4', '410.50 EUR on order ORD-91C0D4'],
@@ -11,7 +11,7 @@ describe('decisionWords', () => {
     const [currency, amountMinor, summary, about] = given;
     const args = { orderId: 'ORD-91C0D4', amountMinor, currency };
 
-    expect(decisionWords(createApprovalRequest({ action: { args, summary } }))).toEqual({
+    expect(describeDecisionControls(createApprovalRequest({ action: { args, summary } }))).toEqual({
       approveLabel: 'Approve refund',
       rejectLabel: 'Reject refund',
       approveEffect: 'Approving runs the refund at once.',
@@ -47,7 +47,9 @@ describe('decisionWords', () => {
   ] as const)('uses the summary of the server for %s', (actionId, args, noun, effect, title) => {
     const summary = 'What the server wrote';
 
-    expect(decisionWords(createApprovalRequest({ action: { actionId, args, summary } }))).toEqual({
+    expect(
+      describeDecisionControls(createApprovalRequest({ action: { actionId, args, summary } })),
+    ).toEqual({
       approveLabel: `Approve ${noun}`,
       rejectLabel: `Reject ${noun}`,
       approveEffect: effect,
@@ -61,7 +63,7 @@ describe('decisionWords', () => {
   it('names the case when a refund can not be read and has no summary', () => {
     const request = createApprovalRequest({ action: { args: {}, summary: null } });
 
-    expect(decisionWords(request)).toMatchObject({
+    expect(describeDecisionControls(request)).toMatchObject({
       approveTitle: 'Refund this order?',
       approveText: 'The request of case HG-1002. The server runs it as soon as you approve.',
       rejectText: 'The request of case HG-1002. Nothing runs, and Avery Tier1 sees your reason.',

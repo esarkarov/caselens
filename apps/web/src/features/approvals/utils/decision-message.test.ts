@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { DecisionNotice } from '../models/decision-notice';
 import { createApprovalRequest } from '../testing/approval-request';
-import { createDecisionFeedback } from './decision-feedback';
+import { createDecisionMessage, toneOfDecision } from './decision-message';
 
 const SUMMARY = 'Refund 57.00 USD on order ORD-91C0D4';
 
@@ -14,12 +14,35 @@ const noticeWith = (changes: Partial<DecisionNotice>): DecisionNotice => ({
   ...changes,
 });
 
-describe('createDecisionFeedback', () => {
+describe('the kind of message for a decision', () => {
+  it.each(['result_not_known', 'server_error', 'unexpected', 'unreached'] as const)(
+    'is a warning for %s: nobody knows whether it succeeded or failed',
+    (kind) => {
+      expect(toneOfDecision({ kind })).toBe('warning');
+    },
+  );
+
+  it.each(['failed', 'refused', 'forbidden', 'expired', 'closed', 'gone'] as const)(
+    'is an error for %s, which the server answered',
+    (kind) => {
+      expect(toneOfDecision({ kind })).toBe('problem');
+    },
+  );
+
+  it('is a success only for an action that ran', () => {
+    expect(toneOfDecision({ kind: 'executed' })).toBe('success');
+    expect(toneOfDecision({ kind: 'executing' })).toBe('progress');
+    expect(toneOfDecision({ kind: 'sending' })).toBe('sending');
+    expect(toneOfDecision({ kind: 'rejected' })).toBe('progress');
+  });
+});
+
+describe('createDecisionMessage', () => {
   it.each([
     ['approve', `The server ran the action. ${SUMMARY}`],
     ['reject', `Nothing ran. ${SUMMARY}`],
   ] as const)('keeps room for the likely answer while it sends: %s', (decision, roomFor) => {
-    expect(createDecisionFeedback(noticeWith({}), { approvalId: 'a', decision })).toEqual({
+    expect(createDecisionMessage(noticeWith({}), { approvalId: 'a', decision })).toEqual({
       id: 4,
       tone: 'sending',
       text: `Sending your decision… ${SUMMARY}`,
@@ -38,7 +61,7 @@ describe('createDecisionFeedback', () => {
   ] as const)('names the request after the answer %o and keeps no room', (outcome, tone, words) => {
     const inFlight = { approvalId: 'a', decision: 'approve' } as const;
 
-    expect(createDecisionFeedback(noticeWith({ outcome }), inFlight)).toEqual({
+    expect(createDecisionMessage(noticeWith({ outcome }), inFlight)).toEqual({
       id: 4,
       tone,
       text: `${words} ${SUMMARY}`,
@@ -52,6 +75,6 @@ describe('createDecisionFeedback', () => {
       approvalRequest: createApprovalRequest({ action: { summary: null } }),
     });
 
-    expect(createDecisionFeedback(notice, null).text).toBe('Rejected. Nothing ran.');
+    expect(createDecisionMessage(notice, null).text).toBe('Rejected. Nothing ran.');
   });
 });

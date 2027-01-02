@@ -8,8 +8,9 @@ import { Button } from '@/shared/ui/button';
 
 import { DECISION_PANEL_PLACE } from '../constants/request-layout';
 import type { ClosedReason, DecisionStanding } from '../models/decision-standing';
-import { approverWords } from '../utils/approval-need';
-import { decisionWords, describeClosedReason } from '../utils/decision-words';
+import { approverLabel } from '../utils/approval-need';
+import { describeClosedReason, describeDecisionControls } from '../utils/decision-control-words';
+import { isDescribedByServer } from '../utils/decision-rules';
 import { CaseLink } from './case-link';
 
 export interface DecisionPanelProps {
@@ -57,7 +58,7 @@ const OwnRequest = ({
   requiredRole,
 }: Readonly<{ approvalRequest: ApprovalItem; requiredRole: Role }>) => (
   <Panel title="You sent this request" active={false}>
-    <p>Someone else has to decide it: {approverWords(requiredRole)}.</p>
+    <p>Someone else has to decide it: {approverLabel(requiredRole)}.</p>
     <p>
       To withdraw it, open case <CaseLink approvalRequest={approvalRequest} /> and choose “Reject
       this request” under Requests.
@@ -78,7 +79,7 @@ function DecisionControls({
   onReject,
 }: DecisionControlsProps) {
   const { action } = approvalRequest;
-  const words = decisionWords(approvalRequest);
+  const words = describeDecisionControls(approvalRequest);
   const name = action.summary ?? `case ${approvalRequest.caseRef}`;
   const canApprove = standing.kind === 'open';
   return (
@@ -91,7 +92,7 @@ function DecisionControls({
         <Button
           className="w-full"
           aria-label={sending === 'approve' ? undefined : `${words.approveLabel}: ${name}`}
-          disabled={(busy && sending !== 'approve') || action.summary === null}
+          disabled={(busy && sending !== 'approve') || !isDescribedByServer(action)}
           pending={sending === 'approve'}
           pendingWords="Approving…"
           onClick={onApprove}
@@ -100,7 +101,7 @@ function DecisionControls({
         </Button>
       ) : (
         <p className="font-semibold text-ink">
-          Only {approverWords(standing.requiredRole)} can approve it.
+          Only {approverLabel(standing.requiredRole)} can approve it.
         </p>
       )}
       <Button

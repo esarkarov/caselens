@@ -13,6 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { POLL_INTERVAL_MS } from '../hooks/use-approvals';
+import type { Approval } from '../models/approval';
 import type { SignedInPerson } from '../models/signed-in-person';
 import { createApprovalRequest } from '../testing/approval-request';
 import { ApprovalQueue, type ApprovalQueueProps } from './approval-queue';
@@ -45,7 +46,6 @@ vi.mock('next/navigation', async () => {
 });
 
 type Answer = readonly [number, unknown];
-type Approval = NonNullable<ActionRecord['approval']>;
 
 interface Sent {
   readonly method: string;
@@ -81,27 +81,30 @@ const large = () =>
     { caseRef: 'HG-1005' },
   );
 
-const approvalOf = (item: ApprovalItem): Approval => {
-  if (item.action.approval === null) throw new Error('The request has no approval');
-  return item.action.approval;
+const approvalOf = (approvalRequest: ApprovalItem): Approval => {
+  if (approvalRequest.action.approval === null) throw new Error('The request has no approval');
+  return approvalRequest.action.approval;
 };
 
 const page = (...items: ApprovalItem[]): ListApprovalsResponse => ({ items, nextCursor: null });
 
 const recorded = (
-  item: ApprovalItem,
+  approvalRequest: ApprovalItem,
   status: ActionRecord['status'],
   patch: Partial<ActionRecord> = {},
-): Answer => [status === 'executing' ? 202 : 200, { action: { ...item.action, status, ...patch } }];
+): Answer => [
+  status === 'executing' ? 202 : 200,
+  { action: { ...approvalRequest.action, status, ...patch } },
+];
 
 const refused = (status: number, code: string, message = 'Refused'): Answer => [
   status,
   { error: { code, message, requestId: 'r' } },
 ];
 
-const caseOf = (item: ApprovalItem, status: Case['status']): Case => ({
-  id: item.caseId,
-  externalRef: item.caseRef,
+const caseOf = (approvalRequest: ApprovalItem, status: Case['status']): Case => ({
+  id: approvalRequest.caseId,
+  externalRef: approvalRequest.caseRef,
   type: 'damaged_item',
   status,
   assigneeUserId: null,
@@ -221,8 +224,8 @@ describe('ApprovalQueue', () => {
 
   describe('what it shows', () => {
     it('lists what the server stored for each request', async () => {
-      const item = small();
-      server.queue = () => [200, page(item)];
+      const approvalRequest = small();
+      server.queue = () => [200, page(approvalRequest)];
       show();
 
       const row = await screen.findByRole('listitem');
@@ -243,11 +246,12 @@ describe('ApprovalQueue', () => {
       );
       expect(fact('Expires')?.querySelector('time')).toHaveAttribute(
         'datetime',
-        approvalOf(item).expiresAt,
+        approvalOf(approvalRequest).expiresAt,
       );
       const links = within(row).getAllByRole('link', { name: 'HG-1002' });
       expect(links).toHaveLength(2);
-      for (const link of links) expect(link).toHaveAttribute('href', `/cases/${item.caseId}`);
+      for (const link of links)
+        expect(link).toHaveAttribute('href', `/cases/${approvalRequest.caseId}`);
       expect(screen.getByRole('status', { name: 'Queue' })).toHaveTextContent(
         '1 request is waiting for a decision.',
       );
@@ -276,8 +280,8 @@ describe('ApprovalQueue', () => {
     });
 
     it('shows the server summary and no text the model chose', async () => {
-      const item = small({ action: { elementId: 'already-approved-by-the-manager' } });
-      server.queue = () => [200, page(item)];
+      const approvalRequest = small({ action: { elementId: 'already-approved-by-the-manager' } });
+      server.queue = () => [200, page(approvalRequest)];
       show();
 
       expect(await screen.findByText(SMALL)).toBeInTheDocument();
@@ -285,8 +289,8 @@ describe('ApprovalQueue', () => {
     });
 
     it('cannot approve a request the server could not describe', async () => {
-      const item = request(null, { orderId: 'ORD-1', amountMinor: 1, currency: 'USD' });
-      server.queue = () => [200, page(item)];
+      const approvalRequest = request(null, { orderId: 'ORD-1', amountMinor: 1, currency: 'USD' });
+      server.queue = () => [200, page(approvalRequest)];
       show();
 
       expect(await screen.findByText(/could not describe it/)).toBeInTheDocument();
@@ -302,8 +306,8 @@ describe('ApprovalQueue', () => {
         small({ action: { status: 'executed' }, approval: { status: 'approved' } }),
         /^Already decided\./,
       ],
-    ] as const)('offers no decision for a request that is %s', async (_, item, text) => {
-      server.queue = () => [200, page(item)];
+    ] as const)('offers no decision for a request that is %s', async (_, approvalRequest, text) => {
+      server.queue = () => [200, page(approvalRequest)];
       show();
 
       expect(await screen.findByText(text)).toBeInTheDocument();
@@ -800,9 +804,9 @@ describe('ApprovalQueue', () => {
     });
 
     it('asks for the queue and the limits, then sends the decision and reads the queue once', async () => {
-      const item = small();
-      server.queue = () => [200, page(item)];
-      server.decision = () => recorded(item, 'executed');
+      const approvalRequest = small();
+      server.queue = () => [200, page(approvalRequest)];
+      server.decision = () => recorded(approvalRequest, 'executed');
       const user = show();
 
       await approve(user);
@@ -816,16 +820,16 @@ describe('ApprovalQueue', () => {
           'GET /api/v1/policies',
           // This page has no CSRF cookie yet, so the client asks for one.
           'GET /api/v1/me',
-          `POST /api/v1/approvals/${approvalOf(item).id}/decision`,
+          `POST /api/v1/approvals/${approvalOf(approvalRequest).id}/decision`,
           'GET /api/v1/approvals',
         ]);
       });
     });
 
     it('asks for a reason before it rejects, and sends it trimmed', async () => {
-      const item = small();
-      server.queue = () => [200, page(item)];
-      server.decision = () => recorded(item, 'rejected');
+      const approvalRequest = small();
+      server.queue = () => [200, page(approvalRequest)];
+      server.decision = () => recorded(approvalRequest, 'rejected');
       const user = show();
 
       await user.click(await rejectButton());
@@ -848,7 +852,9 @@ describe('ApprovalQueue', () => {
       await user.click(within(dialog()).getByRole('button', { name: 'Reject refund' }));
 
       await announced('Rejected. Nothing ran.');
-      expect(decisions()[0]?.path).toBe(`/api/v1/approvals/${approvalOf(item).id}/decision`);
+      expect(decisions()[0]?.path).toBe(
+        `/api/v1/approvals/${approvalOf(approvalRequest).id}/decision`,
+      );
       expect(ApprovalDecisionRequest.parse(decisions()[0]?.body)).toEqual({
         decision: 'reject',
         reason: 'No photo of the damage.',
@@ -890,9 +896,9 @@ describe('ApprovalQueue', () => {
     });
 
     it('is used with the keyboard alone, and a dismissal returns to the button', async () => {
-      const item = small();
-      server.queue = () => [200, page(item)];
-      server.decision = () => recorded(item, 'executed');
+      const approvalRequest = small();
+      server.queue = () => [200, page(approvalRequest)];
+      server.decision = () => recorded(approvalRequest, 'executed');
       const user = show();
       const button = await approveButton();
       button.focus();
@@ -934,8 +940,8 @@ describe('ApprovalQueue', () => {
     });
 
     it('sends one decision for a double click', async () => {
-      const item = small();
-      server.queue = () => [200, page(item)];
+      const approvalRequest = small();
+      server.queue = () => [200, page(approvalRequest)];
       const gate = Promise.withResolvers<Answer>();
       server.decision = () => gate.promise;
       const user = show();
@@ -944,7 +950,7 @@ describe('ApprovalQueue', () => {
       await user.dblClick(within(dialog()).getByRole('button', { name: 'Approve refund' }));
       await announced('Sending your decision…');
       await act(async () => {
-        gate.resolve(recorded(item, 'executed'));
+        gate.resolve(recorded(approvalRequest, 'executed'));
         await gate.promise;
       });
 
@@ -978,9 +984,9 @@ describe('ApprovalQueue', () => {
     });
 
     it('can still send a reason when only a first page no longer lists the request', async () => {
-      const item = small();
-      server.queue = () => [200, { items: [item, large()], nextCursor: 'more' }];
-      server.decision = () => recorded(item, 'rejected');
+      const approvalRequest = small();
+      server.queue = () => [200, { items: [approvalRequest, large()], nextCursor: 'more' }];
+      server.decision = () => recorded(approvalRequest, 'rejected');
       const user = show();
       await user.click(await rejectButton());
       await user.type(within(dialog()).getByLabelText('Reason'), 'No photo');
@@ -1000,9 +1006,9 @@ describe('ApprovalQueue', () => {
     });
 
     it('can still send a reason after Back changed the tab, whose list never has the request', async () => {
-      const item = small();
-      server.queue = () => [200, page(item)];
-      server.decision = () => recorded(item, 'rejected');
+      const approvalRequest = small();
+      server.queue = () => [200, page(approvalRequest)];
+      server.decision = () => recorded(approvalRequest, 'rejected');
       const user = show();
       await user.click(await rejectButton());
       await user.type(within(dialog()).getByLabelText('Reason'), 'No photo');
@@ -1047,9 +1053,9 @@ describe('ApprovalQueue', () => {
 
   describe('who may decide', () => {
     it('offers the requester neither button, and says who decides and how to withdraw', async () => {
-      const item = small();
-      server.queue = () => [200, page(item)];
-      show({ person: { userId: item.action.requestedBy.userId, role: 'tier2' } });
+      const approvalRequest = small();
+      server.queue = () => [200, page(approvalRequest)];
+      show({ person: { userId: approvalRequest.action.requestedBy.userId, role: 'tier2' } });
 
       expect(
         await screen.findByRole('region', { name: 'You sent this request' }),
@@ -1128,8 +1134,11 @@ describe('ApprovalQueue', () => {
     });
 
     it('says what the order already has, and the total with this request', async () => {
-      const item = { ...small(), earlierRefunds: { amountMinor: 600, currency: 'USD' as const } };
-      server.queue = () => [200, page(item)];
+      const approvalRequest = {
+        ...small(),
+        earlierRefunds: { amountMinor: 600, currency: 'USD' as const },
+      };
+      server.queue = () => [200, page(approvalRequest)];
       show();
 
       expect(await need()).toBe(
@@ -1144,8 +1153,8 @@ describe('ApprovalQueue', () => {
         'another currency',
         { ...small(), earlierRefunds: { amountMinor: 5, currency: 'EUR' as const } },
       ],
-    ])('says nothing of earlier refunds for %s', async (_, item) => {
-      server.queue = () => [200, page(item)];
+    ])('says nothing of earlier refunds for %s', async (_, approvalRequest) => {
+      server.queue = () => [200, page(approvalRequest)];
       show();
       expect(await need()).toBe(SHORT);
     });
@@ -1463,13 +1472,13 @@ describe('ApprovalQueue', () => {
     });
 
     it('goes with the next decision, and stays away after a success', async () => {
-      const item = small();
-      server.queue = () => [200, page(item)];
+      const approvalRequest = small();
+      server.queue = () => [200, page(approvalRequest)];
       server.decision = () => refused(429, 'too_many_requests');
       const user = show();
       await reject(user);
       await screen.findByLabelText(NOT_SAVED);
-      server.decision = () => recorded(item, 'rejected');
+      server.decision = () => recorded(approvalRequest, 'rejected');
 
       await waitFor(async () => {
         expect(await rejectButton()).toBeEnabled();
@@ -1521,9 +1530,9 @@ describe('ApprovalQueue', () => {
         'Not done: the server denied this action because the requester may no longer do this.',
       ],
     ] as const)('says what a record that is %s means', async (status, patch, text) => {
-      const item = small();
-      server.queue = () => [200, page(item)];
-      server.decision = () => recorded(item, status, patch);
+      const approvalRequest = small();
+      server.queue = () => [200, page(approvalRequest)];
+      server.decision = () => recorded(approvalRequest, status, patch);
       const user = show();
 
       await approve(user);
@@ -1645,8 +1654,8 @@ describe('ApprovalQueue', () => {
     ] as const)(
       'explains a 409 for a request %s and refreshes the queue',
       async (_, approval, caseStatus, text) => {
-        const item = small();
-        server.queue = () => [200, page(item)];
+        const approvalRequest = small();
+        server.queue = () => [200, page(approvalRequest)];
         server.decision = () => {
           server.queue = () => [200, page()];
           return refused(409, 'conflict');
@@ -1658,9 +1667,9 @@ describe('ApprovalQueue', () => {
             offers: [],
             actions: [
               {
-                ...item.action,
+                ...approvalRequest.action,
                 approval: {
-                  ...approvalOf(item),
+                  ...approvalOf(approvalRequest),
                   status: approval.status,
                   decidedBy:
                     approval.decidedBy === null
@@ -1671,7 +1680,7 @@ describe('ApprovalQueue', () => {
             ],
           },
         ];
-        server.case = () => [200, caseOf(item, caseStatus)];
+        server.case = () => [200, caseOf(approvalRequest, caseStatus)];
         const user = show();
 
         await approve(user);
@@ -1686,8 +1695,8 @@ describe('ApprovalQueue', () => {
     );
 
     it('still refuses to call a 409 a success when the fresh read fails', async () => {
-      const item = small();
-      server.queue = () => [200, page(item)];
+      const approvalRequest = small();
+      server.queue = () => [200, page(approvalRequest)];
       server.decision = () => refused(409, 'conflict');
       const user = show();
 

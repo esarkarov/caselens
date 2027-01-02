@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { SignedInPerson } from '../models/signed-in-person';
 import type { UnconfirmedDecision } from '../models/unconfirmed-decision';
 import { createApprovalRequest } from '../testing/approval-request';
-import { countUndecided, deriveQueueRows, hasLeftQueue } from './queue-rows';
+import { countUndecided, decisionInFlightFor, deriveQueueRows, hasLeftQueue } from './queue-rows';
 
 const NOW = Date.parse('2026-12-14T12:00:00.000Z');
 const NONE_SETTLED: ReadonlySet<string> = new Set();
@@ -39,6 +39,24 @@ describe('deriveQueueRows', () => {
     expect(deriveQueueRows('pending', whole(soon), manager, settled, NOW)).toEqual([
       { approvalRequest: soon, standing: { kind: 'closed', reason: 'already_answered' } },
     ]);
+  });
+});
+
+describe('decisionInFlightFor', () => {
+  const sending = { approvalId: approvalIdOf(soon), decision: 'reject' } as const;
+  const withoutApproval = createApprovalRequest({ action: { approval: null } });
+
+  it('is the decision that is on its way for this request', () => {
+    expect(decisionInFlightFor(soon, sending)).toBe('reject');
+  });
+
+  it.each([
+    ['it is for another request', late, sending],
+    ['nothing is on its way', soon, null],
+    ['the request has no approval', withoutApproval, sending],
+    ['neither is there', withoutApproval, null],
+  ])('is null when %s', (_, approvalRequest, inFlight) => {
+    expect(decisionInFlightFor(approvalRequest, inFlight)).toBeNull();
   });
 });
 
