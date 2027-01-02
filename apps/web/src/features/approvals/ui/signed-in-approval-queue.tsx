@@ -7,7 +7,7 @@ import { meQuery } from '@/entities/person';
 import { ApprovalQueue } from './approval-queue';
 
 /** Gives the queue the signed-in person. */
-export function ApprovalsForMe() {
+export function SignedInApprovalQueue() {
   const me = useQuery(meQuery());
   return (
     <ApprovalQueue

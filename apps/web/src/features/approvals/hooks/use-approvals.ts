@@ -2,15 +2,15 @@ import type { ApprovalStatus } from '@caselens/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { approvalsQuery, isRefused } from '../api/approvals';
+import { approvalsQuery, isAccessRefused } from '../api/approvals';
 
 export const POLL_INTERVAL_MS = 10_000;
 
-interface Failure {
+interface ReadFailure {
   readonly status: ApprovalStatus;
   readonly error: Error;
   /** Which failure of the query this is; a failed poll is the next one. */
-  readonly count: number;
+  readonly failureCount: number;
   /** A person pressed "Try again", so the page says that it loads. */
   readonly triedAgain: boolean;
 }
@@ -24,27 +24,31 @@ interface Failure {
 export function useApprovals(status: ApprovalStatus) {
   const query = useQuery({
     ...approvalsQuery(status),
-    refetchInterval: ({ state }) => (isRefused(state.error) ? false : POLL_INTERVAL_MS),
+    refetchInterval: ({ state }) => (isAccessRefused(state.error) ? false : POLL_INTERVAL_MS),
   });
-  const { data, error, errorUpdateCount: count } = query;
-  const [last, setLast] = useState<Failure | null>(null);
+  const { data, error, errorUpdateCount: failureCount } = query;
+  const [lastFailure, setLastFailure] = useState<ReadFailure | null>(null);
 
-  if (error !== null && (last?.status !== status || last.count !== count)) {
-    setLast({ status, error, count, triedAgain: false });
-  } else if (last !== null && last.status !== status) {
-    setLast(null);
+  if (
+    error !== null &&
+    (lastFailure?.status !== status || lastFailure.failureCount !== failureCount)
+  ) {
+    setLastFailure({ status, error, failureCount, triedAgain: false });
+  } else if (lastFailure !== null && lastFailure.status !== status) {
+    setLastFailure(null);
   }
 
-  const kept = data === undefined && last?.status === status && !last.triedAgain;
+  const isFailureKept =
+    data === undefined && lastFailure?.status === status && !lastFailure.triedAgain;
   return {
     data,
-    failure: error ?? (kept ? last.error : null),
+    failure: error ?? (isFailureKept ? lastFailure.error : null),
     /** The time of the last answer, failed ones included. */
     readAt: Math.max(query.dataUpdatedAt, query.errorUpdatedAt),
     /** A person's new try, while the last list stays; a poll never says so. */
-    tryingAgain: error !== null && last?.triedAgain === true && query.isFetching,
+    tryingAgain: error !== null && lastFailure?.triedAgain === true && query.isFetching,
     tryAgain: () => {
-      setLast((failure) => failure && { ...failure, triedAgain: true });
+      setLastFailure((failure) => failure && { ...failure, triedAgain: true });
       // A second fast click joins the request of the first.
       void query.refetch({ cancelRefetch: false });
     },

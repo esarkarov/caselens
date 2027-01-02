@@ -17,7 +17,7 @@ export const approvalKeys = {
 };
 
 /** Signed out, or a role the queue is not for; asking again would answer the same. */
-export const isRefused = (error: unknown): boolean =>
+export const isAccessRefused = (error: unknown): boolean =>
   error instanceof ApiError && (error.status === 401 || error.status === 403);
 
 export const approvalsQuery = (status: ApprovalStatus) =>

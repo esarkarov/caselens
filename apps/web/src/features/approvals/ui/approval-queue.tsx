@@ -10,7 +10,7 @@ import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
 import { Notice } from '@/shared/ui/notice';
 import { TabList } from '@/shared/ui/tab-list';
 
-import { isRefused } from '../api/approvals';
+import { isAccessRefused } from '../api/approvals';
 import { useApprovalDecision } from '../hooks/use-approval-decision';
 import { useApprovals } from '../hooks/use-approvals';
 import { usePanelFocus } from '../hooks/use-panel-focus';
@@ -46,7 +46,9 @@ export function ApprovalQueue({ person, personProblem }: ApprovalQueueProps) {
   const [unconfirmedDecision, setUnconfirmedDecision] = useState<UnconfirmedDecision | null>(null);
   const { panelRef, onFocus, onBlur } = usePanelFocus();
 
-  if (isRefused(queue.failure)) return <QueueRefusal error={queue.failure} notice={notice} />;
+  if (isAccessRefused(queue.failure)) {
+    return <QueueRefusal error={queue.failure} notice={notice} />;
+  }
 
   const confirm = (decisionRequest: ApprovalDecisionRequest) => {
     if (unconfirmedDecision === null) return;

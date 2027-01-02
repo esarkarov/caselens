@@ -4,7 +4,7 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApprovalRequest } from '../testing/approval-request';
-import { ApprovalsForMe } from './approvals-for-me';
+import { SignedInApprovalQueue } from './signed-in-approval-queue';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined }),
@@ -30,14 +30,14 @@ const show = () => {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <ApprovalsForMe />
+      <SignedInApprovalQueue />
     </QueryClientProvider>,
   );
 };
 
 const readsOfMe = () => requested.filter((path) => path === '/api/v1/me');
 
-describe('ApprovalsForMe', () => {
+describe('SignedInApprovalQueue', () => {
   beforeEach(() => {
     requested.length = 0;
     server.me = () => Response.json(me);

@@ -1,6 +1,6 @@
 import type { ListApprovalsResponse } from '@caselens/contracts';
 
-export interface PendingApprovalsState {
+interface PendingApprovalsState {
   readonly data: ListApprovalsResponse | undefined;
   readonly isError: boolean;
 }
@@ -10,12 +10,12 @@ export interface PendingApprovalsState {
  * person must decide them. Shown only with a known answer above zero; a first page that is not the
  * whole list says "or more" with what that page holds, never a total it cannot know.
  */
-export function waitingCount(
+export function waitingCountLabel(
   { data, isError }: PendingApprovalsState,
   userId: string | undefined,
 ): string | null {
   if (isError || data === undefined || userId === undefined) return null;
-  const waiting = data.items.filter((item) => item.action.requestedBy.userId !== userId).length;
+  const waiting = data.items.filter(({ action }) => action.requestedBy.userId !== userId).length;
   if (waiting === 0) return null;
   return data.nextCursor === null ? String(waiting) : `${String(waiting)}+`;
 }
