@@ -6,6 +6,8 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+import webLayeredSlices from './web-layered-slices.json' with { type: 'json' };
+
 const ENV_MESSAGE =
   'Environment variables may only be read in apps/api/src/platform/config (ADR 0002). Inject configuration instead.';
 
@@ -197,22 +199,17 @@ export function createRepoConfig({ rootDir }) {
       ignores: WEB_TEST_FILES,
       rules: webImportLimits(WEB_REQUEST_LIMIT),
     },
-    {
-      name: 'caselens/web-layered-features',
-      files: ['apps/web/src/features/approvals/{constants,hooks,models,ui,utils}/**/*.{ts,tsx}'],
+    // Each layered folder names the contract types that only its data layer may know.
+    ...Object.entries(webLayeredSlices).map(([slice, serverShapes]) => ({
+      name: `caselens/web-layered-features:${slice}`,
+      files: [`apps/web/src/${slice}/{constants,hooks,models,ui,utils}/**/*.{ts,tsx}`],
       ignores: WEB_TEST_FILES,
       rules: webImportLimits(WEB_REQUEST_LIMIT, {
         group: ['@caselens/contracts'],
-        importNames: [
-          'ActionRecord',
-          'ActionResponse',
-          'ApprovalItem',
-          'ListApprovalsResponse',
-          'SessionActionsResponse',
-        ],
+        importNames: serverShapes,
         message: WEB_SERVER_SHAPE_MESSAGE,
       }),
-    },
+    })),
     {
       // Repeats the env-access selectors, which this block's `no-restricted-syntax` replaces.
       name: 'caselens/web-proxy',

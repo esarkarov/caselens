@@ -1,11 +1,19 @@
 import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const REPO_ROOT = path.resolve(fileURLToPath(new URL('../../..', import.meta.url)));
 const CHECKER = path.join(REPO_ROOT, 'scripts', 'check-boundaries.mjs');
+
+/**
+ * The web folders with the chain API -> mapper -> repository -> hook -> component, each with the
+ * contract types that only its data layer may know. dependency-cruiser and ESLint read the same file.
+ */
+export const WEB_LAYERED_SLICES = JSON.parse(
+  readFileSync(path.join(REPO_ROOT, 'packages/config/eslint/web-layered-slices.json'), 'utf8'),
+) as Readonly<Record<string, readonly string[]>>;
 
 type Files = Readonly<Record<string, string>>;
 
@@ -121,12 +129,49 @@ const FEATURE_SCHEMA = `${FAKE_WORKSPACE}/schemas/range.ts`;
 const ENTITY_SCHEMA = `${FAKE_SESSION}/schemas/stored.ts`;
 const SERVICE = `${FAKE_WORKSPACE}/services/command-service.ts`;
 const SERVICE_FACTORY = `${FAKE_WORKSPACE}/services/create-command-service.ts`;
-const FAKE_APPROVALS = `${FAKE_WEB}/features/approvals`;
-const APPROVALS_API = `${FAKE_APPROVALS}/api/approvals-api.ts`;
-const APPROVALS_MAPPER = `${FAKE_APPROVALS}/mappers/request-mapper.ts`;
-const APPROVALS_REPOSITORY = `${FAKE_APPROVALS}/repositories/repository.ts`;
-const APPROVALS_HOOK = `${FAKE_APPROVALS}/hooks/use-requests.ts`;
-const APPROVALS_COMPONENT = `${FAKE_APPROVALS}/ui/queue.tsx`;
+
+/** The files of a layered folder in the fixture. */
+const LAYERED = Object.entries(WEB_LAYERED_SLICES).map(([slice, serverShapes]) => {
+  const root = `${FAKE_WEB}/${slice}`;
+  return {
+    root,
+    serverShapes,
+    api: `${root}/api/layered-api.ts`,
+    mapper: `${root}/mappers/layered-mapper.ts`,
+    repository: `${root}/repositories/layered-repository.ts`,
+    hook: `${root}/hooks/use-layered-query.ts`,
+    component: `${root}/ui/layered-screen.tsx`,
+    planted: (...folders: readonly string[]) =>
+      folders.map((folder) => `${root}/${folder}/planted.${folder === 'ui' ? 'tsx' : 'ts'}`),
+  };
+});
+
+const CLEAN_LAYERED_FILES: Files = Object.fromEntries(
+  LAYERED.flatMap(({ root, api, mapper, repository, hook, component }) => [
+    [`${root}/models/layered-model.ts`, importing([], [CONTRACTS])],
+    [`${root}/utils/layered-rule.ts`, importing([], [`${root}/models/layered-model.ts`])],
+    [api, importing([CONTRACTS, SHARED_CLIENT])],
+    [
+      mapper,
+      importing(
+        [CONTRACTS, SHARED_CLIENT, `${root}/utils/layered-rule.ts`],
+        [`${root}/models/layered-model.ts`],
+      ),
+    ],
+    [repository, importing([api, mapper])],
+    [
+      `${root}/repositories/layered-repository.test.ts`,
+      importing([api, mapper, repository, `${root}/testing/layered-builder.ts`]),
+    ],
+    [hook, importing([fakePackage('react'), fakePackage('@tanstack/react-query'), repository])],
+    [
+      `${root}/hooks/use-layered-query.test.tsx`,
+      importing([fakePackage('@tanstack/react-query'), mapper, repository, hook]),
+    ],
+    [component, importing([fakePackage('react'), SHARED_UI, hook])],
+    [`${root}/testing/layered-builder.ts`, importing([CONTRACTS, mapper])],
+  ]),
+);
 
 /**
  * What the responsibility folders of ADR 0016 may import. Each exemption of a rule has a file here:
@@ -315,33 +360,7 @@ const CLEAN_WEB_FOLDERS: Files = {
     `${FAKE_WORKSPACE}/testing/fake-source.ts`,
   ]),
 
-  [`${FAKE_APPROVALS}/models/request.ts`]: importing([], [CONTRACTS]),
-  [`${FAKE_APPROVALS}/utils/decision.ts`]: importing([], [`${FAKE_APPROVALS}/models/request.ts`]),
-  [APPROVALS_API]: importing([CONTRACTS, SHARED_CLIENT]),
-  [APPROVALS_MAPPER]: importing(
-    [CONTRACTS, SHARED_CLIENT, `${FAKE_APPROVALS}/utils/decision.ts`],
-    [`${FAKE_APPROVALS}/models/request.ts`],
-  ),
-  [APPROVALS_REPOSITORY]: importing([APPROVALS_API, APPROVALS_MAPPER]),
-  [`${FAKE_APPROVALS}/repositories/repository.test.ts`]: importing([
-    APPROVALS_API,
-    APPROVALS_MAPPER,
-    APPROVALS_REPOSITORY,
-    `${FAKE_APPROVALS}/testing/request.ts`,
-  ]),
-  [APPROVALS_HOOK]: importing([
-    fakePackage('react'),
-    fakePackage('@tanstack/react-query'),
-    APPROVALS_REPOSITORY,
-  ]),
-  [`${FAKE_APPROVALS}/hooks/use-requests.test.tsx`]: importing([
-    fakePackage('@tanstack/react-query'),
-    APPROVALS_MAPPER,
-    APPROVALS_REPOSITORY,
-    APPROVALS_HOOK,
-  ]),
-  [APPROVALS_COMPONENT]: importing([fakePackage('react'), SHARED_UI, APPROVALS_HOOK]),
-  [`${FAKE_APPROVALS}/testing/request.ts`]: importing([CONTRACTS, APPROVALS_MAPPER]),
+  ...CLEAN_LAYERED_FILES,
   [`${FAKE_WEB}/features/audit/api/audit.ts`]: importing([SHARED_CLIENT]),
   [`${FAKE_WEB}/features/audit/ui/log.tsx`]: importing([`${FAKE_WEB}/features/audit/api/audit.ts`]),
   [`${FAKE_WEB}/features/settings/api/members.ts`]: importing([SHARED_CLIENT]),
@@ -908,9 +927,6 @@ export const TRANSPORT_PASSED_IN = [
   'workspace/api/surface-origin.ts',
 ];
 
-const plantedInApprovals = (...folders: readonly string[]) =>
-  folders.map((folder) => `${FAKE_APPROVALS}/${folder}/planted.${folder === 'ui' ? 'tsx' : 'ts'}`);
-
 /** The violations of the responsibility folders. Each names the import that the rule must report. */
 export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
   ...PURE_FOLDERS.flatMap((folder) => [
@@ -1076,34 +1092,36 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
     [...inFeature('ui', 'tsx'), `${FAKE_SESSION}/ui/planted.tsx`],
     [SHARED_SSE, `${FAKE_WORKSPACE}/api/runs.ts`, `${FAKE_SESSION}/api/session.ts`],
   ),
-  ...plant(
-    'web-layered-api-importers',
-    plantedInApprovals('ui', 'hooks', 'mappers', 'utils', 'models', 'constants', 'testing'),
-    [APPROVALS_API],
-  ),
-  ...plant(
-    'web-layered-mapper-importers',
-    plantedInApprovals('ui', 'hooks', 'api', 'utils', 'models', 'constants'),
-    [APPROVALS_MAPPER],
-  ),
-  ...plant(
-    'web-layered-repository-importers',
-    plantedInApprovals('ui', 'api', 'mappers', 'utils', 'models', 'constants', 'testing'),
-    [APPROVALS_REPOSITORY],
-  ),
-  ...plant(
-    'web-layered-query-in-hooks',
-    plantedInApprovals('ui', 'api', 'mappers', 'repositories', 'utils'),
-    [fakePackage('@tanstack/react-query')],
-  ),
-  ...plant('web-layered-no-ui', plantedInApprovals('mappers', 'repositories'), [
-    ...UI_PACKAGES,
-    fakePackage('axios'),
-    SHARED_UI,
-    SHARED_HOOK,
-    SHARED_SSE,
-    APPROVALS_HOOK,
-    APPROVALS_COMPONENT,
+  ...LAYERED.flatMap(({ planted, api, mapper, repository, hook, component }) => [
+    ...plant(
+      'web-layered-api-importers',
+      planted('ui', 'hooks', 'mappers', 'utils', 'models', 'constants', 'testing'),
+      [api],
+    ),
+    ...plant(
+      'web-layered-mapper-importers',
+      planted('ui', 'hooks', 'api', 'utils', 'models', 'constants'),
+      [mapper],
+    ),
+    ...plant(
+      'web-layered-repository-importers',
+      planted('ui', 'api', 'mappers', 'utils', 'models', 'constants', 'testing'),
+      [repository],
+    ),
+    ...plant(
+      'web-layered-query-in-hooks',
+      planted('ui', 'api', 'mappers', 'repositories', 'utils'),
+      [fakePackage('@tanstack/react-query')],
+    ),
+    ...plant('web-layered-no-ui', planted('mappers', 'repositories'), [
+      ...UI_PACKAGES,
+      fakePackage('axios'),
+      SHARED_UI,
+      SHARED_HOOK,
+      SHARED_SSE,
+      hook,
+      component,
+    ]),
   ]),
   ...plant(
     'web-no-testing-in-production',
@@ -1162,18 +1180,20 @@ export const LINT_VIOLATIONS: readonly { file: string; source: string; message: 
     source: "import { apiGet } from '@/shared/api-client';\n",
     message: REQUEST_LIMIT,
   },
-  ...plantedInApprovals('mappers', 'repositories', 'hooks', 'ui', 'utils').map((file) => ({
-    file,
-    source: "import { apiGet } from '@/shared/api-client';\n",
-    message: REQUEST_LIMIT,
-  })),
-  ...plantedInApprovals('constants', 'hooks', 'models', 'ui', 'utils').flatMap((file) =>
-    ['ActionRecord', 'ApprovalItem'].map((name) => ({
+  ...LAYERED.flatMap(({ planted, serverShapes }) => [
+    ...planted('mappers', 'repositories', 'hooks', 'ui', 'utils').map((file) => ({
       file,
-      source: `import type { ${name} } from '@caselens/contracts';\n`,
-      message: SERVER_SHAPE_LIMIT,
+      source: "import { apiGet } from '@/shared/api-client';\n",
+      message: REQUEST_LIMIT,
     })),
-  ),
+    ...planted('constants', 'hooks', 'models', 'ui', 'utils').flatMap((file) =>
+      serverShapes.map((name) => ({
+        file,
+        source: `import type { ${name} } from '@caselens/contracts';\n`,
+        message: SERVER_SHAPE_LIMIT,
+      })),
+    ),
+  ]),
   // A later block replaces the options of an earlier one, so the older limits must be repeated.
   ...['api', 'hooks', 'ui', 'services'].flatMap((folder) => [
     {
@@ -1203,14 +1223,16 @@ export const LINT_CLEAN: readonly { file: string; source: string }[] = [
     file: `${FAKE_WORKSPACE}/api/planted.test.ts`,
     source: "import { useQuery } from '@tanstack/react-query';\n",
   },
-  ...plantedInApprovals('api', 'mappers', 'repositories', 'testing').map((file) => ({
-    file,
-    source: "import type { ActionRecord, ApprovalItem } from '@caselens/contracts';\n",
-  })),
-  ...plantedInApprovals('hooks', 'models', 'ui', 'utils').map((file) => ({
-    file,
-    source: "import type { ApprovalStatus, Role } from '@caselens/contracts';\n",
-  })),
+  ...LAYERED.flatMap(({ planted, serverShapes }) => [
+    ...planted('api', 'mappers', 'repositories', 'testing').map((file) => ({
+      file,
+      source: `import type { ${serverShapes.join(', ')} } from '@caselens/contracts';\n`,
+    })),
+    ...planted('hooks', 'models', 'ui', 'utils').map((file) => ({
+      file,
+      source: "import type { ApprovalStatus, Role } from '@caselens/contracts';\n",
+    })),
+  ]),
   ...['hooks', 'ui', 'services'].flatMap((folder) => [
     {
       file: `${FAKE_WORKSPACE}/${folder}/planted.ts`,

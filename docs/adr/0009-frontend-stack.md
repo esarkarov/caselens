@@ -312,3 +312,7 @@ Decided by the owner (backlog B147, B151, B152).
 - **The reading line** leaves out an action, a note or a rejection that is on its way, until the server's list of actions was read again. After a refusal or an unknown result it shows what that list says.
 - **A rejection whose dialog was closed early** has the same line as Approve: "In progress: rejecting the proposal “…”. The result is not known yet." It takes the focus, which went back to the opener before.
 - **Enforcement.** `decisions.test.tsx`, `rejected-proposal.test.tsx`, `passages.test.tsx` and `investigation.test.tsx` in `apps/web/src/features/workspace`.
+
+## Amendment (2027-01-02): query keys and options stand in `hooks/`
+
+By the owner, with [ADR 0016](0016-web-responsibility-folders.md#amendment-2027-01-02-the-structure-of-approvals-is-the-standard). This replaces "Request functions, query keys and `queryOptions` go in `api/`" in the amendment of 2026-12-28: `api/` keeps the requests, and keys, `queryOptions` and the hook stand in one file in `hooks/`. It holds for the folders that have the new layers, today `features/approvals`; the others follow at their turn. The stack and data fetching in the browser stay.

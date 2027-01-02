@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { REPO_ROOT } from './fixture-repo';
+import { REPO_ROOT, WEB_LAYERED_SLICES } from './fixture-repo';
 
 const WEB_SRC = path.join(REPO_ROOT, 'apps', 'web', 'src');
 
@@ -59,13 +59,13 @@ const RESPONSIBILITY_FOLDERS = new Set([
 /** Only a feature owns a workflow with guarded state; an entity does not. */
 const FEATURE_FOLDERS = new Set([...RESPONSIBILITY_FOLDERS, 'services']);
 
-/** The features with the chain API -> mapper -> repository -> hook -> component. */
-const LAYERED_SLICES = new Set(['features/approvals']);
-const LAYERED_FOLDERS = new Set([...FEATURE_FOLDERS, 'mappers', 'repositories']);
+const LAYER_FOLDERS = ['mappers', 'repositories'];
 
 function foldersOf(slice: string): ReadonlySet<string> {
-  if (LAYERED_SLICES.has(slice)) return LAYERED_FOLDERS;
-  return slice.startsWith('features/') ? FEATURE_FOLDERS : RESPONSIBILITY_FOLDERS;
+  const folders = slice.startsWith('features/') ? FEATURE_FOLDERS : RESPONSIBILITY_FOLDERS;
+  return Object.hasOwn(WEB_LAYERED_SLICES, slice)
+    ? new Set([...folders, ...LAYER_FOLDERS])
+    : folders;
 }
 
 /** The folder names that ADR 0016 and its amendments replaced. Refused at any depth of a slice. */

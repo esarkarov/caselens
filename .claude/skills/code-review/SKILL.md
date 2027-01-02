@@ -30,7 +30,7 @@ Check, in this order:
 1. Behaviour: wrong results, lost updates, races, unhandled failures.
 2. The rules no tool checks in the root `CLAUDE.md` and in the nested `CLAUDE.md` of each touched app.
 3. New or changed exports of `contracts`, `catalog` or `renderer` without a recorded Gate A approval.
-4. Web rules nothing lints: Server Actions, `'use client'` placement, server data fetched in Server Components, types not taken from contracts, an `EventSource` outside `shared/sse`.
+4. Web rules nothing lints: Server Actions, `'use client'` placement, server data fetched in Server Components, types not taken from contracts, an `EventSource` outside `shared/sse`, and what no tool checks of the [eight rules](../../../docs/architecture/frontend/folder-and-coding-standard.md#1-core-rule).
 5. Types: unsound assertions, missing runtime parsing, duplicated shapes.
 6. Architecture: wrong owner, needless abstraction, duplicated logic, avoidable performance cost.
 7. Tests: whether each new behaviour has one that would fail without the change.

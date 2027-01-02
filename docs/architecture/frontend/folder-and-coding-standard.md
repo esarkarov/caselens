@@ -2,31 +2,62 @@
 
 **The owner's current prompt comes first,** also before this standard: [root rule](../../../CLAUDE.md#the-owners-prompt-comes-first).
 
-**Status:** Approved by the owner, 28 December 2026. It turns the [architecture decision](architecture-decision.md) into working rules.
-**Today:** the code follows this standard. A file moves only with the owner's approval ([rules for a move](refactoring-roadmap.md#3-rules-for-a-later-move)).
+**Status:** Approved by the owner, 28 December 2026. Since 2 January 2027 the structure of `features/approvals` is the standard ([ADR 0016](../../adr/0016-web-responsibility-folders.md), last amendment). This document is the one place for these rules; others point here.
+
+**Who follows it today:**
+
+| Code                                                       | Rules                                                                                                                                                                 |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `features/approvals`, the reference, and every new feature | This whole document                                                                                                                                                   |
+| Every other feature, the entities, `shared/` and `app/`    | This document with the differences in [section 16](#16-folders-that-wait-for-their-turn), until their turn in the [roadmap](refactoring-roadmap.md#5-what-comes-next) |
+
+A file moves only with the owner's approval ([rules for a move](refactoring-roadmap.md#3-rules-for-a-later-move)).
 
 ## 1. Core rule
 
 Organise by **ownership first**, **responsibility second**, and **workflow cohesion where it helps**. Every file has a folder for its responsibility, and nothing is scattered at a feature root.
 
+The eight rules below hold everywhere in a feature. Each example is real code of `approvals`.
+
+1. **Data flows in one direction:** API → mapper → repository → hook → component. Every feature with data from the server has `api/`, `repositories/` and `hooks/`; `mappers/` only where the shape really changes. A feature without data from the server, such as `home`, needs none of them.
+   _Example:_ `approvalsApi.getApprovals` → `mapApprovalsPage` → `approvalsRepository.getApprovals` → `useApprovalsQuery` → `RequestList`.
+2. **A mutation sets `retry`, `networkMode` and `gcTime` on purpose,** and a test protects each choice.
+   _Example:_ a decision (`useSubmitDecisionMutation`) has `retry: false`, so it is never sent again automatically; `networkMode: 'always'`, because TanStack Query would otherwise hold it while offline and send it later; and `gcTime: 0` with a `reset()` when it is finished, so that no typed reason stays in the cache.
+3. **A feature has its own model where the server's shape is hard to use.** It has clear names, holds only what the feature uses, and nests only values that are missing together. Dates stay ISO strings, because TanStack Query compares the data of each poll and `Date` objects would count as changed.
+   _Example:_ `ApprovalRequest`, a plain `Readonly<{ … }>` type, whose `approval` is one object or `null`.
+4. **One component per file,** without exception: a `function` with a named export, a named interface `<Component>Props` and `Readonly<Props>`. Stories and tests may have small helpers.
+   _Example:_ `export function CaseLink({ approvalRequest }: Readonly<CaseLinkProps>)`.
+5. **Few files in `utils/`, `models/` and `constants/`.** Functions of one topic are together. Split a file when it has two topics that change for different reasons.
+   _Example:_ `utils/decision.ts` has the rules of a decision first, then its labels and sentences; `utils/queue.ts` has the order, the count and the tabs.
+6. **Code reads from top to bottom.** Full words; the same name for the same thing in every layer; early returns; no nested ternaries, clever one-line expressions or long chains; one job per function. No function that only wraps one expression and is used once.
+   _Example:_ an `ApprovalRequest` is called `approvalRequest` in the repository, the hooks, `utils/` and every component.
+7. **No comments** in production code, tests and stories of `apps/web`: no `//`, `/* */`, JSDoc or JSX comment, and so no comment that turns a rule off. `'use client'` is no comment. A trap is protected by a test and named in the README of its folder.
+   _Example:_ the list "Traps" in the [README of `approvals`](../../../apps/web/src/features/approvals/README.md#traps).
+8. **A refactoring has an order:** missing tests first, then the data layer, rules, components and names. Compare HTML, focus and requests before and after. The owner reads the code before the commit.
+   _Example:_ `approval-queue.test.tsx` tests through the screen and the network, so its inputs and expected values stayed the same.
+
 ## 2. Where does a file go?
 
-| The file                                                                             | Folder                 |
-| ------------------------------------------------------------------------------------ | ---------------------- |
-| Renders UI                                                                           | `ui/`                  |
-| Needs React and is no component: a query, mutation, state or browser hook            | `hooks/`               |
-| Manages communication with the server: requests, streams, query keys, `queryOptions` | `api/`                 |
-| Coordinates a workflow of several operations that share guarded state                | `services/`            |
-| Describes application, view or state types                                           | `models/`              |
-| Validates untrusted input at run time                                                | `schemas/`             |
-| Holds stable named values                                                            | `constants/`           |
-| Is a cohesive, pure helper function or a short browser function                      | `utils/`               |
-| Holds actual configuration                                                           | `config/`              |
-| Is a test double, a helper that several tests use, or a feature-wide test            | `testing/`             |
-| Tests one file                                                                       | Beside that file       |
-| Fits none of these, or two of them                                                   | Ask. The owner decides |
+| The file                                                                                    | Folder                 |
+| ------------------------------------------------------------------------------------------- | ---------------------- |
+| Renders UI                                                                                  | `ui/`                  |
+| Needs React and is no component: a query, mutation, state or browser hook                   | `hooks/`               |
+| Sends HTTP requests                                                                         | `api/`                 |
+| Turns the server's data into the feature's model, or an error into an outcome               | `mappers/`             |
+| Joins requests and mappers, and holds the steps of one operation with the server            | `repositories/`        |
+| Coordinates a process with several steps and decisions whose operations share guarded state | `services/`            |
+| Describes application, view or state types                                                  | `models/`              |
+| Validates untrusted input at run time                                                       | `schemas/`             |
+| Holds stable named values                                                                   | `constants/`           |
+| Is a cohesive, pure helper function or a short browser function                             | `utils/`               |
+| Holds actual configuration                                                                  | `config/`              |
+| Is a test double, a helper that several tests use, or a feature-wide test                   | `testing/`             |
+| Tests one file                                                                              | Beside that file       |
+| Fits none of these, or two of them                                                          | Ask. The owner decides |
 
 The names in this table are the approved ones. `ui/` was called `components/` until 2 January 2027; the old name is refused. Another folder name needs the owner's approval.
+
+**Not decided yet:** where a connection that stays open stands, such as the session stream of `workspace`. It is no HTTP request. Until the turn of `auth` and `workspace` it stays in `api/`.
 
 ## 3. Folders of a feature
 
@@ -34,17 +65,19 @@ A new feature is a folder `features/<name>/` with `index.ts`, `README.md` and th
 
 Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-security-policy.ts` and their tests.
 
-| Folder       | May import                                                                                                                                                                                                                      | Never imports                                                                                                            |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `ui/`        | The feature's components, hooks, models, schemas, constants, utils and query options; entities; the `index.ts` of an approved feature; contracts, `@caselens/renderer`; `shared/`                                               | A request function, `services/`, `shared/sse`                                                                            |
-| `hooks/`     | Everything of the feature except components; entities; contracts, `@caselens/renderer`; `shared/`                                                                                                                               | `ui/`, `shared/ui`, `apiGet` and `apiSend`                                                                               |
-| `api/`       | The feature's api, models, constants and utils, types of its schemas; entities; contracts, types of `@caselens/renderer`; `shared/api-client`, `shared/sse`; `queryOptions`, `infiniteQueryOptions` and types of TanStack Query | Hooks, components, `services/`, `shared/ui`, `shared/hooks`, and anything directly from React                            |
-| `services/`  | The feature's models, constants, utils and `api/send-command.ts`; an entity's `rules.ts`; contracts; types from everywhere else. Only `create-<service>.ts` also imports request functions, query options and error readers     | React, Next.js, TanStack Query values, hooks, components, `shared/ui`, `shared/hooks`, `shared/sse`, `shared/api-client` |
-| `models/`    | Contract types, other models                                                                                                                                                                                                    | React, TanStack Query, transport code, `services/`                                                                       |
-| `schemas/`   | Zod, contracts, and the feature's constants, models, pure utils and other schemas                                                                                                                                               | React, React Hook Form, TanStack Query, transport code, `services/`, `shared/`                                           |
-| `constants/` | Contract types, models                                                                                                                                                                                                          | React, TanStack Query, transport code, `services/`                                                                       |
-| `utils/`     | The feature's models, constants and utils, types of its schemas; an entity's `rules.ts`; contracts; `shared/constants`, `shared/models`, `shared/utils`                                                                         | React, TanStack Query, transport code, `services/`                                                                       |
-| `testing/`   | What the tests need                                                                                                                                                                                                             | Nothing is excluded, but production code never imports `testing/`                                                        |
+| Folder          | May import                                                                                                                                                                                                                  | Never imports                                                                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `ui/`           | The feature's components, hooks, models, schemas, constants and utils; entities; the `index.ts` of an approved feature; contracts, `@caselens/renderer`; `shared/`                                                          | `api/`, `mappers/`, `repositories/`, `services/`, TanStack Query, `shared/sse`                                           |
+| `hooks/`        | The feature's repositories, services, other hooks, models, schemas, constants and utils; entities; contracts, `@caselens/renderer`; TanStack Query; `shared/`                                                               | `ui/`, `api/`, `mappers/`, `shared/ui`, `apiGet` and `apiSend`                                                           |
+| `repositories/` | The feature's api, mappers, models, constants and utils; contracts                                                                                                                                                          | React, TanStack Query, Axios, hooks, components, `shared/ui`, `shared/hooks`, `shared/sse`, `apiGet` and `apiSend`       |
+| `mappers/`      | Other mappers, models, constants and utils of the feature; contracts; what reads an error from `shared/api-client`                                                                                                          | `api/`, `repositories/`, and everything that `repositories/` never imports                                               |
+| `api/`          | Contracts; `shared/api-client`                                                                                                                                                                                              | React, TanStack Query, hooks, components, `mappers/`, `repositories/`, `services/`, `shared/ui`, `shared/hooks`          |
+| `services/`     | The feature's models, constants, utils and `api/send-command.ts`; an entity's `rules.ts`; contracts; types from everywhere else. Only `create-<service>.ts` also imports request functions, query options and error readers | React, Next.js, TanStack Query values, hooks, components, `shared/ui`, `shared/hooks`, `shared/sse`, `shared/api-client` |
+| `models/`       | Contract types, other models                                                                                                                                                                                                | React, TanStack Query, transport code, `services/`                                                                       |
+| `schemas/`      | Zod, contracts, and the feature's constants, models, pure utils and other schemas                                                                                                                                           | React, React Hook Form, TanStack Query, transport code, `services/`, `shared/`                                           |
+| `constants/`    | Contract types, models                                                                                                                                                                                                      | React, TanStack Query, transport code, `services/`                                                                       |
+| `utils/`        | The feature's models, constants and utils, types of its schemas; an entity's `rules.ts`; contracts; `shared/constants`, `shared/models`, `shared/utils`                                                                     | React, TanStack Query, transport code, `services/`                                                                       |
+| `testing/`      | What the tests need                                                                                                                                                                                                         | Nothing is excluded, but production code never imports `testing/`                                                        |
 
 | In an entity | May import                                         | Never imports                         |
 | ------------ | -------------------------------------------------- | ------------------------------------- |
@@ -67,8 +100,9 @@ Directly in `src/` stand only `proxy.ts`, `instrumentation-client.ts`, `content-
 | The state of the theme                          | `shared/ui/theme-provider.tsx` | React; `shared/utils/theme`                                                                                                                                        | What the `ui/` row of `shared/` excludes  |
 | The rules of the theme cookie                   | `shared/utils/theme.ts`        | What the `utils/` row above allows                                                                                                                                 | What the `utils/` row above excludes      |
 
-- **Libraries.** Components and hooks use React and the hooks of TanStack Query; components also Next.js, Radix UI and icons. Only components and hooks use React Hook Form, and only `schemas/` uses Zod.
-- **Reading an error is not a request.** A component may use `ApiError`, `isUnauthenticated`, `isRequestNotVerified` and the feature's own functions that read an error, such as `isAccessRefused` and `signInProblem`.
+- **The server's shape stays in the data layer.** Only `api/`, `mappers/`, `repositories/` and `testing/` know types such as `ApprovalItem` and `ActionRecord`. Simple contract types, such as `Role` and `ApprovalStatus`, may be used everywhere.
+- **Libraries.** Components and hooks use React; only hooks use TanStack Query; components also use Next.js, Radix UI and icons. Only components and hooks use React Hook Form, and only `schemas/` uses Zod.
+- **Reading an error is not a request.** A component may use `ApiError`, `isUnauthenticated`, `isRequestNotVerified` and the feature's own functions that read an error, such as `isAccessRefused` in `utils/`.
 - **Transport code** is Axios, `shared/api-client`, `shared/sse` and the feature's `api/`.
 - **An approved feature** is one of the three imports between features ([ADR 0015](../../adr/0015-frontend-layers.md)). The list only shrinks.
 - **Exceptions, each for one file.** `shared/utils/schema-resolver.ts` takes types, and only types, from React Hook Form. `features/audit/utils/surface-at.ts` uses `createSurfaceStore` of `@caselens/renderer`, a package that also reaches React.
@@ -77,25 +111,38 @@ The rules that check these tables are listed in the [guide](../../frontend-archi
 
 ### `ui/`
 
-One main exported component per file. Small private subcomponents may stay in the file. Split by responsibility, reuse, testability and reason to change, not by line count.
+One component per file ([rule 4](#1-core-rule)). A component contains markup and event handlers; a calculation comes from a hook or from `utils/`. Split by responsibility, reuse, testability and reason to change, not by line count.
+
+- **Handlers** in a component are called `handle…` (`handleConfirm`), and the props for them `on…` (`onConfirm`).
 
 ### `hooks/`
 
-Query hooks (`use-session-actions.ts`), mutation hooks (`use-role-change.ts`), hooks for local state and interaction, subscriptions and browser features that need the React lifecycle. A meaningful hook has its own file. Don't create a file that only forwards a call. Splitting a large hook keeps what it returns.
+Everything of TanStack Query, hooks for local state and interaction, subscriptions and browser features that need the React lifecycle. Each hook has its own file. Splitting a large hook keeps what it returns.
 
-**Loading data.** A component calls `useQuery` or `useInfiniteQuery` with the options from `api/`, and sets `enabled` there where it needs it: `useQuery({ ...casesQuery(assignee), enabled })`. A query hook exists only if it adds behaviour, such as polling (`useApprovals`, `useSessionActions`), a combination of queries or a derived value (`useWaitingCount`). An entity exports its options, not a hook around them. Mutations keep their hooks.
+- **Every query and every mutation is a custom hook,** named `use…Query` or `use…Mutation`. A component never calls `useQuery`, `useInfiniteQuery` or `useMutation`.
+- **The query keys, a `queryOptions` function and the hook are in one file,** such as `use-approvals-query.ts`. Its `queryFn` calls the repository.
+- **One query, one cache entry.** Behaviour that only one consumer needs is an option of the hook: `useApprovalsQueue` polls, `useWaitingCount` doesn't, and both use `useApprovalsQuery`.
+- A hook with state of the page (`useApprovalDecision`) uses the query or mutation hook and holds no step of the operation.
 
 ### `api/`
 
-- A **request function** calls the server through `shared/api-client`.
-- **Query keys and `queryOptions`** stand with the request they describe.
-- A **connection** that is managed without React belongs here too, also when the transport is passed in. The session stream is the example. In `workspace`, `send-command.ts`, `session-stream.ts`, `run-events.ts` and `surface-origin.ts`, and in `approvals`, `send-decision.ts` import no request function, no stream function and no `index.ts` of a feature or entity; types are allowed.
-- A component uses the options directly; a **hook** that adds behaviour to them is in `hooks/`.
-- No second wrapper around the same endpoint without a reason.
+Only HTTP requests, as one object named after the feature, such as `approvalsApi`. Each method builds the address, encodes ids and names the contract schema that checks the answer. No TanStack Query, no mapping, no reading of errors, no workflow. No second method for the same endpoint without a reason.
+
+### `mappers/`
+
+Pure functions `map…To…` from the server's shape to the feature's model (`mapApprovalItemToRequest`), or from an error or a stored record to an outcome (`mapErrorToOutcome`).
+
+- Only where the shape really changes. No mapper that only copies fields.
+- A value that depends only on the stored record is calculated here, once. What depends on the signed-in person or the time is a rule in `utils/`, such as `getDecisionStanding`.
+- No sentence for the screen: a mapper gives an outcome, and `utils/` puts it into words.
+
+### `repositories/`
+
+One object, such as `approvalsRepository`. It joins requests and mappers and returns models. It also holds the steps of one operation without state between two calls: `submitDecision` sends once, and after a `409` reads the actions and the case again. No React, no TanStack Query. Only hooks use it.
 
 ### `services/`
 
-A workflow of several operations that share guarded state, without React. Allowed only where the [engineering standard](engineering-standard.md#5-functions-and-classes) asks for a service. `workspace/services/workspace-command-service.ts` is the example.
+Only for a real process with several steps and decisions, whose operations share guarded state, without React. The [engineering standard](engineering-standard.md#5-functions-and-classes) says when. `WorkspaceCommandService` is the example; it has today's structure, and how a service reaches a repository is decided at the turn of `workspace`.
 
 - The service gets its requests, its error readers and its clock or ids through its constructor.
 - The factory `create-<service>.ts` stands beside it and connects it to the real requests. A hook calls the factory; components and `api/` never import a service.
@@ -104,7 +151,7 @@ A workflow of several operations that share guarded state, without React. Allowe
 
 ### `models/`
 
-Application types, UI models, derived representations and local state shapes. Wire shapes come from `@caselens/contracts` and are not copied. A type with one consumer stays in that consumer's file. A type that a second file uses for state or a result stands in `models/`. The return type of a hook stays with the hook.
+The feature's own model ([rule 3](#1-core-rule)), view types and local state shapes. Wire shapes come from `@caselens/contracts` and are not copied: a model has another shape, or the contract type is used. A type with one consumer stays in that consumer's file. A type that a second file uses for state or a result stands in `models/`. The return type of a hook stays with the hook.
 
 ### `schemas/`
 
@@ -117,11 +164,11 @@ Runtime validation for forms, untrusted input and parsing boundaries. A plain ty
 
 ### `constants/`
 
-Stable values of the feature. No functions, no mutable state. A constant with one consumer stays in that file. Never copy a constant from contracts or the catalog; derive its type instead. A file with only fixed values or lookup tables goes here. A file that also has a function stays in `utils/`, and is not split only because it has both.
+Stable values of the feature. No functions, no mutable state. A constant with one consumer stays in that file. Never copy a constant from contracts or the catalog; derive its type instead. Tables of words go here, such as `decision-words.ts`. A table that needs a word of `shared/` stays beside its function in `utils/`, because `constants/` imports nothing from `shared/`.
 
 ### `utils/`
 
-Cohesive, pure helper functions with a name that says what they do, such as `decline-problem.ts` or `reading-order.ts`. Short browser functions are allowed too, such as `leave-page.ts`. No connection, timer, stored state or request flow, and no generic `helpers.ts`, `common.ts` or `misc.ts`. `utils/` is not the default for a file that fits nowhere else.
+Cohesive, pure functions, one file for each topic, with the topic as its name: `approval-policy.ts`, `decision.ts`, `queue.ts`. Each is a `function` declaration. Short browser functions are allowed too, such as `leave-page.ts`. No connection, timer, stored state or request flow, and no generic `helpers.ts`, `common.ts` or `misc.ts`. `utils/` is not the default for a file that fits nowhere else.
 
 ### `config/`
 
@@ -129,7 +176,7 @@ Only actual configuration. Not another name for constants or helpers.
 
 ### `testing/`
 
-Only test doubles, helpers that several tests use and feature-wide tests, such as a test of a whole screen. A normal test stays beside its file.
+Only test doubles, helpers that several tests use and feature-wide tests, such as a test of a whole screen. A normal test stays beside its file. A builder makes the server's shape, and the model comes from it through the real mapper, as `createApprovalItem` and `createApprovalRequest` do.
 
 ## 4. Vertical slices
 
@@ -151,20 +198,22 @@ The possible folders are `api-client/`, `config/`, `constants/`, `hooks/`, `mode
 
 ## 8. Naming
 
-| Item                 | Rule                                                     | Example                                                   |
-| -------------------- | -------------------------------------------------------- | --------------------------------------------------------- |
-| Folder and file      | kebab-case                                               | `reading-order.ts`                                        |
-| Component            | kebab-case file, PascalCase export                       | `approval-card.tsx`, `ApprovalCard`                       |
-| Hook                 | `use-` file, camelCase export                            | `use-session-actions.ts`, `useSessionActions`             |
-| File in `api/`       | The resource or capability                               | `api/session.ts`                                          |
-| Model, schema, util  | What it describes, checks or does                        | `models/pending-request.ts`                               |
-| Service              | `-service` file, PascalCase class                        | `workspace-command-service.ts`, `WorkspaceCommandService` |
-| Factory of a service | `create-` file, camelCase export                         | `create-workspace-command-service.ts`                     |
-| Test                 | Beside the file, `.test.ts` or `.test.tsx`               | `decline-problem.test.ts`                                 |
-| Type                 | PascalCase, no `I` prefix and no redundant `Type` suffix | `PendingRequest`                                          |
-| Dynamic segment      | `[camelCase]`                                            | `[caseId]`                                                |
+| Item                      | Rule                                                                                 | Example                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| Folder and file           | kebab-case                                                                           | `reading-order.ts`                                        |
+| Component                 | kebab-case file, PascalCase export                                                   | `approval-card.tsx`, `ApprovalCard`                       |
+| Hook                      | `use-` file, camelCase export; `-query` or `-mutation` at the end for TanStack Query | `use-approvals-query.ts`, `useApprovalsQuery`             |
+| Object in `api/`          | `-api` file, camelCase export                                                        | `approvals-api.ts`, `approvalsApi`                        |
+| Object in `repositories/` | `-repository` file, camelCase export                                                 | `approvals-repository.ts`, `approvalsRepository`          |
+| Mapper                    | `-mapper` file, functions `map…`                                                     | `approval-request-mapper.ts`, `mapApprovalItemToRequest`  |
+| Model, schema, util       | What it describes, checks or is about                                                | `models/approval-request.ts`                              |
+| Service                   | `-service` file, PascalCase class                                                    | `workspace-command-service.ts`, `WorkspaceCommandService` |
+| Factory of a service      | `create-` file, camelCase export                                                     | `create-workspace-command-service.ts`                     |
+| Test                      | Beside the file, `.test.ts` or `.test.tsx`                                           | `decline-problem.test.ts`                                 |
+| Type                      | PascalCase, no `I` prefix and no redundant `Type` suffix                             | `PendingRequest`                                          |
+| Dynamic segment           | `[camelCase]`                                                                        | `[caseId]`                                                |
 
-The folder shows the role, so a file name has no role suffix. A suffix needs a reason. Fixed constants keep the casing the repository uses. Avoid catch-all files such as `helpers.ts`, `common.ts`, `misc.ts`, `types.ts` and `constants.ts` that mix responsibilities.
+Apart from the suffixes in this table, the folder shows the role and a file name has no role suffix. Another suffix needs a reason. Fixed constants keep the casing the repository uses. Avoid catch-all files such as `helpers.ts`, `common.ts`, `misc.ts`, `types.ts` and `constants.ts` that mix responsibilities.
 
 ## 9. TypeScript and contracts
 
@@ -172,14 +221,16 @@ The folder shows the role, so a file name has no role suffix. A suffix needs a r
 - Wire types are the inferred types of `@caselens/contracts`.
 - Type-only imports where only a type is used.
 - No interface around a single implementation or a function used once. An interface for the dependencies of a workflow is allowed, because its tests pass another implementation.
-- A named object shape, props included, is an `interface`. A union is a `type`. Small props may stay inline.
+- **Props** are always a named `interface <Component>Props`, never an inline type, and read-only at the component: `Readonly<Props>`.
+- **Every other object shape** is a `type X = Readonly<{ … }>`, and a union is a `type`. No `readonly` before a single property. Arrays and sets inside are read-only: `readonly QueueRow[]`, `ReadonlySet<string>`.
+- No rule is turned off for a file. An error in the editor is fixed in the code.
 
 ## 10. Next.js
 
 Read `apps/web/node_modules/next/dist/docs/` before changing `app/`.
 
 - Routes, layouts, metadata and boundaries are in `app/`; the implementation is in `features/`.
-- Server Components are the default. `'use client'` goes on the smallest component that needs it. `useQuery` and query hooks run only inside a client boundary.
+- Server Components are the default. `'use client'` goes on the smallest component that needs it. Query hooks run only inside a client boundary.
 - A Server Component or root layout never pulls in a client-only module by accident. The root layout never reaches Axios, Zod or contracts.
 - Structural work keeps routes, caching, the proxy, session handling and metadata as they are. It adds no Server Action, route handler or server data fetching.
 
@@ -188,8 +239,8 @@ Read `apps/web/node_modules/next/dist/docs/` before changing `app/`.
 | State                            | Owner                                                |
 | -------------------------------- | ---------------------------------------------------- |
 | Server data                      | TanStack Query                                       |
-| Query and mutation hooks         | `hooks/` of the feature or entity                    |
-| Requests, keys and options       | `api/` of the feature or entity                      |
+| Query keys, options and hooks    | `hooks/` of the feature or entity                    |
+| Requests                         | `api/` of the feature or entity                      |
 | Filters, tabs and steps to share | The address                                          |
 | Short-lived UI state             | The component or a focused hook                      |
 | Live session and renderer state  | `shared/sse` and the renderer's sequencer, as today  |
@@ -211,7 +262,8 @@ Shared UI owns visual and accessibility mechanics, not CaseLens words or rules. 
 ## 14. Tests
 
 - Keep every assertion and its intent. Don't delete or split a large test to make it shorter.
-- Test requests, query keys, query hooks, helpers and critical workflows at the level that fits each.
+- Test requests, mappers, repositories, query hooks, helpers and critical workflows at the level that fits each.
+- When files are merged, their tests are merged too. No case and no expected value is lost.
 - Keep the safety cases: idempotency, double submission, conflicts, retries, uncertain outcomes, server refusals and typed reasons.
 - When a file moves, its test moves with it, and so does every rule and repository test that protects it ([rules for a move](refactoring-roadmap.md#3-rules-for-a-later-move)).
 
@@ -228,4 +280,21 @@ A story, `<component>.stories.tsx`, shows one component in its states, in Storyb
 
 ## 15. When to create a file
 
-Create a file for its own responsibility or reason to change, for several consumers, for useful independent tests, where mixed responsibilities make a module hard to understand, or to isolate a runtime boundary. Keep a small private helper or type beside its only consumer. Don't create a file that only re-exports or forwards. What one file may be responsible for is in the [engineering standard](engineering-standard.md).
+Create a file for a component, a hook, its own responsibility or reason to change, for several consumers, for useful independent tests, where mixed responsibilities make a module hard to understand, or to isolate a runtime boundary. Keep a small private function or type beside its only consumer. Don't create a file that only re-exports. The layers of [rule 1](#1-core-rule) exist also where a method of the repository has one line. What one file may be responsible for is in the [engineering standard](engineering-standard.md).
+
+## 16. Folders that wait for their turn
+
+Until its turn in the [roadmap](refactoring-roadmap.md#5-what-comes-next), a folder keeps its old structure, **and new code in it follows the old one,** so that no folder has two structures. Only these points differ from the sections above:
+
+- **Loading data.** `api/` holds the request functions, the query keys and the `queryOptions`. A component calls `useQuery` or `useInfiniteQuery` with these options, and a query hook exists where it adds behaviour, such as polling (`useSessionActions`). Mutations have their hooks. An entity exports its options; `usePoliciesQuery` and `useSignedInPersonQuery` exist for `approvals`.
+- **No `mappers/` and no `repositories/`;** the check of the folder names refuses them. A function in `api/` reads an error, such as `command-error.ts`. An operation of several steps is a function in `api/` that gets its requests as arguments, such as `sendCommand`.
+- **A connection** that is managed without React is in `api/`. In `workspace`, `send-command.ts`, `session-stream.ts`, `run-events.ts` and `surface-origin.ts` import no request function, no stream function and no `index.ts` of a feature or entity; types are allowed.
+- **Style.** Small private components may stay in the file of their only consumer, and small props may stay inline. Comments say only what the code can't. File names and the number of files in `utils/`, `models/` and `constants/` stay as they are.
+
+| Folder   | May also import                                                                                                                                                                                 | Never imports                                                                                 |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `ui/`    | The files of `api/` that hold query options or read an error; the hooks of TanStack Query                                                                                                       | A request function, `services/`, `shared/sse`                                                 |
+| `hooks/` | `api/`                                                                                                                                                                                          | `ui/`, `shared/ui`, `apiGet` and `apiSend`                                                    |
+| `api/`   | The feature's api, models, constants and utils, types of its schemas; entities; types of `@caselens/renderer`; `shared/sse`; `queryOptions`, `infiniteQueryOptions` and types of TanStack Query | Hooks, components, `services/`, `shared/ui`, `shared/hooks`, and anything directly from React |
+
+**At its turn,** or with its first file if it is new, a folder gets one entry in `packages/config/eslint/web-layered-slices.json`: its path and the contract types that only its data layer may know. `pnpm check:boundaries`, `pnpm lint` and the repository tests read this list. The old exceptions that name the folder go in the same change ([roadmap](refactoring-roadmap.md#protection-that-would-disappear-without-a-report)).

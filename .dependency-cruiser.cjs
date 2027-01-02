@@ -390,8 +390,18 @@ const webFolderRules = [
   },
 ];
 
-/** The features with the chain API -> mapper -> repository -> hook -> component. */
-const WEB_LAYERED_FEATURE = `${WEB}features/approvals/`;
+/**
+ * The features with the chain API -> mapper -> repository -> hook -> component. A folder joins them
+ * with one entry in this list, which ESLint and tests/repo read too.
+ */
+const WEB_LAYERED_SLICES = Object.keys(
+  JSON.parse(
+    process
+      .getBuiltinModule('node:fs')
+      .readFileSync(`${__dirname}/packages/config/eslint/web-layered-slices.json`, 'utf8'),
+  ),
+);
+const WEB_LAYERED_FEATURE = `${WEB}(${WEB_LAYERED_SLICES.join('|')})/`;
 
 const webLayeredFeatureRules = [
   {

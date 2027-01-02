@@ -6,18 +6,18 @@ How code is imported, rendered and tested in the web app, and how its screens be
 
 Imports flow one way: **`app` → `features` → `entities` → `shared`**. Nothing imports a level above it.
 
-**Every feature and entity has the structure of ADR 0016.** A file moves only with the owner's approval, together with its rules and tests ([rules for a move](architecture/frontend/refactoring-roadmap.md#3-rules-for-a-later-move)).
+**`features/approvals` is the reference for the layers;** the other folders follow one by one ([roadmap](architecture/frontend/refactoring-roadmap.md#5-what-comes-next)). A file moves only with the owner's approval, together with its rules and tests ([rules for a move](architecture/frontend/refactoring-roadmap.md#3-rules-for-a-later-move)).
 
 **Authority.** The server alone decides permissions, limits, money and execution. A web rule is for display and workflow.
 
 ## Naming
 
-| Topic     | Rule                                                                                                                                                                                                                                                                            |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Files     | See the [standard](architecture/frontend/folder-and-coding-standard.md#8-naming).                                                                                                                                                                                               |
-| Types     | Contract shapes are always the contracts' inferred types (PascalCase, same name as the schema). Use `interface` for props and for object contracts that get implemented, like `ResponseSchema`; use `type` for unions. String-literal unions, never `enum`. No `xSchema` names. |
-| Queries   | One query-key factory for each resource. Typed path builders (such as `casePath`) stand with the requests they serve.                                                                                                                                                           |
-| Constants | Add a constant only when it is reused or meaningful. Never copy a constant from contracts or catalog; derive its type instead (`features/audit/testing/fake-case.ts` types its version as `typeof CATALOG_VERSION`).                                                            |
+| Topic     | Rule                                                                                                                                                                                                                                                                                |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Files     | See the [standard](architecture/frontend/folder-and-coding-standard.md#8-naming).                                                                                                                                                                                                   |
+| Types     | Contract shapes are always the contracts' inferred types (PascalCase, same name as the schema). `interface` or `type`: see the [standard](architecture/frontend/folder-and-coding-standard.md#9-typescript-and-contracts). String-literal unions, never `enum`. No `xSchema` names. |
+| Queries   | One query-key factory for each resource.                                                                                                                                                                                                                                            |
+| Constants | Add a constant only when it is reused or meaningful. Never copy a constant from contracts or catalog; derive its type instead (`features/audit/testing/fake-case.ts` types its version as `typeof CATALOG_VERSION`).                                                                |
 
 **Forms.** The usage range, the audit filters and sign-in use React Hook Form with a Zod schema in `schemas/` ([standard](architecture/frontend/folder-and-coding-standard.md#schemas), ADR 0009 amendment of 2026-12-30). The fields are uncontrolled, and a form is checked on submit only. The sign-in fields have no `name`, so that a form sent before React is ready puts nothing in the address.
 
@@ -61,55 +61,59 @@ Imports flow one way: **`app` → `features` → `entities` → `shared`**. Noth
 
 ## What enforces what
 
-| Rule                                                                                                 | Enforced by                                                                            |
-| ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| A feature uses another feature only through its `index.ts`                                           | `web-feature-isolation` (`pnpm check:boundaries`)                                      |
-| Code outside `features/` reaches a feature only through its `index.ts`                               | `web-feature-public-entry`                                                             |
-| `shared` never imports `app`, `features` or `entities`                                               | `web-shared-no-app-or-features`                                                        |
-| A feature imports only the features on its list; a feature without a list imports none               | `web-feature-edges:<name>`, `web-feature-edges`                                        |
-| An entity imports no `app`, feature or other entity                                                  | `web-entities-direction`, `web-entity-isolation`                                       |
-| An entity is reached only through `index.ts` or `rules.ts`                                           | `web-entity-public-entry`                                                              |
-| An entity's `rules.ts` reaches no UI, query or transport code, no hook, component or `testing/`      | `web-entity-rules-pure`                                                                |
-| `utils/`, `models/` and `constants/` reach no UI, query or transport code, no hook and no `testing/` | `web-pure-folders`, `web-shared-pure-folders`; for `surface-at.ts` `web-surface-at-*`  |
-| `models/` and `constants/` import only contract types and each other, as the standard says           | `web-models-imports`, `web-constants-imports`                                          |
-| `utils/`, `models/` and `constants/` of a feature use only an entity's `rules.ts`                    | `web-pure-use-entity-rules`                                                            |
-| `schemas/` imports only Zod, contracts and pure code of its slice                                    | `web-schemas-imports`                                                                  |
-| `utils/` and `api/` take only types from `schemas/`; only `schemas/` imports Zod                     | `web-schemas-types-only`, `web-zod-only-in-schemas`                                    |
-| Only `ui/` and `hooks/` use React Hook Form; `schema-resolver.ts` takes its types                    | `web-form-library`, `web-schema-resolver-types`, `web-no-form-devtools`                |
-| `api/` imports no React, Next.js, Radix UI, hook or component, and only types of the renderer        | `web-api-no-ui`, `web-api-renderer-types`                                              |
-| `send-command`, `session-stream`, `run-events` and `surface-origin` get their transport passed in    | `web-api-transport-passed-in`                                                          |
-| `send-decision` of `approvals` gets its transport passed in                                          | `web-api-transport-passed-in`                                                          |
-| `services/` reaches no React, UI, hook, component or stream                                          | `web-services-no-ui`                                                                   |
-| Only `create-*.ts` in `services/` connects a service to requests                                     | `web-services-transport-passed-in`                                                     |
-| `ui/` and `api/` never import `services/`                                                            | `web-components-no-services`                                                           |
-| `hooks/` never imports `ui/` or `shared/ui`                                                          | `web-hooks-no-components`                                                              |
-| `ui/` imports only query options and error readers from `api/`, and never `shared/sse`               | `web-components-api`                                                                   |
-| No feature or entity has a folder `components/`; its components are in `ui/`                         | `web-no-components-folder`, `tests/repo/src/web-conventions.test.ts`                   |
-| Production code never imports `testing/`                                                             | `web-no-testing-in-production`                                                         |
-| Production code never imports a story, `.storybook/` or a Storybook package                          | `web-no-stories-in-production`                                                         |
-| A story of a feature imports no other feature                                                        | `web-story-own-feature`                                                                |
-| Every shared and every catalog component has a story, and a story stands beside its component        | `tests/repo/src/stories.test.ts`                                                       |
-| Every story passes axe, the font scan and 320 px in both themes, with no error and no outside call   | `pnpm test:stories` (`tests/e2e/stories/stories.spec.ts`)                              |
-| `api/` uses no hook of TanStack Query                                                                | ESLint block `caselens/web-api-folder`                                                 |
-| `hooks/`, `ui/` and `services/` don't call `apiGet`, `apiSend` or `apiFetch`                         | ESLint block `caselens/web-hooks-and-components`                                       |
-| Every feature and entity, a new one too, holds only approved files and folders at its root           | `tests/repo/src/web-conventions.test.ts`                                               |
-| A path in a mock or a dynamic import leads to a file                                                 | `tests/repo/src/web-mock-paths.test.ts`                                                |
-| A feature never imports `app`                                                                        | `web-features-no-app`                                                                  |
-| No `route.*` anywhere in `app/`, nothing under `app/api/` (including files with no imports)          | `web-no-route-handlers` and its `orphan` twin                                          |
-| The root layout never reaches Axios, Zod or `@caselens/contracts`                                    | `web-layout-no-api-client`                                                             |
-| The proxy (`src/proxy.ts`, `src/content-security-policy.ts`) reaches only `next`                     | `web-proxy-headers-only`                                                               |
-| The proxy makes no redirect, rewrite, body, `fetch` or cookie read                                   | ESLint block `caselens/web-proxy` (`pnpm lint`)                                        |
-| Every document has the policy and no page breaks it                                                  | `tests/e2e`: `policy.spec.ts` and the watch in `policy-watch.ts` on every test         |
-| `@/` imports always resolve                                                                          | `no-unresolvable`; the checker fails if `apps/web/tsconfig.json` is missing or invalid |
-| No `../../` imports in `apps/web/src`                                                                | ESLint core `no-restricted-imports`, block `caselens/web-imports` (`pnpm lint`)        |
-| kebab-case names; at most 4 folders, route groups not counted                                        | `tests/repo/src/web-conventions.test.ts` (`pnpm test`)                                 |
-| A fake case's catalog version matches the catalog                                                    | `tsc` (`typeof CATALOG_VERSION`)                                                       |
+| Rule                                                                                                                | Enforced by                                                                            |
+| ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| A feature uses another feature only through its `index.ts`                                                          | `web-feature-isolation` (`pnpm check:boundaries`)                                      |
+| Code outside `features/` reaches a feature only through its `index.ts`                                              | `web-feature-public-entry`                                                             |
+| `shared` never imports `app`, `features` or `entities`                                                              | `web-shared-no-app-or-features`                                                        |
+| A feature imports only the features on its list; a feature without a list imports none                              | `web-feature-edges:<name>`, `web-feature-edges`                                        |
+| An entity imports no `app`, feature or other entity                                                                 | `web-entities-direction`, `web-entity-isolation`                                       |
+| An entity is reached only through `index.ts` or `rules.ts`                                                          | `web-entity-public-entry`                                                              |
+| An entity's `rules.ts` reaches no UI, query or transport code, no hook, component or `testing/`                     | `web-entity-rules-pure`                                                                |
+| `utils/`, `models/` and `constants/` reach no UI, query or transport code, no hook and no `testing/`                | `web-pure-folders`, `web-shared-pure-folders`; for `surface-at.ts` `web-surface-at-*`  |
+| `models/` and `constants/` import only contract types and each other, as the standard says                          | `web-models-imports`, `web-constants-imports`                                          |
+| `utils/`, `models/` and `constants/` of a feature use only an entity's `rules.ts`                                   | `web-pure-use-entity-rules`                                                            |
+| `schemas/` imports only Zod, contracts and pure code of its slice                                                   | `web-schemas-imports`                                                                  |
+| `utils/` and `api/` take only types from `schemas/`; only `schemas/` imports Zod                                    | `web-schemas-types-only`, `web-zod-only-in-schemas`                                    |
+| Only `ui/` and `hooks/` use React Hook Form; `schema-resolver.ts` takes its types                                   | `web-form-library`, `web-schema-resolver-types`, `web-no-form-devtools`                |
+| `api/` imports no React, Next.js, Radix UI, hook or component, and only types of the renderer                       | `web-api-no-ui`, `web-api-renderer-types`                                              |
+| `send-command`, `session-stream`, `run-events` and `surface-origin` get their transport passed in                   | `web-api-transport-passed-in`                                                          |
+| In a layered folder, only `repositories/` imports `api/`, and only `repositories/` and `testing/` import `mappers/` | `web-layered-api-importers`, `web-layered-mapper-importers`                            |
+| In a layered folder, only `hooks/` imports `repositories/` and TanStack Query                                       | `web-layered-repository-importers`, `web-layered-query-in-hooks`                       |
+| `mappers/` and `repositories/` reach no React, UI, hook, stream or Axios                                            | `web-layered-no-ui`                                                                    |
+| In a layered folder, only the data layer and `testing/` name the server's shapes                                    | ESLint block `caselens/web-layered-features`                                           |
+| Only a layered folder has `mappers/` and `repositories/`                                                            | `tests/repo/src/web-conventions.test.ts`                                               |
+| `services/` reaches no React, UI, hook, component or stream                                                         | `web-services-no-ui`                                                                   |
+| Only `create-*.ts` in `services/` connects a service to requests                                                    | `web-services-transport-passed-in`                                                     |
+| `ui/` and `api/` never import `services/`                                                                           | `web-components-no-services`                                                           |
+| `hooks/` never imports `ui/` or `shared/ui`                                                                         | `web-hooks-no-components`                                                              |
+| `ui/` imports only query options and error readers from `api/`, and never `shared/sse`                              | `web-components-api`                                                                   |
+| No feature or entity has a folder `components/`; its components are in `ui/`                                        | `web-no-components-folder`, `tests/repo/src/web-conventions.test.ts`                   |
+| Production code never imports `testing/`                                                                            | `web-no-testing-in-production`                                                         |
+| Production code never imports a story, `.storybook/` or a Storybook package                                         | `web-no-stories-in-production`                                                         |
+| A story of a feature imports no other feature                                                                       | `web-story-own-feature`                                                                |
+| Every shared and every catalog component has a story, and a story stands beside its component                       | `tests/repo/src/stories.test.ts`                                                       |
+| Every story passes axe, the font scan and 320 px in both themes, with no error and no outside call                  | `pnpm test:stories` (`tests/e2e/stories/stories.spec.ts`)                              |
+| `api/` uses no hook of TanStack Query                                                                               | ESLint block `caselens/web-api-folder`                                                 |
+| `hooks/`, `ui/` and `services/` don't call `apiGet`, `apiSend` or `apiFetch`                                        | ESLint block `caselens/web-hooks-and-components`                                       |
+| Every feature and entity, a new one too, holds only approved files and folders at its root                          | `tests/repo/src/web-conventions.test.ts`                                               |
+| A path in a mock or a dynamic import leads to a file                                                                | `tests/repo/src/web-mock-paths.test.ts`                                                |
+| A feature never imports `app`                                                                                       | `web-features-no-app`                                                                  |
+| No `route.*` anywhere in `app/`, nothing under `app/api/` (including files with no imports)                         | `web-no-route-handlers` and its `orphan` twin                                          |
+| The root layout never reaches Axios, Zod or `@caselens/contracts`                                                   | `web-layout-no-api-client`                                                             |
+| The proxy (`src/proxy.ts`, `src/content-security-policy.ts`) reaches only `next`                                    | `web-proxy-headers-only`                                                               |
+| The proxy makes no redirect, rewrite, body, `fetch` or cookie read                                                  | ESLint block `caselens/web-proxy` (`pnpm lint`)                                        |
+| Every document has the policy and no page breaks it                                                                 | `tests/e2e`: `policy.spec.ts` and the watch in `policy-watch.ts` on every test         |
+| `@/` imports always resolve                                                                                         | `no-unresolvable`; the checker fails if `apps/web/tsconfig.json` is missing or invalid |
+| No `../../` imports in `apps/web/src`                                                                               | ESLint core `no-restricted-imports`, block `caselens/web-imports` (`pnpm lint`)        |
+| kebab-case names; at most 4 folders, route groups not counted                                                       | `tests/repo/src/web-conventions.test.ts` (`pnpm test`)                                 |
+| A fake case's catalog version matches the catalog                                                                   | `tsc` (`typeof CATALOG_VERSION`)                                                       |
 
-"Reaches" includes indirect and type-only imports. Why each rule exists: [ADR 0003](adr/0003-boundary-enforcement.md) and its amendments.
+"Reaches" includes indirect and type-only imports. A layered folder is one in `packages/config/eslint/web-layered-slices.json`, today `features/approvals`. Why each rule exists: [ADR 0003](adr/0003-boundary-enforcement.md) and its amendments.
 
 The dependency-cruiser rules are tested against a generated fixture in `tests/repo/src/boundaries.test.ts`, where every web violation is written with `@/`. Because dependency-cruiser resolves `@/*` for every cruised file, a package that borrowed the alias would land in `apps/web` and fail its workspace-graph rule; the fixture covers that case too.
 
-Not enforced by a tool: what `config/` imports (no such folder exists yet), that a component calls no request function which stands in the same file as its query options (`decideApproval`, `changeMemberRole`), that a query hook adds behaviour ([standard](architecture/frontend/folder-and-coding-standard.md#hooks)), the order of import groups, the `'use client'` placement, and the naming of types and constants.
+Not enforced by a tool: what `config/` imports (no such folder exists yet), that a component of a waiting folder calls no request function which stands in the same file as its query options (`changeMemberRole`), one component per file, the shape of props, the absence of comments, `retry`, `networkMode` and `gcTime` of a mutation, the order of import groups, the `'use client'` placement, and the naming of types and constants.
 
 ## Session, times and wide tables (added 2026-12-24, UI milestone M0)
 
@@ -194,7 +198,7 @@ Not enforced by a tool: what `config/` imports (no such folder exists yet), that
 
 - **The tab is in the address,** `/approvals?status=approved`, so Back and a reload work. `ApprovalQueue` reads it with `useSearchParams` and stands in a `Suspense`.
 - **No Radix Tabs.** It writes `style` attributes into the server's HTML, and the Content-Security-Policy blocks them. `shared/ui/tab-list.tsx` implements the pattern instead (arrow keys, Home, End, one tab stop).
-- **Who is signed in.** `meQuery` is in `entities/person`, because `navigation` imports `approvals` for the waiting count. `features/approvals/ui/signed-in-approval-queue.tsx` reads it and gives the person to the queue.
+- **Who is signed in.** `useSignedInPersonQuery` is in `entities/person`, because `navigation` imports `approvals` for the waiting count. `features/approvals/ui/signed-in-approval-queue.tsx` uses it and gives the person to the queue.
 - **A typed reason is not lost.** When a request settles while its reject dialog is open, `ReasonDialog` (`ended`) says what happened and keeps the text to copy. A reason that the server did not take stays on the case page until the next command goes out.
 - **A card that is not available has no buttons.** While `describeAction` returns `{ unavailable }`, the card shows the reason and neither Approve nor Reject, and the reason takes the focus of a button that goes. A failed read keeps the buttons, and the replay keeps them disabled. A waiting request is rejected in the Record pane.
 - **A rejected proposal is a person's decision (B113).** The server replaces the card with a `Text`. `caseViewRegistry` (`entities/session/ui/rejected-proposal.tsx`) replaces the renderer's `Text` component and shows such a text with the margin of a person, only when a stored action proves it. The case view and the replay both use it. The dialog stays open until the server has stored the rejection.

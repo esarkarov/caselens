@@ -76,3 +76,15 @@ By the owner. In `apps/web`, the responsibility folder for the React components 
 - **Moved:** the folder of all ten features and of the entities `case` and `session`. No export, component, file name, word or behaviour changed. Older amendments and reports keep the old paths.
 - **Enforced:** the import rules and the lint block name `ui/`, and a folder `components/` in a feature or an entity is refused ([ADR 0003](0003-boundary-enforcement.md#amendment-2027-01-02-ui-in-place-of-components)).
 - **Not part of this:** `packages/renderer/src/components` keeps its name.
+
+## Amendment (2027-01-02): the structure of `approvals` is the standard
+
+By the owner, after reading the code of `features/approvals`. It is the reference for every feature, entity and shared module of `apps/web`. The rules are in the [standard](../architecture/frontend/folder-and-coding-standard.md) and only there.
+
+- **Decision.** Data takes one way: API → mapper → repository → hook → component. Two folder names are added, `mappers/` and `repositories/`. `api/` holds only HTTP requests. Query keys, `queryOptions` and every query and mutation are in `hooks/`. The feature has its own model where the server's shape is hard to use. One component stands in a file, and `apps/web` has no comments.
+- **Reason.** A developer finds each step of a request in the same place in every feature. A component knows neither the cache nor the server's shape, so a change of the API ends in a mapper. Before, each feature decided again where its queries and mapping stand.
+- **Price.** More files, and about 3.5 kB more script on the signed-in routes, because the navigation uses the waiting count of `approvals`.
+- **Replaced:** in the decision above, `queryOptions` in `api/` and a stream as an example of `api/` for the new structure; in the amendment of 2026-12-30 on props, "Small props may stay inline" and `interface` for every named object shape: props are a named `interface`, other shapes a `type` with `Readonly<{ … }>`.
+- **One by one.** `approvals` is done. Until its turn in the [roadmap](../architecture/frontend/refactoring-roadmap.md#5-what-comes-next), a folder keeps its old structure, and new code in it follows the old one.
+- **Enforced** for the folders of one list ([ADR 0003](0003-boundary-enforcement.md#amendment-2027-01-02-rules-for-layered-folders)). Not enforced: one component per file, the shape of props, the absence of comments, and the settings of a mutation.
+- **Open:** where a connection that stays open stands, and how a service reaches a repository. Both are decided with `auth` and `workspace`.

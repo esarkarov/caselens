@@ -1,0 +1,9 @@
+{
+  "features/approvals": [
+    "ActionRecord",
+    "ActionResponse",
+    "ApprovalItem",
+    "ListApprovalsResponse",
+    "SessionActionsResponse"
+  ]
+}

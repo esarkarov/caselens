@@ -153,3 +153,11 @@ By the owner, with the new folder name ([ADR 0016](0016-web-responsibility-folde
 
 - Every rule and the ESLint block that named `components/` of a slice name `ui/`. The names of the rules stay, such as `web-components-api`: they say what is checked, not the folder.
 - New: `web-no-components-folder` refuses a file in `components/` of a feature or an entity, because the other rules would no longer see it. It needs an import in that file. `web-conventions.test.ts` refuses the folder at any depth, without that limit.
+
+## Amendment (2027-01-02): rules for layered folders
+
+By the owner, with the layers of `features/approvals` ([ADR 0016](0016-web-responsibility-folders.md#amendment-2027-01-02-the-structure-of-approvals-is-the-standard)).
+
+- **New:** `web-layered-api-importers`, `web-layered-mapper-importers`, `web-layered-repository-importers`, `web-layered-query-in-hooks` and `web-layered-no-ui`, and the ESLint block `caselens/web-layered-features` for the server's shapes. `web-conventions.test.ts` allows `mappers/` and `repositories/` only in a layered folder.
+- **One list.** `packages/config/eslint/web-layered-slices.json` names the layered folders, each with the contract types that only its data layer may know. dependency-cruiser, ESLint and the repository tests read it, and the tests plant the violations for each folder in it. Today it holds `features/approvals` only.
+- **Replaced:** the amendment of 2026-12-30 on the decision of an approval. `send-decision.ts` no longer exists, so `web-api-transport-passed-in` covers the four files of `workspace` only. The repository of `approvals` holds these steps.

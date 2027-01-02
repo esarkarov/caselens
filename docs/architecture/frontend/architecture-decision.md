@@ -2,24 +2,24 @@
 
 **Status:** Approved by the owner, 28 December 2026. Recorded in [ADR 0016](../../adr/0016-web-responsibility-folders.md).
 **Supersedes:** the feature-internal layers `domain/`, `application/` and `infrastructure/` of [ADR 0015](../../adr/0015-frontend-layers.md).
-**Today:** the code has this structure since 29 December 2026 ([roadmap](refactoring-roadmap.md)).
+**Today:** the code has these folders since 29 December 2026. Since 2 January 2027 a feature also has the layers of `features/approvals`; the other folders get them one by one ([roadmap](refactoring-roadmap.md#5-what-comes-next)). The rules are in the [standard](folder-and-coding-standard.md); this document says what was chosen and why.
 
 ## 1. Summary
 
 The web app uses a **feature-based architecture organised with vertical slices**, a small shared foundation, and Atomic Design only where it helps reusable UI.
 
-Code is organised by business capability and ownership first. Inside a feature, every file belongs to a folder that names its technical responsibility. Clean Architecture and Hexagonal Architecture folder layers are not used.
+Code is organised by business capability and ownership first. Inside a feature, every file belongs to a folder that names its technical responsibility. Data from the server takes one way: API → mapper → repository → hook → component. The folder names of Clean Architecture and Hexagonal Architecture are not used.
 
 ## 2. Selected approaches
 
-| Approach                   | Decision              | Application                                                                                                                |
-| -------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Feature-based architecture | Primary               | Each business capability owns its UI, hooks, API code, models, schemas, constants and helpers                              |
-| Vertical slices            | Adopt                 | Group code around a cohesive workflow where that improves cohesion. No slice for every small operation                     |
-| Atomic Design              | Selective             | Only in `shared/ui/`, and only where the sorting adds clarity                                                              |
-| Clean Architecture         | Principles only       | Separation of concerns and dependency direction, without `domain/`, `application/` and `infrastructure/`                   |
-| Hexagonal Architecture     | Case by case          | A local port or adapter for a genuinely complex workflow or external boundary, with the owner's approval                   |
-| Domain-Driven Design       | Concepts, selectively | Domain language, ownership and bounded contexts. No entity classes, repositories or aggregates without a demonstrated need |
+| Approach                   | Decision              | Application                                                                                                                                                   |
+| -------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature-based architecture | Primary               | Each business capability owns its UI, hooks, API code, models, schemas, constants and helpers                                                                 |
+| Vertical slices            | Adopt                 | Group code around a cohesive workflow where that improves cohesion. No slice for every small operation                                                        |
+| Atomic Design              | Selective             | Only in `shared/ui/`, and only where the sorting adds clarity                                                                                                 |
+| Clean Architecture         | Principles only       | Separation of concerns and dependency direction, without `domain/`, `application/` and `infrastructure/`                                                      |
+| Hexagonal Architecture     | Case by case          | A local port or adapter for a genuinely complex workflow or external boundary, with the owner's approval                                                      |
+| Domain-Driven Design       | Concepts, selectively | Domain language, ownership and bounded contexts. No entity classes or aggregates. `repositories/` is a layer of the data flow, not a pattern of this approach |
 
 ## 3. Top level
 
@@ -41,25 +41,8 @@ Imports flow `app` → `features` → `entities` → `shared`; a level may skip 
 
 These rules hold in every feature: `approvals`, `audit`, `auth`, `cases`, `home`, `navigation`, `policies`, `settings`, `usage` and `workspace`, and in every new one.
 
-1. Every feature gets the folders that its own files need.
-2. Every source file belongs to a folder that names its responsibility:
-
-   ```text
-   features/<feature>/
-   ├── index.ts      public entry
-   ├── README.md
-   ├── ui/           React components of the feature
-   ├── hooks/        React hooks, query and mutation hooks included
-   ├── api/          communication with the server, query keys and query options
-   ├── services/     a workflow with guarded state, without React; not in an entity
-   ├── models/       application, view and state types
-   ├── schemas/      runtime validation
-   ├── constants/    stable named values
-   ├── utils/        cohesive, pure helper functions and short browser functions
-   ├── config/       actual configuration
-   └── testing/      test doubles, shared test helpers, feature-wide tests
-   ```
-
+1. A feature with data from the server has `api/`, `repositories/` and `hooks/`. Every other folder exists because its own files need it.
+2. Every source file belongs to a folder that names its responsibility. The folders are in the [table of the standard](folder-and-coding-standard.md#2-where-does-a-file-go).
 3. No implementation module stays at the root of a feature. Only `index.ts`, `README.md` and files that the owner approved by name may stay there.
 4. A folder exists because a real file belongs in it. One file is enough. There are no empty folders and no folders that only make features look alike.
 5. The principles are the same in all features. The number of folders depends on the responsibilities a feature really has.
@@ -102,22 +85,14 @@ There is no `lib/`: it is a catch-all. Business words, rules and calculations of
 
 ## 8. Separation of concerns
 
-- Components render and coordinate user interaction. They hold no transport detail.
-- Hooks connect React to state, queries and browser features. Code that needs React goes in `hooks/`.
-- `api/` manages communication with the server, also when the transport is passed in as an argument. The session stream is the example.
-- Models describe application, view and state types. Schemas validate untrusted input. Constants hold stable named values.
-- Utils are cohesive, pure helper functions and short browser functions. They hold no connection, timer, stored state or request flow. `utils/` is not the default for a file that fits nowhere else.
-
-`send-command.ts` and `session-end.ts` manage communication with the server, so they are in `api/`. When a file fits nowhere or in two places, the owner decides.
+Requests, mapping, the steps of an operation, the cache, rules and markup change for different reasons, so each has its own folder. What each folder holds is in the [standard](folder-and-coding-standard.md#3-folders-of-a-feature). When a file fits nowhere or in two places, the owner decides.
 
 These are responsibilities, not one file per function. Extract a module when it has its own responsibility, several consumers, independent test value or a separate reason to change.
 
 ## 9. Data and state
 
-- TanStack Query holds server state. Query and mutation hooks are in `hooks/`; request functions, keys and options are in `api/`.
-- `api/` may import `queryOptions` and types from TanStack Query. It imports no hook, no component and nothing directly from React.
+- TanStack Query holds server state, and only hooks know it. Every query and mutation has its hook.
 - Query keys and options have one owner and keep their values unless a change is approved.
-- No wrapper around a trivial query that adds nothing.
 - The address holds shareable filters, tabs and steps. Components hold short-lived UI state. The stream and renderer state keep their owners ([ADR 0012](../../adr/0012-browser-session-stream.md)).
 - No global state library without a concrete problem and the owner's approval. No fetching in `useEffect`.
 
@@ -131,7 +106,7 @@ The installed Next.js version and its documentation in `apps/web/node_modules/ne
 
 ## 11. Names
 
-The folder shows the role, so a file name normally has no extra suffix: `api/session.ts`, not `api/session.api.ts`. A suffix needs a reason. The rules are in the [standard](folder-and-coding-standard.md#8-naming).
+The folder shows the role. Only the data layer, hooks and services also have it in the file name (`approvals-api.ts`, `approvals-repository.ts`). The rules are in the [standard](folder-and-coding-standard.md#8-naming).
 
 ## 12. Public entries
 
@@ -152,7 +127,7 @@ React Hook Form and Zod are approved for the usage range, the audit filters and 
 - Structural work keeps every existing assertion. Large tests are not split or deleted to be shorter.
 - A test stays beside its file. Test doubles, helpers that several tests use and feature-wide tests go in `testing/`. Production code never imports from `testing/`.
 - **A change that moves a file also moves its protection.** The dependency rule, its planted violation and every test that reads the file by path change with it. No file may lose a rule without the owner's approval.
-- **A test checks the root of every feature and entity,** a new one from its first file, and refuses `domain/`, `application/` and `infrastructure/`.
+- **A test checks the root of every feature and entity,** a new one from its first file, and refuses `domain/`, `application/` and `infrastructure/`. It allows `mappers/` and `repositories/` only in a folder that has the new layers.
 
 ## 16. Not part of this decision
 

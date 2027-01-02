@@ -20,14 +20,14 @@ A new or extended feature that touches more than one workspace. For a change ins
 3. Contracts: list every new export and union member. They need Gate A approval (`gate-a-review`).
 4. Data: tables, indexes, the organization scope and a generated migration (`database-design`).
 5. API: repository, service and routes in `apps/api/src/features/<name>/` (`backend-domain-design`, `fastify-api-design`).
-6. Web: the feature folder with `ui/`, `hooks/`, `api/` and what else it really needs, and a thin page in `app/` (`nextjs-app-router`).
+6. Web: the feature folder with the layers of the [standard](../../../docs/architecture/frontend/folder-and-coding-standard.md#1-core-rule) and its entry in `packages/config/eslint/web-layered-slices.json`, and a thin page in `app/` (`nextjs-app-router`).
 7. Name the test for each behaviour and its level (`testing-strategy`).
 8. Order the work so that each step passes the checks on its own.
 
 ## CaseLens conventions
 
 - API slices and the wiring in `src/runtime.ts` and `src/app.ts`: [apps/api/CLAUDE.md](../../../apps/api/CLAUDE.md).
-- Web folders and names: [folder and coding standard](../../../docs/architecture/frontend/folder-and-coding-standard.md). Every file has a folder for its responsibility, and a test checks a new feature from its first file.
+- A test checks a new web feature from its first file.
 - `index.ts` is the public entry of a feature in both apps, inside the depth limit. An API slice holds what it needs ([ADR 0001](../../../docs/adr/0001-monorepo-layout.md) and its amendments).
 - A folder appears with its first real file. Each API slice has a `README.md`; update it.
 - Shared code waits for a second consumer.

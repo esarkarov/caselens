@@ -3,7 +3,7 @@
 **The owner's current prompt comes first,** also before this standard: [root rule](../../../CLAUDE.md#the-owners-prompt-comes-first).
 
 **Status:** Approved by the owner, 30 December 2026 ([ADR 0016](../../adr/0016-web-responsibility-folders.md), amendment).
-**Read it for:** what one file may be responsible for. Where a file goes, what it may import and how it is named is in the [folder and coding standard](folder-and-coding-standard.md). If the two disagree about a place, that one wins.
+**Read it for:** the criteria behind a design: services, guards, splitting, the words of a result and the limits of tests. The layers, where a file goes, what it may import and how it is written are in the [folder and coding standard](folder-and-coding-standard.md), and this document does not repeat them. If the two disagree, that one wins.
 
 Existing code that differs changes only in an approved batch. A difference is no reason for a change on the side.
 
@@ -12,62 +12,22 @@ Existing code that differs changes only in an approved batch. A difference is no
 - **One reason to change.** Transport, rule, words, state and picture are five different reasons.
 - **One owner** for each piece of state and each rule. Others receive it as a value or a function. Two components that need one server answer observe one query.
 - **Composition over inheritance.** Small parts are put together by props, hooks and functions, as `Investigation` connects its hooks.
-- **Dependencies are passed in where it counts.** A workflow of several steps names what it needs as an interface and gets it as an argument, as `sendCommand` and `sendDecision` do.
-- **Testable without the layer above.** A rule is tested without a screen, and a workflow without `fetch`.
-- **The same criteria everywhere, not the same folders.**
+- **Dependencies are passed in where it counts.** A service names what it needs as an interface and gets it through its constructor, as `WorkspaceCommandService` does. A repository imports the object of `api/` directly.
+- **Testable without the layer above.** A rule is tested without a screen, and a repository without `fetch`.
+- **The same layers in every feature with data from the server.** Every other folder only for a real file.
 - **A new case breaks the build until it is handled:** a union and an exhaustive `switch`, never a `default` that hides it.
 - **State that protects something is private** to the code that guards it.
 - **Shared only for a second real consumer** with the same reason to change. Similar lines alone are no reason.
 
 ## 2. What is this code?
 
-Ask from the top. The first "yes" decides.
+The table [Where does a file go?](folder-and-coding-standard.md#2-where-does-a-file-go) answers it. If two answers fit, the owner decides. One question needs a criterion:
 
-```text
-1. Does it draw something?                                    → component
-2. Does it send ONE request or describe ONE query?            → request or query options in api/
-3. Does it keep a connection open, outside React?             → function with passed-in dependencies in api/
-4. Does it coordinate several steps with the server?
-     a. one operation, no state between calls                 → function with ports in api/
-     b. several operations that share guarded state           → service
-5. Does it hide several sources, or complex access,
-   behind one interface that somebody really replaces?        → repository
-6. Does it convert a contract shape into a model of the app?
-     a. it formats, renames, or changes little                → pure function in utils/
-     b. it transforms, normalises or converts with meaning    → mapper
-7. Does it need React state, context or a browser event?      → hook in hooks/
-8. Is it a rule, a calculation or a format?                   → pure function in utils/
-9. Does it check input that a person or an address gives?     → schema in schemas/
-```
-
-If a function would only forward a call, don't write it. If two answers fit, the owner decides.
-
-A service stands in `services/` of its feature. There is no repository or mapper folder today. Each comes with its first real file and the owner's approval, together with its import rules.
-
-| Code                                                | Answer                                      |
-| --------------------------------------------------- | ------------------------------------------- |
-| `requestAction` in `workspace/api/session-commands` | 2: a request                                |
-| `caseAuditQuery` in `audit/api/audit`               | 2: one source, also when it has pages       |
-| `createSessionStream` in `workspace/api`            | 3: a connection with state                  |
-| `sendCommand`, `sendDecision`                       | 4a: a function with ports                   |
-| `WorkspaceCommandService`                           | 4b: a service                               |
-| `useApprovals`                                      | 7: a query with polling, so added behaviour |
-| `standingOf`, `usageByDay`, `formatMinor`           | 8: a rule, a calculation, a format          |
-| `UsageRangeForm` with its schema                    | 1 and 9: a component and a schema           |
+**Repository or service?** A repository holds the steps of one operation and keeps nothing between two calls, as `approvalsRepository.submitDecision` does. A service is right only where several operations share guarded state, as in `WorkspaceCommandService`.
 
 ## 3. Data access
 
-```text
-server → apiGet(path, Schema) → query options → useQuery in a component or hook → rule or format in utils/ → screen
-```
-
-What each part may do:
-
-- **A request** builds the address, encodes ids and names the schema. It knows no React and no query key.
-- **Query options** name key, function and freshness. They don't poll or read context.
-- **A workflow in `api/`** defines its ports and owns the order of the steps, the handling of a conflict, the fresh reads and the result. It doesn't import its transport and holds no React state.
-- **A hook** composes: it fills the ports with the real request functions, starts the workflow, polls, holds UI state and makes the cache old. It contains no step, order or decision of a workflow, and no sentence.
-- **A component** uses options and shows states. It sends no request.
+The layers and what each may do are in the [standard](folder-and-coding-standard.md#1-core-rule).
 
 Values:
 
@@ -80,23 +40,22 @@ Commands and the cache:
 
 - `staleTime: 0` where another person can change the list, as in approvals and audit.
 - A command never changes the cache with a guess. After every answer, also after a failed one, the hook that sent it invalidates the keys it may have changed.
-- A fresh read after a conflict skips the cache: `client.query({ ...options, staleTime: 0 })` or a direct read.
+- A fresh read after a conflict skips the cache. A repository reads directly through `api/`.
 - No optimistic update for actions, approvals, rejections, refunds, roles, runs and sign-out. The server decides about money and permission.
 - The hook of a command returns what is on its way, not only that something is, so the page can show it on the button that was used (`changing` in `useRoleChange`, `rejectedRequest` in `useWorkspaceCommands`). This is for display and is no guard.
-- A hook that joins queries returns a value and not the query objects, as `useWaitingCount` does.
+- A hook that derives a value from queries returns the value and not the query objects, as `useWaitingCount` does.
 
 ## 4. Mapper and repository
 
-|               | Mapper                                                                                    | Repository                                                                                                   |
-| ------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Right when    | A meaningful conversion between a contract and a model of the app. One consumer is enough | Complex access behind one interface, several sources, an inversion that is really used, clearly better tests |
-| Not right for | A format for display, another name for a field, another trivial change                    | One source, methods that only forward                                                                        |
-| Form          | A pure function `toX(contract)`, no interface                                             | An interface for the consumer, one class, requests through the constructor                                   |
-| Errors        | Throws nothing. A value it can't convert is part of its result                            | Passes `ApiError` and `ApiContractError` on unchanged                                                        |
+When each is right and what it looks like is in the [standard](folder-and-coding-standard.md#mappers). For errors:
+
+- **A mapper throws nothing.** A value it can't convert is part of its result: `refund` is `null` when its arguments can't be parsed.
+- **A repository passes the error of a read on unchanged,** so that the hook and the page can judge it. The error of a command becomes an outcome.
 
 ## 5. Functions and classes
 
-- **A function** for a rule, a format, a component, a hook or one operation. With ports, if the operation has several steps.
+- **A function** for a rule, a format, a component, a hook or a mapper.
+- **An object of functions, without state,** for the requests and the repository of a feature, as `approvalsApi` and `approvalsRepository`. No class and no interface around it.
 - **A closure behind an interface** for a connection or a small life cycle with one main operation, as `createSessionStream`.
 - **A class** only where several public operations share private state that must stay right together. That is a service. Its state is private (`#`), and its constructor has no effect outside itself.
 - **An interface** for what a workflow needs from outside, because its tests pass another implementation. Not for the only implementation of something.
@@ -116,11 +75,10 @@ Go through the blocks of a component and ask for each:
 3. Could a test prove it without the picture, and is that worth it?
 4. Does somebody else use it?
 
-One clear "yes" to 1 or 2, or a "yes" to both 3 and 4, and the block leaves. Otherwise it stays. The number of lines is not a question. Without React it goes where section 2 says; state or an effect becomes a hook; a picture becomes a sibling component.
+One clear "yes" to 1 or 2, or a "yes" to both 3 and 4, and the block leaves. Otherwise it stays. The number of lines is not a question. Without React it goes where section 2 says; state or an effect becomes a hook; a picture becomes a component in its own file.
 
-- A private helper with one consumer stays with it, such as `initialOf` in `account-menu.tsx`.
-- An inner function that returns a whole part of the page is a component without a name. Give it one.
-- Not every component needs a hook. Don't make one only for shorter code.
+- An inner function that returns a whole part of the page is a component without a name. Give it one, and its own file.
+- Apart from queries and mutations, which always have a hook, not every component needs one. Don't make one only for shorter code.
 
 ## 7. Types and state
 
@@ -145,31 +103,31 @@ Today some words differ, and they change only by the owner's decision: the rejec
 
 ## 9. Tests
 
-- **What is replaced:** nothing for a rule, a format, a mapper, a schema or an error reader; the ports, with typed fakes, for a workflow, a service or a repository; `fetch` for a hook; `fetch` and `EventSource` for a screen.
-- **Mocks stand only at a border:** ports, `fetch`, `EventSource`, the clock, the page address. Never a module of our own.
+- **What is replaced:** nothing for a rule, a format, a mapper, a schema or an error reader; the methods of the `api/` object, with typed fakes, for a repository; the ports for a service; `fetch` or the methods of the repository for a hook; `fetch` and `EventSource` for a screen.
+- **Mocks stand only at a border:** the methods of the `api/` object and of the repository, ports, `fetch`, `EventSource`, the clock, the page address. Never another module of our own.
 - Read the request that was sent, not the function that was called.
 - **A guard against two fast clicks** is proven by two calls before React draws again, in one `act`. A `dblClick` lets React draw in between, so it proves the locked button and not the guard.
 - **A service with a guard** has a test for the failure of each dependency: before the request, during it, and while the answer is processed.
 
-A refactoring that keeps the behaviour:
+A refactoring that keeps the behaviour, in the order of [rule 8](folder-and-coding-standard.md#1-core-rule):
 
 1. Missing tests come first, in their own commit, and are green on the old code. A test for an approved change of behaviour comes with the change.
-2. The assertions of an existing test stay: inputs, expected values and their number. Only an import path or the name of a function, type or field may change, also the name of a field in an expected object (owner, 2 January 2027).
+2. The assertions of an existing test stay: inputs, expected values and their number. Only an import path or the name of a function, type or field may change, also the name of a field in an expected object (owner, 2 January 2027). Where a function takes the model in place of the server's shape, the test builds the same input with the shared builder and the mapper.
 3. The outer tests stay, also when the new unit has its own. They prove the wiring.
 4. An error that is found is written down and corrected later, in its own commit.
 
 ## 10. Public entries
 
 - The `index.ts` of a feature exports what a route or an approved feature needs, and nothing else.
-- Hooks of a screen, services, factories, ports, outcomes and keys of a feature stay private.
+- Hooks of a screen, requests, mappers, repositories, services, factories, ports, outcomes and keys of a feature stay private.
 - A new export of a feature or entity needs a consumer in the same change and the owner's approval.
 
 ## 11. What checks this
 
-The import rules and lint limits are in the [guide](../../frontend-architecture.md#what-enforces-what), and TypeScript with `switch-exhaustiveness-check` finds an unhandled outcome. No tool can judge the rest: the answers of section 2, whether a hook only composes, the splitting rule, one owner of state, the words, and tests first. Ask in a review:
+The import rules and lint limits are in the [guide](../../frontend-architecture.md#what-enforces-what), and TypeScript with `switch-exhaustiveness-check` finds an unhandled outcome. No tool can judge the rest: the right folder, whether a hook only composes, the splitting rule, one owner of state, the words, and tests first. Ask in a review:
 
-1. Which answer of section 2 is this file?
+1. Which row of the table in section 2 is this file?
 2. Who owns each piece of state, and who else can write it?
 3. What does the person read when the answer is lost, broken or refused?
 4. Which test fails if the guard is removed? Is it free after an exception, and only where that is safe?
-5. Which criterion does a new layer meet, and what in the code proves it?
+5. Does a mapper, a model or a service meet its criterion, and what in the code proves it?

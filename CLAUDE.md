@@ -71,11 +71,11 @@ Strict types, without unnecessary `any`; `unknown` for untrusted values. Infer l
 
 Feature code and its tests stay with the feature that uses them; infrastructure in `platform` or the package that isolates the vendor; types and contracts that cross the wire in `contracts`. Shared code moves out only for a second consumer, into a module named for what it does. Every abstraction needs a responsibility and a consumer. Outside `apps/web/src`, no generic `utils`, `helpers`, `constants`, `services`, `hooks` or `types` folders.
 
-In `apps/web/src`, every file of a feature or entity goes in a folder for its responsibility: `ui/`, `hooks/`, `api/`, `services/` (features only), `models/`, `schemas/`, `constants/`, `utils/`, `config/` or `testing/` ([standard](docs/architecture/frontend/folder-and-coding-standard.md)). A test checks every slice. A file moves only with the owner's approval, and its rules and tests move too ([rules for a move](docs/architecture/frontend/refactoring-roadmap.md)).
+In `apps/web/src`, the [folder and coding standard](docs/architecture/frontend/folder-and-coding-standard.md) decides; its reference is `features/approvals`. A file moves only with the owner's approval, and its rules and tests move too ([rules for a move](docs/architecture/frontend/refactoring-roadmap.md)).
 
 ## Quality
 
-Every change is judged for correctness, readability, maintainability, testability, accessibility, security, performance, naming and documentation. No unnecessary comments, unexplained lint suppressions, dead code, unused dependencies or unnecessary files.
+Every change is judged for correctness, readability, maintainability, testability, accessibility, security, performance, naming and documentation. No unnecessary comments (in `apps/web` none at all, by its standard), unexplained lint suppressions, dead code, unused dependencies or unnecessary files.
 
 ## Workflow
 
@@ -99,7 +99,7 @@ Before you change what `contracts`, `catalog` or `renderer` export, or a catalog
 
 ## Read when the task needs it
 
-- Frontend: [web architecture](docs/architecture/frontend/README.md) first, then the [guide](docs/frontend-architecture.md)
+- Frontend: the [standard](docs/architecture/frontend/folder-and-coding-standard.md) first, then the [guide](docs/frontend-architecture.md)
 - Backend and security: [`apps/api/CLAUDE.md`](apps/api/CLAUDE.md), [threat model](docs/threat-model.md)
 - Database and migrations: [runbook](docs/runbook.md), [ADR 0007](docs/adr/0007-phase-2-backend.md)
 - Testing and CI: [development](docs/development.md), [CI guide](docs/ci-cd.md)
