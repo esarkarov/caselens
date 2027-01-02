@@ -68,6 +68,6 @@ The code has no comments, so these are the places where a simpler version would 
 - **`useSubmitDecisionMutation`:** `retry: false`, because a decision is never repeated automatically; `networkMode: 'always'`, because it must not wait offline and go out later; `gcTime: 0` and the reset, because a typed reason must not stay in the cache.
 - **`useApprovalDecision`:** the guard is a ref, because two clicks can come before React renders. It opens only after the queue was read again.
 - **Dates stay ISO strings in the model,** because `Date` objects would count as changed at every poll.
-- **`constants/request-layout.ts`:** the classes stay out of files with `'use client'`, from which a Server Component gets a reference and not the string. No test protects this.
+- **`constants/request-layout.ts`:** the classes stay out of files with `'use client'`, from which a Server Component gets a reference and not the string. Today `requests-loading.tsx` has `'use client'`, so the skeleton would lose nothing yet. `tests/repo/src/client-constants.test.ts` protects this.
 
 Conventions: [frontend architecture](../../../../../docs/frontend-architecture.md).

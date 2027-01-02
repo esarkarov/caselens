@@ -1,6 +1,6 @@
 import type { ActionRef, Interaction, SessionActionsResponse } from '@caselens/contracts';
 
-import { ApiError } from '@/shared/api-client';
+import { ApiError } from '@/shared/api';
 
 import { errorOutcome } from './command-error';
 import type { Outcome } from '../models/command-outcome';

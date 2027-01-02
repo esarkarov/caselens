@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ApiError } from '@/shared/api-client';
+import { ApiError } from '@/shared/api';
 
 import { QUEUE_TABS } from '../constants/queue-tabs';
 import type { ApprovalRequest, ApprovalsPage } from '../models/approval-request';

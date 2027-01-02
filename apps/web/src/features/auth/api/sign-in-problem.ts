@@ -1,4 +1,5 @@
-import { ApiError, tooManyRequestsWait } from '@/shared/api-client';
+import { ApiError, isRateLimited } from '@/shared/api';
+import { describeWaitingTime } from '@/shared/utils/waiting-time';
 
 export interface SignInProblem {
   /** `credentials` when the person has to change what they typed. */
@@ -48,8 +49,9 @@ export function signInProblem(error: unknown, pageOrigin: string): SignInProblem
       `Sign-in is not accepted from this address: ${pageOrigin}. Open CaseLens at the address you were given.`,
     );
   }
-  if (error.status === 429) {
-    const wait = error.retryAfterSeconds === null ? null : tooManyRequestsWait(error);
+  if (isRateLimited(error)) {
+    const wait =
+      error.retryAfterSeconds === null ? null : describeWaitingTime(error.retryAfterSeconds);
     return elsewhere(
       `Too many attempts. ${wait === null ? 'Wait a moment and try again' : `Try again ${wait}`}.`,
     );

@@ -6,7 +6,7 @@ import { Inbox } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type Ref } from 'react';
 
 import { policiesQuery } from '@/entities/policy';
-import { isFinalAnswer, keepsContent } from '@/shared/api-client';
+import { canKeepContent, isFinalAnswer } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
@@ -159,7 +159,7 @@ export function PolicyList() {
   };
 
   const content = () => {
-    if (policies.data && keepsContent(policies.error)) {
+    if (policies.data && canKeepContent(policies.error)) {
       return (
         <>
           {policies.error ? (

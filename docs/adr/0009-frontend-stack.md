@@ -316,3 +316,12 @@ Decided by the owner (backlog B147, B151, B152).
 ## Amendment (2027-01-02): query keys and options stand in `hooks/`
 
 By the owner, with [ADR 0016](0016-web-responsibility-folders.md#amendment-2027-01-02-the-structure-of-approvals-is-the-standard). This replaces "Request functions, query keys and `queryOptions` go in `api/`" in the amendment of 2026-12-28: `api/` keeps the requests, and keys, `queryOptions` and the hook stand in one file in `hooks/`. It holds for the folders that have the new layers, today `features/approvals`; the others follow at their turn. The stack and data fetching in the browser stay.
+
+## Amendment (2027-01-02): `shared/api` and `httpClient`
+
+By the owner. The typed API layer moves from `apps/web/src/shared/api-client` to `apps/web/src/shared/api`; older sections keep the old path.
+
+- **One object.** `httpClient.get`, `post` and `patch` replace `apiGet` and `apiSend`. `apiFetch` is removed: only tests used it. The requests are the same: address, method, headers, body, credentials, number and order.
+- **Errors.** The small files that each read one thing of an error are one file, `error-checks.ts`, with `classifyApiError` for every kind. It imports nothing, so the root layout still loads neither Axios nor Zod.
+- **New: a redirect is an error** (`redirect: 'error'`). The API sends none. Before, the browser followed one and the app accepted the answer of the other address, within the limits of the page policy.
+- **Enforcement.** New rules `web-axios-only-in-shared-api`, `web-shared-api-public-entry` and `web-error-checks-alone`. `web-layout-no-api-client` is now called `web-layout-no-axios-or-zod` and checks the same. The lint limit on request functions names `httpClient`.

@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 
-import { isUnauthenticated } from '@/shared/api-client';
+import { isUnauthenticated } from '@/shared/api';
 import { closeEventSources } from '@/shared/sse/open-event-source';
 import { PRODUCT_TITLE } from '@/shared/utils/document-title';
 

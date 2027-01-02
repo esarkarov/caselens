@@ -1,13 +1,7 @@
 import type { ActionRecord, Case, SessionActionsResponse } from '@caselens/contracts';
 
-import {
-  ApiContractError,
-  ApiError,
-  deniedReasonOf,
-  isRequestNotVerified,
-  tooManyRequestsWait,
-  unavailableOf,
-} from '@/shared/api-client';
+import { classifyApiError } from '@/shared/api';
+import { describeWaitingTime } from '@/shared/utils/waiting-time';
 
 import type { ApprovalRequest } from '../models/approval-request';
 import type { DecisionOutcome } from '../models/decision';
@@ -29,35 +23,36 @@ export function mapActionRecordToOutcome(action: ActionRecord): DecisionOutcome 
 }
 
 export function mapErrorToOutcome(error: unknown): DecisionOutcome | 'conflict' {
-  if (error instanceof ApiContractError) return { kind: 'server_error' };
-  if (!(error instanceof ApiError)) return { kind: 'unreached' };
+  const classification = classifyApiError(error);
 
-  const wait = tooManyRequestsWait(error);
-  if (wait !== null) return { kind: 'rate_limited', wait };
-  if (unavailableOf(error) !== null) return { kind: 'result_not_known' };
-  if (error.status >= 500) return { kind: 'server_error' };
-
-  switch (error.status) {
-    case 400:
-      return { kind: 'invalid' };
-    case 401:
-      return { kind: 'signed_out' };
-    case 403:
-      return mapForbiddenError(error);
-    case 404:
-      return { kind: 'gone' };
-    case 409:
-      return 'conflict';
-    default:
+  switch (classification.kind) {
+    case 'invalid':
+    case 'not_verified':
+    case 'forbidden':
+    case 'server_error':
+      return { kind: classification.kind };
+    case 'contract_broken':
+      return { kind: 'server_error' };
+    case 'unavailable':
+      return { kind: 'result_not_known' };
+    case 'aborted':
+    case 'unreachable':
+    case 'unexpected_status':
       return { kind: 'unreached' };
+    case 'rate_limited':
+      return { kind: 'rate_limited', wait: describeWaitingTime(classification.retryAfterSeconds) };
+    case 'unauthenticated':
+      return { kind: 'signed_out' };
+    case 'action_denied':
+      return mapDenialToOutcome(classification.reason);
+    case 'not_found':
+      return { kind: 'gone' };
+    case 'conflict':
+      return 'conflict';
   }
 }
 
-function mapForbiddenError(error: ApiError): DecisionOutcome {
-  if (isRequestNotVerified(error)) return { kind: 'not_verified' };
-  if (error.code !== 'action_denied') return { kind: 'forbidden' };
-
-  const reason = deniedReasonOf(error.body);
+function mapDenialToOutcome(reason: string | null): DecisionOutcome {
   if (reason === 'self_approval' || reason === 'approver_limit') return { kind: reason };
   return { kind: 'refused' };
 }

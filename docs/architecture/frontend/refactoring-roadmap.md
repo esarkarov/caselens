@@ -50,6 +50,8 @@ A dependency rule whose pattern matches no file passes. These rules and tests na
 | `web-layered-*`, `caselens/web-layered-features`, the folder test       | The folders in `packages/config/eslint/web-layered-slices.json`                         | Fails: the folder test refuses `mappers/` and `repositories/`       |
 | `web-services-transport-passed-in`                                      | `send-command` in `workspace/api/`                                                      | Reported at the service that imports the file                       |
 | `web-surface-at-pure`, `web-surface-at-no-react`                        | `audit/utils/surface-at.ts`                                                             | The file falls under `web-pure-folders`, which reports the renderer |
+| `web-pure-folders`, `web-error-checks-alone`                            | `shared/api/error-checks.ts`                                                            | Reported at the files in `utils/` that import it                    |
+| `client-constants.test.ts` in `tests/repo/src`                          | `request-layout.ts` and `request-skeleton.tsx` of `approvals`                           | Fails                                                               |
 | `web-components-api`                                                    | The five files in `api/` that hold query options or read an error                       | Reported at the component that imports the file                     |
 | `role-permissions.test.ts`, `marker-colour.test.ts` in `tests/repo/src` | Web files by path                                                                       | Fails                                                               |
 
@@ -64,19 +66,25 @@ The order of the owner (2 January 2027). Each step needs its own prompt, and the
 | Order | Folder                                                                                                          | State                                                      |
 | ----- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | 1     | `features/approvals`                                                                                            | Done; the reference                                        |
-| 2     | `shared/api-client`, which becomes `shared/api`                                                                 | Next                                                       |
+| 2     | `shared/api`, which was `shared/api-client`                                                                     | Done on 2 January 2027                                     |
 | 3     | The other features, one by one: `audit`, `auth`, `cases`, `home`, `navigation`, `policies`, `settings`, `usage` | Open; their order is not decided                           |
 | 4     | `features/workspace`, the last feature                                                                          | Open                                                       |
-| 5     | The rest of `shared/`                                                                                           | Open                                                       |
+| 5     | The rest of `shared/`, together with `app/`                                                                     | Open; the last step                                        |
 | –     | `entities/`                                                                                                     | In parallel to step 5 or after it; the owner decides later |
 
-**Until its turn a folder keeps its old structure, and new code in it follows the old one.** The differences are in the [standard](folder-and-coding-standard.md#16-folders-that-wait-for-their-turn). `app/` has no step yet.
+**Until its turn a folder keeps its old structure, and new code in it follows the old one.** The differences are in the [standard](folder-and-coding-standard.md#16-folders-that-wait-for-their-turn).
 
 **At the turn of a folder:**
 
 1. Refactor it in the order of [rule 8 of the standard](folder-and-coding-standard.md#1-core-rule).
 2. Add its entry to `packages/config/eslint/web-layered-slices.json`. This switches on the import rules, the lint limit and the folder names.
 3. Remove what allowed its old structure: its file in `WEB_API_FOR_COMPONENTS` of `.dependency-cruiser.cjs`, a single-file rule that names it, and its old files in `tests/repo/src/fixture-repo.ts`.
-4. Update its README: the layers, where a change belongs, and the traps.
+4. Read its errors with `classifyApiError` of `shared/api` where several kinds are told apart.
+5. Update its README: the layers, where a change belongs, and the traps.
 
-**To decide on the way:** where an open connection stands (`auth`, `workspace`), and how a service reaches a repository (`workspace`), because `web-layered-repository-importers` lets only hooks import one.
+**Decided by the owner (2 January 2027):**
+
+- **`app/` is refactored at the end,** together with the rest of `shared/`.
+- **Services may use a repository.** The rule for this is added with `workspace`, because `web-layered-repository-importers` lets only hooks import one today.
+
+**To decide on the way:** where an open connection stands (`auth`, `workspace`).

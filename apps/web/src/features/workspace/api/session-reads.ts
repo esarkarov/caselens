@@ -2,7 +2,7 @@ import { SessionSnapshot, type LogEntry, type LogResponse } from '@caselens/cont
 import { queryOptions } from '@tanstack/react-query';
 
 import { readLogPage } from '@/entities/session';
-import { apiGet } from '@/shared/api-client';
+import { httpClient } from '@/shared/api';
 
 export const workspaceKeys = {
   snapshot: (sessionId: string) => ['workspace', 'snapshot', sessionId] as const,
@@ -14,7 +14,9 @@ export const snapshotQuery = (sessionId: string) =>
   queryOptions({
     queryKey: workspaceKeys.snapshot(sessionId),
     queryFn: ({ signal }) =>
-      apiGet(`/sessions/${encodeURIComponent(sessionId)}/snapshot`, SessionSnapshot, { signal }),
+      httpClient.get(`/sessions/${encodeURIComponent(sessionId)}/snapshot`, SessionSnapshot, {
+        signal,
+      }),
   });
 
 const MAX_LOG_PAGES = 20;

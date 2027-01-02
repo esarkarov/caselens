@@ -2,7 +2,7 @@
 
 Sign-in.
 
-- `ui/sign-in-form.tsx` — posts to `/api/v1/auth/sign-in/email` through `shared/api-client`. The web app has no Better Auth client.
+- `ui/sign-in-form.tsx` — posts to `/api/v1/auth/sign-in/email` through `shared/api`. The web app has no Better Auth client.
 - `schemas/credentials.ts` — the two fields, as they were typed. It has no rule of its own: the browser and the server check them.
 - `api/auth.ts` — the sign-in and sign-out requests and their keys. `hooks/use-sign-in.ts` — the sign-in mutation; a successful sign-in clears the query cache.
 

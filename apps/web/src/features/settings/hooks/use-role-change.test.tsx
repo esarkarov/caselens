@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError } from '@/shared/api-client';
+import { ApiError } from '@/shared/api';
 
 import { memberKeys } from '../api/members';
 import { useRoleChange } from './use-role-change';

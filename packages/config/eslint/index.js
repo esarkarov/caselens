@@ -40,8 +40,8 @@ const WEB_REQUEST_MESSAGE =
   'A hook, component or service sends no request itself: the request function goes in api/ (ADR 0016).';
 
 const WEB_REQUEST_LIMIT = {
-  group: ['@/shared/api-client'],
-  importNames: ['apiFetch', 'apiGet', 'apiSend'],
+  group: ['@/shared/api'],
+  importNames: ['httpClient'],
   message: WEB_REQUEST_MESSAGE,
 };
 

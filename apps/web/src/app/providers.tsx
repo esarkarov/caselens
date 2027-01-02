@@ -3,9 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 
-import { ApiContractError } from '@/shared/api-client/contract-error';
-import { tooManyRequestsWait } from '@/shared/api-client/too-many-requests';
-import { isUnauthenticated } from '@/shared/api-client/unauthenticated';
+import { isContractBroken, isRateLimited, isUnauthenticated } from '@/shared/api/error-checks';
 import { ThemeProvider } from '@/shared/ui/theme-provider';
 import type { ExplicitTheme } from '@/shared/utils/theme';
 
@@ -18,8 +16,8 @@ const MAX_RETRIES = 1;
 export function shouldRetry(failureCount: number, error: Error): boolean {
   return (
     failureCount < MAX_RETRIES &&
-    !(error instanceof ApiContractError) &&
-    tooManyRequestsWait(error) === null &&
+    !isContractBroken(error) &&
+    !isRateLimited(error) &&
     !isUnauthenticated(error)
   );
 }

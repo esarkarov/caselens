@@ -1,4 +1,4 @@
-import { ApiError } from '@/shared/api-client';
+import { ApiError } from '@/shared/api';
 
 /** What reaches the page as an unhandled rejection. Vitest's own listener would end the run. */
 export async function unhandledDuring(

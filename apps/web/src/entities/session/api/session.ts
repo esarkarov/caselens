@@ -6,7 +6,7 @@ import {
 } from '@caselens/contracts';
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 
-import { apiGet, apiSend } from '@/shared/api-client';
+import { httpClient } from '@/shared/api';
 
 export const sessionKeys = {
   session: (caseId: string) => ['workspace', 'session', caseId] as const,
@@ -23,8 +23,7 @@ export const sessionQuery = (caseId: string) =>
     queryKey: sessionKeys.session(caseId),
     // Get-or-create: repeating it returns the same session.
     queryFn: () =>
-      apiSend(
-        'POST',
+      httpClient.post(
         `/cases/${encodeURIComponent(caseId)}/session`,
         undefined,
         CaseSessionResponse,
@@ -36,7 +35,7 @@ export const sessionActionsQuery = (sessionId: string) =>
   queryOptions({
     queryKey: actionKeys.session(sessionId),
     queryFn: ({ signal }) =>
-      apiGet(`/sessions/${encodeURIComponent(sessionId)}/actions`, SessionActionsResponse, {
+      httpClient.get(`/sessions/${encodeURIComponent(sessionId)}/actions`, SessionActionsResponse, {
         signal,
       }),
   });
@@ -49,7 +48,7 @@ export const readLogPage = (
   after: number,
   signal: AbortSignal,
 ): Promise<LogResponse> =>
-  apiGet(
+  httpClient.get(
     `/sessions/${encodeURIComponent(sessionId)}/log?after=${String(after)}&limit=${String(LOG_PAGE)}`,
     LogResponse,
     { signal },
@@ -66,7 +65,7 @@ export function loadDatasetPage(
   return client.query({
     queryKey: sessionKeys.datasetPage(sessionId, datasetId, cursor, limit),
     queryFn: () =>
-      apiGet(
+      httpClient.get(
         `/sessions/${encodeURIComponent(sessionId)}/datasets/${encodeURIComponent(datasetId)}?${search.toString()}`,
         DatasetRowsPage,
       ),

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError } from '@/shared/api-client';
+import { ApiError } from '@/shared/api';
 
 import { runCapReached } from './run-cap-answer';
 

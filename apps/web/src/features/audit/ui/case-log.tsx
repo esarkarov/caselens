@@ -8,7 +8,7 @@ import { useMemo, useRef, type RefObject } from 'react';
 
 import { CaseBreadcrumb, caseQuery } from '@/entities/case';
 import { sessionActionsQuery, sessionQuery } from '@/entities/session';
-import { isFinalAnswer, keepsContent } from '@/shared/api-client';
+import { canKeepContent, isFinalAnswer } from '@/shared/api';
 import { CASE_STATUS_WORDS } from '@/shared/constants/case-words';
 import { usePageReference } from '@/shared/hooks/use-page-reference';
 import { Button } from '@/shared/ui/button';
@@ -38,7 +38,7 @@ interface Read {
 
 /** Nothing to show for it: it was never read, or the server no longer shows it to this person. */
 const isMissing = ({ data, error }: Read): boolean =>
-  error !== null && (data === undefined || !keepsContent(error));
+  error !== null && (data === undefined || !canKeepContent(error));
 
 // A second fast click joins the request of the first.
 const readAgain = (read: Read) => read.refetch({ cancelRefetch: false });

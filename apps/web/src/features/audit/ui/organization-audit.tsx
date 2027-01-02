@@ -8,7 +8,7 @@ import { useSearchParams } from 'next/navigation';
 import { useRef } from 'react';
 
 import { meQuery } from '@/entities/person';
-import { ApiError, isFinalAnswer, keepsContent } from '@/shared/api-client';
+import { ApiError, canKeepContent, isFinalAnswer } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { FOCUS_RING, FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
@@ -126,7 +126,7 @@ export function OrganizationAudit() {
     if (!result.isError && !result.hasNextPage) status.current?.focus();
   };
   // Entries that are there stay, whatever the answer for the older ones was.
-  const data = audit.isFetchNextPageError || keepsContent(audit.error) ? audit.data : undefined;
+  const data = audit.isFetchNextPageError || canKeepContent(audit.error) ? audit.data : undefined;
   const entries = data?.pages.flatMap((page) => page.items) ?? [];
   const active = filterWords(filter, entries);
   const narrowed = filter.actor !== undefined || filter.sessionId !== undefined;

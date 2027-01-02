@@ -1,7 +1,7 @@
 import type { ErrorCode, ErrorReason } from '@caselens/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { ApiContractError, ApiError } from '@/shared/api-client';
+import { ApiContractError, ApiError } from '@/shared/api';
 
 import type { RunCommandProblem } from '../models/run-command-problem';
 import { runCommandProblem } from './run-command-error';

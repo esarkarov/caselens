@@ -1,6 +1,6 @@
 import type { MutationKey } from '@tanstack/react-query';
 
-import { apiSend, isUnauthenticated } from '@/shared/api-client';
+import { httpClient, isUnauthenticated } from '@/shared/api';
 
 import type { Credentials } from '../schemas/credentials';
 
@@ -17,12 +17,12 @@ export const isSignIn = (key: MutationKey | undefined): boolean =>
 const ignored = { parse: () => null };
 
 export const signIn = (credentials: Credentials) =>
-  apiSend('POST', '/auth/sign-in/email', credentials, ignored);
+  httpClient.post('/auth/sign-in/email', credentials, ignored);
 
 /** A `2xx`, or a `401` because the session had already ended, is signed out; anything else is not. */
 export const signOut = async () => {
   try {
-    await apiSend('POST', '/auth/sign-out', {}, ignored);
+    await httpClient.post('/auth/sign-out', {}, ignored);
   } catch (error) {
     if (!isUnauthenticated(error)) throw error;
   }

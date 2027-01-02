@@ -6,7 +6,7 @@ import { Inbox } from 'lucide-react';
 import { useId, useRef } from 'react';
 
 import { policyVersionQuery } from '@/entities/policy';
-import { isFinalAnswer, keepsContent } from '@/shared/api-client';
+import { canKeepContent, isFinalAnswer } from '@/shared/api';
 import { CASE_TYPE_WORDS } from '@/shared/constants/case-words';
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { cn } from '@/shared/ui/cn';
@@ -119,7 +119,7 @@ function Clauses({ versionId }: Readonly<{ versionId: string }>) {
         Clauses
       </h3>
       <div ref={place} tabIndex={-1} className={FOCUS_RING}>
-        {detail.data && keepsContent(detail.error) ? (
+        {detail.data && canKeepContent(detail.error) ? (
           <>
             {detail.error ? (
               <div className="pb-4">

@@ -1,14 +1,16 @@
 import { ErrorEnvelope } from '@caselens/contracts';
 
-import { ApiError, isRequestNotVerified, tooManyRequestsWait } from '@/shared/api-client';
+import { ApiError, isRateLimited, isRequestNotVerified } from '@/shared/api';
+import { describeWaitingTime } from '@/shared/utils/waiting-time';
 
 import type { RoleChangeOutcome } from '../models/role-change-outcome';
 
 /** What a refusal or failure means; the server's own words for a conflict. */
 export function refusedOutcome(error: unknown): RoleChangeOutcome {
   if (!(error instanceof ApiError)) return { kind: 'failed' };
-  const wait = tooManyRequestsWait(error);
-  if (wait !== null) return { kind: 'rate_limited', wait };
+  if (isRateLimited(error)) {
+    return { kind: 'rate_limited', wait: describeWaitingTime(error.retryAfterSeconds) };
+  }
   switch (error.status) {
     case 400:
       return { kind: 'invalid' };

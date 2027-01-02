@@ -24,7 +24,7 @@ A slow screen, a larger bundle, excess renders, a proposal that is justified by 
 
 ## CaseLens conventions
 
-- The root layout never reaches Axios, Zod or contracts (`web-layout-no-api-client`).
+- The root layout never reaches Axios, Zod or contracts (`web-layout-no-axios-or-zod`).
 - `next/dynamic` only for measured heavy or route-specific code.
 - No blanket memoization. The renderer re-renders only changed elements; keep its render-count tests.
 - TanStack Query is the cache for server data; its defaults live in `app/providers.tsx`.

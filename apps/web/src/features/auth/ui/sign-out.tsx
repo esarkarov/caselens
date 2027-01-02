@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 
-import { ApiError, isRequestNotVerified } from '@/shared/api-client';
+import { ApiError, isRequestNotVerified } from '@/shared/api';
 import { useIsSlow } from '@/shared/hooks/use-is-slow';
 import { Button } from '@/shared/ui/button';
 import { Message } from '@/shared/ui/message';

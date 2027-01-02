@@ -23,7 +23,7 @@ This version has breaking changes in APIs, conventions and file structure. Befor
 - Use `@/` for anything that leaves the folder, never `../../`.
 - Files in the root-layout chain import the specific file, so Axios and Zod stay out of it.
 - Pages and layouts are Server Components. Put `'use client'` on the smallest component that needs it.
-- Server data comes through TanStack Query and `shared/api-client`. Live run state comes from the event stream through the renderer's sequencer. Only `shared/sse` constructs an `EventSource`.
+- Server data comes through TanStack Query and `httpClient` of `shared/api`, the only folder that imports Axios. Live run state comes from the event stream through the renderer's sequencer. Only `shared/sse` constructs an `EventSource`.
 - No route handlers, `app/api/` or Server Actions.
 - Use the types inferred in `@caselens/contracts`. Import `@caselens/catalog` for types only.
 - Shared code only once there is a second consumer.

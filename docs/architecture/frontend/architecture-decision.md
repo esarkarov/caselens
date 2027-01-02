@@ -71,7 +71,7 @@ There are four: `case`, `person`, `policy` and `session`.
 
 ## 6. Shared code
 
-The possible categories are `api-client/`, `config/`, `constants/`, `hooks/`, `models/`, `sse/`, `ui/` and `utils/`. A category exists only when real files justify it.
+The possible categories are `api/`, `config/`, `constants/`, `hooks/`, `models/`, `sse/`, `ui/` and `utils/`. A category exists only when real files justify it.
 
 There is no `lib/`: it is a catch-all. Business words, rules and calculations of a feature don't move to `shared/` because they are pure or used twice; ownership decides.
 

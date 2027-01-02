@@ -1,5 +1,7 @@
 import type { ApprovalStatus } from '@caselens/contracts';
 
+import { isForbidden, isUnauthenticated } from '@/shared/api/error-checks';
+
 import { QUEUE_TABS, WAITING_TAB } from '../constants/queue-tabs';
 import type { ApprovalRequest, ApprovalsPage } from '../models/approval-request';
 import type { DecisionKind, SignedInPerson } from '../models/decision';
@@ -7,15 +9,11 @@ import type { DecisionInFlight, QueueRow, QueueTab, UnconfirmedDecision } from '
 import { getDecisionStanding } from './decision';
 
 export function isAccessRefused(error: unknown): boolean {
-  return hasStatus(error, 401) || hasStatus(error, 403);
+  return isUnauthenticated(error) || isForbidden(error);
 }
 
 export function isRoleRefused(error: unknown): boolean {
-  return hasStatus(error, 403);
-}
-
-function hasStatus(error: unknown, status: number): boolean {
-  return error instanceof Error && 'status' in error && error.status === status;
+  return isForbidden(error);
 }
 
 export function findTab(addressStatus: string | null): QueueTab {

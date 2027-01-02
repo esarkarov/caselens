@@ -10,7 +10,7 @@ import type {
 import { useRef } from 'react';
 
 import { isRejectedProposal, offerKeyOf } from '@/entities/session/rules';
-import { isFinalAnswer } from '@/shared/api-client';
+import { isFinalAnswer } from '@/shared/api';
 import { ACTION_LABELS, DENIAL_WORDS } from '@/shared/constants/action-words';
 import { ROLE_WORDS } from '@/shared/constants/role-labels';
 import { Button } from '@/shared/ui/button';

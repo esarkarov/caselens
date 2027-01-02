@@ -3,7 +3,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
-import { ApiContractError, ApiError, apiGet } from '@/shared/api-client';
+import { ApiContractError, ApiError, httpClient } from '@/shared/api';
 
 import { Providers } from './providers';
 
@@ -21,7 +21,10 @@ function renderHealthQuery() {
   const client: { current?: QueryClient } = {};
   function Health() {
     client.current = useQueryClient();
-    useQuery({ queryKey, queryFn: ({ signal }) => apiGet('/healthz', HealthResponse, { signal }) });
+    useQuery({
+      queryKey,
+      queryFn: ({ signal }) => httpClient.get('/healthz', HealthResponse, { signal }),
+    });
     return null;
   }
   render(
@@ -49,7 +52,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('api-client under Providers', () => {
+describe('httpClient under Providers', () => {
   it('does not retry a contract mismatch', async () => {
     const fetchMock = stubFetch(() =>
       Promise.resolve(Response.json({ status: 'degraded' }, { status: 200 })),

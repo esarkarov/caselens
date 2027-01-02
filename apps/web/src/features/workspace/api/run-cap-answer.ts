@@ -1,4 +1,4 @@
-import { ApiError } from '@/shared/api-client';
+import { ApiError } from '@/shared/api';
 
 import type { RunCap, RunCapReached } from '../models/run-cap';
 

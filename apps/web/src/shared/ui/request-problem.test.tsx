@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ApiError } from '@/shared/api-client';
+import { ApiError } from '@/shared/api';
 
 import { RequestProblem } from './request-problem';
 

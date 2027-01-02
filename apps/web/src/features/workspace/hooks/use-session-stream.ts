@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { actionKeys } from '@/entities/session';
-import { ApiContractError, ApiError } from '@/shared/api-client';
+import { ApiContractError, ApiError } from '@/shared/api';
 import { openEventSource } from '@/shared/sse/open-event-source';
 
 import { trackRunEvents } from '../api/run-events';

@@ -1,7 +1,7 @@
 import { Case, ListCasesResponse, PAGE_LIMIT_MAX } from '@caselens/contracts';
 import { queryOptions } from '@tanstack/react-query';
 
-import { apiGet } from '@/shared/api-client';
+import { httpClient } from '@/shared/api';
 
 export const caseKeys = {
   list: (assignee: string | null) => ['cases', 'list', { assignee }] as const,
@@ -15,12 +15,13 @@ export const casesQuery = (assignee: string | null) =>
     queryFn: ({ signal }) => {
       const search = new URLSearchParams({ limit: String(PAGE_LIMIT_MAX) });
       if (assignee !== null) search.set('assignee', assignee);
-      return apiGet(`/cases?${search.toString()}`, ListCasesResponse, { signal });
+      return httpClient.get(`/cases?${search.toString()}`, ListCasesResponse, { signal });
     },
   });
 
 export const caseQuery = (caseId: string) =>
   queryOptions({
     queryKey: caseKeys.detail(caseId),
-    queryFn: ({ signal }) => apiGet(`/cases/${encodeURIComponent(caseId)}`, Case, { signal }),
+    queryFn: ({ signal }) =>
+      httpClient.get(`/cases/${encodeURIComponent(caseId)}`, Case, { signal }),
   });

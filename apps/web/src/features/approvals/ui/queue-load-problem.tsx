@@ -2,7 +2,7 @@
 
 import type { RefObject } from 'react';
 
-import { isFinalAnswer } from '@/shared/api-client';
+import { isFinalAnswer } from '@/shared/api';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
 import type { LoadProblem } from '../models/queue';

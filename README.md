@@ -45,7 +45,7 @@ Deviations from `latest` (TypeScript 6 not 7, `ai` behind the release-age gate, 
 
 ```text
 apps/
-  web/            Next.js: src/app (routes), src/features/* (README slices), src/shared/{api-client,constants,hooks,models,sse,ui,utils}
+  web/            Next.js: src/app (routes), src/features/* (README slices), src/shared/{api,constants,hooks,models,sse,ui,utils}
   api/            Fastify: src/main.ts, src/app.ts, src/server.ts, src/platform/*, src/features/*, src/scripts (db:*), src/testing
 packages/
   contracts/      Zod schemas (ids, roles, errors, paging, cases, policy, datasets, settings)
@@ -123,7 +123,7 @@ Hooks, commit messages and secret scanning are described in the [development gui
 
 - **Unit / smoke (Vitest):**
   - Every package's public export and its workspace dependencies resolve.
-  - The web placeholder page renders (React Testing Library), and `apiFetch` targets `/api/v1`.
+  - The web placeholder page renders (React Testing Library), and `httpClient` targets `/api/v1`.
   - Catalog: validation layers, limits, reducer (including property tests), fallback surface, JSON Schema snapshots per component.
   - Renderer: fallbacks with siblings intact, escaping, event routing, render counts per patch, server rendering and hydration, one test per component with `axe-core` structural checks.
   - API: `buildApp` construction, `healthz`/`readyz`, `/me`, request-id propagation, error envelope, config fail-fast, log redaction, and the startup/shutdown lifecycle including signals.

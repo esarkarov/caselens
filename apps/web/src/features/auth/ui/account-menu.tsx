@@ -8,7 +8,7 @@ import { useRef } from 'react';
 
 import { meQuery } from '@/entities/person';
 import { AccountSkeleton, RailTooltip, SIDEBAR_ITEM, useShellPlace } from '@/features/navigation';
-import { isUnauthenticated } from '@/shared/api-client';
+import { isUnauthenticated } from '@/shared/api';
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { cn } from '@/shared/ui/cn';
 import { useTheme } from '@/shared/ui/theme-provider';

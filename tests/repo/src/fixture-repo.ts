@@ -114,11 +114,14 @@ const FAKE_AUTH = `${FAKE_WEB}/features/auth`;
 const fakePackage = (name: string) => `node_modules/${name}/dist/index.js`;
 
 const UI_PACKAGES = ['react', 'react-dom', 'next', 'radix-ui'].map(fakePackage);
-const DATA_PACKAGES = ['@tanstack/react-query', 'axios'].map(fakePackage);
+const QUERY_LIBRARY = fakePackage('@tanstack/react-query');
+const DATA_PACKAGES = [QUERY_LIBRARY, fakePackage('axios')];
 const CONTRACTS = 'packages/contracts/src/index.ts';
 const RENDERER = 'packages/renderer/src/index.ts';
 const SHARED_UI = `${FAKE_WEB}/shared/ui/button.tsx`;
-const SHARED_CLIENT = `${FAKE_WEB}/shared/api-client/index.ts`;
+const SHARED_CLIENT = `${FAKE_WEB}/shared/api/index.ts`;
+const SHARED_API_ERROR = `${FAKE_WEB}/shared/api/api-error.ts`;
+const SHARED_ERROR_CHECKS = `${FAKE_WEB}/shared/api/error-checks.ts`;
 const SHARED_SSE = `${FAKE_WEB}/shared/sse/open-event-source.ts`;
 const SHARED_HOOK = `${FAKE_WEB}/shared/hooks/width-context.ts`;
 const SCHEMA_RESOLVER = `${FAKE_WEB}/shared/utils/schema-resolver.ts`;
@@ -229,6 +232,7 @@ const CLEAN_WEB_FOLDERS: Files = {
       `${FAKE_WORKSPACE}/constants/words.ts`,
       `${FAKE_WEB}/shared/constants/words.ts`,
       `${FAKE_WEB}/shared/utils/money.ts`,
+      SHARED_ERROR_CHECKS,
     ],
     [`${FAKE_WORKSPACE}/models/status.ts`, `${FAKE_WEB}/shared/models/tone.ts`, FEATURE_SCHEMA],
   ),
@@ -243,7 +247,7 @@ const CLEAN_WEB_FOLDERS: Files = {
 
   [`${FAKE_WORKSPACE}/api/session-reads.ts`]: importing(
     [
-      ...DATA_PACKAGES,
+      QUERY_LIBRARY,
       SHARED_CLIENT,
       SHARED_SSE,
       `${FAKE_SESSION}/index.ts`,
@@ -261,7 +265,7 @@ const CLEAN_WEB_FOLDERS: Files = {
   [`${FAKE_WORKSPACE}/api/send-command.ts`]: importing(
     [`${FAKE_SESSION}/rules.ts`, `${FAKE_WORKSPACE}/utils/explain.ts`],
     [
-      ...DATA_PACKAGES,
+      QUERY_LIBRARY,
       SHARED_CLIENT,
       `${FAKE_SESSION}/index.ts`,
       `${FAKE_WORKSPACE}/api/session-reads.ts`,
@@ -285,7 +289,7 @@ const CLEAN_WEB_FOLDERS: Files = {
       `${FAKE_WORKSPACE}/api/send-command.ts`,
       `${FAKE_WORKSPACE}/utils/explain.ts`,
     ],
-    [...DATA_PACKAGES, SHARED_CLIENT, RENDERER, `${FAKE_WORKSPACE}/api/runs.ts`],
+    [QUERY_LIBRARY, SHARED_CLIENT, RENDERER, `${FAKE_WORKSPACE}/api/runs.ts`],
   ),
   [SERVICE_FACTORY]: importing(
     [
@@ -297,7 +301,7 @@ const CLEAN_WEB_FOLDERS: Files = {
     [fakePackage('@tanstack/react-query'), RENDERER],
   ),
   [`${FAKE_WORKSPACE}/services/command-service.test.ts`]: importing([
-    ...DATA_PACKAGES,
+    QUERY_LIBRARY,
     fakePackage('react'),
     SERVICE,
     SHARED_UI,
@@ -376,7 +380,7 @@ const CLEAN_WEB_FOLDERS: Files = {
   [`${FAKE_AUTH}/ui/sign-in-form.tsx`]: importing([`${FAKE_AUTH}/api/sign-in-problem.ts`]),
   [`${FAKE_AUTH}/api/auth.ts`]: importing([SHARED_CLIENT]),
   [`${FAKE_AUTH}/api/session-channel.ts`]: importing([]),
-  [`${FAKE_AUTH}/api/session-end.ts`]: importing([], DATA_PACKAGES),
+  [`${FAKE_AUTH}/api/session-end.ts`]: importing([], [QUERY_LIBRARY]),
   [`${FAKE_AUTH}/ui/session-boundary.tsx`]: importing([
     `${FAKE_AUTH}/hooks/use-session-lifetime.ts`,
   ]),
@@ -416,12 +420,12 @@ export const CLEAN_FILES: Files = {
   'apps/web/src/app/(app)/cases/page.tsx':
     "import { CaseList } from '@/features/cases';\n\nexport const page = CaseList;\n",
   'apps/web/src/app/providers.tsx':
-    "import { ApiContractError } from '@/shared/api-client/contract-error';\n\nexport const Providers = ApiContractError;\n",
+    "import { isContractBroken } from '@/shared/api/error-checks';\n\nexport const Providers = isContractBroken;\n",
   'apps/web/src/shared/ui/button.tsx': 'export const Button = 1;\n',
   'apps/web/src/features/cases/index.ts':
     "import { casesQuery } from './api/cases';\n\nexport const CaseList = casesQuery;\n",
   'apps/web/src/features/cases/api/cases.ts':
-    "import { client } from '@/shared/api-client';\n\nexport const casesQuery = client;\n",
+    "import { client } from '@/shared/api';\n\nexport const casesQuery = client;\n",
   'apps/web/src/features/approvals/index.ts':
     "import { Button } from '@/shared/ui/button';\n\nexport const approvals = Button;\n",
   'apps/web/src/features/navigation/index.ts':
@@ -430,15 +434,15 @@ export const CLEAN_FILES: Files = {
     "import { Marker } from '@caselens/contracts';\n\nexport const sameOffer = Marker;\n",
   'apps/web/src/entities/session/rules.ts': "export { sameOffer } from './utils/offer';\n",
   'apps/web/src/entities/session/api/session.ts':
-    "import { queryOptions } from '@tanstack/react-query';\n\nimport { client } from '@/shared/api-client';\n\nexport const sessionQuery = [queryOptions, client];\n",
+    "import { queryOptions } from '@tanstack/react-query';\n\nimport { client } from '@/shared/api';\n\nexport const sessionQuery = [queryOptions, client];\n",
   'apps/web/src/entities/session/ui/rejected-proposal.tsx':
     "import { createElement } from 'react';\n\nimport { sameOffer } from '../utils/offer';\n\nexport const RejectedProposal = [createElement, sameOffer];\n",
   'apps/web/src/entities/session/index.ts':
     "export { RejectedProposal } from './ui/rejected-proposal';\nexport { sessionQuery } from './api/session';\n",
-  'apps/web/src/shared/api-client/contract-error.ts':
-    'export class ApiContractError extends Error {}\n',
-  'apps/web/src/shared/api-client/index.ts':
-    "import axios from 'axios';\nimport { Marker } from '@caselens/contracts';\n\nexport { ApiContractError } from './contract-error';\nexport const client = [axios, Marker];\n",
+  [SHARED_ERROR_CHECKS]: 'export const isContractBroken = 1;\n',
+  [SHARED_API_ERROR]: 'export class ApiContractError extends Error {}\n',
+  [SHARED_CLIENT]:
+    "import axios from 'axios';\nimport { Marker } from '@caselens/contracts';\n\nexport { ApiContractError } from './api-error';\nexport { isContractBroken } from './error-checks';\nexport const client = [axios, Marker];\n",
   'apps/api/src/platform/config/index.ts': 'export const port = process.env.API_PORT;\n',
   'apps/api/src/features/runs/index.ts':
     "import { repository } from './repository';\n\nexport const runs = repository;\n",
@@ -708,7 +712,7 @@ export const VIOLATIONS = [
     source: null,
   },
   {
-    rule: 'web-layout-no-api-client',
+    rule: 'web-layout-no-axios-or-zod',
     file: 'apps/web/src/app/layout.tsx',
     source: null,
   },
@@ -813,7 +817,7 @@ export const VIOLATIONS = [
   {
     rule: 'web-no-route-handlers',
     file: 'apps/web/src/app/api/cases/route.ts',
-    source: "import { client } from '@/shared/api-client';\n\nexport const GET = client;\n",
+    source: "import { client } from '@/shared/api';\n\nexport const GET = client;\n",
   },
   {
     rule: 'web-no-route-handlers',
@@ -833,7 +837,7 @@ export const VIOLATIONS = [
   {
     rule: 'web-proxy-headers-only',
     file: 'apps/web/src/proxy.ts',
-    source: "import { client } from '@/shared/api-client';\n\nexport const proxy = client;\n",
+    source: "import { client } from '@/shared/api';\n\nexport const proxy = client;\n",
   },
   {
     rule: 'web-no-stories-in-production',
@@ -1026,6 +1030,21 @@ export const FOLDER_VIOLATIONS: readonly FolderViolation[] = [
     [FORM_LIBRARY],
   ),
   ...plant('web-schema-resolver-types', [SCHEMA_RESOLVER], [FORM_LIBRARY]),
+  ...plant('web-error-checks-alone', [SHARED_ERROR_CHECKS], [CONTRACTS]),
+  ...plant(
+    'web-axios-only-in-shared-api',
+    [
+      ...inFeature('api'),
+      `${FAKE_WEB}/shared/utils/planted.ts`,
+      `${FAKE_WEB}/app/(app)/cases/planted.tsx`,
+    ],
+    [fakePackage('axios')],
+  ),
+  ...plant(
+    'web-shared-api-public-entry',
+    [...inFeature('api'), `${FAKE_WEB}/app/(app)/cases/planted.tsx`],
+    [SHARED_API_ERROR],
+  ),
   ...plant(
     'web-api-no-ui',
     [...inFeature('api'), `${FAKE_SESSION}/api/planted.ts`],
@@ -1170,20 +1189,20 @@ export const LINT_VIOLATIONS: readonly { file: string; source: string; message: 
     .flatMap(lintFiles)
     .flatMap((file) =>
       [
-        "import { apiGet } from '@/shared/api-client';\n",
-        "import { ApiError, apiSend } from '@/shared/api-client';\n",
-        "import { apiFetch } from '@/shared/api-client/index';\n",
+        "import { httpClient } from '@/shared/api';\n",
+        "import { ApiError, httpClient } from '@/shared/api';\n",
+        "import { httpClient } from '@/shared/api/index';\n",
       ].map((source) => ({ file, source, message: REQUEST_LIMIT })),
     ),
   {
     file: `${FAKE_AUTH}/ui/session-boundary.tsx`,
-    source: "import { apiGet } from '@/shared/api-client';\n",
+    source: "import { httpClient } from '@/shared/api';\n",
     message: REQUEST_LIMIT,
   },
   ...LAYERED.flatMap(({ planted, serverShapes }) => [
     ...planted('mappers', 'repositories', 'hooks', 'ui', 'utils').map((file) => ({
       file,
-      source: "import { apiGet } from '@/shared/api-client';\n",
+      source: "import { httpClient } from '@/shared/api';\n",
       message: REQUEST_LIMIT,
     })),
     ...planted('constants', 'hooks', 'models', 'ui', 'utils').flatMap((file) =>
@@ -1216,7 +1235,7 @@ export const LINT_CLEAN: readonly { file: string; source: string }[] = [
     source: [
       "import type { QueryClient } from '@tanstack/react-query';",
       "import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';",
-      "import { apiGet, apiSend } from '@/shared/api-client';\n",
+      "import { httpClient } from '@/shared/api';\n",
     ].join('\n'),
   },
   {
@@ -1238,12 +1257,12 @@ export const LINT_CLEAN: readonly { file: string; source: string }[] = [
       file: `${FAKE_WORKSPACE}/${folder}/planted.ts`,
       source: [
         "import { useQuery } from '@tanstack/react-query';",
-        "import { ApiError, isUnauthenticated } from '@/shared/api-client';\n",
+        "import { ApiError, isUnauthenticated } from '@/shared/api';\n",
       ].join('\n'),
     },
     {
       file: `${FAKE_WORKSPACE}/${folder}/planted.test.tsx`,
-      source: "import { apiGet } from '@/shared/api-client';\n",
+      source: "import { httpClient } from '@/shared/api';\n",
     },
   ]),
 ];
@@ -1254,7 +1273,7 @@ const VIOLATION_SUPPORT_FILES: Files = {
   [`${FAKE_WEB}/entities/policy/utils/bridge.ts`]: importing([fakePackage('react')]),
   // The layout guard must follow `@/` imports: Providers now reaches Axios through the alias.
   'apps/web/src/app/providers.tsx':
-    "import { ApiContractError } from '@/shared/api-client';\n\nexport const Providers = ApiContractError;\n",
+    "import { ApiContractError } from '@/shared/api';\n\nexport const Providers = ApiContractError;\n",
   'packages/catalog/src/cycle-b.ts':
     "import { a } from './cycle-a';\n\nexport const b = (): unknown => a;\n",
   'packages/config/vitest/index.ts': 'export const preset = {};\n',

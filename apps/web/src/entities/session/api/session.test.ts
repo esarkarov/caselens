@@ -1,7 +1,7 @@
 import { newId } from '@caselens/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiContractError, ApiError } from '@/shared/api-client';
+import { ApiContractError, ApiError } from '@/shared/api';
 
 import { readLogPage, sessionActionsQuery, sessionKeys, sessionQuery } from './session';
 

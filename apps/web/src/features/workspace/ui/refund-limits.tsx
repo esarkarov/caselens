@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
 
 import { policiesQuery } from '@/entities/policy';
-import { ApiError, isFinalAnswer } from '@/shared/api-client';
+import { ApiError, isFinalAnswer } from '@/shared/api';
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { RequestProblem } from '@/shared/ui/request-problem';

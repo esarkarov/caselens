@@ -4,11 +4,12 @@ import { FileQuestionMark, LockKeyhole, LogIn, type LucideIcon } from 'lucide-re
 import Link from 'next/link';
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 
-import { ApiError, isRequestNotVerified, tooManyRequestsWait } from '@/shared/api-client';
+import { ApiError, isRateLimited, isRequestNotVerified } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
 import { FOCUS_RING } from '@/shared/ui/focus-ring';
 import { Message } from '@/shared/ui/message';
 import { titleAndDetail } from '@/shared/utils/title-and-detail';
+import { describeWaitingTime } from '@/shared/utils/waiting-time';
 
 interface AnswerWords {
   readonly title: string;
@@ -110,7 +111,10 @@ function RetryProblem({
 /** Why a page or a part of it is not here. A failed read changes nothing on the server. */
 export function RequestProblem({ error, retry, words }: RequestProblemProps) {
   const status = error instanceof ApiError ? error.status : 0;
-  const wait = tooManyRequestsWait(error);
+  const wait =
+    error instanceof ApiError && isRateLimited(error)
+      ? describeWaitingTime(error.retryAfterSeconds)
+      : null;
   const outOfDate = isRequestNotVerified(error);
   if (retry !== undefined && status !== 401 && !outOfDate) {
     return <RetryProblem wait={wait} {...retry} />;

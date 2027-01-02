@@ -2,7 +2,7 @@ import { ListAuditResponse, SessionSnapshot, type AuditEntry } from '@caselens/c
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 
 import { readLogPage } from '@/entities/session';
-import { apiGet } from '@/shared/api-client';
+import { httpClient } from '@/shared/api';
 
 import type { AuditFilter } from '../models/audit-filter';
 
@@ -35,9 +35,13 @@ export const messagesQuery = (sessionId: string) =>
     queryKey: auditKeys.messages(sessionId),
     queryFn: async ({ signal }) =>
       (
-        await apiGet(`/sessions/${encodeURIComponent(sessionId)}/snapshot`, SessionSnapshot, {
-          signal,
-        })
+        await httpClient.get(
+          `/sessions/${encodeURIComponent(sessionId)}/snapshot`,
+          SessionSnapshot,
+          {
+            signal,
+          },
+        )
       ).messages,
     staleTime: 0,
   });
@@ -57,7 +61,7 @@ async function readCaseAudit(sessionId: string, signal: AbortSignal): Promise<Ca
       limit: String(AUDIT_PAGE),
       ...(cursor === null ? {} : { cursor }),
     });
-    const answer: ListAuditResponse = await apiGet(
+    const answer: ListAuditResponse = await httpClient.get(
       `/sessions/${encodeURIComponent(sessionId)}/audit?${search.toString()}`,
       ListAuditResponse,
       { signal },
@@ -86,7 +90,7 @@ export const organizationAuditQuery = (filter: AuditFilter) =>
         ...filter,
         ...(pageParam === null ? {} : { cursor: pageParam }),
       });
-      return apiGet(`/audit?${search.toString()}`, ListAuditResponse, { signal });
+      return httpClient.get(`/audit?${search.toString()}`, ListAuditResponse, { signal });
     },
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,

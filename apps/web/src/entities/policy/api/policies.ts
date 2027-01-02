@@ -1,7 +1,7 @@
 import { ListPoliciesResponse, PolicyVersionDetail, type PolicyClause } from '@caselens/contracts';
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 
-import { apiGet } from '@/shared/api-client';
+import { httpClient } from '@/shared/api';
 
 /** The values are those the workspace used before this feature, so cached reads still match. */
 export const policyKeys = {
@@ -12,14 +12,14 @@ export const policyKeys = {
 export const policiesQuery = () =>
   queryOptions({
     queryKey: policyKeys.list(),
-    queryFn: ({ signal }) => apiGet('/policies', ListPoliciesResponse, { signal }),
+    queryFn: ({ signal }) => httpClient.get('/policies', ListPoliciesResponse, { signal }),
   });
 
 export const policyVersionQuery = (versionId: string) =>
   queryOptions({
     queryKey: policyKeys.version(versionId),
     queryFn: ({ signal }) =>
-      apiGet(`/policies/${encodeURIComponent(versionId)}`, PolicyVersionDetail, { signal }),
+      httpClient.get(`/policies/${encodeURIComponent(versionId)}`, PolicyVersionDetail, { signal }),
   });
 
 /** Surfaces cite a clause by id only, so the active version is searched first, then the rest. */

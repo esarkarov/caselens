@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useId, useRef } from 'react';
 
 import { policiesQuery } from '@/entities/policy';
-import { isFinalAnswer } from '@/shared/api-client';
+import { isFinalAnswer } from '@/shared/api';
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';

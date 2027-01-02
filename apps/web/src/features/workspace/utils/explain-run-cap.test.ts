@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ApiError } from '@/shared/api-client';
+import { ApiError } from '@/shared/api';
 
 import { runCapReached } from '../api/run-cap-answer';
 import { describeRunCap } from './explain-run-cap';

@@ -1,7 +1,7 @@
 import type { Case, SessionActionsResponse } from '@caselens/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError } from '@/shared/api-client';
+import { ApiError } from '@/shared/api';
 
 import { approvalsApi } from '../api/approvals-api';
 import { mapApprovalItemToRequest } from '../mappers/approval-request-mapper';

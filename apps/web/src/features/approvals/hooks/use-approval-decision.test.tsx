@@ -5,12 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { caseQuery } from '@/entities/case';
 import { sessionActionsQuery } from '@/entities/session';
-import { ApiError } from '@/shared/api-client';
 
 import { mapApprovalItemToRequest } from '../mappers/approval-request-mapper';
+import { mapErrorToOutcome } from '../mappers/decision-outcome-mapper';
 import { createApprovalItem } from '../testing/approval-request';
 import { useApprovalDecision } from './use-approval-decision';
 import { approvalKeys } from './use-approvals-query';
+
+vi.mock('../mappers/decision-outcome-mapper', { spy: true });
 
 const item = createApprovalItem({ approval: { expiresAt: '2026-12-15T09:30:00.000Z' } });
 const approvalRequest = mapApprovalItemToRequest(item);
@@ -71,7 +73,6 @@ describe('useApprovalDecision', () => {
 
   describe('after an unexpected error', () => {
     afterEach(() => {
-      Reflect.deleteProperty(ApiError, Symbol.hasInstance);
       vi.restoreAllMocks();
     });
 
@@ -82,11 +83,8 @@ describe('useApprovalDecision', () => {
       'to %o says that the result is not known, reads the queue again, and is free',
       async (decision, status, typedReason) => {
         const broken = new Error('Broken');
-        Object.defineProperty(ApiError, Symbol.hasInstance, {
-          configurable: true,
-          value: () => {
-            throw broken;
-          },
+        vi.mocked(mapErrorToOutcome).mockImplementationOnce(() => {
+          throw broken;
         });
         const answers = [
           new Response(null, { status: 418 }),

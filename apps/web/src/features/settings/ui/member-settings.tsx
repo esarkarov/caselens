@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { meQuery } from '@/entities/person';
-import { keepsContent } from '@/shared/api-client';
+import { canKeepContent } from '@/shared/api';
 import { ROLE_LABELS } from '@/shared/constants/role-labels';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { Button } from '@/shared/ui/button';
@@ -185,7 +185,7 @@ export function MemberSettings() {
   }, [loaded]);
 
   const failed = members.error ?? me.error;
-  if (failed && !keepsContent(failed)) {
+  if (failed && !canKeepContent(failed)) {
     return (
       <RequestProblem
         error={failed}

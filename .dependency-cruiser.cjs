@@ -74,7 +74,7 @@ const sliceFolder = (names) => `${WEB_SLICE}${CAPABILITY}(${names})/`;
 /** What pure code of the web app never reaches, beside React and Radix UI. */
 const WEB_NOT_PURE = [
   npm('next|@tanstack/[^/]+|axios'),
-  `${WEB}shared/(ui|api-client|sse|hooks)/`,
+  `${WEB}shared/(ui|api|sse|hooks)/`,
   sliceFolder('api|hooks|ui|testing|services'),
 ];
 
@@ -139,6 +139,9 @@ const webEntityRules = [
 
 const WEB_TESTING = `${WEB}(.+/|)testing/`;
 const WEB_SCHEMA_RESOLVER = `${WEB}shared/utils/schema-resolver\\.ts$`;
+const WEB_SHARED_API = `${WEB}shared/api/`;
+/** Reads an error by its shape and imports nothing, so pure code and the root layout may use it. */
+const WEB_ERROR_CHECKS = `${WEB_SHARED_API}error-checks\\.ts$`;
 const WEB_SURFACE_AT = `${WEB}features/audit/utils/surface-at\\.ts$`;
 
 const WEB_SERVICES = `${WEB_FEATURE}${CAPABILITY}services/`;
@@ -162,10 +165,38 @@ const webFolderRules = [
   {
     name: 'web-pure-folders',
     comment:
-      'utils/, models/ and constants/ of a slice reach no UI, query or transport code, no hook and no test double.',
+      'utils/, models/ and constants/ of a slice reach no UI, query or transport code, no hook and no test double. Reading an error with error-checks.ts is allowed.',
     severity: 'error',
     from: { path: sliceFolder('utils|models|constants'), pathNot: [TEST_FILES, WEB_SURFACE_AT] },
-    to: { path: [npm('react|react-dom|radix-ui'), ...WEB_NOT_PURE], reachable: true },
+    to: {
+      path: [npm('react|react-dom|radix-ui'), ...WEB_NOT_PURE],
+      pathNot: WEB_ERROR_CHECKS,
+      reachable: true,
+    },
+  },
+  {
+    name: 'web-error-checks-alone',
+    comment: 'error-checks.ts imports nothing, so that whoever uses it loads no Axios and no Zod.',
+    severity: 'error',
+    from: { path: WEB_ERROR_CHECKS },
+    to: { path: '.' },
+  },
+  {
+    name: 'web-axios-only-in-shared-api',
+    comment: 'Only shared/api imports Axios. Everything else sends its requests with httpClient.',
+    severity: 'error',
+    from: { path: '^apps/web/', pathNot: WEB_SHARED_API },
+    to: { path: npm('axios') },
+  },
+  {
+    name: 'web-shared-api-public-entry',
+    comment: 'shared/api is reached through its index.ts or, for pure code, its error-checks.ts.',
+    severity: 'error',
+    from: { path: '^apps/web/', pathNot: WEB_SHARED_API },
+    to: {
+      path: WEB_SHARED_API,
+      pathNot: [`${WEB_SHARED_API}index\\.ts$`, WEB_ERROR_CHECKS],
+    },
   },
   {
     name: 'web-surface-at-pure',
@@ -309,7 +340,7 @@ const webFolderRules = [
     to: {
       path: [
         npm('axios|@tanstack/[^/]+'),
-        `${WEB}shared/(api-client|sse)/`,
+        `${WEB}shared/(api|sse)/`,
         `${WEB_FEATURE}${CAPABILITY}api/`,
         `${WEB_FEATURE}index\\.ts$`,
         `${WEB}entities/[^/]+/`,
@@ -340,7 +371,7 @@ const webFolderRules = [
     to: {
       path: [
         npm('axios|@tanstack/[^/]+'),
-        `${WEB}shared/api-client/`,
+        WEB_SHARED_API,
         `${WEB_FEATURE}${CAPABILITY}api/`,
         `${WEB_FEATURE}index\\.ts$`,
         `${WEB}entities/[^/]+/`,
@@ -566,7 +597,7 @@ module.exports = {
       to: { path: '^packages/catalog/', dependencyTypesNot: ['type-only'] },
     },
     {
-      name: 'web-layout-no-api-client',
+      name: 'web-layout-no-axios-or-zod',
       comment:
         'The root layout ships on every route, so nothing it imports may reach Axios or the contracts schemas (Zod).',
       severity: 'error',

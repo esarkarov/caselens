@@ -9,7 +9,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { apiGet, apiSend } from '@/shared/api-client';
+import { httpClient } from '@/shared/api';
 import { openEventSource } from '@/shared/sse/open-event-source';
 
 import { announceSignOut } from '../api/session-channel';
@@ -65,14 +65,14 @@ const stringSchema = { parse: (body: unknown) => JSON.stringify(body) };
 function CaseData() {
   const found = useQuery({
     queryKey: ['cases', 'detail'],
-    queryFn: ({ signal }) => apiGet('/cases/case_a', stringSchema, { signal }),
+    queryFn: ({ signal }) => httpClient.get('/cases/case_a', stringSchema, { signal }),
   });
   return <p>{found.data === undefined ? 'Loading the case…' : 'HG-1001: a customer'}</p>;
 }
 
 function Command() {
   const command = useMutation({
-    mutationFn: () => apiSend('POST', '/sessions/s/messages', {}, stringSchema),
+    mutationFn: () => httpClient.post('/sessions/s/messages', {}, stringSchema),
   });
   return (
     <button

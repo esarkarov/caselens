@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ApiContractError, ApiError } from '@/shared/api-client';
+import { ApiContractError, ApiError } from '@/shared/api';
 
 import { createApprovalItem } from '../testing/approval-request';
 import { mapActionRecordToOutcome, mapErrorToOutcome } from './decision-outcome-mapper';

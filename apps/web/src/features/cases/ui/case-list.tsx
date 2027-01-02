@@ -8,7 +8,7 @@ import { useRef, type ReactNode, type Ref } from 'react';
 
 import { casesQuery } from '@/entities/case';
 import { meQuery } from '@/entities/person';
-import { isFinalAnswer, keepsContent } from '@/shared/api-client';
+import { canKeepContent, isFinalAnswer } from '@/shared/api';
 import { CASE_STATUS_WORDS } from '@/shared/constants/case-words';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { Button } from '@/shared/ui/button';
@@ -169,7 +169,7 @@ export function CaseList() {
 
   const failed = waitingForMe && me.error ? me : cases.error ? cases : null;
   // What the server refused for good, or shows only to a signed-in person, does not stay.
-  const kept = cases.data !== undefined && (failed === null || keepsContent(failed.error));
+  const kept = cases.data !== undefined && (failed === null || canKeepContent(failed.error));
   const problem = failed && (
     <RequestProblem
       error={failed.error}

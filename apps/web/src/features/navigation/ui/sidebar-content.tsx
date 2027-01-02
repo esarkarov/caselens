@@ -5,7 +5,7 @@ import { OctagonAlert, RotateCw } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 
 import { meQuery } from '@/entities/person';
-import { isUnauthenticated } from '@/shared/api-client';
+import { isUnauthenticated } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
 import { Logo } from '@/shared/ui/logo';
 import { Message } from '@/shared/ui/message';

@@ -83,7 +83,7 @@ One clear "yes" to 1 or 2, or a "yes" to both 3 and 4, and the block leaves. Oth
 ## 7. Types and state
 
 - Model a result as a union with `kind`, not as two booleans that must not both be true.
-- An address is untrusted: one parser reads it. An error body is read by `shared/api-client` or with `safeParse`.
+- An address is untrusted: one parser reads it. An error body is read by `shared/api` or with `safeParse`.
 - A type assertion needs a reason that the compiler can't see. A check is better.
 - If a click has to be answered before the next drawing, the owner of the value stands outside React's state, and the state is a copy for drawing. No callback decides with the copy.
 - A guard has one owner. A ref with a reason of React, such as focus, is no guard.

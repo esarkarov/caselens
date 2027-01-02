@@ -6,7 +6,7 @@ import { SearchX } from 'lucide-react';
 import { useId, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 
 import { meQuery } from '@/entities/person';
-import { ApiError, isFinalAnswer, keepsContent } from '@/shared/api-client';
+import { ApiError, canKeepContent, isFinalAnswer } from '@/shared/api';
 import { useMinWidth } from '@/shared/hooks/use-min-width';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { FOCUS_RING_ANY } from '@/shared/ui/focus-ring';
@@ -219,7 +219,7 @@ function UsageReportFrom({ start }: Readonly<{ start: UsageQuery }>) {
     );
   }
 
-  const shown = keepsContent(usage.error) ? usage.data : undefined;
+  const shown = canKeepContent(usage.error) ? usage.data : undefined;
   // While nothing is there and the days are read again, the last problem is no longer the answer.
   const problem = shown === undefined && usage.isFetching ? null : usage.error;
   const loading = shown === undefined && problem === null;

@@ -1,10 +1,11 @@
 import {
   ApiContractError,
   ApiError,
+  getUnavailability,
+  isRateLimited,
   isRequestNotVerified,
-  tooManyRequestsWait,
-  unavailableOf,
-} from '@/shared/api-client';
+} from '@/shared/api';
+import { describeWaitingTime } from '@/shared/utils/waiting-time';
 
 import type { RunCommand, RunCommandProblem } from '../models/run-command-problem';
 import { runCapReached } from './run-cap-answer';
@@ -16,9 +17,10 @@ export function runCommandProblem(error: unknown, command: RunCommand): RunComma
   }
   const reached = runCapReached(error);
   if (reached !== null) return { kind: 'run_cap', reached };
-  const wait = tooManyRequestsWait(error);
-  if (wait !== null) return { kind: 'rate_limited', wait };
-  const unavailable = unavailableOf(error);
+  if (isRateLimited(error)) {
+    return { kind: 'rate_limited', wait: describeWaitingTime(error.retryAfterSeconds) };
+  }
+  const unavailable = getUnavailability(error);
   if (unavailable !== null) {
     // A run start answers its own 503 before it stores anything; a cancel never raises one.
     if (unavailable !== 'reported' || command === 'cancel') return { kind: 'result_not_known' };

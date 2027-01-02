@@ -2,7 +2,7 @@ import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { flushSync } from 'react-dom';
 
 import { readMe } from '@/entities/person';
-import { isUnauthenticated } from '@/shared/api-client';
+import { isUnauthenticated } from '@/shared/api';
 
 import type { OwnedSessionControl } from '../api/create-session-control';
 import type { SessionEnd } from '../api/session-end';

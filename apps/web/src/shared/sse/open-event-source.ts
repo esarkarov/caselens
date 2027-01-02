@@ -1,6 +1,6 @@
 import type { EventSourceLike } from '@caselens/renderer';
 
-import { API_BASE_PATH, type ApiPath } from '@/shared/api-client';
+import { API_BASE_PATH, type ApiPath } from '@/shared/api';
 
 const SOURCE_CLOSED = 2;
 

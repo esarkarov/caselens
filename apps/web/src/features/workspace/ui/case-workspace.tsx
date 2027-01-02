@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 
 import { caseQuery } from '@/entities/case';
 import { sessionQuery } from '@/entities/session';
-import { ApiError, isFinalAnswer } from '@/shared/api-client';
+import { ApiError, isFinalAnswer } from '@/shared/api';
 import { usePageReference } from '@/shared/hooks/use-page-reference';
 import { RequestProblem } from '@/shared/ui/request-problem';
 
